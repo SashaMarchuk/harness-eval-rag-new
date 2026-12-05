@@ -27,16 +27,6 @@ No open findings. The workflow has a main-only push trigger and an unfiltered pu
 
 ## Local checks
 
-- , All checks passed!, and ============================= test session starts ==============================
-platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
-rootdir: /Users/sasha-marchuk/Work/harness-eval/repos/new/.harness/runs/20261205-175807-2386d4/worktrees/t1
-configfile: pyproject.toml
-testpaths: tests
-collected 8 items
-
-tests/test_ci_workflow.py .......                                        [ 87%]
-tests/test_package.py .                                                  [100%]
-
-============================== 8 passed in 0.01s =============================== passed with Python 3.12.16 and eight passing tests.
--  and  passed.
+- `uv sync --locked`, `uv run ruff check .`, and `uv run pytest` passed with Python 3.12.16 and eight passing tests.
+- `actionlint .github/workflows/ci.yml` and `git diff --check` passed.
 - GitHub-hosted execution and execution under Python 3.11 remain unverified in this step.

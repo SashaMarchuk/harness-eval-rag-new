@@ -11,7 +11,7 @@ status: all_fixed
 
 # Phase 01 Code Review Fix Report
 
-The initial findings are recorded in commit . Both were fixed in .
+The initial findings are recorded in `82ded13839d26be75046e803afbfa52c556fe743`. Both were fixed in `17744efe6eacf9981cb84149cdf8b0dbdf283c1e`.
 
 ## Fixed Issues
 
