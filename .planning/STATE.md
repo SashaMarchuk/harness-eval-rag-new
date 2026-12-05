@@ -42,6 +42,7 @@ Last activity: 2026-12-06 — Phase 3 verification passed
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
+- Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
 
 ### Blockers/Concerns
 None.
