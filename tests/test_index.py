@@ -4,10 +4,14 @@ The requirement text lives in openspec/changes/add-search-core/specs/index/spec.
 """
 
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 from mnv.chunking import Chunk
 from mnv.index import (
+    IndexBuildError,
     build_index,
     collect_transcripts,
     index_folder,
@@ -177,3 +181,19 @@ def test_files_are_ordered_by_name(tmp_path):
     # "-" (0x2D) sorts before "." (0x2E), and "." before "0" (0x30); by stem a.txt would lead.
     assert [m["file"] for m in index["meetings"]] == ["a-b.txt", "a.txt", "a0.vtt"]
     assert [chunk["meeting_id"] for chunk in index["chunks"]] == ["a-b", "a", "a0"]
+
+
+def test_save_is_atomic(tmp_path, monkeypatch):
+    directory = tmp_path / "idx"
+    path = save_index(build_index([("a.txt", A)]), directory)
+    first = path.read_bytes()
+
+    def failing_replace(src, dst):
+        raise OSError("simulated failure")
+
+    monkeypatch.setattr(os, "replace", failing_replace)
+    with pytest.raises(IndexBuildError):
+        save_index(build_index([("a.txt", A), ("b.vtt", B)]), directory)
+
+    assert path.read_bytes() == first
+    assert sorted(os.listdir(directory)) == ["index.json"]

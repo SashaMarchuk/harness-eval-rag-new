@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from mnv.cli import main
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -152,3 +154,130 @@ def test_listing_order_does_not_change_output(tmp_path, monkeypatch):
         assert (folder / "index" / "index.json").read_bytes() == baseline
 
     assert sorted(set(calls)) == ["reversed", "rotated"]
+
+
+def enter_work(tmp_path: Path, monkeypatch) -> Path:
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    return work
+
+
+def make_folder(tmp_path: Path, name: str = "in") -> Path:
+    folder = tmp_path / name
+    folder.mkdir()
+    return folder
+
+
+def test_missing_folder_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+
+    assert main(["index", str(tmp_path / "nope")]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert "nope" in captured.err
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_folder_argument_that_is_a_file_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    not_a_folder = tmp_path / "t.txt"
+    not_a_folder.write_text("[00:00:01] Ann: Hello there\n", encoding="utf-8")
+
+    assert main(["index", str(not_a_folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_empty_folder_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    (folder / "notes.md").write_text("# Notes\n", encoding="utf-8")
+
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert "no .txt or .vtt" in captured.err
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_no_utterances_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    (folder / "t.txt").write_text("# Title only\n", encoding="utf-8")
+
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_duplicate_meeting_id_is_an_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    (folder / "a.txt").write_text("[00:00:01] Ann: Hello there\n", encoding="utf-8")
+    (folder / "a.vtt").write_text(
+        "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Cy>Hello from the vtt file\n",
+        encoding="utf-8",
+    )
+
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert "a.txt" in captured.err
+    assert "a.vtt" in captured.err
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_unreadable_file_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    (folder / "bad.txt").write_bytes(b"[00:00:01] Ann: caf\xff\n")
+
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert "bad.txt" in captured.err
+    assert "Ann" not in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_missing_subcommand_is_a_usage_error(tmp_path, monkeypatch, capsys):
+    enter_work(tmp_path, monkeypatch)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main([])
+    assert exc_info.value.code == 2
+    assert "usage: mnv" in capsys.readouterr().err
+
+
+def test_failed_build_keeps_existing_index(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    assert main(["index", str(DATA_DIR)]) == 0
+    before = (work / "index" / "index.json").read_bytes()
+    empty = make_folder(tmp_path, "empty")
+    capsys.readouterr()
+
+    assert main(["index", str(empty)]) == 1
+    assert capsys.readouterr().err.startswith("mnv: error:")
+    assert (work / "index" / "index.json").read_bytes() == before
+    assert sorted(os.listdir(work / "index")) == ["index.json"]
+
+
+def test_index_path_blocked_by_a_file_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    (work / "index").write_text("not a folder\n", encoding="utf-8")
+
+    assert main(["index", str(DATA_DIR)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("mnv: error:")
+    assert captured.out == ""
+    assert (work / "index").read_text(encoding="utf-8") == "not a folder\n"
