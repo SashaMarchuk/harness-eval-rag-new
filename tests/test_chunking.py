@@ -169,3 +169,55 @@ def test_blank_utterance_first_is_skipped():
     chunks = chunk_utterances([U("Ghost", 0, ""), U("A", 10, "hello")], "m")
 
     assert chunks == [Chunk("m", ["A"], 10, "hello")]
+
+
+@pytest.mark.parametrize(
+    "blank",
+    ["", " ", "   ", "\t\n", "\u00a0\u3000"],
+    ids=["empty", "space", "spaces", "tab_newline", "unicode_spaces"],
+)
+def test_blank_utterance_in_the_middle_adds_nothing(blank):
+    utterances = [U("A", 1, "one"), U("Ghost", 2, blank), U("B", 3, "two")]
+
+    chunks = chunk_utterances(utterances, "m")
+
+    assert chunks == [Chunk("m", ["A", "B"], 1, "one two")]
+
+
+def test_blank_utterance_last_adds_nothing():
+    chunks = chunk_utterances([U("A", 1, "one"), U("Ghost", 2, " ")], "m")
+
+    assert chunks == [Chunk("m", ["A"], 1, "one")]
+
+
+def test_all_blank_utterances_give_no_chunks():
+    utterances = [U("Ghost", 0, ""), U("Ghost", 5, "  "), U("Ghost", 9, "\n")]
+
+    assert chunk_utterances(utterances, "m") == []
+
+
+@pytest.mark.parametrize(
+    ("second", "expected"),
+    [
+        (
+            words(60),
+            [Chunk("m", ["A", "B"], 1, words(120))],
+        ),
+        (
+            words(61),
+            [Chunk("m", ["A"], 1, words(60)), Chunk("m", ["B"], 3, words(61))],
+        ),
+    ],
+    ids=["exactly_120", "121"],
+)
+def test_blank_utterance_does_not_shift_120_word_boundary(second, expected):
+    utterances = [U("A", 1, words(60)), U("Ghost", 2, "   "), U("B", 3, second)]
+
+    assert chunk_utterances(utterances, "m") == expected
+
+
+@pytest.mark.parametrize("text", ["ok", "?", "  ok  "], ids=["short", "punctuation", "padded"])
+def test_non_blank_utterance_is_chunked_unchanged(text):
+    chunks = chunk_utterances([U("A", 7, text)], "m")
+
+    assert chunks == [Chunk("m", ["A"], 7, text)]
