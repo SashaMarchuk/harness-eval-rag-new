@@ -12,4 +12,12 @@ Milestone v1.0 builds the search core: CI, transcript ingestion and chunking, a 
 
 ### 🚧 v1.0 Search core
 
-No phases yet.
+### Phase 2: Read .txt transcripts (ticket 2, ING-001)
+
+**Goal:** Read the plain-text transcripts in data/ into utterances with speaker, start seconds and text (ING-001)
+**Requirements**: ING-001
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 02-01-PLAN.md — Parse data/*.txt into utterances in src/mnv/ingest.py (tracer read_txt_dir → read_txt → parse_txt, then line rules, then directory and encoding rules), with 18 tests after the code-review fixes
