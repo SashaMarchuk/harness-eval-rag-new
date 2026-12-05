@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from mnv.chunking import Chunk, chunk_utterances
+from mnv.ingest import read_txt
 
 
 @dataclass(frozen=True)
@@ -221,3 +222,20 @@ def test_non_blank_utterance_is_chunked_unchanged(text):
     chunks = chunk_utterances([U("A", 7, text)], "m")
 
     assert chunks == [Chunk("m", ["A"], 7, text)]
+
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+
+# Runs the real reader on the real sample; the blank tests above use synthetic utterances.
+def test_weekly_sync_is_chunked():
+    path = DATA_DIR / "2026-11-03-weekly-sync.txt"
+
+    chunks = chunk_utterances(read_txt(path).utterances, path.stem)
+
+    assert chunks
+    for chunk in chunks:
+        assert chunk.meeting_id == "2026-11-03-weekly-sync"
+        assert len(chunk.speakers) >= 1
+        assert type(chunk.start_seconds) is int
+    assert [c.start_seconds for c in chunks] == [5, 181]
