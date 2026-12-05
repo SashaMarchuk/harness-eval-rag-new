@@ -99,3 +99,35 @@ def test_steps_run_in_order():
         assert text.count(marker) == 1, f"{marker!r} must occur exactly once"
     offsets = [text.index(marker) for marker in markers]
     assert offsets == sorted(offsets), f"steps are out of order: {markers} at {offsets}"
+
+
+def test_token_is_read_only():
+    text = _text()
+    lines = text.splitlines()
+    assert [line for line in lines if line.lstrip().startswith("permissions:")] == [
+        "permissions:"
+    ], "exactly one permissions: key, at column 0, is allowed"
+    entries = [line.strip() for line in _top_block(text, "permissions") if line.strip()]
+    assert entries == ["contents: read"], f"permissions must be only contents: read: {entries}"
+    assert not re.search(r":[ \t]*write[ \t]*$", text, re.MULTILINE), "no write value is allowed"
+
+    checkout = next(i for i, line in enumerate(lines) if "uses: actions/checkout@" in line)
+    step = []
+    for line in lines[checkout + 1 :]:
+        if re.match(r"^\s*-\s", line):
+            break
+        step.append(line.strip())
+    assert "persist-credentials: false" in step, "checkout must set persist-credentials: false"
+
+
+def test_only_pinned_first_party_actions():
+    uses = [
+        m.group(1).split("#", 1)[0].strip()
+        for m in re.finditer(r"^\s*(?:-\s+)?uses:\s*(.+)$", _text(), re.MULTILINE)
+    ]
+    assert len(uses) == 2, f"exactly two actions are allowed: {uses}"
+    names = {value.split("@", 1)[0] for value in uses}
+    assert names == {"actions/checkout", "astral-sh/setup-uv"}, f"unexpected actions: {names}"
+    for value in uses:
+        ref = value.split("@", 1)[1] if "@" in value else ""
+        assert re.fullmatch(r"[0-9a-f]{40}", ref), f"{value!r} must be pinned by a commit SHA"
