@@ -56,8 +56,8 @@ Plans:
 
 **Goal:** IDX-001 (Build and save a BM25 index) holds — see openspec/changes/add-search-core/specs/index/spec.md
 **Requirements**: IDX-001
-**Depends on:** Phase 2 (ING-001), Phase 3 (ING-003), ING-002 WebVTT reader (ticket #3, not yet on this branch)
-**Plans:** 3 plans
+**Depends on:** Phase 2 (ING-001), Phase 3 (ING-003), Phase 7 (ING-002 WebVTT reader, ticket #3, merged to main in PR #13)
+**Plans:** 3/3 plans executed
 
 Plans:
 **Wave 1**

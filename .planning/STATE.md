@@ -4,15 +4,15 @@ milestone: v1.0
 milestone_name: Search core
 current_phase: 8
 current_phase_name: "BM25 index and mnv index command (ticket #5, IDX-001)"
-status: executed
-stopped_at: Phase 8 plans 08-01..08-03 executed
+status: verified
+stopped_at: Phase 8 verified (08-VERIFICATION.md passed)
 last_updated: "2026-12-05T22:35:53.081Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 8 executed (3/3 plans), awaiting code review and verification
+last_activity_desc: Phase 8 verification passed
 state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
 progress:
   total_phases: 5
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 7
   completed_plans: 7
   percent: 100
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 8 (BM25 index and mnv index command (ticket #5, IDX-001)) — EXECUTED
+Phase: 8 (BM25 index and mnv index command (ticket #5, IDX-001)) — VERIFIED
 Plan: 3 of 3
-Status: Plans 08-01, 08-02, 08-03 executed; 106 tests pass, ruff clean; awaiting code review and verification
-Last activity: 2026-12-06 — Phase 8 executed
+Status: Phase verified (08-VERIFICATION.md passed) — ready to ship; 110 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 8 verification passed
 
 ## Accumulated Context
 
