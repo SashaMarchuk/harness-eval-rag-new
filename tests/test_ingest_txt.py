@@ -6,6 +6,8 @@ The requirement text lives in openspec/changes/add-search-core/specs/ingest/spec
 import time
 from pathlib import Path
 
+import pytest
+
 from mnv.ingest import Transcript, Utterance, parse_txt, read_txt, read_txt_dir
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -151,3 +153,38 @@ def test_long_line_without_colon_is_skipped():
 
     assert utterances == []
     assert elapsed < 1.0
+
+
+def test_dir_reads_only_txt(tmp_path):
+    (tmp_path / "b.txt").write_text("# B\n[00:00:02] Bea: Two.\n", encoding="utf-8")
+    (tmp_path / "a.txt").write_text("# A\n[00:00:01] Al: One.\n", encoding="utf-8")
+    for name in ["c.vtt", "notes.md", "NOTES.TXT"]:
+        (tmp_path / name).write_text("[00:00:03] Cy: Three.\n", encoding="utf-8")
+    nested = tmp_path / "x.txt"
+    nested.mkdir()
+    (nested / "inner.txt").write_text("[00:00:03] Cy: Three.\n", encoding="utf-8")
+
+    results = read_txt_dir(tmp_path)
+
+    assert [path.name for path, _ in results] == ["a.txt", "b.txt"]
+    assert all(isinstance(path, Path) for path, _ in results)
+    assert results[0][1] == Transcript("A", [Utterance("Al", 1, "One.")])
+
+
+def test_bom_is_stripped(tmp_path):
+    path = tmp_path / "bom.txt"
+    path.write_text("# Title\n[00:00:01] Anna: Hi.\n", encoding="utf-8-sig")
+
+    transcript = read_txt(path)
+
+    assert transcript.title == "Title"
+    assert transcript.utterances == [Utterance("Anna", 1, "Hi.")]
+
+
+def test_invalid_utf8_raises(tmp_path):
+    (tmp_path / "bad.txt").write_bytes(b"# Title\n[00:00:01] Anna: \xff\n")
+
+    with pytest.raises(UnicodeDecodeError):
+        read_txt(tmp_path / "bad.txt")
+    with pytest.raises(UnicodeDecodeError):
+        read_txt_dir(tmp_path)
