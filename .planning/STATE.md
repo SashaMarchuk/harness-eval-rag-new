@@ -11,11 +11,11 @@ last_activity: 2026-12-06
 last_activity_desc: Phase 3 verification passed
 state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
 progress:
-  total_phases: 4
-  completed_phases: 3
-  total_plans: 6
-  completed_plans: 3
-  percent: 50
+  total_phases: 5
+  completed_phases: 4
+  total_plans: 7
+  completed_plans: 4
+  percent: 57
 ---
 
 # Project State
@@ -38,10 +38,13 @@ Last activity: 2026-12-06 — Phase 3 verification passed
 - Phase 3: `chunk_utterances` takes `meeting_id` as a string (caller uses `Path(file).stem`); no path helper. Input is a structural `UtteranceLike` protocol, so the chunker does not import the readers.
 - Phase 3 Task 3 (A7): no merge or other cross-branch git write. The weekly-sync test is written only if `src/mnv/ingest.py` with the `.txt` reader is already on this branch; otherwise the SUMMARY records that, plus a read-only note on whether main has the file.
 - [Phase 3]: A7 weekly-sync test not added: .txt reader (src/mnv/ingest.py) absent on this branch and on main (3663c7f); follow-up needed once ticket #2 lands.
+- [Phase 07]: Fractional WebVTT cue starts are truncated to int; Utterance.start_seconds stays int
+- [Phase 07]: A cue without a voice tag gets speaker Unknown and is kept (ING-002 overrides ticket wording)
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
+- Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 
 ### Blockers/Concerns
@@ -54,6 +57,7 @@ None.
 | Phase 1 P01 | 5min | 3 tasks | 2 files |
 | Phase 02 P01 | 3 min | 3 tasks | 2 files |
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
+| Phase 07 P01 | 5min | 3 tasks | 2 files |
 
 ## Session
 
