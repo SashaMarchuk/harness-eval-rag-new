@@ -171,6 +171,24 @@ def test_dir_reads_only_txt(tmp_path):
     assert results[0][1] == Transcript("A", [Utterance("Al", 1, "One.")])
 
 
+def test_dir_ignores_non_txt_entries_without_checking_file_type(tmp_path, monkeypatch):
+    transcript_path = tmp_path / "meeting.txt"
+    transcript_path.write_text("[00:00:01] Anna: Hi.\n", encoding="utf-8")
+    ignored_path = tmp_path / "ignored.vtt"
+    ignored_path.touch()
+    original_is_file = Path.is_file
+
+    def is_file(path):
+        if path == ignored_path:
+            raise PermissionError(path)
+        return original_is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+
+    expected = Transcript(None, [Utterance("Anna", 1, "Hi.")])
+    assert read_txt_dir(tmp_path) == [(transcript_path, expected)]
+
+
 def test_bom_is_stripped(tmp_path):
     path = tmp_path / "bom.txt"
     path.write_text("# Title\n[00:00:01] Anna: Hi.\n", encoding="utf-8-sig")
