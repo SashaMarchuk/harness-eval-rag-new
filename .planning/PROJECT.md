@@ -1,0 +1,16 @@
+# Mini MN Vectorization
+
+## What this is
+A local, deterministic search over meeting transcripts. It reads `.txt` and `.vtt` transcripts, chunks them with speaker and time, builds a BM25 index and answers questions with citations. Milestone 1 is the search core with a command-line search. Milestone 2 adds a small FastAPI page.
+
+## Core value
+Find the exact moment in a meeting where something was said, with a citation.
+
+## Constraints
+- Python 3.11+, uv, pytest, ruff.
+- No API keys, no network calls, no embeddings.
+
+## Context
+Active OpenSpec change: openspec/changes/add-search-core
+
+Requirements live only in `openspec/` (see CLAUDE.md).

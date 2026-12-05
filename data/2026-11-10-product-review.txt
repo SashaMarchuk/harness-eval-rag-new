@@ -1,0 +1,10 @@
+# Product review — 2026-11-10
+[00:00:03] Lena: Let's review the search feature demo. Tom, go ahead.
+[00:00:15] Tom: Search now covers tickets and docs. Median latency is 180 milliseconds.
+[00:00:42] Lena: What about meeting notes? Sales asked for that twice.
+[00:00:55] Tom: Not yet. Meeting transcripts need speaker names and timestamps in the results.
+[00:01:20] Anna: Customers want to jump to the exact moment in the recording.
+[00:01:38] Tom: Then each result needs a citation: meeting, speaker and time.
+[00:02:05] Lena: Pricing page: the annual discount banner confused people. Support got 12 tickets.
+[00:02:30] Anna: We remove the banner and show the discount in the plan card instead.
+[00:02:52] Lena: Decision: remove the banner this week. Tom, add meeting search to the roadmap for December.

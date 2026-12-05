@@ -1,0 +1,4 @@
+schema: spec-driven
+context: |
+  Mini MN Vectorization: local, deterministic search over meeting transcripts (Python, BM25).
+  Implementation goes only through GSD; OpenSpec `apply` means build through GSD. Stop after propose for the owner's approval.

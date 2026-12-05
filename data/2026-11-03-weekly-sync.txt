@@ -1,0 +1,14 @@
+# Weekly sync — 2026-11-03
+[00:00:05] Anna: Morning everyone. Three items today: the onboarding flow, the billing bug and the Q4 hiring plan.
+[00:00:21] Marco: On onboarding, the new welcome email went out on Friday. Open rate is 41 percent so far.
+[00:00:48] Anna: Good. Any complaints about the verification link?
+[00:01:02] Marco: Two users said the link expired too fast. It is valid for 15 minutes now. I suggest 24 hours.
+[00:01:30] Priya: Security is fine with 24 hours if the link is single use.
+[00:01:44] Anna: Then let's do 24 hours, single use. Marco owns it.
+[00:02:10] Priya: Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.
+[00:02:35] Priya: Refunds were issued on Monday. The root cause was a retry in the payment webhook without an idempotency key.
+[00:03:01] Anna: Do we have a test for that now?
+[00:03:09] Priya: Yes, a regression test is merged, and the webhook stores the event id.
+[00:03:40] Anna: Hiring: we open two backend roles and one designer role in Q4.
+[00:04:02] Marco: The designer role should start before the redesign in January.
+[00:04:20] Anna: Agreed. Action items: Marco, link lifetime; Priya, billing post-mortem; me, hiring posts by Friday.

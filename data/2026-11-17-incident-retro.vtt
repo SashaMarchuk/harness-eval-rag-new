@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:04.000 --> 00:00:12.500
+<v Priya>This is the retro for the outage on November 15th. The API was down for 47 minutes.
+
+00:00:13.000 --> 00:00:24.000
+<v Omar>The database ran out of connections. A new batch job opened a connection per row.
+
+00:00:24.500 --> 00:00:33.000
+<v Priya>Why did the alert fire so late?
+
+00:00:33.500 --> 00:00:45.000
+<v Omar>The alert watched CPU, not the connection pool. We add a pool usage alert at 80 percent.
+
+00:00:46.000 --> 00:00:58.000
+<v Anna>Customers on the status page saw nothing for 20 minutes. We update the status page within 5 minutes next time.
+
+00:00:58.500 --> 00:01:10.000
+<v Priya>Action items: Omar fixes the batch job to reuse a pool, adds the alert. Anna owns the status page runbook.
