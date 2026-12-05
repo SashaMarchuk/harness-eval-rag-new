@@ -3,7 +3,10 @@
 The requirement text lives in openspec/changes/add-search-core/specs/ingest/spec.md.
 """
 
+import time
 from pathlib import Path
+
+import pytest
 
 from mnv.ingest import (
     UNKNOWN_SPEAKER,
@@ -350,3 +353,74 @@ def test_malformed_cue_skipped():
     )
 
     assert parse_vtt(vtt).utterances == [Utterance("G", 9, "valid")]
+
+
+# The inputs are crafted to catch a voice-tag regex that backtracks. "v_spaces" ends in "x"
+# because parse_vtt strips each line, so trailing spaces alone would vanish.
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "<v" + "." * 20000,
+        "<v" + " " * 30000 + "x",
+        "<v." + "a" * 20000 + " " * 20000 + "x",
+        "<v " * 10000,
+        "<a " * 20000,
+        "<" * 20000,
+        "&" * 20000,
+        "-->" * 10000,
+    ],
+    ids=[
+        "v_dots",
+        "v_spaces",
+        "v_class_spaces",
+        "v_repeated",
+        "a_repeated",
+        "lt_repeated",
+        "amp_repeated",
+        "arrow_repeated",
+    ],
+)
+def test_adversarial_lines_are_fast(payload):
+    vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + payload + "\n"
+
+    started = time.perf_counter()
+    utterances = parse_vtt(vtt).utterances
+    elapsed = time.perf_counter() - started
+
+    assert [(u.speaker, u.start_seconds) for u in utterances] == [("Unknown", 1)]
+    assert elapsed < 1.0
+
+
+def test_long_timing_lines_are_fast():
+    cases = [
+        (
+            "00:00:01.000" + " " * 20000 + "--> 00:00:02.000" + "\nhello\n",
+            [Utterance("Unknown", 1, "hello")],
+        ),
+        ("00:00:01.000" + " " * 20000 + "\nhello\n", []),
+        ("0" * 20000 + "\nhello\n", []),
+    ]
+    for vtt, expected in cases:
+        started = time.perf_counter()
+        utterances = parse_vtt(vtt).utterances
+        elapsed = time.perf_counter() - started
+
+        assert utterances == expected
+        assert elapsed < 1.0
+
+
+def test_bom_is_stripped(tmp_path):
+    # No WEBVTT header on purpose: with a header first, the BOM would sit in the skipped header
+    # block and the test would pass even without utf-8-sig.
+    path = tmp_path / "bom.vtt"
+    path.write_text("00:00:01.000 --> 00:00:02.000\n<v Anna>Hi.\n", encoding="utf-8-sig")
+
+    assert read_vtt(path) == Transcript(None, [Utterance("Anna", 1, "Hi.")])
+
+
+def test_invalid_utf8_raises(tmp_path):
+    path = tmp_path / "bad.vtt"
+    path.write_bytes(b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Anna>\xff\n")
+
+    with pytest.raises(UnicodeDecodeError):
+        read_vtt(path)
