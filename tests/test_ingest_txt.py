@@ -3,11 +3,29 @@
 The requirement text lives in openspec/changes/add-search-core/specs/ingest/spec.md.
 """
 
+import time
 from pathlib import Path
 
 from mnv.ingest import Transcript, Utterance, parse_txt, read_txt, read_txt_dir
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+# Built from explicit pieces so the trailing spaces on line 3 and the whitespace-only line 5
+# survive editors.
+SAMPLE = "\n".join(
+    [
+        "# Demo meeting — 2026-01-01",
+        "",
+        "[00:01:02] Marco: Note: the link is valid for 15 minutes." + "   ",
+        "this line is junk",
+        "   ",
+        "[00:00:05] Anna: Hello.",
+        "[bad] Nobody: skipped",
+        "[0:01:02] Short: one-digit hour is skipped",
+        "[00:00:09] no colon after the speaker",
+        "[01:02:03] Lena: Over an hour in.",
+    ]
+)
 
 
 def test_weekly_sync_scenario():
@@ -54,3 +72,82 @@ def test_data_dir_returns_utterances():
             assert isinstance(utterance.speaker, str) and utterance.speaker
             assert type(utterance.start_seconds) is int
             assert isinstance(utterance.text, str) and utterance.text
+
+
+def test_title_not_utterance():
+    transcript = parse_txt(SAMPLE)
+
+    assert transcript.title == "Demo meeting — 2026-01-01"
+    for utterance in transcript.utterances:
+        assert not utterance.speaker.startswith("#")
+        assert "Demo meeting" not in utterance.text
+
+
+def test_timestamp_and_speaker():
+    utterances = parse_txt(SAMPLE).utterances
+
+    assert utterances[0] == Utterance("Marco", 62, "Note: the link is valid for 15 minutes.")
+    assert utterances[-1].speaker == "Lena"
+    assert utterances[-1].start_seconds == 3723
+
+
+def test_non_matching_lines_skipped():
+    assert parse_txt(SAMPLE).utterances == [
+        Utterance("Marco", 62, "Note: the link is valid for 15 minutes."),
+        Utterance("Anna", 5, "Hello."),
+        Utterance("Lena", 3723, "Over an hour in."),
+    ]
+
+
+def test_file_order():
+    assert [u.start_seconds for u in parse_txt(SAMPLE).utterances] == [62, 5, 3723]
+
+
+def test_no_title():
+    first = parse_txt("[00:00:01] Anna: Hi.")
+    assert first.title is None
+    assert first.utterances == [Utterance("Anna", 1, "Hi.")]
+
+    late = parse_txt("\n# Late title\n[00:00:01] Anna: Hi.")
+    assert late.title is None
+    assert late.utterances == [Utterance("Anna", 1, "Hi.")]
+
+
+def test_later_hash_line_is_skipped():
+    transcript = parse_txt("# Title\n[00:00:01] Anna: Hi.\n# Not a title\n")
+
+    assert transcript.title == "Title"
+    assert transcript.utterances == [Utterance("Anna", 1, "Hi.")]
+
+
+def test_empty_speaker_or_text_skipped():
+    text = "\n".join(
+        [
+            "[00:00:05] Anna:",
+            "[00:00:05] Anna:" + " " * 4,
+            "[00:00:05] : hello",
+            "[00:00:05]    : hello",
+        ]
+    )
+
+    assert parse_txt(text).utterances == []
+
+
+def test_timestamp_not_range_checked():
+    assert parse_txt("[00:99:99] Anna: x").utterances[0].start_seconds == 6039
+
+
+def test_spacing_after_timestamp_is_lenient():
+    assert parse_txt("[00:01:02]Marco: x").utterances == [Utterance("Marco", 62, "x")]
+    assert parse_txt("[00:01:02]   Marco  :   x  ").utterances == [Utterance("Marco", 62, "x")]
+
+
+def test_long_line_without_colon_is_skipped():
+    line = "[00:00:01] " + " " * 2000 + "x"
+
+    started = time.perf_counter()
+    utterances = parse_txt(line).utterances
+    elapsed = time.perf_counter() - started
+
+    assert utterances == []
+    assert elapsed < 1.0
