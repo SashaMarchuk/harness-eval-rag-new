@@ -38,11 +38,16 @@ def chunk_utterances(utterances: Iterable[UtteranceLike], meeting_id: str) -> li
     in a chunk of its own. ``meeting_id`` is the transcript file name without extension,
     for example ``2026-11-03-weekly-sync``; the caller derives it, for example with
     ``pathlib.Path(file).stem``.
+
+    Utterances whose text is empty or only whitespace are skipped: they add no chunk,
+    speaker, start time or text.
     """
     chunks: list[Chunk] = []
     group: list[UtteranceLike] = []
     words = 0
     for utterance in utterances:
+        if not utterance.text.strip():
+            continue  # Empty or whitespace-only text adds no chunk, speaker or start time.
         count = len(utterance.text.split())
         if group and words + count > MAX_WORDS:
             chunks.append(_make_chunk(meeting_id, group))

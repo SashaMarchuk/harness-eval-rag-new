@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 7
-current_phase_name: Read .vtt transcripts (ticket 3, ING-002)
+current_phase: 9
+current_phase_name: "Chunking: skip utterances with empty text (ticket 7, ING-003)"
 status: verifying
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-12-05T21:21:15.756Z"
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-12-05T22:15:31.295Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 7 execution started
-state_head: 03918ba36cd8032b6913d6f68bd6583901b4bcac
+last_activity_desc: Phase 9 verification passed
+state_head: b83612e8f5f48e876fb48f47e20ec57546b4ccca
 progress:
-  total_phases: 4
-  completed_phases: 3
-  total_plans: 4
-  completed_plans: 4
-  percent: 75
+  total_phases: 5
+  completed_phases: 5
+  total_plans: 5
+  completed_plans: 5
+  percent: 100
 ---
 
 # Project State
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 7 (Read .vtt transcripts (ticket 3, ING-002)) — EXECUTING
+Phase: 9 (Chunking: skip utterances with empty text (ticket 7, ING-003)) — VERIFIED
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-06 — Phase 7 execution started
+Status: Phase verified (09-VERIFICATION.md passed) — ready to ship
+Last activity: 2026-12-06 — Phase 9 verification passed
 
 ## Accumulated Context
 
@@ -40,11 +40,13 @@ Last activity: 2026-12-06 — Phase 7 execution started
 - [Phase 3]: A7 weekly-sync test not added: .txt reader (src/mnv/ingest.py) absent on this branch and on main (3663c7f); follow-up needed once ticket #2 lands.
 - [Phase 07]: Fractional WebVTT cue starts are truncated to int; Utterance.start_seconds stays int
 - [Phase 07]: A cue without a voice tag gets speaker Unknown and is kept (ING-002 overrides ticket wording)
+- [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
+- Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 
 ### Blockers/Concerns
 None.
@@ -57,9 +59,10 @@ None.
 | Phase 02 P01 | 3 min | 3 tasks | 2 files |
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
+| Phase 9 P01 | 3 min | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-05T21:21:15.716Z
-**Stopped at:** Completed 07-01-PLAN.md
+**Last session:** 2026-12-05T22:15:31.251Z
+**Stopped at:** Completed 09-01-PLAN.md
 **Resume file:** None
