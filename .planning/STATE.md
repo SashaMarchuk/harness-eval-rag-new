@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 3
-current_phase_name: "Chunking (ticket #4, ING-003)"
+current_phase: 7
+current_phase_name: Read .vtt transcripts (ticket 3, ING-002)
 status: verifying
 stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-05T18:56:58.786Z"
+last_updated: "2026-12-05T21:15:26.728Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 3 verification passed
-state_head: 32bbf32a7baab3d5dc7b2ffeeaa1b0407381fd79
+state_head: 1be9fa567bc91202629aee717c0ed093de619508
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 3
-  total_plans: 3
+  total_plans: 4
   completed_plans: 3
-  percent: 100
+  percent: 75
 ---
 
 # Project State
@@ -23,7 +23,7 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 3 (Chunking (ticket #4, ING-003)) — VERIFIED
+Phase: 7 (Read .vtt transcripts (ticket 3, ING-002)) — READY TO EXECUTE
 Plan: 1 of 1
 Status: Phase verified (03-VERIFICATION.md passed) — ready to ship
 Last activity: 2026-12-06 — Phase 3 verification passed

@@ -47,7 +47,7 @@ Plans:
 **Goal:** ING-002 (Read WebVTT transcripts) holds — see openspec/changes/add-search-core/specs/ingest/spec.md
 **Requirements**: ING-002
 **Depends on:** Phase 2 (ING-001 .txt reader and the Utterance/Transcript types in src/mnv/ingest.py)
-**Plans:** 0 plans
+**Plans:** 1 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 7 to break down)
+- [ ] 07-01-PLAN.md — WebVTT reader `parse_vtt` / `read_vtt` in src/mnv/ingest.py with tests/test_ingest_vtt.py: tracer on the real sample (ticket checks 1, 2, 3, 5 and the spec scenario), then WebVTT rules A1-A6 and edge cases, then crafted-input timing, encoding and the phase gate (check 4)
