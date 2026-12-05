@@ -5,17 +5,17 @@ milestone_name: Search core
 current_phase: 3
 current_phase_name: "Chunking (ticket #4, ING-003)"
 status: verifying
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-05T18:56:58.786Z"
+stopped_at: Phase 8 context gathered
+last_updated: "2026-12-05T20:57:26.640Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 3 verification passed
-state_head: 32bbf32a7baab3d5dc7b2ffeeaa1b0407381fd79
+state_head: 06107d7de7d0b74bba4b7454c2a21516ee241ca9
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 3
   total_plans: 3
   completed_plans: 3
-  percent: 100
+  percent: 75
 ---
 
 # Project State
@@ -57,6 +57,6 @@ None.
 
 ## Session
 
-**Last session:** 2026-12-05T18:56:58.771Z
-**Stopped at:** Completed 03-01-PLAN.md
-**Resume file:** None
+**Last session:** 2026-12-05T20:57:26.548Z
+**Stopped at:** Phase 8 context gathered
+**Resume file:** .planning/phases/08-bm25-index-and-mnv-index-command-ticket-5-idx-001/08-CONTEXT.md
