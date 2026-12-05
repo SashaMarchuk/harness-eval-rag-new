@@ -57,10 +57,20 @@ Plans:
 **Goal:** IDX-001 (Build and save a BM25 index) holds — see openspec/changes/add-search-core/specs/index/spec.md
 **Requirements**: IDX-001
 **Depends on:** Phase 2 (ING-001), Phase 3 (ING-003), ING-002 WebVTT reader (ticket #3, not yet on this branch)
-**Plans:** 0 plans
+**Plans:** 3 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 8 to break down)
+**Wave 1**
+- [ ] 08-01-PLAN.md — D-01 gate (ING-002 reader on this branch, else blocked), then tracer: `src/mnv/index.py` + `src/mnv/cli.py`, `main(["index", "data"])` saves index/index.json with 3 meetings / 4 chunks
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 08-02-PLAN.md — Hand-computed BM25 statistics, tokenizer and file selection (checks 2, 6), then byte-identical, hash-seed, rebuild and listing-order determinism (checks 3, 4, 5)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 08-03-PLAN.md — Clear errors and safe overwrite (discretion), then the human-gated `pyproject.toml` `[project.scripts] mnv` entry with console-script tests (D-09)
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- uv run pytest and uv run ruff check . exit 0, and `test ! -e index` succeeds at the repository root afterwards
 
 ### Phase 9: Chunking: skip utterances with empty text (ticket 7, ING-003)
 

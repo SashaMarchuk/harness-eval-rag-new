@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 3
-current_phase_name: "Chunking (ticket #4, ING-003)"
+current_phase: 8
+current_phase_name: "BM25 index and mnv index command (ticket #5, IDX-001)"
 status: verifying
 stopped_at: Phase 8 context gathered
-last_updated: "2026-12-05T20:57:26.640Z"
+last_updated: "2026-12-05T22:35:53.081Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 3 verification passed
-state_head: 06107d7de7d0b74bba4b7454c2a21516ee241ca9
+state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 3
+  total_plans: 6
   completed_plans: 3
-  percent: 75
+  percent: 50
 ---
 
 # Project State
@@ -23,7 +23,7 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 3 (Chunking (ticket #4, ING-003)) — VERIFIED
+Phase: 8 (BM25 index and mnv index command (ticket #5, IDX-001)) — READY TO EXECUTE
 Plan: 1 of 1
 Status: Phase verified (03-VERIFICATION.md passed) — ready to ship
 Last activity: 2026-12-06 — Phase 3 verification passed
