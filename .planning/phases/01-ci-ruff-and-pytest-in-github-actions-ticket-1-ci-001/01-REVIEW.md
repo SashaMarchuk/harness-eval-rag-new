@@ -1,6 +1,6 @@
 ---
 phase: 01-ci-ruff-and-pytest-in-github-actions-ticket-1-ci-001
-reviewed: 2026-12-05T18:35:17Z
+reviewed: 2026-12-05T18:36:00Z
 depth: standard
 files_reviewed: 2
 files_reviewed_list:
@@ -8,31 +8,35 @@ files_reviewed_list:
   - tests/test_ci_workflow.py
 findings:
   critical: 0
-  warning: 2
+  warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 01 Code Review Report
 
 ## Summary
 
-Reviewed the CI workflow and its shape tests against CI-001.
+Re-reviewed the workflow and its shape tests after one fix iteration. Both initial findings are resolved. See [the fix report](01-REVIEW-FIX.md) for their dispositions.
 
 ## Narrative Findings (AI reviewer)
 
-### WR-01 Pytest is skipped after Ruff fails
+No open findings. The workflow has a main-only push trigger and an unfiltered pull request trigger. Pytest runs after lint failures when setup succeeded, and either check can fail the job. The shape tests rejected an inline PR filter, a missing Pytest condition, a missing sync ID, and shell suppression of Pytest failure.
 
-**File:** `.github/workflows/ci.yml:24-27`
-**Category:** logic
-**Issue:** GitHub Actions applies an implicit success check to Pytest. A failed Ruff step skips Pytest, even if dependency synchronization succeeded. [GitHub Actions status checks](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
-**Fix:** Run Pytest when synchronization succeeded and the run is active. Keep both checks fail-closed and assert the condition in the workflow test.
+## Local checks
 
-### WR-02 The pull request trigger test accepts inline filters
+- , All checks passed!, and ============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/sasha-marchuk/Work/harness-eval/repos/new/.harness/runs/20261205-175807-2386d4/worktrees/t1
+configfile: pyproject.toml
+testpaths: tests
+collected 8 items
 
-**File:** `tests/test_ci_workflow.py:30-34`
-**Category:** code quality
-**Issue:** The trigger helper accepts any text after the event key. An inline filter such as `pull_request: {branches: [main]}` therefore passes the empty-body assertion and excludes PRs to other branches.
-**Fix:** Require a bare event key when extracting a trigger block.
+tests/test_ci_workflow.py .......                                        [ 87%]
+tests/test_package.py .                                                  [100%]
+
+============================== 8 passed in 0.01s =============================== passed with Python 3.12.16 and eight passing tests.
+-  and  passed.
+- GitHub-hosted execution and execution under Python 3.11 remain unverified in this step.
