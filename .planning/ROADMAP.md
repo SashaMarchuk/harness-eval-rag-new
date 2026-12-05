@@ -27,7 +27,7 @@ Plans:
 **Goal:** Group utterances of one meeting into chunks that keep meeting id, speakers and start time (ticket #4)
 **Requirements**: ING-003
 **Depends on:** Nothing
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is already on this branch (A7)
+- [x] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is already on this branch (A7)
