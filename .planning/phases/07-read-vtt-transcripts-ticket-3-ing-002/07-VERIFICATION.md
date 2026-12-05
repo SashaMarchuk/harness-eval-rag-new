@@ -12,6 +12,15 @@ covered_files:
 covered_digest: "v4:sha256:242be5589ef1d96e7b18f8b3ee27acc030264586852b682ce71a26f75c6b311a"
 behavior_unverified: 0
 overrides_applied: 0
+overrides:
+  - must_have: "MUST NOT invent or carry over a speaker for a cue that has no voice tag: no reuse of the previous cue's speaker and no name guessed from a `Name:` prefix in the cue text; such a cue gets UNKNOWN_SPEAKER and keeps its text, so search citations never attribute words to a person the transcript does not name"
+    reason: "Explicit human acceptance (ticket 3, comment 14): tests/test_ingest_vtt.py::test_cue_without_voice_tag_is_unknown is accepted as the enforcing check for this prohibition."
+    accepted_by: "SashaMarchuk"
+    accepted_at: "2026-12-05"
+  - must_have: "MUST NOT send transcript content outside the process or add a third-party parser: parse_vtt and read_vtt use only the standard library (html, os, pathlib, re), make no network call, and pyproject.toml and uv.lock stay unchanged"
+    reason: "Explicit human acceptance (ticket 3, comment 14): the import list in src/mnv/ingest.py and the unchanged pyproject.toml and uv.lock, reviewed by hand, are accepted as enough."
+    accepted_by: "SashaMarchuk"
+    accepted_at: "2026-12-05"
 human_verification:
   - test: "Flagged prohibition 1 (test tier, no check descriptor): confirm that a cue without a voice tag never gets an invented or carried-over speaker."
     expected: "tests/test_ingest_vtt.py::test_cue_without_voice_tag_is_unknown passes (it did in this run) and you accept it as the enforcing check. Code: src/mnv/ingest.py:119 returns `speaker or UNKNOWN_SPEAKER`; the speaker comes only from VOICE_RE on the same cue (line 113)."
