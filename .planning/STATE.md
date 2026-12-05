@@ -11,10 +11,10 @@ last_activity: 2026-12-06
 last_activity_desc: Phase 8 verification passed
 state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 7
-  completed_plans: 7
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 8
+  completed_plans: 8
   percent: 100
 ---
 
@@ -40,12 +40,14 @@ Last activity: 2026-12-06 — Phase 8 verification passed
 - [Phase 3]: A7 weekly-sync test not added: .txt reader (src/mnv/ingest.py) absent on this branch and on main (3663c7f); follow-up needed once ticket #2 lands.
 - [Phase 07]: Fractional WebVTT cue starts are truncated to int; Utterance.start_seconds stays int
 - [Phase 07]: A cue without a voice tag gets speaker Unknown and is kept (ING-002 overrides ticket wording)
+- [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
+- Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 
 ### Blockers/Concerns
 None.
@@ -58,6 +60,7 @@ None.
 | Phase 02 P01 | 3 min | 3 tasks | 2 files |
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
+| Phase 9 P01 | 3 min | 3 tasks | 2 files |
 
 ## Session
 
