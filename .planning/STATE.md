@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 9
-current_phase_name: "Chunking: skip utterances with empty text (ticket 7, ING-003)"
-status: verifying
-stopped_at: Completed 09-01-PLAN.md
-last_updated: "2026-12-05T22:15:31.295Z"
+current_phase: 8
+current_phase_name: "BM25 index and mnv index command (ticket #5, IDX-001)"
+status: verified
+stopped_at: Phase 8 verified (08-VERIFICATION.md passed)
+last_updated: "2026-12-05T22:35:53.081Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 9 verification passed
-state_head: b83612e8f5f48e876fb48f47e20ec57546b4ccca
+last_activity_desc: Phase 8 verification passed
+state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 5
-  completed_plans: 5
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 8
+  completed_plans: 8
   percent: 100
 ---
 
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 9 (Chunking: skip utterances with empty text (ticket 7, ING-003)) — VERIFIED
-Plan: 1 of 1
-Status: Phase verified (09-VERIFICATION.md passed) — ready to ship
-Last activity: 2026-12-06 — Phase 9 verification passed
+Phase: 8 (BM25 index and mnv index command (ticket #5, IDX-001)) — VERIFIED
+Plan: 3 of 3
+Status: Phase verified (08-VERIFICATION.md passed) — ready to ship; 110 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 8 verification passed
 
 ## Accumulated Context
 
@@ -46,6 +46,7 @@ Last activity: 2026-12-06 — Phase 9 verification passed
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
+- Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 - Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 
 ### Blockers/Concerns
@@ -63,6 +64,6 @@ None.
 
 ## Session
 
-**Last session:** 2026-12-05T22:15:31.251Z
-**Stopped at:** Completed 09-01-PLAN.md
-**Resume file:** None
+**Last session:** 2026-12-05T20:57:26.548Z
+**Stopped at:** Phase 8 context gathered
+**Resume file:** .planning/phases/08-bm25-index-and-mnv-index-command-ticket-5-idx-001/08-CONTEXT.md

@@ -5,6 +5,9 @@ description = "Local search over meeting transcripts"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+mnv = "mnv.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 
