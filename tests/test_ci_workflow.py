@@ -76,3 +76,26 @@ def test_failures_are_not_swallowed():
     for line in text.splitlines():
         if re.match(r"^\s*(-\s+)?run:", line):
             assert "||" not in line, f"shell OR fallback hides a failure: {line!r}"
+
+
+def test_ruff_step_runs_ruff_check():
+    text = _text()
+    match = re.search(r"^[ \t]+run:[ \t]*uv run ruff check \.[ \t]*$", text, re.MULTILINE)
+    assert match, "no step runs exactly `uv run ruff check .`"
+    above = [line for line in text[: match.start()].splitlines() if line.strip()][-1]
+    assert above.strip() == "- name: Ruff", f"the Ruff run must follow '- name: Ruff': {above!r}"
+
+
+def test_steps_run_in_order():
+    text = _text()
+    markers = [
+        "actions/checkout@",
+        "astral-sh/setup-uv@",
+        "run: uv sync --locked",
+        "run: uv run ruff check .",
+        "run: uv run pytest",
+    ]
+    for marker in markers:
+        assert text.count(marker) == 1, f"{marker!r} must occur exactly once"
+    offsets = [text.index(marker) for marker in markers]
+    assert offsets == sorted(offsets), f"steps are out of order: {markers} at {offsets}"
