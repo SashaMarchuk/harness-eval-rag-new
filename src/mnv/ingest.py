@@ -52,5 +52,5 @@ def read_txt(path: str | os.PathLike[str]) -> Transcript:
 
 
 def read_txt_dir(directory: str | os.PathLike[str]) -> list[tuple[Path, Transcript]]:
-    paths = sorted(p for p in Path(directory).iterdir() if p.suffix == ".txt")
+    paths = sorted(p for p in Path(directory).iterdir() if p.is_file() and p.suffix == ".txt")
     return [(path, read_txt(path)) for path in paths]
