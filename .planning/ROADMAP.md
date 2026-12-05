@@ -27,7 +27,7 @@ Plans:
 **Goal:** Group utterances of one meeting into chunks that keep meeting id, speakers and start time (ticket #4)
 **Requirements**: ING-003
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 3 to break down)
+- [ ] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is on main (A7)
