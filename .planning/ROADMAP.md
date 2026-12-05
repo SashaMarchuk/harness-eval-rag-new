@@ -57,7 +57,7 @@ Plans:
 **Goal:** Chunking skips utterances whose text is empty or only whitespace, and the ING-003 scenario test runs on data/2026-11-03-weekly-sync.txt with the real .txt reader (ticket 7) — see openspec/changes/add-search-core/specs/ingest/spec.md
 **Requirements**: ING-003
 **Depends on:** Phase 3
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 9 to break down)
+- [ ] 09-01-PLAN.md — Skip empty/whitespace-only utterances in `chunk_utterances` (tracer, then blank-position/whitespace/boundary tests) and add `test_weekly_sync_is_chunked` on the real .txt reader (ticket 7 AC1-AC3)
