@@ -1,0 +1,78 @@
+"""Shape tests for the CI workflow (CI-001), kept in .github/workflows/ci.yml.
+
+The workflow is read as plain text with the standard library, so the tests need no
+YAML parser. The workflow must stay in the block style used in the file.
+"""
+
+import re
+from pathlib import Path
+
+WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
+
+
+def _text() -> str:
+    return WORKFLOW.read_text(encoding="utf-8")
+
+
+def _top_block(text: str, key: str) -> list[str]:
+    """Return the lines under a top-level key, up to the next column-0 line."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line == f"{key}:"), None)
+    assert start is not None, f"no top-level {key}: block"
+    block = []
+    for line in lines[start + 1 :]:
+        if line and not line[0].isspace():
+            break
+        block.append(line)
+    return block
+
+
+def _sub_block(block: list[str], key: str) -> list[str]:
+    """Return the lines under a 2-space-indented key inside a top-level block."""
+    pattern = re.compile(rf"^  {re.escape(key)}:")
+    start = next((i for i, line in enumerate(block) if pattern.match(line)), None)
+    assert start is not None, f"no {key}: key in block"
+    sub = []
+    for line in block[start + 1 :]:
+        if line.strip() and len(line) - len(line.lstrip(" ")) <= 2:
+            break
+        sub.append(line)
+    return sub
+
+
+def test_triggers_push_main_and_pull_request():
+    on_block = _top_block(_text(), "on")
+    keys = [m.group(1) for line in on_block if (m := re.match(r"^  ([A-Za-z_]+):", line))]
+    assert keys == ["push", "pull_request"], f"on: must have exactly push and pull_request: {keys}"
+
+    push = _sub_block(on_block, "push")
+    push_text = "\n".join(push)
+    assert re.search(r"^\s+branches:\s*\[\s*main\s*\]\s*$", push_text, re.MULTILINE), (
+        "push must be limited to branches: [main]"
+    )
+    for key in ("branches-ignore", "paths", "paths-ignore", "tags", "tags-ignore"):
+        assert not re.search(rf"^\s+{key}:", push_text, re.MULTILINE), f"push must not set {key}"
+
+    pull_request = [line for line in _sub_block(on_block, "pull_request") if line.strip()]
+    assert pull_request == [], f"pull_request must have no filter keys: {pull_request}"
+
+
+def test_pytest_step_runs_pytest():
+    text = _text()
+    match = re.search(r"^[ \t]+run:[ \t]*uv run pytest[ \t]*$", text, re.MULTILINE)
+    assert match, "no step runs exactly `uv run pytest`"
+    above = [line for line in text[: match.start()].splitlines() if line.strip()][-1]
+    assert above.strip() == "- name: Pytest", f"Pytest run must follow '- name: Pytest': {above!r}"
+
+
+def test_failures_are_not_swallowed():
+    text = _text()
+    assert not re.search(r"^\s*(-\s+)?continue-on-error:", text, re.MULTILINE), (
+        "continue-on-error would let a failed check pass"
+    )
+    assert not re.search(r"^\s*(-\s+)?if:", text, re.MULTILINE), (
+        "an if: condition could skip a check and leave the run green"
+    )
+    for line in text.splitlines():
+        if re.match(r"^\s*(-\s+)?run:", line):
+            assert "||" not in line, f"shell OR fallback hides a failure: {line!r}"
