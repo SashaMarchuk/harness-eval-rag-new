@@ -5,16 +5,16 @@ milestone_name: Search core
 current_phase: 9
 current_phase_name: "Chunking: skip utterances with empty text (ticket 7, ING-003)"
 status: verifying
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-05T22:10:42.654Z"
+stopped_at: Completed 09-01-PLAN.md
+last_updated: "2026-12-05T22:15:31.295Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 3 verification passed
-state_head: c7f5ac8f3f599969fdc1568762e9461992c18acc
+state_head: b83612e8f5f48e876fb48f47e20ec57546b4ccca
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 75
 ---
 
@@ -38,6 +38,7 @@ Last activity: 2026-12-06 — Phase 3 verification passed
 - Phase 3: `chunk_utterances` takes `meeting_id` as a string (caller uses `Path(file).stem`); no path helper. Input is a structural `UtteranceLike` protocol, so the chunker does not import the readers.
 - Phase 3 Task 3 (A7): no merge or other cross-branch git write. The weekly-sync test is written only if `src/mnv/ingest.py` with the `.txt` reader is already on this branch; otherwise the SUMMARY records that, plus a read-only note on whether main has the file.
 - [Phase 3]: A7 weekly-sync test not added: .txt reader (src/mnv/ingest.py) absent on this branch and on main (3663c7f); follow-up needed once ticket #2 lands.
+- [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -54,9 +55,10 @@ None.
 | Phase 1 P01 | 5min | 3 tasks | 2 files |
 | Phase 02 P01 | 3 min | 3 tasks | 2 files |
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
+| Phase 9 P01 | 3 min | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-05T18:56:58.771Z
-**Stopped at:** Completed 03-01-PLAN.md
+**Last session:** 2026-12-05T22:15:31.251Z
+**Stopped at:** Completed 09-01-PLAN.md
 **Resume file:** None
