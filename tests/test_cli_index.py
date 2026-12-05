@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from mnv import index
 from mnv.cli import main
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -247,6 +248,38 @@ def test_unreadable_file_is_a_clear_error(tmp_path, monkeypatch, capsys):
     assert "Ann" not in captured.err
     assert "Traceback" not in captured.err
     assert captured.out == ""
+    assert not (work / "index").exists()
+
+
+def test_unreadable_directory_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+
+    def deny_listing(path):
+        assert path == folder
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(Path, "iterdir", deny_listing)
+    assert main(["index", str(folder)]) == 1
+    assert "cannot list transcripts" in capsys.readouterr().err
+    assert not (work / "index").exists()
+
+
+def test_reader_value_error_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    transcript = folder / "broken.vtt"
+    transcript.touch()
+
+    def reject_transcript(path):
+        assert path == transcript
+        raise ValueError("private transcript excerpt")
+
+    monkeypatch.setattr(index, "read_transcript", reject_transcript)
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert "cannot read broken.vtt: invalid transcript data" in captured.err
+    assert "private transcript excerpt" not in captured.err
     assert not (work / "index").exists()
 
 

@@ -9,9 +9,10 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
-from mnv.ingest import read_txt, read_vtt
+from mnv.ingest import read_transcript
 
 K1 = 1.5
 B = 0.75
@@ -25,10 +26,7 @@ DEFAULT_INDEX_DIR = Path("index")
 # free text may hold non-English words, and an ASCII-only rule would drop them.
 TOKEN_RE = re.compile(r"[^\W_]+")
 
-READERS = {
-    ".txt": read_txt,
-    ".vtt": read_vtt,
-}
+TRANSCRIPT_SUFFIXES = {".txt", ".vtt"}
 
 
 class IndexBuildError(Exception):
@@ -41,7 +39,7 @@ def tokenize(text: str) -> list[str]:
 
 def collect_transcripts(folder: Path) -> list[Path]:
     """List the transcripts at the top level of ``folder``, sorted by file name."""
-    paths = [p for p in folder.iterdir() if p.suffix in READERS and p.is_file()]
+    paths = [p for p in folder.iterdir() if p.suffix in TRANSCRIPT_SUFFIXES and p.is_file()]
     return sorted(paths, key=lambda p: p.name)
 
 
@@ -90,20 +88,30 @@ def serialize(index: dict) -> bytes:
 
 
 def save_index(index: dict, directory: Path) -> Path:
-    """Write the index atomically: a fixed temp name in the same folder, then a swap."""
+    """Write the index atomically using a private staging file in the destination."""
+    try:
+        contents = serialize(index)
+    except (TypeError, ValueError) as exc:
+        raise IndexBuildError(f"cannot encode the index for {directory}") from exc
+
     target = directory / INDEX_FILE
-    temp = directory / (INDEX_FILE + ".tmp")
+    temp = None
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        temp.write_bytes(serialize(index))
+        with NamedTemporaryFile(dir=directory, prefix=f".{INDEX_FILE}.", delete=False) as staged:
+            temp = Path(staged.name)
+            staged.write(contents)
         os.replace(temp, target)
+        temp = None
     except OSError as exc:
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            # The temp path can be unusable, for example when the folder is a regular file.
-            pass
         raise IndexBuildError(f"cannot save the index in {directory}: {exc}") from exc
+    finally:
+        if temp is not None:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                # Preserve the original write or replace error if cleanup also fails.
+                pass
     return target
 
 
@@ -112,14 +120,16 @@ def index_folder(
 ) -> dict:
     """Read, chunk and index every transcript in ``folder``, then save the index.
 
-    Every expected failure raises IndexBuildError before anything is written, so a failed
-    build never changes an existing index. Messages name files and folders, never
-    transcript text.
+    Expected failures raise IndexBuildError. The saved index is replaced only after a
+    complete build, and error messages name files and folders without transcript text.
     """
     folder = Path(folder)
-    if not folder.is_dir():
-        raise IndexBuildError(f"not a folder: {folder}")
-    paths = collect_transcripts(folder)
+    try:
+        if not folder.is_dir():
+            raise IndexBuildError(f"not a folder: {folder}")
+        paths = collect_transcripts(folder)
+    except OSError as exc:
+        raise IndexBuildError(f"cannot list transcripts in {folder}: {exc}") from exc
     if not paths:
         raise IndexBuildError(f"no .txt or .vtt transcripts in {folder}")
 
@@ -136,9 +146,11 @@ def index_folder(
     collected = []
     for path in paths:
         try:
-            transcript = READERS[path.suffix](path)
-        except (OSError, UnicodeDecodeError) as exc:
+            transcript = read_transcript(path)
+        except OSError as exc:
             raise IndexBuildError(f"cannot read {path.name}: {exc}") from exc
+        except ValueError as exc:
+            raise IndexBuildError(f"cannot read {path.name}: invalid transcript data") from exc
         chunks = chunk_utterances(transcript.utterances, path.stem)
         # The bare file name keeps the bytes independent of how the folder was spelled.
         collected.append((path.name, chunks))

@@ -197,3 +197,31 @@ def test_save_is_atomic(tmp_path, monkeypatch):
 
     assert path.read_bytes() == first
     assert sorted(os.listdir(directory)) == ["index.json"]
+
+
+def test_overlapping_saves_use_separate_staging_files(tmp_path, monkeypatch):
+    first = build_index([("a.txt", A)])
+    second = build_index([("b.vtt", B)])
+    replace = os.replace
+    staged_paths = []
+
+    def interleaved_replace(src, dst):
+        staged_paths.append(src)
+        if len(staged_paths) == 1:
+            assert save_index(second, tmp_path).read_bytes() == serialize(second)
+            assert src.read_bytes() == serialize(first)
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", interleaved_replace)
+    assert save_index(first, tmp_path).read_bytes() == serialize(first)
+    assert len(set(staged_paths)) == 2
+    assert sorted(os.listdir(tmp_path)) == ["index.json"]
+
+
+def test_invalid_index_is_rejected_before_creating_output(tmp_path):
+    directory = tmp_path / "idx"
+
+    with pytest.raises(IndexBuildError, match="cannot encode the index"):
+        save_index({"invalid": float("nan")}, directory)
+
+    assert not directory.exists()
