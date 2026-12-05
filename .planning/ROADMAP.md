@@ -30,4 +30,4 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is on main (A7)
+- [ ] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is already on this branch (A7)
