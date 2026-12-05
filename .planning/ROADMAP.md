@@ -81,3 +81,13 @@ Plans:
 
 Plans:
 - [x] 09-01-PLAN.md — Skip empty/whitespace-only utterances in `chunk_utterances` (tracer, then blank-position/whitespace/boundary tests) and add `test_weekly_sync_is_chunked` on the real .txt reader (ticket 7 AC1-AC3)
+
+### Phase 10: Command-line search with citations (ticket 6, SRCH-001)
+
+**Goal:** SRCH-001 (Command-line search with citations) holds — see openspec/changes/add-search-core/specs/search/spec.md
+**Requirements**: SRCH-001
+**Depends on:** Phase 8 (IDX-001 BM25 index and `mnv index`, ticket #5), which needs Phases 2, 3, 7 and 9
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 10 to break down)
