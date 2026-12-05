@@ -121,3 +121,13 @@ def _cue_to_utterance(lines: list[str]) -> Utterance | None:
 
 def read_vtt(path: str | os.PathLike[str]) -> Transcript:
     return parse_vtt(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def read_transcript(path: str | os.PathLike[str]) -> Transcript:
+    """Read a .txt or .vtt transcript, chosen by the file suffix (case-sensitive)."""
+    suffix = Path(path).suffix
+    if suffix == ".txt":
+        return read_txt(path)
+    if suffix == ".vtt":
+        return read_vtt(path)
+    raise ValueError(f"unsupported transcript suffix {suffix!r}: expected .txt or .vtt")
