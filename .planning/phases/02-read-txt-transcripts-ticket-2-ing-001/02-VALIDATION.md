@@ -42,7 +42,9 @@ Filled in by the planner from `02-RESEARCH.md` § Validation Architecture (Phase
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 2-01-01 | 01 | 1 | ING-001 | — | N/A | unit + integration | `uv run pytest tests/test_ingest_txt.py -q` | ❌ W0 | ⬜ pending |
+| 2-01-01 | 01 | 1 | ING-001 | T-02-03 | Files decoded as `utf-8-sig`; decoding errors propagate | integration (real files in `data/`) — tracer | `uv run pytest tests/test_ingest_txt.py::test_weekly_sync_scenario tests/test_ingest_txt.py::test_marco_line_gives_62_seconds tests/test_ingest_txt.py::test_data_dir_returns_utterances -q` | ❌ W0 (created by this task) | ⬜ pending |
+| 2-01-02 | 01 | 1 | ING-001 | T-02-01 | Non-matching lines skipped without raising; linear-time `UTTERANCE_RE` (2,000-char line < 1.0 s) | unit (sample transcript) | `uv run pytest tests/test_ingest_txt.py -q` (10 named line-rule tests; node IDs in 02-01-PLAN.md Task 2 verify) | ✅ after 2-01-01 | ⬜ pending |
+| 2-01-03 | 01 | 1 | ING-001 | T-02-02, T-02-03 | Only direct `.txt` regular files read, no recursion; invalid UTF-8 raises | unit (`tmp_path`) + full suite | `uv run pytest -q` (3 named tests; node IDs in 02-01-PLAN.md Task 3 verify) | ✅ after 2-01-01 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -50,7 +52,7 @@ Filled in by the planner from `02-RESEARCH.md` § Validation Architecture (Phase
 
 ## Wave 0 Requirements
 
-- [ ] `tests/test_ingest_txt.py` — tests for ING-001 (all rows of the research test map)
+- [ ] `tests/test_ingest_txt.py` — tests for ING-001 (all rows of the research test map); created by task 2-01-01 (tracer), extended by 2-01-02 and 2-01-03
 - No framework install and no `conftest.py` needed.
 
 ---
