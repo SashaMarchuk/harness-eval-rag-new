@@ -45,5 +45,8 @@
     "orchestrator": "strong",
     "worker": "strong",
     "validator": "strong"
+  },
+  "gate": {
+    "use": "mini-mn"
   }
 }
