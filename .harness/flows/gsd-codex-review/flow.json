@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 2,
+  "name": "gsd-codex-review",
+  "description": "The default cycle run by the GSD (get-shit-done) flow system. Classification and shipping are harness steps before and after it; system.steps lists the steps GSD owns. GSD itself is linked, not shipped: it must be installed for each runtime that runs these steps. To add a step between GSD steps, copy this flow into an own flow with harness flow copy gsd <new-name>. Copied from the flow gsd as an own flow; GSD (get-shit-done) no longer owns these steps.",
+  "source": "own",
+  "steps": [
+    {
+      "id": "classify",
+      "title": "Classification",
+      "when": "always",
+      "prompt": "steps/classify.md"
+    },
+    {
+      "id": "grill",
+      "kind": "grilling",
+      "title": "Discussion (grilling)",
+      "when": "questions",
+      "prompt": "steps/grill.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Planning",
+      "when": "always",
+      "prompt": "steps/plan.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ]
+    },
+    {
+      "id": "execute",
+      "title": "Execution",
+      "when": "always",
+      "prompt": "steps/execute.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ]
+    },
+    {
+      "id": "code-review",
+      "title": "Code review",
+      "when": "always",
+      "prompt": "steps/code-review.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ],
+      "runtime": "codex"
+    },
+    {
+      "id": "verify",
+      "title": "Verification",
+      "when": "always",
+      "prompt": "steps/verify.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ]
+    },
+    {
+      "id": "ui-check",
+      "title": "UI check",
+      "when": "always",
+      "prompt": "steps/ui-check.md",
+      "skills": [
+        "gsd-phase",
+        "gsd-discuss-phase",
+        "gsd-plan-phase",
+        "gsd-execute-phase",
+        "gsd-code-review",
+        "gsd-ui-review"
+      ],
+      "agents": [
+        "gsd-verifier"
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Shipping",
+      "when": "always",
+      "prompt": "steps/ship.md"
+    }
+  ],
+  "copied_from": "gsd",
+  "install": {
+    "gsd-phase": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-discuss-phase": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-plan-phase": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-execute-phase": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-code-review": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-ui-review": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)",
+    "gsd-verifier": "npx @opengsd/gsd-core@latest (installs GSD for each runtime it supports; run it once per runtime that runs a GSD step)"
+  }
+}
