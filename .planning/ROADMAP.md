@@ -21,3 +21,13 @@ Milestone v1.0 builds the search core: CI, transcript ingestion and chunking, a 
 
 Plans:
 - [x] 02-01-PLAN.md — Parse data/*.txt into utterances in src/mnv/ingest.py (tracer read_txt_dir → read_txt → parse_txt, then line rules, then directory and encoding rules), with 18 tests after the code-review fixes
+
+### Phase 3: Chunking (ticket #4, ING-003)
+
+**Goal:** Group utterances of one meeting into chunks that keep meeting id, speakers and start time (ticket #4)
+**Requirements**: ING-003
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 3 to break down)

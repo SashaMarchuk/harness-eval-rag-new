@@ -37,6 +37,9 @@ Progress: [██████████] 100%
 - Requirements in OpenSpec; GSD plans and builds (see CLAUDE.md).
 - [Phase 02]: read_txt_dir returns list of (Path, Transcript) sorted by path; only line 1 can be the title; empty speaker/text lines skipped; .txt suffix case-sensitive; invalid UTF-8 raises
 
+### Roadmap Evolution
+- Phase 3 added: Chunking (ticket #4, ING-003)
+
 ### Blockers/Concerns
 None.
 

@@ -4,9 +4,9 @@
   "milestone": "v1.0 — Search core",
   "phases": [],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (ship)",
-    "reason": "Phase 1 of 1 · 100% · verified, ready to ship"
+    "command": "/gsd-discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-12-05T18:27:35.398Z"
+  "updated_at": "2026-12-05T18:29:39.428Z"
 }
