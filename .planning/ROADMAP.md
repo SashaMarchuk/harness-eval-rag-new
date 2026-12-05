@@ -19,7 +19,7 @@ No phases yet.
 **Goal:** Read the plain-text transcripts in data/ into utterances with speaker, start seconds and text (ING-001)
 **Requirements**: ING-001
 **Depends on:** Nothing
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 02-01-PLAN.md — Parse data/*.txt into utterances in src/mnv/ingest.py (tracer read_txt_dir → read_txt → parse_txt, then line rules, then directory and encoding rules), with 16 tests
+- [x] 02-01-PLAN.md — Parse data/*.txt into utterances in src/mnv/ingest.py (tracer read_txt_dir → read_txt → parse_txt, then line rules, then directory and encoding rules), with 16 tests
