@@ -91,25 +91,59 @@ def serialize(index: dict) -> bytes:
 
 def save_index(index: dict, directory: Path) -> Path:
     """Write the index atomically: a fixed temp name in the same folder, then a swap."""
-    directory.mkdir(parents=True, exist_ok=True)
     target = directory / INDEX_FILE
     temp = directory / (INDEX_FILE + ".tmp")
-    temp.write_bytes(serialize(index))
-    os.replace(temp, target)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        temp.write_bytes(serialize(index))
+        os.replace(temp, target)
+    except OSError as exc:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            # The temp path can be unusable, for example when the folder is a regular file.
+            pass
+        raise IndexBuildError(f"cannot save the index in {directory}: {exc}") from exc
     return target
 
 
 def index_folder(
     folder: str | os.PathLike[str], out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR
 ) -> dict:
-    """Read, chunk and index every transcript in ``folder``, then save the index."""
+    """Read, chunk and index every transcript in ``folder``, then save the index.
+
+    Every expected failure raises IndexBuildError before anything is written, so a failed
+    build never changes an existing index. Messages name files and folders, never
+    transcript text.
+    """
     folder = Path(folder)
+    if not folder.is_dir():
+        raise IndexBuildError(f"not a folder: {folder}")
+    paths = collect_transcripts(folder)
+    if not paths:
+        raise IndexBuildError(f"no .txt or .vtt transcripts in {folder}")
+
+    # The meeting id is the file name without extension (ING-003), so it must be unique.
+    seen: dict[str, str] = {}
+    for path in paths:
+        if path.stem in seen:
+            raise IndexBuildError(
+                f"two transcripts have the meeting id {path.stem}: "
+                f"{seen[path.stem]} and {path.name}"
+            )
+        seen[path.stem] = path.name
+
     collected = []
-    for path in collect_transcripts(folder):
-        transcript = READERS[path.suffix](path)
+    for path in paths:
+        try:
+            transcript = READERS[path.suffix](path)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise IndexBuildError(f"cannot read {path.name}: {exc}") from exc
         chunks = chunk_utterances(transcript.utterances, path.stem)
         # The bare file name keeps the bytes independent of how the folder was spelled.
         collected.append((path.name, chunks))
     index = build_index(collected)
+    if index["num_chunks"] == 0:
+        raise IndexBuildError(f"no utterances found in the transcripts in {folder}")
     save_index(index, Path(out_dir))
     return index
