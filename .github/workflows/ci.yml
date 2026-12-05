@@ -20,8 +20,10 @@ jobs:
         with:
           python-version: "3.11"
       - name: Sync dependencies
+        id: sync
         run: uv sync --locked
       - name: Ruff
         run: uv run ruff check .
       - name: Pytest
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: uv run pytest

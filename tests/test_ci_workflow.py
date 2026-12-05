@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
+PYTEST_CONDITION = "if: ${{ !cancelled() && steps.sync.outcome == 'success' }}"
 
 
 def _text() -> str:
@@ -29,9 +30,8 @@ def _top_block(text: str, key: str) -> list[str]:
 
 def _sub_block(block: list[str], key: str) -> list[str]:
     """Return the lines under a 2-space-indented key inside a top-level block."""
-    pattern = re.compile(rf"^  {re.escape(key)}:")
-    start = next((i for i, line in enumerate(block) if pattern.match(line)), None)
-    assert start is not None, f"no {key}: key in block"
+    start = next((i for i, line in enumerate(block) if line.rstrip() == f"  {key}:"), None)
+    assert start is not None, f"no bare {key}: key in block"
     sub = []
     for line in block[start + 1 :]:
         if line.strip() and len(line) - len(line.lstrip(" ")) <= 2:
@@ -59,10 +59,10 @@ def test_triggers_push_main_and_pull_request():
 
 def test_pytest_step_runs_pytest():
     text = _text()
-    match = re.search(r"^[ \t]+run:[ \t]*uv run pytest[ \t]*$", text, re.MULTILINE)
-    assert match, "no step runs exactly `uv run pytest`"
-    above = [line for line in text[: match.start()].splitlines() if line.strip()][-1]
-    assert above.strip() == "- name: Pytest", f"Pytest run must follow '- name: Pytest': {above!r}"
+    expected = f"      - name: Pytest\n        {PYTEST_CONDITION}\n        run: uv run pytest"
+    assert re.search(rf"^{re.escape(expected)}[ \t]*$", text, re.MULTILINE), (
+        "Pytest must run after a successful dependency sync, even if Ruff fails"
+    )
 
 
 def test_failures_are_not_swallowed():
@@ -70,8 +70,9 @@ def test_failures_are_not_swallowed():
     assert not re.search(r"^\s*(-\s+)?continue-on-error:", text, re.MULTILINE), (
         "continue-on-error would let a failed check pass"
     )
-    assert not re.search(r"^\s*(-\s+)?if:", text, re.MULTILINE), (
-        "an if: condition could skip a check and leave the run green"
+    conditions = [line.strip() for line in text.splitlines() if re.match(r"^\s*(-\s+)?if:", line)]
+    assert conditions == [PYTEST_CONDITION], (
+        "only Pytest may override the default success condition"
     )
     for line in text.splitlines():
         if re.match(r"^\s*(-\s+)?run:", line):
@@ -91,7 +92,7 @@ def test_steps_run_in_order():
     markers = [
         "actions/checkout@",
         "astral-sh/setup-uv@",
-        "run: uv sync --locked",
+        "      - name: Sync dependencies\n        id: sync\n        run: uv sync --locked",
         "run: uv run ruff check .",
         "run: uv run pytest",
     ]
