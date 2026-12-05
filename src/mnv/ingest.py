@@ -79,14 +79,14 @@ VOICE_RE = re.compile(r"<v(?:\.[^\s<>]*)?[ \t]([^<>]*)>")
 # class keeps each attempt short.
 TAG_RE = re.compile(r"</?[A-Za-z0-9][^<>]*>")
 
-_SKIPPED_BLOCKS = ("NOTE", "STYLE", "REGION")
-
 
 def parse_vtt(text: str) -> Transcript:
     utterances = []
     block: list[str] = []
-    for line in text.splitlines() + [""]:
-        if line.strip():
+    # WebVTT recognizes CRLF, CR and LF as line terminators.
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for line in lines + [""]:
+        if line.strip(" \t"):
             block.append(line)
             continue
         if block:
@@ -98,10 +98,9 @@ def parse_vtt(text: str) -> Transcript:
 
 
 def _cue_to_utterance(lines: list[str]) -> Utterance | None:
-    first = lines[0].strip()
-    for word in _SKIPPED_BLOCKS:
-        if first == word or first.startswith((word + " ", word + "\t")):
-            return None
+    first = lines[0].strip(" \t")
+    if first in ("NOTE", "STYLE", "REGION") or first.startswith(("NOTE ", "NOTE\t")):
+        return None
     for index, line in enumerate(lines):
         match = CUE_TIMING_RE.fullmatch(line.strip())
         if match is not None:

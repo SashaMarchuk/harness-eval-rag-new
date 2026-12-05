@@ -238,6 +238,16 @@ def test_whitespace_only_line_separates_cues():
         assert parse_vtt(vtt).utterances == [Utterance("A", 1, "one"), Utterance("B", 3, "two")]
 
 
+def test_cue_identifiers_can_start_with_style_or_region():
+    vtt = (
+        "WEBVTT\n\n"
+        "STYLE review\n00:00:01.000 --> 00:00:02.000\n<v A>one\n\n"
+        "REGION\tnotes\n00:00:03.000 --> 00:00:04.000\n<v B>two\n"
+    )
+
+    assert parse_vtt(vtt).utterances == [Utterance("A", 1, "one"), Utterance("B", 3, "two")]
+
+
 def test_several_voices_in_one_cue_give_one_utterance():
     vtt = "00:00:01.000 --> 00:00:02.000\n<v A>hi <v B>there\n"
 
@@ -320,6 +330,16 @@ def test_line_endings_crlf_and_cr():
     assert parse_vtt(ORDERED.replace("\n", "\r\n")) == expected
     assert parse_vtt(ORDERED.replace("\n", "\r")) == expected
     assert len(expected.utterances) == 3
+
+
+def test_unicode_separators_do_not_end_cue():
+    vtt = (
+        "WEBVTT\n\n"
+        "00:00:01.000 --> 00:00:02.000\n<v A>first\u2028\u2028second\n"
+        "\u2029\nthird\n"
+    )
+
+    assert parse_vtt(vtt).utterances == [Utterance("A", 1, "first second third")]
 
 
 def test_adjacent_cues_stay_separate():
