@@ -51,3 +51,13 @@ Plans:
 
 Plans:
 - [x] 07-01-PLAN.md — WebVTT reader `parse_vtt` / `read_vtt` in src/mnv/ingest.py with tests/test_ingest_vtt.py: tracer on the real sample (ticket checks 1, 2, 3, 5 and the spec scenario), then WebVTT rules A1-A6 and edge cases, then crafted-input timing, encoding and the phase gate (check 4)
+
+### Phase 9: Chunking: skip utterances with empty text (ticket 7, ING-003)
+
+**Goal:** Chunking skips utterances whose text is empty or only whitespace, and the ING-003 scenario test runs on data/2026-11-03-weekly-sync.txt with the real .txt reader (ticket 7) — see openspec/changes/add-search-core/specs/ingest/spec.md
+**Requirements**: ING-003
+**Depends on:** Phase 3
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 9 to break down)
