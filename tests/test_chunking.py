@@ -10,7 +10,7 @@ from mnv.chunking import Chunk, chunk_utterances
 class U:
     # Stands in for the reader's utterance (ticket #4 decision 3: build utterances in the test).
     speaker: str
-    start_seconds: int
+    start_seconds: int | float
     text: str
 
 
@@ -158,8 +158,8 @@ def test_speakers_computed_per_chunk():
 
 
 def test_start_seconds_is_first_utterance_start():
-    utterances = [U("A", 30, words(10)), U("B", 10, words(10)), U("C", 50, words(110))]
+    utterances = [U("A", 30.5, words(10)), U("B", 10, words(10)), U("C", 50, words(110))]
 
     chunks = chunk_utterances(utterances, "m")
 
-    assert [c.start_seconds for c in chunks] == [30, 50]
+    assert [c.start_seconds for c in chunks] == [30.5, 50]

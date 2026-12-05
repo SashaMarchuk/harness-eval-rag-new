@@ -17,7 +17,7 @@ class UtteranceLike(Protocol):
     def speaker(self) -> str: ...
 
     @property
-    def start_seconds(self) -> int: ...
+    def start_seconds(self) -> int | float: ...
 
     @property
     def text(self) -> str: ...
@@ -27,7 +27,7 @@ class UtteranceLike(Protocol):
 class Chunk:
     meeting_id: str
     speakers: list[str]
-    start_seconds: int
+    start_seconds: int | float
     text: str
 
 
