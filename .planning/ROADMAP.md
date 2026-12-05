@@ -13,3 +13,13 @@ Milestone v1.0 builds the search core: CI, transcript ingestion and chunking, a 
 ### 🚧 v1.0 Search core
 
 No phases yet.
+
+### Phase 2: Read .txt transcripts (ticket 2, ING-001)
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 2 to break down)
