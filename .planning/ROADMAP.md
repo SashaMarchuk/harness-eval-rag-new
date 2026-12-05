@@ -16,8 +16,8 @@ No phases yet.
 
 ### Phase 2: Read .txt transcripts (ticket 2, ING-001)
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Read the plain-text transcripts in data/ into utterances with speaker, start seconds and text (ING-001)
+**Requirements**: ING-001
 **Depends on:** Nothing
 **Plans:** 0 plans
 
