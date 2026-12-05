@@ -163,3 +163,9 @@ def test_start_seconds_is_first_utterance_start():
     chunks = chunk_utterances(utterances, "m")
 
     assert [c.start_seconds for c in chunks] == [30.5, 50]
+
+
+def test_blank_utterance_first_is_skipped():
+    chunks = chunk_utterances([U("Ghost", 0, ""), U("A", 10, "hello")], "m")
+
+    assert chunks == [Chunk("m", ["A"], 10, "hello")]
