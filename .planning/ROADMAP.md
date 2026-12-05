@@ -52,6 +52,16 @@ Plans:
 Plans:
 - [x] 07-01-PLAN.md — WebVTT reader `parse_vtt` / `read_vtt` in src/mnv/ingest.py with tests/test_ingest_vtt.py: tracer on the real sample (ticket checks 1, 2, 3, 5 and the spec scenario), then WebVTT rules A1-A6 and edge cases, then crafted-input timing, encoding and the phase gate (check 4)
 
+### Phase 8: BM25 index and mnv index command (ticket #5, IDX-001)
+
+**Goal:** IDX-001 (Build and save a BM25 index) holds — see openspec/changes/add-search-core/specs/index/spec.md
+**Requirements**: IDX-001
+**Depends on:** Phase 2 (ING-001), Phase 3 (ING-003), ING-002 WebVTT reader (ticket #3, not yet on this branch)
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 8 to break down)
+
 ### Phase 9: Chunking: skip utterances with empty text (ticket 7, ING-003)
 
 **Goal:** Chunking skips utterances whose text is empty or only whitespace, and the ING-003 scenario test runs on data/2026-11-03-weekly-sync.txt with the real .txt reader (ticket 7) — see openspec/changes/add-search-core/specs/ingest/spec.md
