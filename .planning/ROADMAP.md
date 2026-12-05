@@ -12,6 +12,16 @@ Milestone v1.0 builds the search core: CI, transcript ingestion and chunking, a 
 
 ### 🚧 v1.0 Search core
 
+### Phase 1: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
+
+**Goal:** CI-001 (Lint and tests on every push and pull request) holds in GitHub Actions — see openspec/changes/add-search-core/specs/ci/spec.md
+**Requirements**: CI-001
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 01-01-PLAN.md — GitHub Actions workflow `CI` (ruff + pytest) with standard-library workflow-shape tests, local negative proofs and live-check hand-off
+
 ### Phase 2: Read .txt transcripts (ticket 2, ING-001)
 
 **Goal:** Read the plain-text transcripts in data/ into utterances with speaker, start seconds and text (ING-001)
