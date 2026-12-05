@@ -39,8 +39,11 @@ def parse_txt(text: str) -> Transcript:
         if match is None:
             continue
         hours, minutes, seconds, speaker, body = match.groups()
+        speaker, body = speaker.strip(), body.strip()
+        if not speaker or not body:
+            continue
         start_seconds = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
-        utterances.append(Utterance(speaker.strip(), start_seconds, body.strip()))
+        utterances.append(Utterance(speaker, start_seconds, body))
     return Transcript(title, utterances)
 
 
