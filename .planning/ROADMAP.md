@@ -12,6 +12,16 @@ Milestone v1.0 builds the search core: CI, transcript ingestion and chunking, a 
 
 ### 🚧 v1.0 Search core
 
+### Phase 1: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
+
+**Goal:** [To be planned]
+**Requirements**: CI-001
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 1 to break down)
+
 ### Phase 2: Read .txt transcripts (ticket 2, ING-001)
 
 **Goal:** Read the plain-text transcripts in data/ into utterances with speaker, start seconds and text (ING-001)
