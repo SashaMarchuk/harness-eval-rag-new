@@ -163,3 +163,17 @@ def test_only_top_level_lowercase_suffixes(tmp_path):
     index = index_folder(folder, tmp_path / "out")
     assert [m["file"] for m in index["meetings"]] == ["a.txt", "b.vtt"]
     assert [m["chunks"] for m in index["meetings"]] == [1, 1]
+
+
+def test_files_are_ordered_by_name(tmp_path):
+    folder = tmp_path / "in"
+    folder.mkdir()
+    write_txt(folder / "a.txt", ["[00:00:01] Ann: Plain name"])
+    write_txt(folder / "a-b.txt", ["[00:00:01] Bo: Hyphen name"])
+    write_vtt(folder / "a0.vtt", "Cy", "Digit name")
+
+    index = index_folder(folder, tmp_path / "out")
+
+    # "-" (0x2D) sorts before "." (0x2E), and "." before "0" (0x30); by stem a.txt would lead.
+    assert [m["file"] for m in index["meetings"]] == ["a-b.txt", "a.txt", "a0.vtt"]
+    assert [chunk["meeting_id"] for chunk in index["chunks"]] == ["a-b", "a", "a0"]
