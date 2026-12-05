@@ -13,7 +13,7 @@ status: all_fixed
 
 ## Fixed Issues
 
-### WR-01 Unicode separators can end a cue early
+### WR-01: Unicode separators can end a cue early
 
 **Commit** `96bf738`
 
@@ -21,7 +21,7 @@ The parser splits on CRLF, LF, and CR. Unicode separators inside a cue
 no longer truncate the cue. The regression test covers both consecutive
 Unicode separators and a Unicode separator on its own payload line.
 
-### WR-02 Metadata prefix matching skips valid cue identifiers
+### WR-02: Metadata prefix matching skips valid cue identifiers
 
 **Commit** `96bf738`
 
