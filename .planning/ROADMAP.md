@@ -61,13 +61,13 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 08-01-PLAN.md — D-01 gate (ING-002 reader on this branch, else blocked), then tracer: `src/mnv/index.py` + `src/mnv/cli.py`, `main(["index", "data"])` saves index/index.json with 3 meetings / 4 chunks
+- [x] 08-01-PLAN.md — D-01 gate (ING-002 reader on this branch, else blocked), then tracer: `src/mnv/index.py` + `src/mnv/cli.py`, `main(["index", "data"])` saves index/index.json with 3 meetings / 4 chunks
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 08-02-PLAN.md — Hand-computed BM25 statistics, tokenizer and file selection (checks 2, 6), then byte-identical, hash-seed, rebuild and listing-order determinism (checks 3, 4, 5)
+- [x] 08-02-PLAN.md — Hand-computed BM25 statistics, tokenizer and file selection (checks 2, 6), then byte-identical, hash-seed, rebuild and listing-order determinism (checks 3, 4, 5)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 08-03-PLAN.md — Clear errors and safe overwrite (discretion), then the human-gated `pyproject.toml` `[project.scripts] mnv` entry with console-script tests (D-09)
+- [x] 08-03-PLAN.md — Clear errors and safe overwrite (discretion), then the human-gated `pyproject.toml` `[project.scripts] mnv` entry with console-script tests (D-09)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - uv run pytest and uv run ruff check . exit 0, and `test ! -e index` succeeds at the repository root afterwards
