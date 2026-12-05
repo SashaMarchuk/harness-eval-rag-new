@@ -418,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"saved: {DEFAULT_INDEX_DIR / INDEX_FILE}")
     return 0
 ```
-Output wording is free (CONTEXT does not fix it); labelled lines avoid "1 meetings" plural logic and are easy to assert with a regex. `pyproject.toml` addition (human-gated path, D-09): 
+Output wording is free (CONTEXT does not fix it); labelled lines avoid "1 meetings" plural logic and are easy to assert with a regex. `pyproject.toml` addition (human-gated path, D-09):
 ```toml
 [project.scripts]
 mnv = "mnv.cli:main"

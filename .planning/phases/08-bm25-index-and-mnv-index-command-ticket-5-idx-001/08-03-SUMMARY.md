@@ -180,7 +180,7 @@ completed: 2026-12-05
 @@ -5,6 +5,9 @@ description = "Local search over meeting transcripts"
  requires-python = ">=3.11"
  dependencies = []
- 
+
 +[project.scripts]
 +mnv = "mnv.cli:main"
 +
