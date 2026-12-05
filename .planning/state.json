@@ -5,8 +5,8 @@
   "phases": [],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (ship)",
-    "reason": "Phase 1 of 1 · 100% · verified, ready to ship"
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 1 of 1 · 0% · ready to verify"
   },
-  "updated_at": "2026-12-05T18:27:35.398Z"
+  "updated_at": "2026-12-05T18:56:58.112Z"
 }
