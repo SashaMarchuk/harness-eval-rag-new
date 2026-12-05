@@ -41,3 +41,13 @@ Plans:
 
 Plans:
 - [x] 03-01-PLAN.md — Chunker `src/mnv/chunking.py` with ING-003 tests: tracer, grouping/metadata rules (A1-A6), weekly-sync check if the .txt reader is already on this branch (A7)
+
+### Phase 7: Read .vtt transcripts (ticket 3, ING-002)
+
+**Goal:** ING-002 (Read WebVTT transcripts) holds — see openspec/changes/add-search-core/specs/ingest/spec.md
+**Requirements**: ING-002
+**Depends on:** Phase 2 (ING-001 .txt reader and the Utterance/Transcript types in src/mnv/ingest.py)
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 07-01-PLAN.md — WebVTT reader `parse_vtt` / `read_vtt` in src/mnv/ingest.py with tests/test_ingest_vtt.py: tracer on the real sample (ticket checks 1, 2, 3, 5 and the spec scenario), then WebVTT rules A1-A6 and edge cases, then crafted-input timing, encoding and the phase gate (check 4)
