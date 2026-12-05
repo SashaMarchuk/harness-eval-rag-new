@@ -1,6 +1,6 @@
 ---
 phase: 02-read-txt-transcripts-ticket-2-ing-001
-reviewed: 2026-12-05T19:42:17Z
+reviewed: 2026-12-05T19:44:11Z
 depth: standard
 files_reviewed: 2
 files_reviewed_list:
@@ -8,27 +8,23 @@ files_reviewed_list:
   - tests/test_ingest_txt.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 02 Code Review Report
 
 ## Summary
 
-Reviewed the transcript parser and its tests against ING-001 and the phase plan. The directory reader can abort when inspecting an entry it should ignore.
+Re-reviewed the transcript parser and its tests against ING-001 and the phase plan after fix `6e08049`.
 
 ## Narrative Findings (AI reviewer)
 
-### WR-01: An unrelated directory entry can abort transcript ingestion
+No open findings.
 
-**Severity** — WARNING
+## Resolved Finding
 
-**File:** `src/mnv/ingest.py:55`
-
-**Issue:** The filter calls `Path.is_file()` before checking the suffix. On Python 3.12, a `.vtt` symlink pointing into a directory without search permission raises `PermissionError` during that check, so the reader fails even when there is a readable `.txt` transcript beside it. Reproduced with a synthetic directory containing `ok.txt` and `ignored.vtt`.
-
-**Fix:** Check `p.suffix == ".txt"` before `p.is_file()`. Add a regression test that makes the file-type check fail for a non-`.txt` entry so the test is independent of runtime permission handling.
+WR-01 is fixed. `read_txt_dir` checks the suffix before querying the file type. The regression test forces a `PermissionError` if an ignored entry reaches `Path.is_file()`. The original Python 3.12 reproduction now returns the readable `.txt` transcript and skips the `.vtt` symlink.
