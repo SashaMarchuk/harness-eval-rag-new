@@ -57,7 +57,7 @@ Plans:
 **Goal:** A person can search the transcripts from an HTML page at `/` in the existing FastAPI app and see cited results or a clear message when nothing matches. Requirement: WEB-001 (text in openspec/changes/add-web-ui/specs/web/spec.md).
 **Requirements**: WEB-001
 **Depends on:** Phase 11
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 14-01-PLAN.md — Tracer: form at / submits `status page` and lists the incident retro (shared search helper with /api/search); then fields, `No matches found.`, five results, escaping, no links; blank query plain page and 503 page for a missing or damaged index
+- [x] 14-01-PLAN.md — Tracer: form at / submits `status page` and lists the incident retro (shared search helper with /api/search); then fields, `No matches found.`, five results, escaping, no links; blank query plain page and 503 page for a missing or damaged index
