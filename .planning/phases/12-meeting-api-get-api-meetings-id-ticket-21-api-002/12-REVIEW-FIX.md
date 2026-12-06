@@ -15,9 +15,9 @@ status: all_fixed
 
 ### WR-01: Invalid index data bypasses the 503 response
 
-**Files modified:** `src/mnv/api.py`, `tests/test_api_meeting.py`  
-**Commit:** `9ff529d`  
-**Applied fix:** Validate the collections and field types read by the endpoint. Malformed data in those fields now returns the existing 503 body.
+- **Files modified** `src/mnv/api.py`, `tests/test_api_meeting.py`
+- **Commit** `9ff529d`
+- **Applied fix** Validate the collections and field types read by the endpoint. Malformed data in those fields now returns the existing 503 body.
 
 Five regression cases covered a meeting list stored as an object, a numeric meeting ID, a numeric title, utterances stored as an object, and a timestamp stored as a string. All five reproduced the issue before the fix and passed afterward.
 
