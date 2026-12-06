@@ -3,6 +3,7 @@
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -140,3 +141,31 @@ def test_index_unavailable_returns_503(tmp_path, contents):
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
     assert "Errno" not in response.text
     assert str(tmp_path) not in response.text
+
+
+@pytest.mark.parametrize(
+    "meetings",
+    [
+        {},
+        [{"meeting_id": 1, "title": "Meeting", "utterances": []}],
+        [{"meeting_id": "x", "title": 7, "utterances": []}],
+        [{"meeting_id": "x", "title": "Meeting", "utterances": {}}],
+        [
+            {
+                "meeting_id": "x",
+                "title": "Meeting",
+                "utterances": [{"speaker": "Ann", "start_seconds": "1", "text": "Hello"}],
+            }
+        ],
+    ],
+    ids=["meeting-object", "invalid-id", "invalid-title", "utterance-object", "string-seconds"],
+)
+def test_index_with_invalid_field_types_returns_503(tmp_path, meetings):
+    (tmp_path / "index.json").write_text(
+        json.dumps({"version": 2, "meetings": meetings}), encoding="utf-8"
+    )
+
+    response = TestClient(create_app(tmp_path)).get("/api/meetings/x")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
