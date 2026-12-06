@@ -51,3 +51,13 @@ Plans:
 Plans:
 - [x] 13-01-PLAN.md — Tracer: GET /api/search end to end (fastapi added), titles stored in the index (format 2), six fields, old index gives 503
 - [x] 13-02-PLAN.md — 503 for a missing or damaged index, 400 for bad q, k limits results (1 to 20) with search(limit)
+
+### Phase 14: Search page (ticket 22, WEB-001)
+
+**Goal:** [To be planned]
+**Requirements**: WEB-001
+**Depends on:** Phase 11
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 14 to break down)
