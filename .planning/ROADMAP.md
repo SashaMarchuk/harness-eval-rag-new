@@ -96,7 +96,7 @@ Plans:
 
 **Goal:** `mnv search` prints no C0/C1 control characters from transcripts in the snippet, speaker and meeting id; nothing else in SRCH-001 changes (ticket 16, follow-up from ticket 6 review IN-02) — see openspec/changes/add-search-core/specs/search/spec.md
 **Requirements**: SRCH-001
-**Depends on:** Phase 10 (SRCH-001 `mnv search`, ticket 6, branch harness/20261205-234912-2136b5/t6, not yet on main)
+**Depends on:** Phase 10 (SRCH-001 `mnv search`, ticket 6, merged to main in PR #17)
 **Plans:** 1/1 plans executed
 
 Plans:
