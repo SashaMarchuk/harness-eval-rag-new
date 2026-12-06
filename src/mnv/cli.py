@@ -4,7 +4,7 @@ Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search).
 
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
-openspec/changes/add-web-ui/specs/.
+openspec/specs/.
 """
 
 import argparse

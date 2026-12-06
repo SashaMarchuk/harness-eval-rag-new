@@ -1,6 +1,6 @@
 """Tests for API-001: the search endpoint.
 
-The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+The requirement text lives in openspec/specs/api/spec.md.
 """
 
 import json

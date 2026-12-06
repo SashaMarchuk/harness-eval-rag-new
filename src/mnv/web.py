@@ -1,7 +1,7 @@
 """HTML pages for the web UI: the search page (WEB-001), the meeting page (WEB-002) and the
 link that opens a meeting at a cited utterance (WEB-003).
 
-The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
+The requirement text lives in openspec/specs/web/spec.md.
 register_search_page and register_meeting_page add the page routes to the one app that
 mnv.api.create_app builds; the index lookups they call come from mnv.api.
 """

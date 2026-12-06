@@ -1,6 +1,6 @@
 """Tests for PRC-001: the PR media check in .github/scripts/check_pr_media.py.
 
-The requirement text lives in openspec/changes/add-web-ui/specs/contributing/spec.md.
+The requirement text lives in openspec/specs/contributing/spec.md.
 """
 
 import importlib.util

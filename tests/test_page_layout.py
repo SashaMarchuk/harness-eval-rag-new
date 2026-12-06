@@ -1,7 +1,7 @@
 """Layout proof for ticket 28: the code of the HTML pages lives where the PRC-001 media check
 looks for UI changes, and the JSON routes do not.
 
-The requirement text lives in openspec/changes/add-web-ui/specs/contributing/spec.md.
+The requirement text lives in openspec/specs/contributing/spec.md.
 """
 
 import importlib.util

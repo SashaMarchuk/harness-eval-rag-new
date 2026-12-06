@@ -1,6 +1,6 @@
 """Tests for mnv serve (ticket 29): the command runs the existing web app with uvicorn.
 
-The pages and API it serves are specified in openspec/changes/add-web-ui/specs/.
+The pages and API it serves are specified in openspec/specs/.
 """
 
 from pathlib import Path
