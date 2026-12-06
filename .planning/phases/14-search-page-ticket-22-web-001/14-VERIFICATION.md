@@ -2,7 +2,7 @@
 phase: 14-search-page-ticket-22-web-001
 verified: 2026-12-06T04:41:24Z
 status: human_needed
-score: 12/12 must-haves verified
+score: 12/12 must-haves verified (1 prohibition flagged)
 covered_files:
   - .planning/phases/14-search-page-ticket-22-web-001/14-01-PLAN.md
   - .planning/phases/14-search-page-ticket-22-web-001/14-01-SUMMARY.md
@@ -14,10 +14,7 @@ overrides_applied: 0
 human_verification:
   - test: "Resolve flagged test-tier prohibition 'MUST NOT add a `k` or any other parameter to the page'. Either accept the verifier's observed evidence, or add a test such as `GET /?q=alpha&k=1` on the 25-chunk index still showing 5 results."
     expected: "The page ignores `k` and always uses DEFAULT_K (5). Observed over real HTTP: `/?q=the&k=1` and `/?q=the` both list 4 results (all matches in data/). `index_page` has only a `q` parameter."
-    why_human: "The plan marks this prohibition `verification: test`, but no test in tests/test_web.py sends `k` to the page. A test-tier prohibition with no test in the repo is flagged, not passed."
-  - test: "Resolve flagged test-tier prohibition 'MUST NOT render links, JavaScript, external stylesheets or external scripts'. The anchor and script parts are tested. The external-stylesheet part (`<link>`, `src=`, `http://`) has no test. Either accept the verifier's evidence or add a test."
-    expected: "No `<link`, `<script`, `<a `, `src=`, `href=` or `http(s)://` appears in any rendered state. Observed over real HTTP for `/`, `/?q=status+page` and `/?q=zzqx`: zero hits. The source `src/mnv/api.py` has none of these literals in its HTML."
-    why_human: "Only `tags['a'] == 0` (test_results_have_no_links) and `tags['script'] == 0` (escaping tests) are asserted. Nothing asserts the absence of external stylesheets."
+    why_human: "unverified-prohibition — human review recommended. The plan marks this prohibition `verification: test`, but no test in tests/test_web.py sends `k` to the page, and the plan declares no guard command for it. A test-tier prohibition with no wired enforcement is flagged, not passed."
 ---
 
 # Phase 14: Search page (ticket 22, WEB-001) Verification Report
@@ -27,7 +24,7 @@ human_verification:
 **Status:** human_needed
 **Re-verification:** No. This is the first verification.
 
-All 7 ticket acceptance checks are met with command evidence. The full suite passes (260) and ruff is clean. The status is `human_needed` for one reason only. Two of the plan's five test-tier prohibitions have no test in the repo. The verifier observed the right behaviour for both, but the fail-closed rule does not allow them to pass on that alone. A person can accept the evidence or ask for the two small tests.
+Complete with 1 flagged prohibition. All 7 ticket acceptance checks are met with command evidence. The full suite passes (260) and ruff is clean. The status is `human_needed` for one reason only. Prohibition P5 (the page must not take a `k` result-count parameter) has no enforcement in the repo: no test and no plan-declared guard command. The verifier observed the right behaviour, but the fail-closed rule does not allow a test-tier prohibition to pass on that alone. A person can accept the evidence or ask for one small test.
 
 ## How the evidence was produced
 
@@ -58,7 +55,7 @@ ROADMAP phase 14 has no success-criteria list. The truths are the 7 ticket accep
 | 11 | Plan: no new dependency, and the CLI, search and index code are unchanged | ✓ VERIFIED | `git diff --quiet b8bc22a -- pyproject.toml uv.lock tests/test_api.py tests/test_api_meeting.py src/mnv/cli.py src/mnv/search.py src/mnv/index.py openspec/` gives `PROHIBITIONS_CLEAN`. `git diff --name-only b8bc22a..HEAD` lists only `src/mnv/api.py`, `tests/test_web.py` and `.planning/` files. |
 | 12 | Plan gate: `uv run pytest` gives 260 passed and ruff is clean | ✓ VERIFIED | `260 passed in 1.02s`; `All checks passed!` |
 
-**Score:** 12/12 truths verified (0 present but behaviour-unverified)
+**Score:** 12/12 truths verified (0 present but behaviour-unverified; 1 prohibition flagged)
 
 ### Prohibitions (plan `must_haves.prohibitions`, all `verification: test`)
 
@@ -66,9 +63,9 @@ ROADMAP phase 14 has no success-criteria list. The truths are the 7 ticket accep
 |---|-------------|-------------|----------------------|
 | P1 | MUST NOT add or change a dependency | ✓ verified | `git diff --quiet b8bc22a -- pyproject.toml uv.lock` exits 0 |
 | P2 | MUST NOT edit test_api.py, test_api_meeting.py, cli.py, search.py, index.py or openspec/ | ✓ verified | the same `git diff --quiet` exits 0 |
-| P3 | MUST NOT render links, JavaScript, external stylesheets or external scripts | ⚠️ flagged (partial) | Anchors: `test_results_have_no_links`. Script: `tags["script"] == 0` in the escaping tests. External stylesheet or script source: **no test in the repo**. The verifier's curl scan found 0 hits, and the source has no such literal. Needs human resolution. |
+| P3 | MUST NOT render links, JavaScript, external stylesheets or external scripts | ✓ verified | Tests: `test_results_have_no_links` (`tags["a"] == 0`) and `tags["script"] == 0` in the escaping tests. Plan-declared guard commands (14-01-PLAN.md lines 217, 218, 278, 279) fail on a violation: on non-comment lines of `src/mnv/api.py`, `grep -cF '<script'` gives 0, `grep -cE 'https?://'` gives 0 and `grep -cF '<a '` gives 0. Extra checks by the verifier: `grep -cF '<link'` gives 0, and the curl scan of 3 page states found 0 hits. |
 | P4 | MUST NOT put exception text, a path or an OS error into any page | ✓ verified | `test_unavailable_index_returns_503` asserts that `Errno`, `SECRET` and the tmp path are absent (6 cases PASSED). The HTTP check found 0 hits. |
-| P5 | MUST NOT add a `k` or any other parameter to the page | ⚠️ flagged | **No test in the repo** sends `k` to `/`. Observed: `index_page(q: str \| None = None)` has only `q`. Over HTTP, `/?q=the&k=1` lists 4 results, the same as `/?q=the`. With `k` honoured it would list 1. Needs human resolution. |
+| P5 | MUST NOT add a `k` or any other parameter to the page | ⚠️ flagged: unverified-prohibition — human review recommended | **No test in the repo** sends `k` to `/`, and the plan declares no guard command for it. (`test_at_most_five_results` would still pass if a `k` parameter were added.) Observed: `index_page(q: str \| None = None)` has only `q`. Over HTTP, `/?q=the&k=1` lists 4 results, the same as `/?q=the`. With `k` honoured it would list 1. Needs human resolution. |
 
 ### Required Artifacts
 
@@ -129,13 +126,7 @@ No orphaned requirements. WEB-002 and WEB-003 are mapped to later work and are o
 
 **Test:** Accept the observed evidence, or add a test: `GET /?q=alpha&k=1` on the 25-chunk index still shows 5 results.
 **Expected:** The page ignores `k` and always uses 5.
-**Why human:** The prohibition is test-tier, but no repo test covers it.
-
-#### 2. Prohibition P3: no external stylesheet or script
-
-**Test:** Accept the observed evidence, or add a test that asserts no `<link`, `src=` or `http` in the rendered page.
-**Expected:** Zero such hits in every page state (observed).
-**Why human:** Only the anchor and `<script>` parts are tested.
+**Why human:** unverified-prohibition — human review recommended. The prohibition is test-tier, but no repo test or plan guard enforces it. P1 to P4 pass on tests or plan-declared commands; P5 has neither.
 
 ### Handoff (not counted here)
 
@@ -143,7 +134,7 @@ The real-browser check and the PR screenshot (D-16, PRC-001) belong to the harne
 
 ### Gaps Summary
 
-No gaps. Every ticket acceptance check and every plan truth holds in the code and over real HTTP. The two open items are flagged test-tier prohibitions without repo tests. Their behaviour is correct as observed, so they are human-decision items, not failures.
+No gaps. Every ticket acceptance check and every plan truth holds in the code and over real HTTP. The one open item is prohibition P5, a test-tier prohibition with no enforcement in the repo. Its behaviour is correct as observed, so it is a human-decision item, not a failure.
 
 ---
 
