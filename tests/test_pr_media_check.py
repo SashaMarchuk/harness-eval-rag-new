@@ -224,3 +224,69 @@ def test_stress_hostile_body_is_fast(body):
     start = time.perf_counter()
     m.has_media(body)
     assert time.perf_counter() - start < 2.0
+
+
+# Expansion: tricky and hostile PRs.
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<!-- ![alt](x.png) -->",
+        "<!--\nDrop an image\n![alt](x.png)\n-->",
+        "text <!-- ![alt](x.png) never closed",
+        "```\n![alt](x.png)\n```",
+        "~~~md\n<img src=x.png>\n~~~",
+        "``` \n![alt](x.png)",
+        "use `![alt](x.png)` in markdown",
+    ],
+)
+def test_media_in_comment_or_code_does_not_count(body):
+    assert m.has_media(body) is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<!-- note -->\n" + IMAGE,
+        "```\ncode\n```\n" + IMAGE,
+        "```\r\ncode\r\n```\r\n" + IMAGE + "\r\n",
+        "`code` and " + IMAGE,
+    ],
+)
+def test_media_after_comment_or_code_counts(body):
+    assert m.has_media(body) is True
+
+
+def test_rename_out_of_ui_reports_old_and_new_path(tmp_path):
+    page = "src/mnv/templates/a.html"
+    repo, _, base = make_pr(tmp_path, {page: "<html>" + "x" * 200 + "</html>\n"})
+    _git(repo, "mv", page, "src/mnv/old.txt")
+    _git(repo, "commit", "-q", "-m", "move")
+    head = _git(repo, "rev-parse", "HEAD")
+    assert sorted(m.changed_paths(base, head, cwd=repo)) == ["src/mnv/old.txt", page]
+
+
+def test_delete_of_ui_file_counts(tmp_path):
+    repo, _, base = make_pr(tmp_path, {"src/mnv/static/app.css": "body {}\n"})
+    _git(repo, "rm", "-q", "src/mnv/static/app.css")
+    _git(repo, "commit", "-q", "-m", "delete")
+    head = _git(repo, "rev-parse", "HEAD")
+    paths = m.changed_paths(base, head, cwd=repo)
+    assert paths == ["src/mnv/static/app.css"]
+    assert m.check(paths, None) != []
+
+
+def test_main_rejects_non_pull_request_event(tmp_path, capsys):
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps({"push": {}}), encoding="utf-8")
+    assert m.main({"GITHUB_EVENT_PATH": str(path)}) == 2
+    assert "not a pull_request event" in capsys.readouterr().err
+
+
+def test_file_names_cannot_inject_workflow_commands():
+    problems = m.check(["a\n::error::spoofed.html", "b\x1b[31m.css"], None)
+    lines = "\n".join(problems).splitlines()
+    assert not any(line.startswith("::") for line in lines)
+    assert "  - a?::error::spoofed.html" in lines
+    assert "  - b?[31m.css" in lines

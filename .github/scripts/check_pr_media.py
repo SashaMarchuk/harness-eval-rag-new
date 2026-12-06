@@ -65,6 +65,15 @@ _TARGETS = (
 )
 _MEDIA_PATH = re.compile(rf"\.{MEDIA_EXT}\Z", re.IGNORECASE)
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# Placeholders and code do not count. An unterminated fence or comment swallows the rest.
+_FENCE = re.compile(
+    r"^[ ]{0,3}(`{3,}|~{3,}).*?(?:^[ ]{0,3}\1[`~]*[ \t]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+_INLINE = re.compile(r"`[^`\n]{1,500}`")
+# C0, DEL and C1 control characters: never print them (workflow-command injection).
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def ui_paths(paths: list[str]) -> list[str]:
@@ -76,7 +85,8 @@ def has_media(body: str | None) -> bool:
     """True when the PR description holds a screenshot or a video."""
     if not body:
         return False
-    text = body[:MAX_BODY]
+    text = body[:MAX_BODY].replace("\r\n", "\n")
+    text = _INLINE.sub("", _COMMENT.sub("", _FENCE.sub("", text)))
     if any(p.search(text) for p in _MEDIA):
         return True
     for scanner in _TARGETS:
@@ -98,7 +108,7 @@ def check(paths: list[str], body: str | None) -> list[str]:
             "has no screenshot or video."
         ),
         "UI files changed:",
-        *[f"  - {p}" for p in ui[:20]],
+        *[f"  - {_CONTROL.sub('?', p)}" for p in ui[:20]],
         (
             "Add a screenshot of the changed page (a short video if the change is an "
             "interaction) to the PR description. An image committed on this branch and "
@@ -113,7 +123,7 @@ def changed_paths(base: str, head: str, cwd: str | None = None) -> list[str]:
         if not isinstance(sha, str) or not _SHA.fullmatch(sha):
             raise ValueError(f"not a commit SHA: {sha!r}")
     out = subprocess.run(
-        ["git", "diff", "--name-only", "-z", f"{base}...{head}", "--"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}", "--"],
         capture_output=True,
         check=True,
         cwd=cwd,
@@ -125,7 +135,10 @@ def main(env: dict[str, str] | None = None) -> int:
     env = os.environ if env is None else env
     with open(env["GITHUB_EVENT_PATH"], encoding="utf-8") as fh:
         event = json.load(fh)
-    pr = event["pull_request"]
+    pr = event.get("pull_request")
+    if pr is None:  # wrong trigger: fail loudly, never pass silently
+        print("pr-media: not a pull_request event", file=sys.stderr)
+        return 2
     paths = changed_paths(pr["base"]["sha"], pr["head"]["sha"])
     problems = check(paths, pr.get("body"))
     print("\n".join(problems) if problems else "pr-media: ok")
