@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
-from mnv.web import render_meeting
+from mnv.web import render_meeting, render_not_found, render_unavailable
 
 MEETING_NOT_FOUND = "meeting not found"
 
@@ -277,6 +277,13 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
 
     @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
     def meeting_page(meeting_id: str) -> HTMLResponse:
-        return HTMLResponse(render_meeting(_load_meeting(index_dir, meeting_id)))
+        try:
+            meeting = _load_meeting(index_dir, meeting_id)
+        except HTTPException as exc:
+            # Fixed pages only: never the id, exc.detail or any exception text.
+            if exc.status_code == 404:
+                return HTMLResponse(render_not_found(MEETING_NOT_FOUND), status_code=404)
+            return HTMLResponse(render_unavailable(INDEX_UNAVAILABLE), status_code=503)
+        return HTMLResponse(render_meeting(meeting))
 
     return app

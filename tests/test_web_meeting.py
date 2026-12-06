@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv.api import create_app
+from mnv.api import INDEX_UNAVAILABLE, MEETING_NOT_FOUND, create_app
 from mnv.index import index_folder
 from mnv.ingest import read_transcript
 
@@ -140,3 +140,49 @@ def test_meeting_page_shows_the_meeting_api_data(client, meeting_id):
     assert page.utterances == [
         (u["start_seconds"], u["time"], u["speaker"], u["text"]) for u in body["utterances"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("path_id", "needle"),
+    [
+        ("no-such-meeting", "no-such-meeting"),
+        ("2026-11-03-weekly-sync.txt", "weekly-sync.txt"),
+        ("%3Cscript%3Ealert(1)%3C%20script%3E", "alert(1)"),
+    ],
+    ids=["unknown", "file-name-with-suffix", "markup-id"],
+)
+def test_unknown_meeting_returns_html_404(client, path_id, needle):
+    response = client.get(f"/meetings/{path_id}")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == HTML
+    assert parse(response).messages == [MEETING_NOT_FOUND]
+    assert needle not in response.text
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        None,  # no index folder at all
+        "{not json",
+        '{"version": 1, "meetings": [{"meeting_id": "x"}]}',
+        '{"version": 2, "meetings": [{"meeting_id": "x", "title": null}]}',
+        "[]",
+    ],
+    ids=["missing", "not-json", "version-1", "row-without-utterances", "wrong-shape"],
+)
+def test_index_unavailable_returns_html_503(tmp_path, contents):
+    index_dir = tmp_path / "index"
+    if contents is not None:
+        index_dir.mkdir()
+        (index_dir / "index.json").write_text(contents, encoding="utf-8")
+
+    response = TestClient(create_app(index_dir)).get("/meetings/x")
+
+    assert response.status_code == 503
+    assert response.headers["content-type"] == HTML
+    assert parse(response).messages == [INDEX_UNAVAILABLE]
+    assert escape(INDEX_UNAVAILABLE) in response.text
+    assert "Errno" not in response.text
+    assert "Traceback" not in response.text
+    assert str(tmp_path) not in response.text

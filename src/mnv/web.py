@@ -44,3 +44,17 @@ def render_meeting(meeting: dict) -> str:
     )
     body = f'<h1>{escape(title)}</h1>\n<ol class="utterances">\n{items}\n</ol>'
     return _page(title, body)
+
+
+def _message_page(heading: str, message: str) -> str:
+    return _page(heading, f'<h1>{escape(heading)}</h1>\n<p class="message">{escape(message)}</p>')
+
+
+def render_not_found(message: str) -> str:
+    """The 404 page: a fixed heading and message; it never shows the requested id."""
+    return _message_page("Not found", message)
+
+
+def render_unavailable(message: str) -> str:
+    """The 503 page: a fixed heading and message; it never shows exception text."""
+    return _message_page("Index unavailable", message)
