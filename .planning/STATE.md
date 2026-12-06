@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 13
 current_phase_name: Search API (ticket 20, API-001)
-status: executing
-stopped_at: Completed 13-01-PLAN.md
-last_updated: "2026-12-06T03:05:21.229Z"
+status: verifying
+stopped_at: Completed 13-02-PLAN.md
+last_updated: "2026-12-06T03:07:16.067Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 13 execution started
-state_head: 08b79115ea2c627feb70f4c904739af4671fcba0
+state_head: f46380946ba3178ddf82771b453c071cf6185b67
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 2
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -24,7 +24,7 @@ progress:
 
 Phase: 13 (Search API (ticket 20, API-001)) — EXECUTING
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-06 — Phase 13 execution started
 
 
@@ -46,6 +46,8 @@ Last activity: 2026-12-06 — Phase 13 execution started
 - [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
 - [Phase 13]: FORMAT_VERSION 2 stores title per meetings row; API returns 503 for other versions, CLI still reads old ones
 - [Phase 13]: Title fallback to meeting id applied only in api.result_fields; test client is httpx2
+- [Phase 13]: 13-02: k accepts 1 to 9 ASCII digits valued 1 to 20 (empty k and leading signs give 400, 05 is 5); checks run q, k, index
+- [Phase 13]: 13-02: only SearchError and structural errors become 503 with the fixed INDEX_UNAVAILABLE text; other errors stay visible
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -71,11 +73,12 @@ None.
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
 | Phase 11 P01 | 4 min | 3 tasks | 2 files |
 | Phase 13 P01 | 15min | 2 tasks | 7 files |
+| Phase 13 P02 | 20min | 3 tasks | 4 files |
 
 ## Session
 
-**Last session:** 2026-12-06T03:05:21.212Z
-**Stopped at:** Completed 13-01-PLAN.md
+**Last session:** 2026-12-06T03:07:16.049Z
+**Stopped at:** Completed 13-02-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

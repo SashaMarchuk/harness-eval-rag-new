@@ -46,8 +46,8 @@ Plans:
 **Goal:** Clients can search the saved index over HTTP and get cited results as JSON. Requirement: API-001 (text in openspec/changes/add-web-ui/specs/api/spec.md).
 **Requirements**: API-001
 **Depends on:** Phase 11
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans executed
 
 Plans:
 - [x] 13-01-PLAN.md — Tracer: GET /api/search end to end (fastapi added), titles stored in the index (format 2), six fields, old index gives 503
-- [ ] 13-02-PLAN.md — 503 for a missing or damaged index, 400 for bad q, k limits results (1 to 20) with search(limit)
+- [x] 13-02-PLAN.md — 503 for a missing or damaged index, 400 for bad q, k limits results (1 to 20) with search(limit)
