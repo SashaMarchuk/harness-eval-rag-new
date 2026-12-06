@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from mnv.chunking import Chunk
 from mnv.cli import main
+from mnv.index import build_index, save_index
 from mnv.search import SNIPPET_CHARS
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -167,3 +169,46 @@ def test_search_limit_one_prints_only_the_first_result(tmp_path, monkeypatch, ca
     assert captured.out == "\n".join(first) + "\n"
     assert first[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
     assert captured.err == ""
+
+
+def save_many(root: Path, count: int = 25) -> None:
+    # Every chunk matches "alpha", and there are more matches than the largest limit (20).
+    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(count)]
+    save_index(build_index([("m.txt", chunks)]), root / "index")
+
+
+def headers(out: str) -> list[str]:
+    return [line for line in out.splitlines() if not line.startswith("   ")]
+
+
+def test_search_without_limit_prints_5_results(tmp_path, monkeypatch, capsys):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha"]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == ["1", "2", "3", "4", "5"]
+    assert len(captured.out.splitlines()) == 10
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("n", range(1, 21))
+def test_search_limit_prints_at_most_n(tmp_path, monkeypatch, capsys, n):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha", "--limit", str(n)]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == [
+        str(rank) for rank in range(1, n + 1)
+    ]
+    assert captured.err == ""
+
+
+def test_search_limit_with_leading_zero_is_accepted(tmp_path, monkeypatch, capsys):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha", "--limit", "05"]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == ["1", "2", "3", "4", "5"]
