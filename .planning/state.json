@@ -4,9 +4,9 @@
   "milestone": "v2.0 — Web page and API",
   "phases": [],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 3 of 3 · 0% · executing"
   },
-  "updated_at": "2026-12-06T02:30:00.000Z"
+  "updated_at": "2026-12-06T04:30:31.061Z"
 }
