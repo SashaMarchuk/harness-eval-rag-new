@@ -2,12 +2,18 @@
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search).
+
+mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
+openspec/changes/add-web-ui/specs/.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+import uvicorn
+
+from mnv.api import create_app
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.search import NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 
@@ -21,10 +27,19 @@ def main(argv: list[str] | None = None) -> int:
     index_parser.add_argument("folder", type=Path)
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
+    serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
+    serve_parser.add_argument(
+        "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
+    )
+    serve_parser.add_argument(
+        "--port", type=int, default=8000, help="port to listen on (default: 8000)"
+    )
     args = parser.parse_args(argv)
 
     if args.command == "search":
         return _run_search(args)
+    if args.command == "serve":
+        return _run_serve(args)
     return _run_index(args)
 
 
@@ -53,4 +68,9 @@ def _run_search(args) -> int:
         return 0
     for rank, hit in enumerate(hits, start=1):
         print(format_hit(rank, hit))
+    return 0
+
+
+def _run_serve(args) -> int:
+    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port)
     return 0
