@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
-current_phase: 12
-current_phase_name: "Meeting API: GET /api/meetings/<id> (ticket 21, API-002)"
+current_phase: 13
+current_phase_name: Search API (ticket 20, API-001)
 status: executing
-stopped_at: Phase 12 plans executed
-last_updated: "2026-12-06T04:00:00.000Z"
+stopped_at: Completed 13-01-PLAN.md
+last_updated: "2026-12-06T03:05:21.229Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 12 plans 12-01 and 12-02 executed
-state_head: e0c301e9cec5bdd5bdd964166ec5c8aa6677a276
+last_activity_desc: Phase 13 execution started
+state_head: 08b79115ea2c627feb70f4c904739af4671fcba0
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 2
-  completed_plans: 2
-  percent: 100
+  completed_plans: 1
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 12 (Meeting API: GET /api/meetings/<id> (ticket 21, API-002)) — EXECUTED
-Plan: 2 of 2 executed
-Status: Executed, awaiting code review and verification
-Last activity: 2026-12-06 — Milestone v2.0 started
+Phase: 13 (Search API (ticket 20, API-001)) — EXECUTING
+Plan: 2 of 2
+Status: Ready to execute
+Last activity: 2026-12-06 — Phase 13 execution started
 
 
 ## Accumulated Context
@@ -44,11 +44,10 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 - [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
-
-- [Phase 12]: Index rows carry raw title and reader-order utterances (FORMAT_VERSION 2); API falls back to meeting id at response time; 404 fixed text; 503 fixed INDEX_UNAVAILABLE
+- [Phase 13]: FORMAT_VERSION 2 stores title per meetings row; API returns 503 for other versions, CLI still reads old ones
+- [Phase 13]: Title fallback to meeting id applied only in api.result_fields; test client is httpx2
 
 ### Roadmap Evolution
-- Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -71,13 +70,12 @@ None.
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
 | Phase 11 P01 | 4 min | 3 tasks | 2 files |
-| Phase 12 P01 | 3 min | 2 tasks | 3 files |
-| Phase 12 P02 | 10 min | 3 tasks | 4 files |
+| Phase 13 P01 | 15min | 2 tasks | 7 files |
 
 ## Session
 
-**Last session:** 2026-12-06T01:42:13.924Z
-**Stopped at:** Phase 11 verified
+**Last session:** 2026-12-06T03:05:21.212Z
+**Stopped at:** Completed 13-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
