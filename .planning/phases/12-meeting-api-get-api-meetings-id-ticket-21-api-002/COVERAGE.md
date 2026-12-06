@@ -1,0 +1,1 @@
+No external API integration: the phase serves its own local read-only endpoint GET /api/meetings/<id> (API-002) from the saved index; FastAPI is a local library, and no third-party API, SDK or service is called.
