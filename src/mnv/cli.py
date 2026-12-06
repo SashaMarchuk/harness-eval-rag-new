@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         if not args.host:
             serve_parser.error("--host must not be empty")
+        if not 0 <= args.port <= 65535:
+            serve_parser.error("--port must be between 0 and 65535")
         return _run_serve(args)
     return _run_index(args)
 

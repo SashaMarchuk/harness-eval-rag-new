@@ -18,7 +18,10 @@ from mnv.cli import main
     [
         (["serve"], ("127.0.0.1", 8000)),
         (["serve", "--host", "0.0.0.0", "--port", "9001"], ("0.0.0.0", 9001)),
+        (["serve", "--port", "0"], ("127.0.0.1", 0)),
         (["serve", "--host", ""], "--host must not be empty"),
+        (["serve", "--port", "-1"], "--port must be between 0 and 65535"),
+        (["serve", "--port", "65536"], "--port must be between 0 and 65535"),
     ],
 )
 def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, expected):
