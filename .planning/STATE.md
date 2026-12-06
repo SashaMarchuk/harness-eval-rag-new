@@ -11,9 +11,9 @@ last_activity: 2026-12-06
 last_activity_desc: Phase 17 verified and UI-checked
 state_head: 02606517aeeab2fc2dec4efba844ef351fc1d50c
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 0
-  total_plans: 5
+  total_plans: 6
   completed_plans: 5
   percent: 0
 ---
@@ -60,6 +60,7 @@ Last activity: 2026-12-06 — Phase 17 verified and UI-checked
 - Phase 10 added: Command-line search with citations (ticket 6, SRCH-001)
 - Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
 - Phase 13 added: Search API (ticket 20, API-001)
+- Phase 14 added: Search page (ticket 22, WEB-001)
 - Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 
 ### Blockers/Concerns
