@@ -4,28 +4,28 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 16
 current_phase_name: "PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)"
-status: verifying
-stopped_at: Completed 16-01-PLAN.md
+status: verified
+stopped_at: Phase 16 verified (16-VERIFICATION.md passed)
 last_updated: "2026-12-06T04:48:11.745Z"
 last_activity: 2026-12-06
-last_activity_desc: Milestone v2.0 started
+last_activity_desc: Phase 16 verification passed
 state_head: 8d8c10d4a36b298fb1e694c4acad3b3122582418
 progress:
   total_phases: 1
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 1
   completed_plans: 1
-  percent: 0
+  percent: 100
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 16 (PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)) — READY TO EXECUTE
+Phase: 16 (PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)) — VERIFIED
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-06 — Milestone v2.0 started
+Status: Phase verified (16-VERIFICATION.md passed) — ready to ship; 260 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 16 verification passed
 
 
 ## Accumulated Context
@@ -76,7 +76,7 @@ None.
 ## Session
 
 **Last session:** 2026-12-06T04:48:04.447Z
-**Stopped at:** Completed 16-01-PLAN.md
+**Stopped at:** Phase 16 verified
 **Resume file:** None
 
 ## Operator Next Steps
