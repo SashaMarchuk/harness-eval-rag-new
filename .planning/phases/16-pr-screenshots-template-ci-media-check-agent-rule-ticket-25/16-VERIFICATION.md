@@ -85,16 +85,16 @@ Comment author: SashaMarchuk (repo owner, write access). The text was relayed ve
 
 | Owner answer | Prior item closed | Recorded as |
 |--------------|-------------------|-------------|
-| 1. Live GitHub run accepted on the tests | Live run human item; truth 14 (Edge concurrency, PRESENT_BEHAVIOR_UNVERIFIED) | override x2 |
+| 1. Live GitHub run accepted on the tests | Live run human item; truth 14 (Edge concurrency, PRESENT_BEHAVIOR_UNVERIFIED); 16-VALIDATION.md manual row "check runs on GitHub on edited"; SUMMARY assumptions A1 (runner python3 3.11+), A6 (GitHub picks up the template) and A13 (base and head SHAs exist after fetch-depth: 0), which only a live PR proves | override x2 |
 | 2. Harness PRs use the owner's gh user token | Harness-opened PR human item | override |
 | 3. Deleted or renamed UI files count | A-DEL human item | override |
 | 4. src/mnv/web.py / src/mnv/web/ is right; keep the list | A-WEB human item | override |
-| 5. Not a required check for now; out of scope | Branch protection human item | override |
+| 5. Not a required check for now; out of scope | Branch protection human item; 16-VALIDATION.md manual row "make the check required" | override |
 | 6. Template instruction is fine as it is | Judgment prohibition "MUST NOT restate PRC-001 requirement text" | override |
 | Python version pin: not needed now | coincidental_reliance advisory (already non-blocking) | note on the advisory |
 | Workflow security review approved for .github/** | Brief: "workflow security review" check | evidence of owner review |
 
-The owner did not address the other three flagged prohibitions. They are closed by direct evidence below, not by override.
+16-01-PLAN.md has no deferred `<human-check>` block (grep rc=1), and the two 16-VALIDATION.md manual-only rows both map to answers 1 and 5. The owner did not address the other three flagged prohibitions. They are closed by direct evidence below, not by override.
 
 ## Brief acceptance criteria (owner-confirmed)
 
@@ -104,7 +104,7 @@ The owner did not address the other three flagged prohibitions. They are closed 
 | 2 | The CI check fails on a PR that touches a UI path and has no image or video in its description. | VERIFIED | check_pr_media.py:121-138 and main() return 1 (line 166). Workflow pr-media.yml:24 runs it, with no continue-on-error, no if: and no `\|\|`. Spot-checks (scratch git repo, same entry as the workflow): templates/search.html with null body gives rc=1 and the PRC-001 message; a deleted static/app.css gives rc=1; a renamed templates/a.html gives rc=1; web.py with empty body gives rc=1; prose "see s.png" gives rc=1. `-k e2e`: 3 passed |
 | 3 | The CI check passes on a UI PR whose description has an image or video, or a link to an image committed on the PR branch. | VERIFIED | Spot-checks: `![s](https://example.com/s.png)` gives rc=0; `<video src="https://github.com/user-attachments/assets/abc">` gives rc=0; a committed image via a markdown image `![search](docs/s.png)` gives rc=0; a plain link `[shot](docs/s.png)` gives rc=0; a blob URL `.../blob/branch/docs/s.png?raw=true` gives rc=0. `-k media_forms`: 17 passed |
 | 4 | The CI check passes on a PR that touches no UI path, with no media required. | VERIFIED | Spot-checks: cli.py + README.md with null body gives rc=0 `pr-media: ok`; API-only search.py with null body gives rc=0. `-k no_ui`: 2 passed. test_e2e_no_ui_pr_passes_without_media passes |
-| 5 | The UI path list lives in one place. | VERIFIED | UI_PATH_GLOBS at check_pr_media.py:15-23. `git grep` for the glob text outside .planning finds only check_pr_media.py:16-20. pr-media.yml has no paths/branches filter (grep rc=1). test_workflow_does_not_repeat_the_ui_path_list passes |
+| 5 | The UI path list lives in one place. | VERIFIED | UI_PATH_GLOBS at check_pr_media.py:15-23. `git grep` for the glob text outside .planning finds only check_pr_media.py:16-20. pr-media.yml has no paths/branches filter (grep rc=1). test_workflow_does_not_repeat_the_ui_path_list passes. Note: CLAUDE.md:15 names the same categories in prose ("HTML, CSS, JS, templates, static files or the module that serves them"). Nothing matches against that prose, so it is not a second list, but the owner may want it kept in sync |
 | 6 | CLAUDE.md has the one agent rule. | VERIFIED | CLAUDE.md:15 is a single `- ` bullet under ## Rules citing PRC-001 and naming .github/workflows/pr-media.yml. `git diff main...HEAD -- CLAUDE.md`: +1/-0. `-k claude_md`: 1 passed |
 
 Checks named in the brief:
@@ -176,7 +176,7 @@ Checks named in the brief:
 
 | # | Prohibition | Tier | Disposition | Evidence |
 |---|-------------|------|-------------|----------|
-| 1 | Single UI path list; no workflow filter | test | ENFORCED | test_workflow_does_not_repeat_the_ui_path_list; test_workflow_runs_the_check_script_safely; `git grep` outside .planning finds only check_pr_media.py |
+| 1 | Single UI path list; no workflow filter | test | ENFORCED (workflow) + direct evidence (rest of repo) | test_workflow_does_not_repeat_the_ui_path_list asserts no UI_PATH_GLOBS entry and no `*.html` in pr-media.yml; test_workflow_runs_the_check_script_safely asserts no paths/paths-ignore/branches/branches-ignore key. These tests cover only the workflow; for src/mnv, config and CLAUDE.md, `git grep` for the glob text outside .planning finds only check_pr_media.py. CLAUDE.md:15 names the categories in prose; nothing matches against it, so it is not a second list |
 | 2 | No file outside the six planned files (.planning excepted) | test | VERIFIED (direct evidence) | `git diff --name-status main...HEAD` without .planning lists exactly six entries: A .github/pull_request_template.md, A .github/scripts/check_pr_media.py, A .github/workflows/pr-media.yml, M CLAUDE.md, A tests/test_pr_media_check.py, A tests/test_pr_media_workflow.py. `git diff --name-status main...HEAD -- .github/workflows/ci.yml openspec src data .harness pyproject.toml uv.lock` is empty, so no dependency was added. The previous fail-closed flag (no wired test) is closed on this deterministic diff, as the re-verification request directs |
 | 3 | No extras beyond the three owner pieces | judgment | VERIFIED (direct evidence per sub-clause) | No PR comments, labels or bot posts: workflow permissions are only `contents: read`, and grep for `issues\|pull-requests\|write\|gh \|comment\|label` in pr-media.yml is empty (rc=1). No network or API call: the script imports only json, os, re, subprocess, sys, html.parser; grep for `urllib\|http.client\|requests\|socket\|api.github` is empty; its only subprocess is `git diff`. No linked-image-exists check: the only file access is `open(env["GITHUB_EVENT_PATH"])` (:157), with no `os.path`/`exists`/`Path`. No video-length check: no duration/length/ffprobe code. No extra job or step: one job (`media`) with two steps (pinned checkout, one run line), the planned shape. The owner also reviewed the workflow and approved .github/** |
 | 4 | Fail closed | test | ENFORCED | `-k non_pull_request` (exit 2), `-k non_sha` 5, workflow test forbids continue-on-error / if: / `\|\|`; `check=True` at :149 |
