@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv.api import create_app
+from mnv.api import INDEX_UNAVAILABLE, create_app
 from mnv.index import index_folder
 from mnv.ingest import read_transcript
 
@@ -115,3 +115,28 @@ def test_utterances_keep_transcript_order_not_time_order(tmp_path):
 
     assert pairs("m") == [("A", 30), ("B", 10), ("C", 20)]
     assert pairs("v") == [("A", 30), ("B", 5)]
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        None,  # no index folder at all
+        "{not json",
+        '{"version": 1, "meetings": [{"meeting_id": "x"}]}',
+        '{"version": 2, "meetings": [{"meeting_id": "x", "title": null}]}',
+        "[]",
+    ],
+    ids=["missing", "not-json", "version-1", "row-without-utterances", "wrong-shape"],
+)
+def test_index_unavailable_returns_503(tmp_path, contents):
+    index_dir = tmp_path / "index"
+    if contents is not None:
+        index_dir.mkdir()
+        (index_dir / "index.json").write_text(contents, encoding="utf-8")
+
+    response = TestClient(create_app(index_dir)).get("/api/meetings/x")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
+    assert "Errno" not in response.text
+    assert str(tmp_path) not in response.text
