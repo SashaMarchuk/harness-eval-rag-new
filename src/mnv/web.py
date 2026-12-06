@@ -1,12 +1,29 @@
-"""HTML pages for the web UI: the meeting page (WEB-002) and the link that opens it at a
-cited utterance (WEB-003).
+"""HTML pages for the web UI: the search page (WEB-001), the meeting page (WEB-002) and the
+link that opens a meeting at a cited utterance (WEB-003).
 
 The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
-This module only builds strings; it imports nothing from the mnv package.
+register_search_page and register_meeting_page add the page routes to the one app that
+mnv.api.create_app builds; the index lookups they call come from mnv.api.
 """
 
 from html import escape
+from pathlib import Path
 from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+
+from mnv.api import (
+    _INDEX_ERRORS,
+    DEFAULT_K,
+    INDEX_UNAVAILABLE,
+    MEETING_NOT_FOUND,
+    _load_meeting,
+    _search_results,
+)
+
+# Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
+NO_MATCHES = "No matches found."
 
 # The first utterance of each second gets the id ANCHOR_PREFIX + seconds. A link to that id
 # makes the browser scroll there and apply the highlight rule below; no script is needed.
@@ -93,3 +110,86 @@ def render_not_found(message: str) -> str:
 def render_unavailable(message: str) -> str:
     """The 503 page: a fixed heading and message; it never shows exception text."""
     return _message_page("Index unavailable", message)
+
+
+_PAGE_STYLE = (
+    "body{font-family:sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}"
+    "input[type=search]{box-sizing:border-box;width:20rem;max-width:100%}"
+    ".results{padding-left:1.2rem}"
+    ".result{margin-bottom:1rem}"
+    ".time{color:#555;margin-left:.5rem}"
+    ".speaker{margin-left:.5rem}"
+)
+
+
+def _render_result(result: dict) -> str:
+    """One result as a list item; every value is escaped and the title links to the meeting page
+    at the cited second (WEB-003)."""
+    href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
+    return (
+        '<li class="result">'
+        f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'
+        f'<span class="speaker">{escape(result["speaker"])}</span>'
+        f'<span class="time">{escape(result["time"])}</span>'
+        f'<p class="snippet">{escape(result["snippet"])}</p>'
+        "</li>"
+    )
+
+
+def _render_page(q: str, results: list[dict] | None = None, message: str | None = None) -> str:
+    """The whole search page: the form with q echoed escaped, then the message or results."""
+    notice = f'<p class="message">{escape(message)}</p>' if message else ""
+    listing = ""
+    if results:
+        items = "".join(_render_result(result) for result in results)
+        listing = f'<ol class="results">{items}</ol>'
+    return (
+        "<!doctype html>"
+        '<html lang="en">'
+        '<head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Search meetings</title>"
+        f"<style>{_PAGE_STYLE}</style></head>"
+        "<body><h1>Search meetings</h1>"
+        '<form method="get" action="/">'
+        '<label for="q">Search</label> '
+        f'<input type="search" id="q" name="q" value="{escape(q, quote=True)}"> '
+        '<button type="submit">Search</button>'
+        "</form>"
+        f"{notice}"
+        f"{listing}"
+        "</body></html>"
+    )
+
+
+def register_search_page(app: FastAPI, index_dir: Path) -> None:
+    """Add the search page GET / (WEB-001) to app; the index is loaded on each request."""
+
+    @app.get("/", response_class=HTMLResponse)
+    def index_page(q: str | None = None) -> HTMLResponse:
+        # A blank query shows the plain page and never reads the index.
+        if q is None or not q.strip():
+            return HTMLResponse(_render_page(""))
+        try:
+            results = _search_results(index_dir, q, DEFAULT_K)
+        except _INDEX_ERRORS:
+            # Never show the exception: its text can hold the path or the OS error.
+            return HTMLResponse(_render_page(q, message=INDEX_UNAVAILABLE), status_code=503)
+        if not results:
+            return HTMLResponse(_render_page(q, message=NO_MATCHES))
+        return HTMLResponse(_render_page(q, results))
+
+
+def register_meeting_page(app: FastAPI, index_dir: Path) -> None:
+    """Add the meeting page GET /meetings/{meeting_id} (WEB-002) to app."""
+
+    @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
+    def meeting_page(meeting_id: str) -> HTMLResponse:
+        try:
+            meeting = _load_meeting(index_dir, meeting_id)
+        except HTTPException as exc:
+            # Fixed pages only: never the id, exc.detail or any exception text.
+            if exc.status_code == 404:
+                return HTMLResponse(render_not_found(MEETING_NOT_FOUND), status_code=404)
+            return HTMLResponse(render_unavailable(INDEX_UNAVAILABLE), status_code=503)
+        return HTMLResponse(render_meeting(meeting))

@@ -1,28 +1,22 @@
-"""HTTP API over the saved index: search (API-001) and one meeting (API-002), plus the search
-page (WEB-001).
+"""HTTP API over the saved index: search (API-001) and one meeting (API-002).
 
-The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md and
-openspec/changes/add-web-ui/specs/web/spec.md.
+The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+create_app also adds the page routes from mnv.web to the same app.
 """
 
 import re
 from collections import Counter
-from html import escape
 from math import isfinite
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
-from mnv.web import meeting_href, render_meeting, render_not_found, render_unavailable
 
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
-# Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
-NO_MATCHES = "No matches found."
 DEFAULT_K = 5
 MAX_K = 20
 BAD_QUERY = "q is required and must not be empty"
@@ -156,56 +150,6 @@ def _search_results(index_dir: Path, q: str, limit: int) -> list[dict]:
     return [result_fields(hit, titles[hit.meeting_id]) for hit in hits]
 
 
-_PAGE_STYLE = (
-    "body{font-family:sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}"
-    "input[type=search]{box-sizing:border-box;width:20rem;max-width:100%}"
-    ".results{padding-left:1.2rem}"
-    ".result{margin-bottom:1rem}"
-    ".time{color:#555;margin-left:.5rem}"
-    ".speaker{margin-left:.5rem}"
-)
-
-
-def _render_result(result: dict) -> str:
-    """One result as a list item; every value is escaped and the title links to the meeting page
-    at the cited second (WEB-003)."""
-    href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
-    return (
-        '<li class="result">'
-        f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'
-        f'<span class="speaker">{escape(result["speaker"])}</span>'
-        f'<span class="time">{escape(result["time"])}</span>'
-        f'<p class="snippet">{escape(result["snippet"])}</p>'
-        "</li>"
-    )
-
-
-def _render_page(q: str, results: list[dict] | None = None, message: str | None = None) -> str:
-    """The whole search page: the form with q echoed escaped, then the message or results."""
-    notice = f'<p class="message">{escape(message)}</p>' if message else ""
-    listing = ""
-    if results:
-        items = "".join(_render_result(result) for result in results)
-        listing = f'<ol class="results">{items}</ol>'
-    return (
-        "<!doctype html>"
-        '<html lang="en">'
-        '<head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Search meetings</title>"
-        f"<style>{_PAGE_STYLE}</style></head>"
-        "<body><h1>Search meetings</h1>"
-        '<form method="get" action="/">'
-        '<label for="q">Search</label> '
-        f'<input type="search" id="q" name="q" value="{escape(q, quote=True)}"> '
-        '<button type="submit">Search</button>'
-        "</form>"
-        f"{notice}"
-        f"{listing}"
-        "</body></html>"
-    )
-
-
 def _format_utterance(row: dict) -> dict:
     speaker, start, text = row["speaker"], row["start_seconds"], row["text"]
     if not isinstance(speaker, str) or type(start) is not int or not isinstance(text, str):
@@ -247,6 +191,8 @@ def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
 def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
     """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
+    # Lazy: mnv.web imports this module for the lookups, so a top-level import would be a cycle.
+    from mnv.web import register_meeting_page, register_search_page
 
     @app.get("/api/search")
     def api_search(q: str | None = None, k: str | None = None) -> list[dict]:
@@ -259,33 +205,12 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
             # Never forward the exception: its text can hold the path or the OS error.
             raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
 
-    @app.get("/", response_class=HTMLResponse)
-    def index_page(q: str | None = None) -> HTMLResponse:
-        # A blank query shows the plain page and never reads the index.
-        if q is None or not q.strip():
-            return HTMLResponse(_render_page(""))
-        try:
-            results = _search_results(index_dir, q, DEFAULT_K)
-        except _INDEX_ERRORS:
-            # Never show the exception: its text can hold the path or the OS error.
-            return HTMLResponse(_render_page(q, message=INDEX_UNAVAILABLE), status_code=503)
-        if not results:
-            return HTMLResponse(_render_page(q, message=NO_MATCHES))
-        return HTMLResponse(_render_page(q, results))
+    register_search_page(app, index_dir)
 
     @app.get("/api/meetings/{meeting_id}")
     def api_meeting(meeting_id: str) -> dict:
         return _load_meeting(index_dir, meeting_id)
 
-    @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
-    def meeting_page(meeting_id: str) -> HTMLResponse:
-        try:
-            meeting = _load_meeting(index_dir, meeting_id)
-        except HTTPException as exc:
-            # Fixed pages only: never the id, exc.detail or any exception text.
-            if exc.status_code == 404:
-                return HTMLResponse(render_not_found(MEETING_NOT_FOUND), status_code=404)
-            return HTMLResponse(render_unavailable(INDEX_UNAVAILABLE), status_code=503)
-        return HTMLResponse(render_meeting(meeting))
+    register_meeting_page(app, index_dir)
 
     return app
