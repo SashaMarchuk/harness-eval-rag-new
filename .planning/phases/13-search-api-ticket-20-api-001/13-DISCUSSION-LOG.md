@@ -6,6 +6,7 @@
 **Date:** 2026-12-06
 **Phase:** 13-search-api-ticket-20-api-001
 **Mode:** `--auto` in an unattended harness run. Nobody answered questions. Points that no source settles were left open for a person; they were not auto-selected.
+**Update (grill step, 2026-12-06):** the open points were answered by the ticket owner in ticket 20 comment 6.
 **Areas discussed:** Response shape, Query validation, Index and meeting title, Limits on k, Index errors
 
 ---
@@ -33,31 +34,31 @@
 
 | Option | Description | Selected |
 |--------|-------------|----------|
-| Meeting id as fallback | `[auto]` recommended | open |
-| `null` | | open |
-| Empty string | | open |
+| Meeting id as fallback | `[auto]` recommended | ✓ (person) |
+| `null` | | |
+| Empty string | | |
 
-**Choice:** none. No source settles it, and it changes the output → a person decides.
+**Choice (grill step):** meeting id. Source: ticket 20 comment 6, answer (1).
 
 ## Limits on k
 
 | Option | Description | Selected |
 |--------|-------------|----------|
 | Default 5 | CLI `MAX_RESULTS`; assumption 3 | ✓ |
-| Upper bound: fixed maximum (e.g. 50) / cap at 5 | | open |
-| Invalid k: 400 / 422 / clamp | | open |
+| Upper bound: fixed maximum / cap at 5 | | ✓ maximum 20 (person) |
+| Invalid k: 400 / 422 / clamp | | ✓ 400 (person) |
 
-**Choice:** default 5. The upper bound and invalid-k status are open for a person.
+**Choice:** default 5, allowed 1 to 20, anything else 400. Source: ticket 20 comment 6, answer (2).
 
 ## Index errors
 
 | Option | Description | Selected |
 |--------|-------------|----------|
-| 503 + message | `[auto]` recommended | open |
-| 500 + message | | open |
-| Refuse to start | | open |
+| 503 + message | `[auto]` recommended | ✓ (person) |
+| 500 + message | | |
+| Refuse to start | | |
 
-**Choice:** none. Open for a person.
+**Choice (grill step):** the app starts; `/api/search` returns 503 with a short message to run `mnv index`, no transcript text. Source: ticket 20 comment 6, answer (3).
 
 ## Claude's Discretion
 

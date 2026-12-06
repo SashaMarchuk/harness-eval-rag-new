@@ -1,7 +1,8 @@
 # Phase 13: Search API (ticket 20, API-001) - Context
 
 **Gathered:** 2026-12-06
-**Status:** Blocked: 3 open questions need a person before planning (see "Open — needs a person")
+**Updated:** 2026-12-06 (grill step: the 3 open points are settled by the ticket owner, ticket 20 comment 6)
+**Status:** Ready for planning
 
 <domain>
 ## Phase Boundary
@@ -31,10 +32,11 @@ Each decision names its source. `[auto]` marks a point that GSD `--auto` mode wo
 - **D-07:** Results come from the saved index in `DEFAULT_INDEX_DIR` (`index/`), through the existing `load_index` and `search`. Source: API-001 ("from the saved index") and IDX-001 (`openspec/specs/index/spec.md`).
 - **D-08:** The meeting title must therefore be stored in the saved index. Today `build_index` keeps only `chunks`, `file` and `meeting_id` per meeting, and the bare file name does not let the API re-read the transcript. This phase extends the saved index with the title from `Transcript.title`, because ticket 20 implements API-001 and API-001 requires the title from the saved index. Reading the title from the transcript folder at request time was rejected: then the title would not come from the saved index. Source: API-001 and ING-001 (`openspec/specs/ingest/spec.md`). How to version the format (FORMAT_VERSION) and how to treat an index built before this change: Claude's discretion for the planner, within IDX-001 (building twice gives the same ranking). — **Reversibility:** costly — indexes saved before the change lack the title and must be rebuilt with `mnv index`.
 
-### Open — needs a person (not settled by any source; changes what the client gets)
-- **OPEN-1: Title of a meeting that has none.** Only `.txt` transcripts have a title (ING-001, first `#` line). `parse_vtt` always returns `Transcript(None, ...)` (`src/mnv/ingest.py:97`). So the sample meeting `2026-11-17-incident-retro` has no title. API-001 requires a title field and does not say what goes there. Readings: (a) `null`; (b) the meeting id, for example `2026-11-17-incident-retro`; (c) an empty string. `[auto]` would pick (b). Not adopted.
-- **OPEN-2: k above 5, and invalid k.** `search()` always cuts at `MAX_RESULTS = 5`. API-001 and the ticket give no upper bound. Assumption 3 says only "a positive integer" and gives no status for a bad value. Readings for the bound: (a) allow k up to a fixed maximum, for example 50; this adds a limit parameter to `search()`, and the CLI keeps 5. (b) Cap at 5. Readings for k = 0, a negative k or a non-integer k: (a) 400, the same as an empty q; (b) FastAPI's default 422; (c) clamp k into the allowed range. `[auto]` would pick bound (a) and status (a). Not adopted.
-- **OPEN-3: Status when the index is missing or damaged.** `load_index` raises `SearchError`. API-001 does not give the HTTP status. Readings: (a) 503 with the SearchError message in a JSON `detail` field; (b) 500 with the same message; (c) the app refuses to start without a readable index. `[auto]` would pick (a). Not adopted.
+### Settled by a person (ticket 20, comment 6 by SashaMarchuk, who has write access)
+These three points were open after classification: API-001 and the other sources did not settle them. The ticket owner answered them. They are locked.
+- **D-09 (was OPEN-1): Title of a meeting that has none.** The title field carries the meeting id, for example `2026-11-17-incident-retro` for the `.vtt` sample. The title is never `null` and never an empty string. Source: ticket 20 comment 6, answer (1). Context: API-001 requires a title field; ING-002 (`.vtt`) gives no title.
+- **D-10 (was OPEN-2): Range of k.** `k` defaults to 5 (confirms D-06) and may be 1 to 20. Any other value (0, a negative number, above 20, not an integer) returns HTTP 400 with a short message, the same as an empty `q`. Not FastAPI's 422, and no clamping. Source: ticket 20 comment 6, answer (2). Consequence: `search()` needs a result-limit parameter so the API can return up to 20; the CLI keeps at most 5 results (SRCH-001, `MAX_RESULTS`). FastAPI's default 422 for a bad `int` parameter must be turned into 400 on purpose (like D-05).
+- **D-11 (was OPEN-3): Missing or damaged index.** The app still starts without a readable index. `/api/search` then returns HTTP 503 with a short message that tells the user to run `mnv index`. The error contains no transcript text. Source: ticket 20 comment 6, answer (3). Note for the planner: the existing `SearchError` messages already name `mnv index`, but the "cannot read" message embeds the OS error text; the API message must stay short and must not carry transcript content. The index is therefore loaded per request or lazily, not required at startup.
 
 ### Claude's Discretion
 - JSON key names. The `Hit` field names (`meeting_id`, `speaker`, `start_seconds`, `snippet`) are the precedent.
