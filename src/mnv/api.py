@@ -1,14 +1,18 @@
-"""HTTP API over the saved index: search (API-001) and one meeting (API-002).
+"""HTTP API over the saved index: search (API-001) and one meeting (API-002), plus the search
+page (WEB-001).
 
-The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md and
+openspec/changes/add-web-ui/specs/web/spec.md.
 """
 
 import re
 from collections import Counter
+from html import escape
 from math import isfinite
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
@@ -24,6 +28,8 @@ BAD_K = f"k must be a whole number from 1 to {MAX_K}"
 _K_RE = re.compile(r"[0-9]{1,9}")
 # JSON escapes can decode to lone surrogates that cannot be rendered as UTF-8.
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+# /api/search and the search page catch exactly this set of index errors.
+_INDEX_ERRORS = (SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError)
 
 
 def parse_k(raw: str | None) -> int:
@@ -139,6 +145,58 @@ def _index_titles(index: dict) -> dict[str, str | None]:
     return titles
 
 
+def _search_results(index_dir: Path, q: str, limit: int) -> list[dict]:
+    """Load and check the index, rank q and return the result fields of the best hits."""
+    index = load_index(index_dir)
+    titles = _index_titles(index)
+    hits = search(index, q, limit)
+    return [result_fields(hit, titles[hit.meeting_id]) for hit in hits]
+
+
+_PAGE_STYLE = (
+    "body{font-family:sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}"
+    "input[type=search]{width:20rem}"
+    ".results{padding-left:1.2rem}"
+    ".result{margin-bottom:1rem}"
+    ".time{color:#555;margin-left:.5rem}"
+    ".speaker{margin-left:.5rem}"
+)
+
+
+def _render_result(result: dict) -> str:
+    """One result as a list item; every value is escaped, nothing is a link."""
+    return (
+        '<li class="result">'
+        f'<span class="title">{escape(result["title"])}</span>'
+        f'<span class="speaker">{escape(result["speaker"])}</span>'
+        f'<span class="time">{escape(result["time"])}</span>'
+        f'<p class="snippet">{escape(result["snippet"])}</p>'
+        "</li>"
+    )
+
+
+def _render_page(q: str, results: list[dict] | None = None) -> str:
+    """The whole search page: the form with q echoed escaped, then the results when given."""
+    listing = ""
+    if results:
+        items = "".join(_render_result(result) for result in results)
+        listing = f'<ol class="results">{items}</ol>'
+    return (
+        "<!doctype html>"
+        '<html lang="en">'
+        '<head><meta charset="utf-8"><title>Search meetings</title>'
+        f"<style>{_PAGE_STYLE}</style></head>"
+        "<body><h1>Search meetings</h1>"
+        '<form method="get" action="/">'
+        '<label for="q">Search</label> '
+        f'<input type="search" id="q" name="q" value="{escape(q, quote=True)}"> '
+        '<button type="submit">Search</button>'
+        "</form>"
+        f"{listing}"
+        "</body></html>"
+    )
+
+
 def _format_utterance(row: dict) -> dict:
     speaker, start, text = row["speaker"], row["start_seconds"], row["text"]
     if not isinstance(speaker, str) or type(start) is not int or not isinstance(text, str):
@@ -156,13 +214,18 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
             raise HTTPException(status_code=400, detail=BAD_QUERY)
         limit = parse_k(k)
         try:
-            index = load_index(index_dir)
-            titles = _index_titles(index)
-            hits = search(index, q, limit)
-            return [result_fields(hit, titles[hit.meeting_id]) for hit in hits]
-        except (SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError):
+            return _search_results(index_dir, q, limit)
+        except _INDEX_ERRORS:
             # Never forward the exception: its text can hold the path or the OS error.
             raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
+
+    @app.get("/", response_class=HTMLResponse)
+    def index_page(q: str | None = None) -> HTMLResponse:
+        # A blank query shows the plain page and never reads the index.
+        if q is None or not q.strip():
+            return HTMLResponse(_render_page(""))
+        results = _search_results(index_dir, q, DEFAULT_K)
+        return HTMLResponse(_render_page(q, results))
 
     @app.get("/api/meetings/{meeting_id}")
     def api_meeting(meeting_id: str) -> dict:
