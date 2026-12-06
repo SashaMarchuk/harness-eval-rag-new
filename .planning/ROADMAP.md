@@ -2,13 +2,13 @@
 
 ## Overview
 
-Milestone v3.0 adds a result limit to `mnv search` from `openspec/changes/add-search-limit`. Phases are added per ticket.
+No milestone is active. The next milestone starts from a new OpenSpec change. Phases are added per ticket.
 
 ## Milestones
 
 - ✅ **v1.0 Search core** — Phases 1-11 (shipped 2026-12-06) — [archive](milestones/v1.0-ROADMAP.md)
 - ✅ **v2.0 Web page and API** — Phases 12-19 (shipped 2026-12-06) — [archive](milestones/v2.0-ROADMAP.md)
-- 🚧 **v3.0 Search result limit** (in progress)
+- ✅ **v3.0 Search result limit** — Phase 20 (shipped 2026-12-06) — [archive](milestones/v3.0-ROADMAP.md)
 
 ## Phases
 
@@ -40,16 +40,9 @@ Milestone v3.0 adds a result limit to `mnv search` from `openspec/changes/add-se
 
 </details>
 
-### 🚧 v3.0 Search result limit
+<details>
+<summary>✅ v3.0 Search result limit (Phase 20) — SHIPPED 2026-12-06</summary>
 
-- [ ] Phase 20: mnv search: --limit N option (ticket 38, SRCH-002) (0/1 plans)
+- [x] Phase 20: mnv search: --limit N option (ticket 38, SRCH-002) (1/1 plans) — completed 2026-12-06
 
-### Phase 20: mnv search: --limit N option (ticket 38, SRCH-002)
-
-**Goal:** `mnv search "<query>"` accepts an optional `--limit N` (1-20, default 5) as specified in openspec/changes/add-search-limit/specs/search/spec.md
-**Requirements**: SRCH-002
-**Depends on:** Nothing
-**Plans:** 1/1 plans executed
-
-Plans:
-- [x] 20-01-PLAN.md — `--limit N` on `mnv search` (tracer: limit-one end to end; then default 5 and the 1-20 range; then rejected values and the phase gate)
+</details>

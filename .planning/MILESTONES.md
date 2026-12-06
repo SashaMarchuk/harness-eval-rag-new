@@ -1,5 +1,18 @@
 # Milestones
 
+## v3.0 Search result limit (Shipped: 2026-12-06)
+
+**Phases completed:** 1 phases, 1 plans, 3 tasks
+
+**Key accomplishments:**
+- `mnv search` gets an optional `--limit N` (1 to 20, default 5), validated at parse time by an argparse `type=` callable that mirrors the API k rule, so a bad value exits 2 with a usage error and never prints a misleading result.
+
+**Closeout:** verified_closeout. Phase 20 is complete and its verification passed. The validator passed ticket 38 with remarks, and the owner accepted all of them before PR #39 merged.
+
+Known verification overrides: 0 newly acknowledged, 2 carried forward from a prior close (phases 01 and 07, see STATE.md Deferred Items)
+
+---
+
 ## v2.0 Web page and API (Shipped: 2026-12-06)
 
 **Phases completed:** 8 phases, 10 plans, 13 tasks

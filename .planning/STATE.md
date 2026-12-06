@@ -2,31 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: Search result limit
-current_phase: 20
-current_phase_name: "mnv search: --limit N option (ticket 38, SRCH-002)"
-status: executing
+status: Awaiting next milestone
 stopped_at: Completed 18-01-PLAN.md
-last_updated: "2026-12-06T10:15:29.045Z"
+last_updated: "2026-12-06T10:58:09.074Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 20 execution started
-state_head: b84317f731f7c12780d7dc7913993ea6de40d6dc
+last_activity_desc: Milestone v3.0 completed and archived
+state_head: b4ea0e71623e888c00e14264f987924bb38a9110
 progress:
   total_phases: 1
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 1
-  completed_plans: 0
-  percent: 0
+  completed_plans: 1
+  percent: 100
+current_phase: 20
+current_phase_name: "mnv search: --limit N option (ticket 38, SRCH-002)"
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 20 (mnv search: --limit N option (ticket 38, SRCH-002)) — EXECUTING
-Plan: 1 of 1
-Status: Executing Phase 20
-Last activity: 2026-12-06 — Phase 20 execution started
-
+Phase: Milestone v3.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-06 — Milestone v3.0 completed and archived
 
 ## Accumulated Context
 
@@ -58,6 +57,7 @@ Last activity: 2026-12-06 — Phase 20 execution started
 - [Phase 18]: Page routes move to web.py through register_search_page and register_meeting_page (no APIRouter), keeping app.routes flat
 - [Phase 18]: Page routes registered at their base positions so /openapi.json stays byte-identical (OD-2)
 - [Phase 18]: web.py imports the lookups from mnv.api at top level; create_app imports mnv.web inside the function to avoid the import cycle
+- [Phase 20]: mnv search --limit is checked by an argparse type= callable before the index loads (bad value: exit 2); it uses the API k rule, 1-9 ASCII digits valued 1 to api.MAX_K, so 05 is 5 (remarks accepted by the owner on PR #39)
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
