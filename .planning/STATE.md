@@ -69,6 +69,7 @@ Last activity: 2026-12-06 — Milestone v3.0 started
 - Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
+- Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 
 ### Blockers/Concerns
 None.
