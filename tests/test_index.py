@@ -72,8 +72,8 @@ def test_statistics_match_hand_computation():
     assert postings["fix"] == [[1, 1], [2, 1]]
 
     assert index["meetings"] == [
-        {"chunks": 2, "file": "a.txt", "meeting_id": "a"},
-        {"chunks": 1, "file": "b.vtt", "meeting_id": "b"},
+        {"chunks": 2, "file": "a.txt", "meeting_id": "a", "title": None, "utterances": []},
+        {"chunks": 1, "file": "b.vtt", "meeting_id": "b", "title": None, "utterances": []},
     ]
 
 
@@ -82,12 +82,35 @@ def test_params_record_bm25_settings(tmp_path):
     expected = {"b": 0.75, "k1": 1.5, "tokenizer": "lower-unicode-alnum-v1"}
 
     assert index["params"] == expected
-    assert index["version"] == 1
+    assert index["version"] == 2
 
     path = save_index(index, tmp_path / "idx")
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["params"] == expected
-    assert saved["version"] == 1
+    assert saved["version"] == 2
+
+
+def test_meeting_rows_carry_title_and_utterances_in_reader_order(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    write_txt(
+        folder / "a.txt",
+        ["# Meeting a", "[00:00:30] Ann: Late by clock", "[00:00:10] Bo: Early by clock"],
+    )
+    write_vtt(folder / "c.vtt", "Cy", "Hello from the vtt file")
+
+    index = index_folder(folder, tmp_path / "idx")
+    rows = {row["file"]: row for row in index["meetings"]}
+
+    assert rows["a.txt"]["title"] == "Meeting a"
+    assert rows["a.txt"]["utterances"] == [
+        {"speaker": "Ann", "start_seconds": 30, "text": "Late by clock"},
+        {"speaker": "Bo", "start_seconds": 10, "text": "Early by clock"},
+    ]
+    assert rows["c.vtt"]["title"] is None
+    assert rows["c.vtt"]["utterances"] == [
+        {"speaker": "Cy", "start_seconds": 1, "text": "Hello from the vtt file"},
+    ]
 
 
 def test_chunk_rows_carry_citation_fields():
