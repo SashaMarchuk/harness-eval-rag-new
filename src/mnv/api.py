@@ -4,11 +4,13 @@ The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
 import re
+from collections import Counter
+from math import isfinite
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION
+from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
@@ -43,6 +45,94 @@ def result_fields(hit: Hit, title: str | None) -> dict:
     }
 
 
+def _nonnegative_int(value: object) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _valid_time(value: object) -> bool:
+    return _nonnegative_int(value) or (type(value) is float and isfinite(value) and value >= 0)
+
+
+def _index_titles(index: dict) -> dict[str, str | None]:
+    """Check the saved index before ranking and return the titles by meeting ID."""
+    if not isinstance(index, dict) or type(index.get("version")) is not int:
+        raise SearchError("invalid index version")
+    if index["version"] != FORMAT_VERSION:
+        raise SearchError("old index format")
+    if index["params"] != {"k1": K1, "b": B, "tokenizer": TOKENIZER}:
+        raise SearchError("invalid search parameters in index")
+
+    meetings = index["meetings"]
+    chunks = index["chunks"]
+    postings = index["postings"]
+    if not isinstance(meetings, list) or not isinstance(chunks, list) or not chunks:
+        raise SearchError("invalid meetings or chunks in index")
+    if not isinstance(postings, dict):
+        raise SearchError("invalid postings in index")
+    for key, size in (("num_meetings", len(meetings)), ("num_chunks", len(chunks))):
+        if not _nonnegative_int(index[key]) or index[key] != size:
+            raise SearchError("invalid row counts in index")
+
+    titles = {}
+    meeting_sizes = {}
+    for meeting in meetings:
+        meeting_id = meeting["meeting_id"]
+        title = meeting["title"]
+        if (
+            not isinstance(meeting_id, str)
+            or not meeting_id
+            or meeting_id in titles
+            or (title is not None and not isinstance(title, str))
+            or not _nonnegative_int(meeting["chunks"])
+        ):
+            raise SearchError("invalid meeting in index")
+        titles[meeting_id] = title
+        meeting_sizes[meeting_id] = meeting["chunks"]
+
+    chunk_lengths = []
+    chunk_counts: Counter[str] = Counter()
+    for chunk in chunks:
+        meeting_id = chunk["meeting_id"]
+        speakers = chunk["speakers"]
+        length = chunk["length"]
+        if (
+            not isinstance(meeting_id, str)
+            or meeting_id not in titles
+            or not _valid_time(chunk["start_seconds"])
+            or not isinstance(chunk["text"], str)
+            or not isinstance(speakers, list)
+            or not speakers
+            or not all(isinstance(speaker, str) for speaker in speakers)
+            or not _nonnegative_int(length)
+        ):
+            raise SearchError("invalid chunk in index")
+        chunk_counts[meeting_id] += 1
+        chunk_lengths.append(length)
+    if any(chunk_counts[meeting_id] != size for meeting_id, size in meeting_sizes.items()):
+        raise SearchError("invalid meeting chunk counts in index")
+    if not _nonnegative_int(index["total_length"]) or index["total_length"] != sum(chunk_lengths):
+        raise SearchError("invalid total token count in index")
+
+    posted_lengths = [0] * len(chunks)
+    for term, posting in postings.items():
+        if not term or not isinstance(posting, list) or not posting:
+            raise SearchError("invalid posting in index")
+        previous = -1
+        for chunk_index, frequency in posting:
+            if (
+                not _nonnegative_int(chunk_index)
+                or not previous < chunk_index < len(chunks)
+                or not _nonnegative_int(frequency)
+                or not 0 < frequency <= chunk_lengths[chunk_index]
+            ):
+                raise SearchError("invalid posting entry in index")
+            posted_lengths[chunk_index] += frequency
+            previous = chunk_index
+    if posted_lengths != chunk_lengths:
+        raise SearchError("invalid posting frequencies in index")
+    return titles
+
+
 def _format_utterance(row: dict) -> dict:
     speaker, start, text = row["speaker"], row["start_seconds"], row["text"]
     if not isinstance(speaker, str) or type(start) is not int or not isinstance(text, str):
@@ -61,9 +151,7 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
         limit = parse_k(k)
         try:
             index = load_index(index_dir)
-            if index.get("version") != FORMAT_VERSION:
-                raise SearchError("old index format")
-            titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
+            titles = _index_titles(index)
             hits = search(index, q, limit)
         except (
             SearchError,

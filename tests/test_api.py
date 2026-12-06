@@ -135,10 +135,22 @@ def write_damaged_index(index_dir: Path, damage: str) -> None:
     )
     if damage == "meeting_row_not_object":
         index["meetings"] = ["SECRET"]
+    elif damage == "title_not_text":
+        index["meetings"][0]["title"] = ["SECRET"]
+    elif damage == "posting_negative_chunk":
+        index["postings"]["alpha"] = [[-1, 1]]
     elif damage == "posting_past_chunks":
         index["postings"]["alpha"] = [[99, 1]]
+    elif damage == "posting_bad_frequency":
+        index["postings"]["alpha"] = [[0, 0]]
     elif damage == "speakers_empty":
         index["chunks"][0]["speakers"] = []
+    elif damage == "speaker_not_text":
+        index["chunks"][0]["speakers"] = [42]
+    elif damage == "unknown_meeting":
+        index["chunks"][0]["meeting_id"] = "unknown"
+    elif damage == "bad_statistics":
+        index["total_length"] += 1
     elif damage == "zero_chunks":
         index["num_chunks"] = 0
     else:
@@ -157,8 +169,14 @@ DAMAGES = [
     "json_object_empty",
     "version_only",
     "meeting_row_not_object",
+    "title_not_text",
+    "posting_negative_chunk",
     "posting_past_chunks",
+    "posting_bad_frequency",
     "speakers_empty",
+    "speaker_not_text",
+    "unknown_meeting",
+    "bad_statistics",
     "zero_chunks",
     "transcript_marker",
 ]
@@ -175,6 +193,16 @@ def test_unavailable_index_returns_503(tmp_path, damage):
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
     for forbidden in ("Errno", "SECRET", tmp_path.as_posix()):
         assert forbidden not in response.text
+
+
+def test_invalid_postings_are_detected_also_for_queries_with_no_matches(tmp_path):
+    write_damaged_index(tmp_path / "index", "posting_negative_chunk")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": "zebra"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
 
 
 def test_app_starts_without_index_and_reports_unavailable(tmp_path):
