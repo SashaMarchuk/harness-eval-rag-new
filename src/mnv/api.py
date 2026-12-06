@@ -1,4 +1,4 @@
-"""HTTP API over the saved index (API-002 meeting endpoint).
+"""HTTP API over the saved index: search (API-001) and one meeting (API-002).
 
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
@@ -8,10 +8,22 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION
-from mnv.search import SearchError, format_time, load_index
+from mnv.search import Hit, SearchError, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+
+
+def result_fields(hit: Hit, title: str | None) -> dict:
+    """One search result with the six API-001 fields; a missing title is the meeting id."""
+    return {
+        "meeting_id": hit.meeting_id,
+        "title": title or hit.meeting_id,
+        "speaker": hit.speaker,
+        "start_seconds": hit.start_seconds,
+        "time": format_time(hit.start_seconds),
+        "snippet": hit.snippet,
+    }
 
 
 def _format_utterance(row: dict) -> dict:
@@ -22,8 +34,15 @@ def _format_utterance(row: dict) -> dict:
 
 
 def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
-    """Build the app; the index is read on every request, never at import time."""
+    """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
+
+    @app.get("/api/search")
+    def api_search(q: str | None = None) -> list[dict]:
+        index = load_index(index_dir)
+        titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
+        hits = search(index, q)
+        return [result_fields(hit, titles.get(hit.meeting_id)) for hit in hits]
 
     @app.get("/api/meetings/{meeting_id}")
     def api_meeting(meeting_id: str) -> dict:
