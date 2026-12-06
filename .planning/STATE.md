@@ -6,10 +6,10 @@ status: planning
 last_updated: "2026-12-06T02:11:53.438Z"
 last_activity: 2026-12-06
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 4
+  completed_plans: 4
   percent: 0
 ---
 
@@ -39,6 +39,11 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 - [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
+- [Phase 12]: Index rows carry raw title and reader-order utterances (FORMAT_VERSION 2); API falls back to meeting id at response time; 404 fixed text; 503 fixed INDEX_UNAVAILABLE
+- [Phase 13]: FORMAT_VERSION 2 stores title per meetings row; API returns 503 for other versions, CLI still reads old ones
+- [Phase 13]: Title fallback to meeting id applied only in api.result_fields; test client is httpx2
+- [Phase 13]: 13-02: k accepts 1 to 9 ASCII digits valued 1 to 20 (empty k and leading signs give 400, 05 is 5); checks run q, k, index
+- [Phase 13]: 13-02: only SearchError and structural errors become 503 with the fixed INDEX_UNAVAILABLE text; other errors stay visible
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -47,6 +52,8 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 - Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 - Phase 10 added: Command-line search with citations (ticket 6, SRCH-001)
+- Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
+- Phase 13 added: Search API (ticket 20, API-001)
 - Phase 14 added: Search page (ticket 22, WEB-001)
 
 ### Blockers/Concerns
@@ -63,6 +70,10 @@ None.
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
 | Phase 11 P01 | 4 min | 3 tasks | 2 files |
+| Phase 12 P01 | 3 min | 2 tasks | 3 files |
+| Phase 12 P02 | 10 min | 3 tasks | 4 files |
+| Phase 13 P01 | 15min | 2 tasks | 7 files |
+| Phase 13 P02 | 20min | 3 tasks | 4 files |
 
 ## Session
 
