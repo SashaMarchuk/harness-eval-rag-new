@@ -11,11 +11,11 @@ last_activity: 2026-12-06
 last_activity_desc: Phase 18 verified and UI-checked
 state_head: c4bd1dca546808039bd28f0e894c873c3211a65a
 progress:
-  total_phases: 7
-  completed_phases: 2
-  total_plans: 9
-  completed_plans: 9
-  percent: 29
+  total_phases: 8
+  completed_phases: 3
+  total_plans: 10
+  completed_plans: 10
+  percent: 38
 ---
 
 # Project State
@@ -54,12 +54,12 @@ Last activity: 2026-12-06 — Phase 18 verified and UI-checked
 - [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
 - [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
 - [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
+- [Phase 19]: mnv serve uses plain uvicorn (>=0.55.0, no extras) and passes app, host, port and workers=1 to uvicorn.run (empty --host and out-of-range --port are rejected, kept after code review with author approval); index path fixed to ./index
 - [Phase 18]: Page routes move to web.py through register_search_page and register_meeting_page (no APIRouter), keeping app.routes flat
 - [Phase 18]: Page routes registered at their base positions so /openapi.json stays byte-identical (OD-2)
 - [Phase 18]: web.py imports the lookups from mnv.api at top level; create_app imports mnv.web inside the function to avoid the import cycle
 
 ### Roadmap Evolution
-- Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -72,6 +72,8 @@ Last activity: 2026-12-06 — Phase 18 verified and UI-checked
 - Phase 15 added: Results open the meeting at the cited time (ticket 24, WEB-003); 12-14 are taken by tickets 21, 20, 22 in this run
 - Phase 16 added: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
 - Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
+- Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
+- Phase 19 added: mnv serve: run the web app locally (ticket 29)
 
 ### Blockers/Concerns
 None.
@@ -95,6 +97,7 @@ None.
 | Phase 16 P01 | 8 min | 3 tasks | 6 files |
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
 | Phase 18 P01 | 3 min | 3 tasks | 5 files |
+| Phase 19 P01 | 8 min | 3 tasks | 5 files |
 
 ## Session
 
