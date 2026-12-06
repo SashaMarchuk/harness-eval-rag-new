@@ -29,8 +29,9 @@ class PageParser(HTMLParser):
         self.inputs: list[dict] = []
         self.buttons: list[dict] = []
         self.results: list[dict] = []
-        self.links: list[tuple[int, dict]] = []
+        self.links: list[tuple[int | None, dict]] = []
         self.messages: list[str] = []
+        self._open_result: int | None = None
         self._open_tag: str | None = None
         self._open_field: str | None = None
 
@@ -46,8 +47,9 @@ class PageParser(HTMLParser):
         classes = (attributes.get("class") or "").split()
         if tag == "li" and "result" in classes:
             self.results.append({})
+            self._open_result = len(self.results) - 1
         if tag == "a":
-            self.links.append((len(self.results) - 1, attributes))
+            self.links.append((self._open_result, attributes))
         for field in FIELDS:
             if field in classes and self.results:
                 self._open_tag, self._open_field = tag, field
@@ -57,6 +59,8 @@ class PageParser(HTMLParser):
             self.messages.append("")
 
     def handle_endtag(self, tag):
+        if tag == "li":
+            self._open_result = None
         if tag == self._open_tag:
             self._open_tag = self._open_field = None
 
