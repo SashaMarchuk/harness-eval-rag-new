@@ -40,3 +40,13 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 12-02-PLAN.md — Tracer: known meeting from saved index to GET /api/meetings/{id}; then 404, empty list, title fallback, order, and fixed 503
+
+### Phase 13: Search API (ticket 20, API-001)
+
+**Goal:** [To be planned]
+**Requirements**: API-001
+**Depends on:** Phase 11
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 13 to break down)

@@ -55,6 +55,7 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 - Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 - Phase 10 added: Command-line search with citations (ticket 6, SRCH-001)
+- Phase 13 added: Search API (ticket 20, API-001)
 
 ### Blockers/Concerns
 None.
