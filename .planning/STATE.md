@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 10
-current_phase_name: Command-line search with citations (ticket 6, SRCH-001)
+current_phase: 11
+current_phase_name: "Search output: strip terminal control characters (ticket 16, SRCH-001)"
 status: verified
-stopped_at: Phase 10 verified (10-VERIFICATION.md passed)
-last_updated: "2026-12-06T00:45:53.635Z"
+stopped_at: Phase 8 verified (08-VERIFICATION.md passed)
+last_updated: "2026-12-06T01:35:16.948Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 10 verification passed
-state_head: ec9fd19ff630861f07667f5fc15c92ce522f8234
+last_activity_desc: Phase 8 verification passed
+state_head: 4fdc0f984964a7dc05045a103391ec74276d3f0a
 progress:
   total_phases: 7
-  completed_phases: 7
+  completed_phases: 6
   total_plans: 9
-  completed_plans: 9
-  percent: 100
+  completed_plans: 8
+  percent: 86
 ---
 
 # Project State
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — VERIFIED
-Plan: 1 of 1
-Status: Phase verified (10-VERIFICATION.md passed) — ready to ship; 157 tests pass, ruff clean
-Last activity: 2026-12-06 — Phase 10 verification passed
+Phase: 11 (Search output: strip terminal control characters (ticket 16, SRCH-001)) — READY TO EXECUTE
+Plan: 3 of 3
+Status: Phase verified (08-VERIFICATION.md passed) — ready to ship; 110 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 8 verification passed
 
 ## Accumulated Context
 
@@ -41,8 +41,6 @@ Last activity: 2026-12-06 — Phase 10 verification passed
 - [Phase 07]: Fractional WebVTT cue starts are truncated to int; Utterance.start_seconds stays int
 - [Phase 07]: A cue without a voice tag gets speaker Unknown and is kept (ING-002 overrides ticket wording)
 - [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
-- [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
-- [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -50,7 +48,6 @@ Last activity: 2026-12-06 — Phase 10 verification passed
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 - Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
-- Phase 10 added: Command-line search with citations (ticket 6, SRCH-001)
 
 ### Blockers/Concerns
 None.
@@ -64,10 +61,9 @@ None.
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
-| Phase 10 P01 | 3 min | 3 tasks | 5 files |
 
 ## Session
 
-**Last session:** 2026-12-06T00:45:53.560Z
-**Stopped at:** Phase 10 verified
-**Resume file:** None
+**Last session:** 2026-12-05T20:57:26.548Z
+**Stopped at:** Phase 8 context gathered
+**Resume file:** .planning/phases/08-bm25-index-and-mnv-index-command-ticket-5-idx-001/08-CONTEXT.md

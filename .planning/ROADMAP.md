@@ -97,7 +97,7 @@ Plans:
 **Goal:** `mnv search` prints no C0/C1 control characters from transcripts in the snippet, speaker and meeting id; nothing else in SRCH-001 changes (ticket 16, follow-up from ticket 6 review IN-02) — see openspec/changes/add-search-core/specs/search/spec.md
 **Requirements**: SRCH-001
 **Depends on:** Phase 10 (SRCH-001 `mnv search`, ticket 6, branch harness/20261205-234912-2136b5/t6, not yet on main)
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 11 to break down)
+- [ ] 11-01-PLAN.md — Gate (ticket 6 search code on this branch, else blocked; no merge or copy), then tracer: one new test `test_search_output_has_no_control_characters` (ESC/BEL/DEL/C1 in file name, speaker and text) and `strip_control_chars` (each C0/DEL/C1 character becomes one space) used only in `format_hit`; then full-suite regression check (N + 1 passed, ruff clean, no repo-root index/)
