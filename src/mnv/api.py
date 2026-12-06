@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
+from mnv.web import render_meeting
 
 MEETING_NOT_FOUND = "meeting not found"
 
@@ -210,6 +211,37 @@ def _format_utterance(row: dict) -> dict:
     return {"speaker": speaker, "start_seconds": start, "time": format_time(start), "text": text}
 
 
+def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
+    """Return the API-002 meeting or raise the 404 or 503 HTTPException; JSON route and page share it."""
+    try:
+        index = load_index(index_dir)
+        if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:
+            raise SearchError("unsupported index format")
+        meetings = index["meetings"]
+        if not isinstance(meetings, list):
+            raise SearchError("invalid meeting list")
+        for row in meetings:
+            stored_id = row["meeting_id"]
+            if not isinstance(stored_id, str):
+                raise SearchError("invalid meeting id")
+            if stored_id != meeting_id:
+                continue
+            title, utterances = row["title"], row["utterances"]
+            if title is not None and not isinstance(title, str):
+                raise SearchError("invalid meeting title")
+            if not isinstance(utterances, list):
+                raise SearchError("invalid utterance list")
+            return {
+                "meeting_id": meeting_id,
+                "title": title or meeting_id,
+                "utterances": [_format_utterance(utterance) for utterance in utterances],
+            }
+    except (SearchError, KeyError, TypeError):
+        # One fixed message: the SearchError text can hold the path and the OS error.
+        raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
+    raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
+
+
 def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
     """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
@@ -241,32 +273,10 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
 
     @app.get("/api/meetings/{meeting_id}")
     def api_meeting(meeting_id: str) -> dict:
-        try:
-            index = load_index(index_dir)
-            if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:
-                raise SearchError("unsupported index format")
-            meetings = index["meetings"]
-            if not isinstance(meetings, list):
-                raise SearchError("invalid meeting list")
-            for row in meetings:
-                stored_id = row["meeting_id"]
-                if not isinstance(stored_id, str):
-                    raise SearchError("invalid meeting id")
-                if stored_id != meeting_id:
-                    continue
-                title, utterances = row["title"], row["utterances"]
-                if title is not None and not isinstance(title, str):
-                    raise SearchError("invalid meeting title")
-                if not isinstance(utterances, list):
-                    raise SearchError("invalid utterance list")
-                return {
-                    "meeting_id": meeting_id,
-                    "title": title or meeting_id,
-                    "utterances": [_format_utterance(utterance) for utterance in utterances],
-                }
-        except (SearchError, KeyError, TypeError):
-            # One fixed message: the SearchError text can hold the path and the OS error.
-            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
-        raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
+        return _load_meeting(index_dir, meeting_id)
+
+    @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
+    def meeting_page(meeting_id: str) -> HTMLResponse:
+        return HTMLResponse(render_meeting(_load_meeting(index_dir, meeting_id)))
 
     return app
