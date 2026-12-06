@@ -20,6 +20,8 @@ from mnv.search import Hit, SearchError, format_time, load_index, search
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+# Page text for D-13; the CLI keeps its own NO_MATCH_MESSAGE.
+NO_MATCHES = "No matches found."
 DEFAULT_K = 5
 MAX_K = 20
 BAD_QUERY = "q is required and must not be empty"
@@ -175,8 +177,9 @@ def _render_result(result: dict) -> str:
     )
 
 
-def _render_page(q: str, results: list[dict] | None = None) -> str:
-    """The whole search page: the form with q echoed escaped, then the results when given."""
+def _render_page(q: str, results: list[dict] | None = None, message: str | None = None) -> str:
+    """The whole search page: the form with q echoed escaped, then the message or results."""
+    notice = f'<p class="message">{escape(message)}</p>' if message else ""
     listing = ""
     if results:
         items = "".join(_render_result(result) for result in results)
@@ -192,6 +195,7 @@ def _render_page(q: str, results: list[dict] | None = None) -> str:
         f'<input type="search" id="q" name="q" value="{escape(q, quote=True)}"> '
         '<button type="submit">Search</button>'
         "</form>"
+        f"{notice}"
         f"{listing}"
         "</body></html>"
     )
@@ -225,6 +229,8 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
         if q is None or not q.strip():
             return HTMLResponse(_render_page(""))
         results = _search_results(index_dir, q, DEFAULT_K)
+        if not results:
+            return HTMLResponse(_render_page(q, message=NO_MATCHES))
         return HTMLResponse(_render_page(q, results))
 
     @app.get("/api/meetings/{meeting_id}")
