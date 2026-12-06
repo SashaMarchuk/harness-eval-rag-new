@@ -12,6 +12,7 @@ Local search over meeting transcripts (Python, BM25, later a small FastAPI page)
 - Every change comes with tests. Never skip or weaken a test.
 - Do only what the ticket asks. Put extra ideas in a new ticket.
 - PRs and code comments in English.
+- A PR that changes a page the user sees (HTML, CSS, JS, templates, static files or the module that serves them) must have a screenshot of the changed page in its description, or a short video for an interaction (PRC-001). An image committed on the PR branch and linked from the description counts. CI fails the PR otherwise (.github/workflows/pr-media.yml).
 
 ## Requirements (OpenSpec + GSD)
 - Requirement text lives only in `openspec/`: `specs/` = current behaviour, `changes/<id>/` = intended change. Never restate, reword or invent requirements elsewhere. GSD never edits `openspec/`.

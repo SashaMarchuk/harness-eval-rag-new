@@ -12,6 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "pr-media.yml"
 SCRIPT = ROOT / ".github" / "scripts" / "check_pr_media.py"
+TEMPLATE = ROOT / ".github" / "pull_request_template.md"
+CLAUDE_MD = ROOT / "CLAUDE.md"
 RUN_LINE = "run: python3 .github/scripts/check_pr_media.py"
 
 _spec = importlib.util.spec_from_file_location("check_pr_media", SCRIPT)
@@ -109,3 +111,26 @@ def test_workflow_does_not_repeat_the_ui_path_list():
     for glob in m.UI_PATH_GLOBS:
         assert glob not in text, f"UI glob {glob!r} must live only in the script"
     assert "*.html" not in text
+
+
+def test_template_has_screenshots_section():
+    lines = TEMPLATE.read_text(encoding="utf-8").splitlines()
+    assert "## Screenshots / video" in lines
+
+
+def test_unedited_template_fails_ui_pr_and_passes_no_ui_pr():
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert m.check(["src/mnv/templates/search.html"], template) != []
+    assert m.check(["src/mnv/cli.py"], template) == []
+
+
+def test_claude_md_has_the_pr_media_rule():
+    text = CLAUDE_MD.read_text(encoding="utf-8")
+    rules = text.split("## Rules\n", 1)[1].split("\n## ", 1)[0]
+    lines = [line for line in rules.splitlines() if "PRC-001" in line]
+    assert len(lines) == 1, f"exactly one rule line must cite PRC-001: {lines}"
+    line = lines[0]
+    assert line.startswith("- ")
+    assert "screenshot" in line
+    assert "video" in line
+    assert "openspec/changes/" not in line
