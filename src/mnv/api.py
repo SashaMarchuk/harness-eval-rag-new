@@ -20,7 +20,7 @@ from mnv.search import Hit, SearchError, format_time, load_index, search
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
-# Page text for D-13; the CLI keeps its own NO_MATCH_MESSAGE.
+# Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
 NO_MATCHES = "No matches found."
 DEFAULT_K = 5
 MAX_K = 20
