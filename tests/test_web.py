@@ -82,6 +82,7 @@ def test_root_shows_search_form(client):
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in response.text
     page = parse_page(response.text)
     assert len(page.forms) == 1
     assert page.forms[0]["method"] == "get"

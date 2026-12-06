@@ -157,7 +157,7 @@ def _search_results(index_dir: Path, q: str, limit: int) -> list[dict]:
 
 _PAGE_STYLE = (
     "body{font-family:sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}"
-    "input[type=search]{width:20rem}"
+    "input[type=search]{box-sizing:border-box;width:20rem;max-width:100%}"
     ".results{padding-left:1.2rem}"
     ".result{margin-bottom:1rem}"
     ".time{color:#555;margin-left:.5rem}"
@@ -187,7 +187,9 @@ def _render_page(q: str, results: list[dict] | None = None, message: str | None 
     return (
         "<!doctype html>"
         '<html lang="en">'
-        '<head><meta charset="utf-8"><title>Search meetings</title>'
+        '<head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Search meetings</title>"
         f"<style>{_PAGE_STYLE}</style></head>"
         "<body><h1>Search meetings</h1>"
         '<form method="get" action="/">'
