@@ -66,3 +66,17 @@
 ## Deferred Ideas
 
 None.
+
+
+---
+
+## Update 2026-12-06: answers from a person (ticket 22 comment 6, SashaMarchuk)
+
+| Point | Answer | Source |
+|-------|--------|--------|
+| OPEN-1 data source and app | Ticket 20 is merged; add the page to its FastAPI app, reuse its search code; no second app, no mocks | comment 6 answer 1 |
+| OPEN-2 index missing or damaged | Short "run `mnv index`" message, HTTP 503, same as the API | comment 6 answer 2 |
+| OPEN-3 empty or blank query | Plain page with search box, no message, HTTP 200 | comment 6 answer 3 |
+| No match text | `No matches found.` | comment 6 answer 3, WEB-001 |
+| Links to meeting view | Not in scope (WEB-003, ticket 24) | comment 6 |
+| Screenshot in PR | Required | comment 6, PRC-001 |

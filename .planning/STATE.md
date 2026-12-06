@@ -2,9 +2,13 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
+current_phase_name: defining requirements
 status: planning
-last_updated: "2026-12-06T02:11:53.438Z"
+stopped_at: Phase 14 context gathered
+last_updated: "2026-12-06T04:12:12.405Z"
 last_activity: 2026-12-06
+last_activity_desc: Milestone v2.0 started
+state_head: 0748ad43b695549e0e0114c39d172c7fa0b860ce
 progress:
   total_phases: 3
   completed_phases: 0
@@ -77,9 +81,9 @@ None.
 
 ## Session
 
-**Last session:** 2026-12-06T01:42:13.924Z
-**Stopped at:** Phase 11 verified
-**Resume file:** None
+**Last session:** 2026-12-06T04:12:12.305Z
+**Stopped at:** Phase 14 context gathered
+**Resume file:** .planning/phases/14-search-page-ticket-22-web-001/14-CONTEXT.md
 
 ## Operator Next Steps
 
