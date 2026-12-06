@@ -4,11 +4,11 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 18
 current_phase_name: Move page rendering out of api.py into web.py (ticket 28)
-status: verifying
+status: verified
 stopped_at: Completed 18-01-PLAN.md
 last_updated: "2026-12-06T07:29:58.908Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 18 execution started
+last_activity_desc: Phase 18 verified, UI checked, ready to ship
 state_head: c4bd1dca546808039bd28f0e894c873c3211a65a
 progress:
   total_phases: 7
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 18 (Move page rendering out of api.py into web.py (ticket 28)) — EXECUTING
+Phase: 18 (Move page rendering out of api.py into web.py (ticket 28)) — VERIFIED
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-06 — Phase 18 execution started
+Status: Phase verified and UI checked — ready to ship
+Last activity: 2026-12-06 — Phase 18 verified (human sign-off, ticket comment 9) and UI checked
 
 
 ## Accumulated Context
