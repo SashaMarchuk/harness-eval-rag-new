@@ -1,6 +1,6 @@
 """Tests for IDX-001: the mnv index command on the sample data.
 
-The requirement text lives in openspec/changes/add-search-core/specs/index/spec.md.
+The requirement text lives in openspec/specs/index/spec.md.
 """
 
 import hashlib

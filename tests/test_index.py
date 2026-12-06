@@ -1,6 +1,6 @@
 """Tests for IDX-001: BM25 statistics, tokenizer and file selection.
 
-The requirement text lives in openspec/changes/add-search-core/specs/index/spec.md.
+The requirement text lives in openspec/specs/index/spec.md.
 """
 
 import json

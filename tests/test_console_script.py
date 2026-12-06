@@ -1,6 +1,6 @@
 """Tests for the mnv console command (IDX-001 command, D-09).
 
-The requirement text lives in openspec/changes/add-search-core/specs/index/spec.md.
+The requirement text lives in openspec/specs/index/spec.md.
 """
 
 import shutil
@@ -42,7 +42,7 @@ def test_console_script_usage_error_exits_2(tmp_path):
     assert "usage: mnv" in result.stderr
 
 
-# Covers SRCH-001 (openspec/changes/add-search-core/specs/search/spec.md).
+# Covers SRCH-001 (openspec/specs/search/spec.md).
 def test_console_script_searches_sample_data(tmp_path):
     shutil.copytree(DATA_DIR, tmp_path / "data")
 
