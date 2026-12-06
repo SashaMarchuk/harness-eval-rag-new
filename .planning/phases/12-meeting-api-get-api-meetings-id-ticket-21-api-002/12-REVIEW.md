@@ -1,6 +1,6 @@
 ---
 phase: 12-meeting-api-get-api-meetings-id-ticket-21-api-002
-reviewed: 2026-12-06T03:28:40Z
+reviewed: 2026-12-06T03:29:26Z
 depth: standard
 files_reviewed: 7
 files_reviewed_list:
@@ -13,21 +13,17 @@ files_reviewed_list:
   - uv.lock
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 12 Code Review
 
 ## Narrative Findings (AI reviewer)
 
-### WR-01: Invalid index data bypasses the 503 response
+The re-review found no open issues. The API validates the meeting collection and the fields it reads, then formats each utterance using its stored integer timestamp. It preserves transcript order and the existing responses for a known meeting, an unknown ID, and a meeting with no utterances.
 
-**File:** `src/mnv/api.py:27`
-
-An empty JSON object in place of the meeting list produces a 404. An empty object in place of the matched meeting's utterance list produces a 200 with an empty list. Non-string titles and string timestamps can also reach a 200 response. These values are valid JSON, so the exception handler alone does not catch them.
-
-Validate the collection and field types the endpoint reads. Keep the existing 503 body and use the stored integer timestamp directly when formatting time.
+The fix report records WR-01 and its regression tests.
