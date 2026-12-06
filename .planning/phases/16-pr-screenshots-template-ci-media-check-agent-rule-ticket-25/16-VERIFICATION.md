@@ -41,8 +41,11 @@ human_verification:
     expected: "Non-authoritative verifier verdict: HOLDS. One workflow, one job, one step; the script imports only json, os, re, subprocess, sys, html.parser; no network or API call; no PR comments or labels"
     why_human: "Judgment-tier prohibition; autonomous verdict is advisory only"
   - test: "unverified-prohibition, human review recommended: 'MUST NOT restate PRC-001 requirement text' (judgment tier)"
-    expected: "Non-authoritative verifier verdict: HOLDS. CLAUDE.md:15 paraphrases the rule as an agent instruction (asked for by ticket item 4), cites PRC-001, copies no SHALL sentence and links no openspec/changes path; openspec/ has no diff"
+    expected: "Non-authoritative verifier verdict: HOLDS WITH A NOTE. CLAUDE.md:15 and the failure message (check_pr_media.py:128) cite PRC-001, copy no SHALL sentence and link no openspec/changes path; openspec/ has no diff. The template comment (pull_request_template.md:5) closely tracks the spec sentence and cites no ID. Ticket item 6 asks to 'follow PRC-001 wording' while the repo rule says never restate requirements; the owner decides whether this paraphrase is acceptable"
     why_human: "Judgment-tier prohibition; autonomous verdict is advisory only"
+  - test: "Owner makes 'PR media / media' a required check in branch protection (16-VALIDATION.md manual-only item)"
+    expected: "A failing media check blocks merge, not just shows red"
+    why_human: "Owner-only GitHub setting; ticket 25 asks only that the check fails"
   - test: "unverified-prohibition, human review recommended: 'MUST NOT change any file outside the six planned files' and 'MUST NOT edit or weaken any existing test' (test tier, no wired test)"
     expected: "Verifier evidence: git diff --stat main...HEAD on ci.yml, openspec, src, data, pyproject.toml, uv.lock, tests/test_ci_workflow.py is empty; git diff --name-status main...HEAD -- tests shows only two added files (A). Holds now, but no test enforces it"
     why_human: "Test-tier prohibitions without wired enforcement are flagged fail-closed, never green"
@@ -68,7 +71,7 @@ goal, the ticket 25 acceptance items 1-6, PRC-001
 | 3 | CI fails a UI PR with no image/video; re-runs on description edit; committed image linked from the description counts | VERIFIED logic / PRESENT_BEHAVIOR_UNVERIFIED re-run | check_pr_media.py:121-138 returns problems, main() exits 1 (line 166); `edited` in pr-media.yml:5. Spot-checks: relative `![search](docs/screens/search.png)` exits 0; blob URL `...s.png?raw=true` exits 0; drag-drop user-attachments URL exits 0; `<video src=...mp4>` exits 0. Re-run on edit needs GitHub |
 | 4 | One CLAUDE.md rule for agents | VERIFIED | CLAUDE.md:15, a single `- ` bullet in ## Rules; `grep -c PRC-001 CLAUDE.md` = 1; CLAUDE.md diff +1/-0; test_claude_md_has_the_pr_media_rule passes |
 | 5 | UI PRs by changed path; API/CLI-only not UI; path list in one place | VERIFIED | UI_PATH_GLOBS at check_pr_media.py:15-23 (templates, static, web.py, web/**, **/*.html, **/*.css, **/*.js). `git ls-files` outside .planning: only check_pr_media.py holds the globs; test_workflow_does_not_repeat_the_ui_path_list. Spot-checks: cli.py+README exit 0; search.py+tests exit 0. Web module name is a placeholder (human item A-WEB) |
-| 6 | PRC-001 wording; tests for every change; pytest and ruff pass | VERIFIED | `uv run pytest -q` -> `260 passed in 0.99s`; `uv run ruff check .` -> `All checks passed!`; `actionlint .github/workflows/pr-media.yml` clean. Failure text and template cite PRC-001 |
+| 6 | PRC-001 wording; tests for every change; pytest and ruff pass | VERIFIED | `uv run pytest -q` -> `260 passed in 0.99s`; `uv run ruff check .` -> `All checks passed!`; `actionlint .github/workflows/pr-media.yml` clean. CLAUDE.md:15 and the failure message (check_pr_media.py:128) cite PRC-001; the template (lines 5-6) follows the spec wording but cites no ID (`grep PRC-001 .github/pull_request_template.md` finds nothing). Every new file has tests (102 new tests) |
 
 ## Goal Achievement
 
@@ -83,7 +86,7 @@ goal, the ticket 25 acceptance items 1-6, PRC-001
 | 5 | Comments and code ignored; real image after them counts | VERIFIED | _IGNORED at :71-77; `-k comment_or_code` 17; spot-check fenced image exits 1 |
 | 6 | A-DEL: delete/rename counts as UI | VERIFIED (assumption to confirm) | :147 `--no-renames`; `-k "rename or delete"` 2 |
 | 7 | Fail closed: non-PR event exit 2, bad SHA ValueError, git error raises | VERIFIED | :143-150, :159-162; `-k non_pull_request` 1, `-k non_sha` 5 |
-| 8 | Workflow shape | VERIFIED | pr-media.yml:1-24; 6 workflow tests pass; actionlint clean |
+| 8 | Workflow shape | VERIFIED (coincidental-reliance) | pr-media.yml:1-24; 6 workflow tests pass; actionlint clean. Relies on the runner's unpinned python3 being 3.11+ (see coincidental_reliance_items) |
 | 9 | Template O2a | VERIFIED | template:4-6; 2 template tests pass |
 | 10 | CLAUDE.md O2c | VERIFIED | CLAUDE.md:15; claude_md test passes |
 | 11 | CI-001 untouched, suite green | VERIFIED | ci.yml and tests/test_ci_workflow.py have no diff; 260 passed = 158 base + 102 new (93 + 9). Plan's "N + 83" is stale after review fix 6ff6a0e added 19 cases |
@@ -106,13 +109,29 @@ goal, the ticket 25 acceptance items 1-6, PRC-001
 | `tests/test_pr_media_check.py` | logic + e2e tests | VERIFIED | 93 tests; no skip/xfail found |
 | `tests/test_pr_media_workflow.py` | shape tests | VERIFIED | 9 tests |
 
+`gsd-tools query verify.artifacts 16-01-PLAN.md`: exit 0, `all_passed: true`, 6/6.
+
 ### Key Link Verification
+
+`gsd-tools query verify.key-links 16-01-PLAN.md`: exit 0, `all_verified: true`, 4/4.
 
 | From | To | Via | Status |
 |------|----|-----|--------|
-| pr-media.yml | check_pr_media.py | `run: python3 .github/scripts/check_pr_media.py` (line 24) | WIRED |
-| check_pr_media.py main | GitHub event | GITHUB_EVENT_PATH JSON, `pull_request.body`, base/head SHA | WIRED (e2e test feeds the same shape) |
-| CLAUDE.md rule | pr-media.yml | names the workflow file | WIRED |
+| pr-media.yml | check_pr_media.py | the only run line (pr-media.yml:24) | WIRED |
+| tests/test_pr_media_check.py | check_pr_media.py | spec_from_file_location + subprocess e2e | WIRED |
+| tests/test_pr_media_workflow.py | pull_request_template.md | unedited template fed to check() | WIRED |
+| CLAUDE.md | pr-media.yml | rule names the workflow file | WIRED |
+
+### Prohibitions (plan must_haves.prohibitions)
+
+| # | Prohibition | Tier | Disposition | Evidence |
+|---|-------------|------|-------------|----------|
+| 1 | Single UI path list; no workflow filter | test | ENFORCED | test_workflow_does_not_repeat_the_ui_path_list; test_workflow_runs_the_check_script_safely (no paths/branches keys). `git ls-files` outside .planning: only check_pr_media.py holds the globs. Note: CLAUDE.md:15 names the same categories in prose ("HTML, CSS, JS, templates, static files or the module that serves them"). Nothing matches against it, so it is not a second list; the owner may want it kept in sync |
+| 2 | No file outside the six planned files | test | FLAGGED (holds, no wired test) | `git diff --stat main...HEAD -- .github/workflows/ci.yml openspec src data pyproject.toml uv.lock` is empty |
+| 3 | No extras beyond the three owner pieces | judgment | FLAGGED (advisory verdict: holds) | one job, one step, stdlib imports only, no network |
+| 4 | Fail closed | test | ENFORCED | test_main_rejects_non_pull_request_event (exit 2), `-k non_sha` 5 tests, test_workflow_runs_the_check_script_safely (no continue-on-error, no if:, no `\|\|`). Git error path: `check=True` at check_pr_media.py:149, code-proven, no dedicated test |
+| 5 | No existing test edited or weakened | test | FLAGGED (holds, no wired test) | `git diff --name-status main...HEAD -- tests` shows only two `A` lines |
+| 6 | No restating PRC-001 text | judgment | FLAGGED (advisory verdict: holds with a note) | see frontmatter human item; template paraphrases the spec without an ID |
 
 ### Behavioral Spot-Checks
 
@@ -153,7 +172,8 @@ No probe scripts declared or present. Not applicable.
 2. **Harness-opened PR.** Check that the check runs on a PR the harness opens. Expected: it runs (the harness must use a user token, not GITHUB_TOKEN). Why human: harness auth is outside the repo.
 3. **Owner confirms A-DEL** (deleted or renamed UI file counts as UI).
 4. **Owner confirms A-WEB** (web module is src/mnv/web.py or src/mnv/web/; API routes in it count as UI). The later web phase must keep these globs in sync.
-5. **Flagged prohibitions.** Two judgment-tier items (verdict HOLDS, advisory) and two test-tier items without a wired test (git diff evidence holds). See frontmatter.
+5. **Branch protection.** Owner makes `PR media / media` a required check if a red check should block merge.
+6. **Flagged prohibitions.** Two judgment-tier items (advisory verdicts) and two test-tier items without a wired test (git diff evidence holds). See the Prohibitions table.
 
 ### Gaps Summary
 
