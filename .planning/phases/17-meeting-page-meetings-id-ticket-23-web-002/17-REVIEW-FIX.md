@@ -15,14 +15,16 @@ status: all_fixed
 
 ### WR-01: Long tokens overflow the transcript column
 
-**Files modified:** `src/mnv/web.py`, `tests/test_web_meeting.py`  
+**Files modified:** `src/mnv/web.py`, `tests/test_web_meeting.py`
+
 **Commit:** `64b6af5`
 
 The page enables `overflow-wrap: anywhere` for long unbroken text. The long-meeting test checks the wrapping rule and the full transcript.
 
 ### WR-02: Browser whitespace collapsing changes plain-text utterances
 
-**Files modified:** `src/mnv/web.py`, `tests/test_web_meeting.py`  
+**Files modified:** `src/mnv/web.py`, `tests/test_web_meeting.py`
+
 **Commit:** `1cbd15d`
 
 The heading, speaker, and utterance text use `white-space: pre-wrap` to preserve internal spacing. A route test checks the rule and transcript fields containing repeated spaces and a tab.
