@@ -51,3 +51,13 @@ Plans:
 Plans:
 - [x] 13-01-PLAN.md — Tracer: GET /api/search end to end (fastapi added), titles stored in the index (format 2), six fields, old index gives 503
 - [x] 13-02-PLAN.md — 503 for a missing or damaged index, 400 for bad q, k limits results (1 to 20) with search(limit)
+
+### Phase 14: Search page (ticket 22, WEB-001)
+
+**Goal:** A person can search the transcripts from an HTML page at `/` in the existing FastAPI app and see cited results or a clear message when nothing matches. Requirement: WEB-001 (text in openspec/changes/add-web-ui/specs/web/spec.md).
+**Requirements**: WEB-001
+**Depends on:** Phase 11
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 14-01-PLAN.md — Tracer: form at / submits `status page` and lists the incident retro (shared search helper with /api/search); then fields, `No matches found.`, five results, escaping, no links; blank query plain page and 503 page for a missing or damaged index
