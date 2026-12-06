@@ -92,6 +92,16 @@ Plans:
 Plans:
 - [x] 17-01-PLAN.md — Tracer: /meetings/{id} page from the shared API-002 lookup (title, every utterance with speaker and hh:mm:ss, in order); then HTML 404 and 503 pages; then escaping, title fallback, order, same-second and empty-meeting proofs
 
+### Phase 18: Move page rendering out of api.py into web.py (ticket 28)
+
+**Goal:** The search page and meeting page routes and their HTML rendering live in src/mnv/web.py. The JSON routes stay in src/mnv/api.py, one app serves both, and every response stays byte-identical. The PRC-001 media check then sees page changes as UI changes.
+**Requirements**: none new (refactor with no behaviour change; the moved pages keep WEB-001, WEB-002 and WEB-003, and the move lets the PRC-001 media check see page changes)
+**Depends on:** Phase 17
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 18-01-PLAN.md — Layout test (red on base), page routes and search page rendering move into web.py at their base route positions, 44-response byte-identical proof against 2b024a6 (incl. /openapi.json), PR screenshots + PRC-001 check
+
 ### Phase 19: mnv serve: run the web app locally (ticket 29)
 
 **Goal:** `mnv serve [--host 127.0.0.1] [--port 8000]` runs the existing FastAPI app (`mnv.api.create_app`, saved index in ./index) with uvicorn, so the API-001, API-002 and WEB-001..003 pages can be used from the repo. Adds uvicorn to pyproject.toml and uv.lock. Scope and checks: ticket 29.
