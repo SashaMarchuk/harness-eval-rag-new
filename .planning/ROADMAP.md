@@ -2,12 +2,13 @@
 
 ## Overview
 
-No milestone is active. The next milestone starts from a new OpenSpec change. Phases are added per ticket.
+Milestone v3.0 adds a result limit to `mnv search` from `openspec/changes/add-search-limit`. Phases are added per ticket.
 
 ## Milestones
 
 - ✅ **v1.0 Search core** — Phases 1-11 (shipped 2026-12-06) — [archive](milestones/v1.0-ROADMAP.md)
 - ✅ **v2.0 Web page and API** — Phases 12-19 (shipped 2026-12-06) — [archive](milestones/v2.0-ROADMAP.md)
+- 🚧 **v3.0 Search result limit** (in progress)
 
 ## Phases
 
@@ -38,3 +39,7 @@ No milestone is active. The next milestone starts from a new OpenSpec change. Ph
 - [x] Phase 19: mnv serve: run the web app locally (ticket 29) (1/1 plans) — completed 2026-12-06
 
 </details>
+
+### 🚧 v3.0 Search result limit
+
+No phases yet.
