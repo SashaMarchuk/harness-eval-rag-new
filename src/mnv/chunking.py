@@ -1,6 +1,6 @@
 """Group the utterances of one meeting into chunks (ING-003).
 
-Requirement source: openspec/changes/add-search-core/specs/ingest/spec.md
+Requirement source: openspec/specs/ingest/spec.md
 """
 
 from collections.abc import Iterable

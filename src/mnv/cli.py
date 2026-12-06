@@ -1,7 +1,7 @@
 """The mnv command line (IDX-001, SRCH-001).
 
-Requirement text: openspec/changes/add-search-core/specs/index/spec.md (index)
-and openspec/changes/add-search-core/specs/search/spec.md (search).
+Requirement text: openspec/specs/index/spec.md (index)
+and openspec/specs/search/spec.md (search).
 """
 
 import argparse

@@ -1,32 +1,27 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.0
-milestone_name: Search core
-current_phase: 11
-current_phase_name: "Search output: strip terminal control characters (ticket 16, SRCH-001)"
-status: verified
-stopped_at: Phase 11 verified (11-VERIFICATION.md passed)
-last_updated: "2026-12-06T01:42:14.025Z"
+milestone: v2.0
+milestone_name: Web page and API
+status: planning
+last_updated: "2026-12-06T02:11:53.438Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 11 verification passed
-state_head: 346b9013403f1e412d1d1a3d5af97fbd0c860aa2
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 10
-  completed_plans: 10
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Milestone: v1.0 Search core
-Phase: 11 (Search output: strip terminal control characters (ticket 16, SRCH-001)) — VERIFIED
-Plan: 1 of 1
-Status: Phase verified (11-VERIFICATION.md passed) — ready to ship; 158 tests pass, ruff clean
-Last activity: 2026-12-06 — Phase 11 verification passed
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-06 — Milestone v2.0 started
+
 
 ## Accumulated Context
 
@@ -73,3 +68,7 @@ None.
 **Last session:** 2026-12-06T01:42:13.924Z
 **Stopped at:** Phase 11 verified
 **Resume file:** None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

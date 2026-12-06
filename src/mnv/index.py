@@ -1,6 +1,6 @@
 """Build and save a BM25 index (IDX-001).
 
-The requirement text lives in openspec/changes/add-search-core/specs/index/spec.md.
+The requirement text lives in openspec/specs/index/spec.md.
 """
 
 import json

@@ -1,6 +1,6 @@
 """Read plain-text and WebVTT meeting transcripts (ING-001, ING-002).
 
-The requirement text lives in openspec/changes/add-search-core/specs/ingest/spec.md.
+The requirement text lives in openspec/specs/ingest/spec.md.
 """
 
 import html

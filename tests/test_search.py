@@ -1,6 +1,6 @@
 """Tests for SRCH-001: BM25 ranking, citations and formatting.
 
-The requirement text lives in openspec/changes/add-search-core/specs/search/spec.md.
+The requirement text lives in openspec/specs/search/spec.md.
 """
 
 from pathlib import Path

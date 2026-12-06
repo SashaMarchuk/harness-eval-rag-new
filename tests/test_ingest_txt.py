@@ -1,6 +1,6 @@
 """Tests for ING-001: reading plain-text transcripts.
 
-The requirement text lives in openspec/changes/add-search-core/specs/ingest/spec.md.
+The requirement text lives in openspec/specs/ingest/spec.md.
 """
 
 import time

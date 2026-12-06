@@ -1,6 +1,6 @@
 """Search the saved BM25 index (SRCH-001).
 
-The requirement text lives in openspec/changes/add-search-core/specs/search/spec.md.
+The requirement text lives in openspec/specs/search/spec.md.
 """
 
 import json

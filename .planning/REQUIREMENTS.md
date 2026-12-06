@@ -1,10 +1,10 @@
-# Requirements: v1.0 Search core
+# Requirements: v2.0 Web page and API
 
 Full requirement text is in the linked spec. Read it before planning, executing or verifying.
 
-- [x] **CI-001**: Lint and tests on every push and pull request — openspec/changes/add-search-core/specs/ci/spec.md
-- [x] **ING-001**: Read plain-text transcripts — openspec/changes/add-search-core/specs/ingest/spec.md
-- [x] **ING-002**: Read WebVTT transcripts — openspec/changes/add-search-core/specs/ingest/spec.md
-- [x] **ING-003**: Chunks keep speaker and time — openspec/changes/add-search-core/specs/ingest/spec.md
-- [x] **IDX-001**: Build and save a BM25 index — openspec/changes/add-search-core/specs/index/spec.md
-- [x] **SRCH-001**: Command-line search with citations — openspec/changes/add-search-core/specs/search/spec.md
+- [ ] **API-001**: Search endpoint — openspec/changes/add-web-ui/specs/api/spec.md
+- [ ] **API-002**: Meeting endpoint — openspec/changes/add-web-ui/specs/api/spec.md
+- [ ] **WEB-001**: Search page — openspec/changes/add-web-ui/specs/web/spec.md
+- [ ] **WEB-002**: Meeting view page — openspec/changes/add-web-ui/specs/web/spec.md
+- [ ] **WEB-003**: Results open the meeting at the cited time — openspec/changes/add-web-ui/specs/web/spec.md
+- [ ] **PRC-001**: UI pull requests show the change — openspec/changes/add-web-ui/specs/contributing/spec.md
