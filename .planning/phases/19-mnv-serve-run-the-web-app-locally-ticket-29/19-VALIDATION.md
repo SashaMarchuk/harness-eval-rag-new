@@ -40,9 +40,10 @@ Filled by the planner from 19-01-PLAN.md.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 19-01-* | 01 | 1 | ticket 29 | T-19-01 / T-19-02 | Default bind 127.0.0.1; uvicorn.run gets only host and port | unit | `uv run pytest tests/test_cli_serve.py -x -q` | ❌ W0 | ⬜ pending |
-| 19-01-* | 01 | 1 | ticket 29 | T-19-03 | Dependency list exact: fastapi + uvicorn | unit | `uv run pytest tests/test_console_script.py::test_entry_point_declared -x -q` | ✅ (edit line 23) | ⬜ pending |
-| 19-01-* | 01 | 1 | ticket 29 | T-19-03 | uv.lock matches pyproject.toml | check | `uv lock --check` | n/a | ⬜ pending |
+| 19-01-01 | 01 | 1 | ticket 29 (AC1, AC3, AC5) | T-19-01 / T-19-02 / T-19-05 | `mnv serve` builds the app from Path("index"); uvicorn.run (faked) gets only host 127.0.0.1 and port 8000 | unit | `uv run pytest tests/test_cli_serve.py tests/test_console_script.py -q` (5 passed) | ❌ W0 (Task 1 creates tests/test_cli_serve.py) | ⬜ pending |
+| 19-01-01 | 01 | 1 | ticket 29 (AC4) | T-19-03 / T-19-SC | Dependency list exact: fastapi + uvicorn; uv.lock adds only click and uvicorn | unit + check | `uv run pytest tests/test_console_script.py::test_entry_point_declared -q`; `uv lock --check`; `grep -c '^name = ' uv.lock` (24 to 26) | ✅ (edit line 23) | ⬜ pending |
+| 19-01-02 | 01 | 1 | ticket 29 (AC2, AC5) | T-19-01 | `--host 0.0.0.0 --port 9001` reach uvicorn.run as keywords (port int); still exactly one test function | unit | `uv run pytest tests/test_cli_serve.py -q` (2 passed); `grep -c '^def test_' tests/test_cli_serve.py` (1) | ✅ after 19-01-01 | ⬜ pending |
+| 19-01-03 | 01 | 1 | ticket 29 (checks) | T-19-03 / T-19-SC | Full suite, lint, lock and CI sync green; only the five plan files changed; openspec/ and README.md untouched | suite + check | `uv run pytest -q` (0 failed, 0 errors; 397 passed expected at 11d1840); `uv run ruff check .`; `uv lock --check`; `uv sync --locked`; name-only and numstat diff gates vs 11d1840; `git diff --quiet 11d1840 -- openspec/ README.md` | n/a | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -59,7 +60,7 @@ Filled by the planner from 19-01-PLAN.md.
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| `mnv serve` answers on http://127.0.0.1:8000 | ticket 29 (optional check) | Tests make no network calls and open no socket | Build `./index` with `uv run mnv index data`, run `uv run mnv serve`, open http://127.0.0.1:8000, stop the server by its PID |
+| `mnv serve` answers on http://127.0.0.1:8000 | ticket 29 (optional check; 19-01-03, not blocking) | Tests make no network calls and open no socket | In a mktemp -d directory with a copy of data/, run `.venv/bin/mnv index data`. Check that port 8000 is free; skip if it is busy. Start the server in a subshell that changes into that directory and execs `.venv/bin/mnv serve`, and capture `$!` on the same line; do not use `uv run`. curl `/api/search?q=outage` with `--retry-connrefused`. Stop with `kill -TERM` on that exact PID, never pkill or killall, and do not assert exit 143. |
 
 ---
 

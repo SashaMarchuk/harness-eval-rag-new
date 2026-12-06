@@ -2,27 +2,27 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
-current_phase: 15
-current_phase_name: Results open the meeting at the cited time (ticket 24, WEB-003)
+current_phase: 19
+current_phase_name: "mnv serve: run the web app locally (ticket 29)"
 status: verifying
 stopped_at: Completed 15-01-PLAN.md
-last_updated: "2026-12-06T06:15:49.486Z"
+last_updated: "2026-12-06T07:18:37.995Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 15 verified and UI-checked
-state_head: 13c6d4b259e3f1f393eef90a34e165ed8d90160d
+state_head: 11d1840cb2debc51c3877fa67f459c2b6a8b6d1e
 progress:
-  total_phases: 6
-  completed_phases: 1
-  total_plans: 8
-  completed_plans: 7
-  percent: 88
+  total_phases: 7
+  completed_phases: 2
+  total_plans: 9
+  completed_plans: 8
+  percent: 29
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 15 (Results open the meeting at the cited time (ticket 24, WEB-003)) — VERIFIED
+Phase: 19 (mnv serve: run the web app locally (ticket 29)) — READY TO EXECUTE
 Plan: 1 of 1
 Status: Phase verified and UI-checked — ready to ship
 Last activity: 2026-12-06 — Phase 15 verified and UI-checked
