@@ -133,7 +133,7 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
     work = enter_work(tmp_path, monkeypatch)
     data = work / "data"
     data.mkdir()
-    (data / "retro\x1b[31m.txt").write_text(
+    (data / "incident retro\x9b31m.txt").write_text(
         "[00:00:04] Ann\x1b[31m\x7f: the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
         encoding="utf-8",
     )
@@ -144,7 +144,7 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert captured.out == (
-        "1. retro [31m, Ann [31m , 00:00:04\n"
+        "1. incident retro 31m, Ann [31m , 00:00:04\n"
         "   the  [31m outage [0m bell   31m ended\n"
     )
     assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
