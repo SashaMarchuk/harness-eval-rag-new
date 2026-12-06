@@ -212,3 +212,45 @@ def test_search_limit_with_leading_zero_is_accepted(tmp_path, monkeypatch, capsy
     assert main(["search", "alpha", "--limit", "05"]) == 0
     captured = capsys.readouterr()
     assert [h.split(".", 1)[0] for h in headers(captured.out)] == ["1", "2", "3", "4", "5"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("0", id="zero"),
+        pytest.param("21", id="twenty_one"),
+        pytest.param("abc", id="abc"),
+        pytest.param("2.5", id="two_point_five"),
+        pytest.param("-1", id="minus_one"),
+        pytest.param("", id="empty"),
+        pytest.param("+5", id="plus_sign"),
+        pytest.param(" 5", id="leading_space"),
+        pytest.param("1_0", id="underscore"),
+        pytest.param("٥", id="arabic_indic_digit"),
+    ],
+)
+def test_search_bad_limit_is_a_usage_error(tmp_path, monkeypatch, capsys, value):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as exc:
+        main(["search", "the", "--limit", value])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "usage: mnv search" in captured.err
+    assert "argument --limit" in captured.err
+
+
+def test_search_bad_limit_is_checked_before_the_index(tmp_path, monkeypatch, capsys):
+    enter_work(tmp_path, monkeypatch)
+
+    with pytest.raises(SystemExit) as exc:
+        main(["search", "outage", "--limit", "0"])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "usage: mnv search" in captured.err
+    assert "mnv: error: no index" not in captured.err
+    assert captured.out == ""
