@@ -6,6 +6,7 @@ The requirement text lives in openspec/changes/add-search-core/specs/search/spec
 import json
 import math
 import textwrap
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def search(index: dict, query: str) -> list[Hit]:
     avgdl = index["total_length"] / n
     chunks = index["chunks"]
 
-    scores: dict[int, float] = {}
+    contributions: dict[int, list[float]] = defaultdict(list)
     for term in terms:
         posting = index["postings"].get(term)
         if not posting:
@@ -64,12 +65,13 @@ def search(index: dict, query: str) -> list[Hit]:
         idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
         for chunk_index, tf in posting:
             dl = chunks[chunk_index]["length"]
-            scores[chunk_index] = scores.get(chunk_index, 0.0) + (
+            contributions[chunk_index].append(
                 idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))
             )
 
+    scores = ((chunk_index, math.fsum(parts)) for chunk_index, parts in contributions.items())
     ranked = sorted(
-        ((chunk_index, score) for chunk_index, score in scores.items() if score > 0),
+        ((chunk_index, score) for chunk_index, score in scores if score > 0),
         key=lambda item: (-item[1], item[0]),
     )[:MAX_RESULTS]
     hits = []

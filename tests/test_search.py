@@ -121,6 +121,21 @@ def test_results_are_capped_at_max_results():
     assert [hit.start_seconds for hit in hits] == [0, 10, 20, 30, 40]
 
 
+def test_ties_are_stable_when_query_terms_are_reordered():
+    chunks = [
+        Chunk("m", ["Ann"], 0, "alpha beta gamma gamma"),
+        Chunk("m", ["Bo"], 10, "alpha alpha beta gamma"),
+    ]
+    index = build_index([("m.txt", chunks)])
+
+    forward = search(index, "alpha beta gamma")
+    backward = search(index, "gamma beta alpha")
+
+    assert citations(forward) == [("m", 0), ("m", 10)]
+    assert backward == forward
+    assert forward[0].score == forward[1].score
+
+
 def test_repeated_query_words_count_once():
     index = tiny_index()
 
