@@ -3,6 +3,7 @@
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,15 @@ from mnv.index import index_folder
 from mnv.ingest import read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+
+def write(path: Path, lines: list[str]) -> None:
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def client_for(folder: Path, tmp_path: Path) -> TestClient:
+    index_folder(folder, tmp_path / "index")
+    return TestClient(create_app(tmp_path / "index"))
 
 
 @pytest.fixture
@@ -42,3 +52,66 @@ def test_known_meeting_returns_title_and_every_utterance(client):
     assert [(u["speaker"], u["start_seconds"], u["text"]) for u in utterances] == [
         (u.speaker, u.start_seconds, u.text) for u in expected
     ]
+
+
+@pytest.mark.parametrize("meeting_id", ["no-such-meeting", "2026-11-03-weekly-sync.txt"])
+def test_no_such_meeting_returns_404(client, meeting_id):
+    response = client.get(f"/api/meetings/{meeting_id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "meeting not found"}
+
+
+def test_meeting_without_utterances_returns_empty_list(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    # a.txt gives the folder one chunk, so index_folder accepts it.
+    write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
+    write(folder / "e.txt", ["# Only title"])
+
+    response = client_for(folder, tmp_path).get("/api/meetings/e")
+
+    assert response.status_code == 200
+    assert response.json() == {"meeting_id": "e", "title": "Only title", "utterances": []}
+
+
+@pytest.mark.parametrize("meeting_id", ["2026-11-17-incident-retro", "n", "b"])
+def test_missing_title_falls_back_to_meeting_id(tmp_path, meeting_id):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    shutil.copy(DATA_DIR / "2026-11-17-incident-retro.vtt", folder)
+    write(folder / "n.txt", ["[00:00:01] Ann: No title line"])
+    write(folder / "b.txt", ["#", "[00:00:01] Bo: Bare title line"])
+
+    response = client_for(folder, tmp_path).get(f"/api/meetings/{meeting_id}")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == meeting_id
+
+
+def test_utterances_keep_transcript_order_not_time_order(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    write(
+        folder / "m.txt",
+        [
+            "# T",
+            "[00:00:30] A: third by clock",
+            "[00:00:10] B: first by clock",
+            "[00:00:20] C: second",
+        ],
+    )
+    (folder / "v.vtt").write_text(
+        "WEBVTT\n\n"
+        "00:00:30.000 --> 00:00:31.000\n<v A>late cue\n\n"
+        "00:00:05.000 --> 00:00:06.000\n<v B>early cue\n",
+        encoding="utf-8",
+    )
+    client = client_for(folder, tmp_path)
+
+    def pairs(meeting_id):
+        body = client.get(f"/api/meetings/{meeting_id}").json()
+        return [(u["speaker"], u["start_seconds"]) for u in body["utterances"]]
+
+    assert pairs("m") == [("A", 30), ("B", 10), ("C", 20)]
+    assert pairs("v") == [("A", 30), ("B", 5)]
