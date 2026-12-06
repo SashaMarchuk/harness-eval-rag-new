@@ -5,16 +5,16 @@ milestone_name: Web page and API
 current_phase: 18
 current_phase_name: Move page rendering out of api.py into web.py (ticket 28)
 status: verifying
-stopped_at: Completed 15-01-PLAN.md
-last_updated: "2026-12-06T07:25:02.503Z"
+stopped_at: Completed 18-01-PLAN.md
+last_updated: "2026-12-06T07:29:58.908Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 15 verified and UI-checked
-state_head: 65970c272b11e27dc3df3c47325f334f693dc2c4
+last_activity_desc: Phase 18 execution started
+state_head: c4bd1dca546808039bd28f0e894c873c3211a65a
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 29
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 18 (Move page rendering out of api.py into web.py (ticket 28)) — READY TO EXECUTE
+Phase: 18 (Move page rendering out of api.py into web.py (ticket 28)) — EXECUTING
 Plan: 1 of 1
-Status: Phase verified and UI-checked — ready to ship
-Last activity: 2026-12-06 — Phase 15 verified and UI-checked
+Status: Phase complete — ready for verification
+Last activity: 2026-12-06 — Phase 18 execution started
 
 
 ## Accumulated Context
@@ -54,6 +54,9 @@ Last activity: 2026-12-06 — Phase 15 verified and UI-checked
 - [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
 - [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
 - [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
+- [Phase 18]: Page routes move to web.py through register_search_page and register_meeting_page (no APIRouter), keeping app.routes flat
+- [Phase 18]: Page routes registered at their base positions so /openapi.json stays byte-identical (OD-2)
+- [Phase 18]: web.py imports the lookups from mnv.api at top level; create_app imports mnv.web inside the function to avoid the import cycle
 
 ### Roadmap Evolution
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
@@ -91,11 +94,12 @@ None.
 | Phase 15 P01 | 25 min | 3 tasks | 8 files |
 | Phase 16 P01 | 8 min | 3 tasks | 6 files |
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
+| Phase 18 P01 | 3 min | 3 tasks | 5 files |
 
 ## Session
 
-**Last session:** 2026-12-06T06:15:49.383Z
-**Stopped at:** Completed 15-01-PLAN.md
+**Last session:** 2026-12-06T07:29:58.739Z
+**Stopped at:** Completed 18-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

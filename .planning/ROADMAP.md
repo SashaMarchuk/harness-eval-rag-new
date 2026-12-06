@@ -97,10 +97,10 @@ Plans:
 **Goal:** The search page and meeting page routes and their HTML rendering live in src/mnv/web.py. The JSON routes stay in src/mnv/api.py, one app serves both, and every response stays byte-identical. The PRC-001 media check then sees page changes as UI changes.
 **Requirements**: none new (refactor with no behaviour change; the moved pages keep WEB-001, WEB-002 and WEB-003, and the move lets the PRC-001 media check see page changes)
 **Depends on:** Phase 17
-**Plans:** 1 plans
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 18-01-PLAN.md — Layout test (red on base), page routes and search page rendering move into web.py at their base route positions, 44-response byte-identical proof against 2b024a6 (incl. /openapi.json), PR screenshots + PRC-001 check
+- [x] 18-01-PLAN.md — Layout test (red on base), page routes and search page rendering move into web.py at their base route positions, 44-response byte-identical proof against 2b024a6 (incl. /openapi.json), PR screenshots + PRC-001 check
 
 ### Phase 19: mnv serve: run the web app locally (ticket 29)
 
