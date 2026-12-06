@@ -1,6 +1,6 @@
 """Tests for WEB-001 (the search page) and WEB-003 (a result links to its meeting line).
 
-The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
+The requirement text lives in openspec/specs/web/spec.md.
 """
 
 from collections import Counter

@@ -1,6 +1,6 @@
 """Tests for WEB-002: the meeting page at /meetings/<id>.
 
-The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
+The requirement text lives in openspec/specs/web/spec.md.
 """
 
 import shutil

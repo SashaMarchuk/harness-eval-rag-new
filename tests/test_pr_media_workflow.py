@@ -2,7 +2,7 @@
 
 The files are read as plain text with the standard library, so the tests need no YAML
 parser. The requirement text lives in
-openspec/changes/add-web-ui/specs/contributing/spec.md.
+openspec/specs/contributing/spec.md.
 """
 
 import importlib.util

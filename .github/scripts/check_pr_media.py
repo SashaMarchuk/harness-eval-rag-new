@@ -1,6 +1,6 @@
 """PR media check (PRC-001). Stdlib only; runs in CI on pull_request events.
 
-The requirement text lives in openspec/changes/add-web-ui/specs/contributing/spec.md.
+The requirement text lives in openspec/specs/contributing/spec.md.
 """
 
 import json

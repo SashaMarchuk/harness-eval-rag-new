@@ -1,7 +1,7 @@
 # Mini MN Vectorization
 
 ## What this is
-A local, deterministic search over meeting transcripts. It reads `.txt` and `.vtt` transcripts, chunks them with speaker and time, builds a BM25 index and answers questions with citations. Milestone 1 is the search core with a command-line search. Milestone 2 adds a small FastAPI page.
+A local, deterministic search over meeting transcripts. It reads `.txt` and `.vtt` transcripts, chunks them with speaker and time, builds a BM25 index and answers questions with citations. Milestone 1 built the search core with a command-line search. Milestone 2 added a small FastAPI app with a JSON API, a search page and a meeting page.
 
 ## Core value
 Find the exact moment in a meeting where something was said, with a citation.
@@ -11,12 +11,17 @@ Find the exact moment in a meeting where something was said, with a citation.
 - No API keys, no network calls, no embeddings.
 
 ## Current State
-v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its requirements are now current behaviour in `openspec/specs/`; the change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
+v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetings/<id>`, a search page at `/` and a meeting page at `/meetings/<id>` whose results open the meeting at the cited line, `mnv serve` to run the app locally, and a CI check that UI pull requests show a screenshot or video. Its requirements are now current behaviour in `openspec/specs/`; the change is archived as `openspec/changes/archive/2026-12-06-add-web-ui`.
 
-## Current Milestone: v2.0 Web page and API
-Built from `openspec/changes/add-web-ui`; see its proposal and delta specs. Phases are added per ticket.
+v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
+
+## Next Milestone
+Not started. The next milestone starts from a new OpenSpec change in `openspec/changes/`.
 
 ## Context
-Active OpenSpec change: openspec/changes/add-web-ui
+Active OpenSpec change: none
 
 Requirements live only in `openspec/` (see CLAUDE.md).
+
+---
+*Last updated: 2026-12-06 after v2.0 milestone*

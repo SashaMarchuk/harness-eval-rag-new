@@ -1,6 +1,6 @@
 """HTTP API over the saved index: search (API-001) and one meeting (API-002).
 
-The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+The requirement text lives in openspec/specs/api/spec.md.
 create_app also adds the page routes from mnv.web to the same app.
 """
 

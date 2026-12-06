@@ -43,6 +43,10 @@ human_verification:
   - test: "H. unverified-prohibition, human review recommended: 'MUST NOT send repository content to any third-party service; only actions/checkout and astral-sh/setup-uv are used'."
     expected: "A person with write access accepts, by name of this prohibition, that action-level enforcement is enough and `run:` lines are reviewed by hand."
     why_human: "The current file complies. Action-level enforcement works: a third `uses:` turns `test_only_pinned_first_party_actions` red. Run-level is not enforced: a `run: curl -T data/x https://...` step leaves all 7 workflow tests green. The review comment does not mention third-party services."
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-12-06
+  status: human_needed
 ---
 
 # Phase 1: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001) Verification Report
