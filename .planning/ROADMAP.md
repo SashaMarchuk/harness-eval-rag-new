@@ -35,5 +35,8 @@ Milestone v2.0 builds the web page and API from `openspec/changes/add-web-ui`. P
 **Plans:** 2 plans
 
 Plans:
+**Wave 1**
 - [ ] 12-01-PLAN.md — Approve and install fastapi and httpx2 (blocking-human legitimacy checkpoint), pin the new dependency list
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 12-02-PLAN.md — Tracer: known meeting from saved index to GET /api/meetings/{id}; then 404, empty list, title fallback, order, and fixed 503
