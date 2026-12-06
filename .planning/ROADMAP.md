@@ -62,6 +62,16 @@ Plans:
 Plans:
 - [x] 14-01-PLAN.md — Tracer: form at / submits `status page` and lists the incident retro (shared search helper with /api/search); then fields, `No matches found.`, five results, escaping, no links; blank query plain page and 503 page for a missing or damaged index
 
+### Phase 15: Results open the meeting at the cited time (ticket 24, WEB-003)
+
+**Goal:** [To be planned] Requirement: WEB-003 (text in openspec/changes/add-web-ui/specs/web/spec.md).
+**Requirements**: WEB-003
+**Depends on:** Phase 11 (the search page, WEB-001, and the meeting view, WEB-002, must exist first; see the ticket 24 classify result)
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 15 to break down)
+
 ### Phase 16: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
 
 **Goal:** UI pull requests in this repo show the change (PRC-001): a PR template with a "Screenshots / video" section, a CI check that fails a UI PR (by changed path) whose description has no image or video, and one CLAUDE.md rule for agents
