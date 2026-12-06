@@ -40,3 +40,14 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 12-02-PLAN.md — Tracer: known meeting from saved index to GET /api/meetings/{id}; then 404, empty list, title fallback, order, and fixed 503
+
+### Phase 13: Search API (ticket 20, API-001)
+
+**Goal:** Clients can search the saved index over HTTP and get cited results as JSON. Requirement: API-001 (text in openspec/changes/add-web-ui/specs/api/spec.md).
+**Requirements**: API-001
+**Depends on:** Phase 11
+**Plans:** 2/2 plans executed
+
+Plans:
+- [x] 13-01-PLAN.md — Tracer: GET /api/search end to end (fastapi added), titles stored in the index (format 2), six fields, old index gives 503
+- [x] 13-02-PLAN.md — 503 for a missing or damaged index, 400 for bad q, k limits results (1 to 20) with search(limit)

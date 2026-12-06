@@ -210,3 +210,27 @@ def test_format_hit_prints_citation_then_snippet():
 )
 def test_no_query_token_gives_no_hits(query):
     assert search(tiny_index(), query) == []
+
+
+def test_limit_returns_up_to_limit_results():
+    chunks = [Chunk("m", ["Ann"], 10 * i, "alpha") for i in range(7)]
+    index = build_index([("m.txt", chunks)])
+
+    assert [hit.start_seconds for hit in search(index, "alpha", limit=7)] == [
+        0,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+    ]
+    assert [hit.start_seconds for hit in search(index, "alpha", limit=1)] == [0]
+
+
+def test_default_results_are_a_prefix_of_a_larger_limit():
+    chunks = [Chunk("m", ["Ann"], 10 * i, "alpha") for i in range(7)]
+    index = build_index([("m.txt", chunks)])
+
+    assert search(index, "alpha", limit=7)[:5] == search(index, "alpha")
+    assert len(search(index, "alpha")) == 5

@@ -1,17 +1,142 @@
-"""HTTP API over the saved index (API-002 meeting endpoint).
+"""HTTP API over the saved index: search (API-001) and one meeting (API-002).
 
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
+import re
+from collections import Counter
+from math import isfinite
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION
-from mnv.search import SearchError, format_time, load_index
+from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
+from mnv.search import Hit, SearchError, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
+
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+DEFAULT_K = 5
+MAX_K = 20
+BAD_QUERY = "q is required and must not be empty"
+BAD_K = f"k must be a whole number from 1 to {MAX_K}"
+# Only ASCII digits (\d also matches non-ASCII digits), at most 9, so int() never gets a huge string.
+_K_RE = re.compile(r"[0-9]{1,9}")
+# JSON escapes can decode to lone surrogates that cannot be rendered as UTF-8.
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+
+
+def parse_k(raw: str | None) -> int:
+    """Return the number of results to serve; anything but a whole number 1..MAX_K is a 400."""
+    if raw is None:
+        return DEFAULT_K
+    if _K_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
+        raise HTTPException(status_code=400, detail=BAD_K)
+    return int(raw)
+
+
+def result_fields(hit: Hit, title: str | None) -> dict:
+    """One search result with the six API-001 fields; a missing title is the meeting id."""
+    return {
+        "meeting_id": hit.meeting_id,
+        "title": title or hit.meeting_id,
+        "speaker": hit.speaker,
+        "start_seconds": hit.start_seconds,
+        "time": format_time(hit.start_seconds),
+        "snippet": hit.snippet,
+    }
+
+
+def _nonnegative_int(value: object) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _valid_time(value: object) -> bool:
+    return _nonnegative_int(value) or (type(value) is float and isfinite(value) and value >= 0)
+
+
+def _valid_text(value: object) -> bool:
+    return isinstance(value, str) and _SURROGATE_RE.search(value) is None
+
+
+def _index_titles(index: dict) -> dict[str, str | None]:
+    """Check the saved index before ranking and return the titles by meeting ID."""
+    if not isinstance(index, dict) or type(index.get("version")) is not int:
+        raise SearchError("invalid index version")
+    if index["version"] != FORMAT_VERSION:
+        raise SearchError("old index format")
+    if index["params"] != {"k1": K1, "b": B, "tokenizer": TOKENIZER}:
+        raise SearchError("invalid search parameters in index")
+
+    meetings = index["meetings"]
+    chunks = index["chunks"]
+    postings = index["postings"]
+    if not isinstance(meetings, list) or not isinstance(chunks, list) or not chunks:
+        raise SearchError("invalid meetings or chunks in index")
+    if not isinstance(postings, dict):
+        raise SearchError("invalid postings in index")
+    for key, size in (("num_meetings", len(meetings)), ("num_chunks", len(chunks))):
+        if not _nonnegative_int(index[key]) or index[key] != size:
+            raise SearchError("invalid row counts in index")
+
+    titles = {}
+    meeting_sizes = {}
+    for meeting in meetings:
+        meeting_id = meeting["meeting_id"]
+        title = meeting["title"]
+        if (
+            not _valid_text(meeting_id)
+            or not meeting_id
+            or meeting_id in titles
+            or (title is not None and not _valid_text(title))
+            or not _nonnegative_int(meeting["chunks"])
+        ):
+            raise SearchError("invalid meeting in index")
+        titles[meeting_id] = title
+        meeting_sizes[meeting_id] = meeting["chunks"]
+
+    chunk_lengths = []
+    chunk_counts: Counter[str] = Counter()
+    for chunk in chunks:
+        meeting_id = chunk["meeting_id"]
+        speakers = chunk["speakers"]
+        length = chunk["length"]
+        if (
+            not isinstance(meeting_id, str)
+            or meeting_id not in titles
+            or not _valid_time(chunk["start_seconds"])
+            or not _valid_text(chunk["text"])
+            or not isinstance(speakers, list)
+            or not speakers
+            or not all(_valid_text(speaker) for speaker in speakers)
+            or not _nonnegative_int(length)
+        ):
+            raise SearchError("invalid chunk in index")
+        chunk_counts[meeting_id] += 1
+        chunk_lengths.append(length)
+    if any(chunk_counts[meeting_id] != size for meeting_id, size in meeting_sizes.items()):
+        raise SearchError("invalid meeting chunk counts in index")
+    if not _nonnegative_int(index["total_length"]) or index["total_length"] != sum(chunk_lengths):
+        raise SearchError("invalid total token count in index")
+
+    posted_lengths = [0] * len(chunks)
+    for term, posting in postings.items():
+        if not term or not _valid_text(term) or not isinstance(posting, list) or not posting:
+            raise SearchError("invalid posting in index")
+        previous = -1
+        for chunk_index, frequency in posting:
+            if (
+                not _nonnegative_int(chunk_index)
+                or not previous < chunk_index < len(chunks)
+                or not _nonnegative_int(frequency)
+                or not 0 < frequency <= chunk_lengths[chunk_index]
+            ):
+                raise SearchError("invalid posting entry in index")
+            posted_lengths[chunk_index] += frequency
+            previous = chunk_index
+    if posted_lengths != chunk_lengths:
+        raise SearchError("invalid posting frequencies in index")
+    return titles
 
 
 def _format_utterance(row: dict) -> dict:
@@ -22,8 +147,22 @@ def _format_utterance(row: dict) -> dict:
 
 
 def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
-    """Build the app; the index is read on every request, never at import time."""
+    """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
+
+    @app.get("/api/search")
+    def api_search(q: str | None = None, k: str | None = None) -> list[dict]:
+        if q is None or not q.strip():
+            raise HTTPException(status_code=400, detail=BAD_QUERY)
+        limit = parse_k(k)
+        try:
+            index = load_index(index_dir)
+            titles = _index_titles(index)
+            hits = search(index, q, limit)
+            return [result_fields(hit, titles[hit.meeting_id]) for hit in hits]
+        except (SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError):
+            # Never forward the exception: its text can hold the path or the OS error.
+            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
 
     @app.get("/api/meetings/{meeting_id}")
     def api_meeting(meeting_id: str) -> dict:

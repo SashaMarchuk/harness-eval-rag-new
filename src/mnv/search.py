@@ -50,8 +50,8 @@ def load_index(directory: Path = DEFAULT_INDEX_DIR) -> dict:
         ) from exc
 
 
-def search(index: dict, query: str) -> list[Hit]:
-    """Return the best matching chunks, best first, at most MAX_RESULTS."""
+def search(index: dict, query: str, limit: int = MAX_RESULTS) -> list[Hit]:
+    """Return the best matching chunks, best first, at most ``limit`` (default MAX_RESULTS)."""
     terms = dict.fromkeys(tokenize(query))
     k1 = index["params"]["k1"]
     b = index["params"]["b"]
@@ -76,7 +76,7 @@ def search(index: dict, query: str) -> list[Hit]:
     ranked = sorted(
         ((chunk_index, score) for chunk_index, score in scores if score > 0),
         key=lambda item: (-item[1], item[0]),
-    )[:MAX_RESULTS]
+    )[:limit]
     hits = []
     for chunk_index, score in ranked:
         row = chunks[chunk_index]

@@ -248,3 +248,27 @@ def test_invalid_index_is_rejected_before_creating_output(tmp_path):
         save_index({"invalid": float("nan")}, directory)
 
     assert not directory.exists()
+
+
+def test_meeting_rows_carry_given_titles():
+    index = build_index([("a.txt", A), ("b.vtt", B)], {"a.txt": "Meeting a", "b.vtt": None})
+
+    assert index["meetings"] == [
+        {"chunks": 2, "file": "a.txt", "meeting_id": "a", "title": "Meeting a", "utterances": []},
+        {"chunks": 1, "file": "b.vtt", "meeting_id": "b", "title": None, "utterances": []},
+    ]
+
+
+def test_index_folder_saves_transcript_titles(tmp_path):
+    folder = tmp_path / "in"
+    folder.mkdir()
+    write_txt(folder / "a.txt", ["# Meeting a", "[00:00:01] Ann: Hello there"])
+    write_txt(folder / "b.txt", ["#", "[00:00:02] Bo: Bare heading"])
+    write_txt(folder / "c.txt", ["[00:00:03] Cy: No heading"])
+    write_vtt(folder / "d.vtt", "Dee", "From the vtt file")
+
+    index_folder(folder, tmp_path / "out")
+
+    saved = json.loads((tmp_path / "out" / "index.json").read_text(encoding="utf-8"))
+    assert saved["version"] == 2
+    assert [m["title"] for m in saved["meetings"]] == ["Meeting a", "", None, None]
