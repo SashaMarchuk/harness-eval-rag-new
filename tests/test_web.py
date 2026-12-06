@@ -4,15 +4,16 @@ The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
 """
 
 from collections import Counter
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv.api import create_app
+from mnv.api import INDEX_UNAVAILABLE, create_app
 from mnv.chunking import Chunk
-from mnv.index import build_index, index_folder, save_index
+from mnv.index import INDEX_FILE, build_index, index_folder, save_index
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FIELDS = ("title", "speaker", "time", "snippet")
@@ -246,3 +247,70 @@ def test_results_have_no_links(client):
     for response in (root, found):
         assert parse_page(response.text).tags["a"] == 0
         assert "<a " not in response.text
+
+
+RAW_DAMAGE = {
+    "not_json": b"{not json",
+    "invalid_utf8": b"\xff\xfe\x00",
+    "json_null": b"null",
+    "transcript_marker": b'{"version": 2, "meetings": [], "chunks": [{"text": "SECRET"}]}',
+}
+
+
+def write_damaged_index(index_dir: Path, damage: str) -> None:
+    """Leave index_dir / INDEX_FILE in the named damaged state."""
+    if damage == "index_path_is_a_folder":
+        (index_dir / INDEX_FILE).mkdir(parents=True)
+        return
+    index_dir.mkdir(parents=True)
+    if damage != "missing_file":
+        (index_dir / INDEX_FILE).write_bytes(RAW_DAMAGE[damage])
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{}, {"q": ""}, {"q": "   "}, {"q": "\t\n "}],
+    ids=["missing", "empty", "spaces", "tabs_newlines"],
+)
+def test_blank_query_shows_empty_page(tmp_path, params):
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/", params=params)
+
+    assert response.status_code == 200
+    assert response.text == client.get("/").text
+    page = parse_page(response.text)
+    assert page.inputs[0]["value"] == ""
+    assert page.results == []
+    assert page.messages == []
+    assert not (tmp_path / "index").exists()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "missing_file",
+        "index_path_is_a_folder",
+        "not_json",
+        "invalid_utf8",
+        "json_null",
+        "transcript_marker",
+    ],
+)
+def test_unavailable_index_returns_503(tmp_path, damage):
+    write_damaged_index(tmp_path / "index", damage)
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/", params={"q": "alpha"})
+
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("text/html")
+    page = parse_page(response.text)
+    assert page.messages == [INDEX_UNAVAILABLE]
+    assert escape(INDEX_UNAVAILABLE) in response.text
+    assert "<folder>" not in response.text
+    assert len(page.forms) == 1
+    assert page.inputs[0]["value"] == "alpha"
+    assert page.results == []
+    for forbidden in ("Errno", "SECRET", tmp_path.as_posix()):
+        assert forbidden not in response.text

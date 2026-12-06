@@ -228,7 +228,11 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
         # A blank query shows the plain page and never reads the index.
         if q is None or not q.strip():
             return HTMLResponse(_render_page(""))
-        results = _search_results(index_dir, q, DEFAULT_K)
+        try:
+            results = _search_results(index_dir, q, DEFAULT_K)
+        except _INDEX_ERRORS:
+            # Never show the exception: its text can hold the path or the OS error.
+            return HTMLResponse(_render_page(q, message=INDEX_UNAVAILABLE), status_code=503)
         if not results:
             return HTMLResponse(_render_page(q, message=NO_MATCHES))
         return HTMLResponse(_render_page(q, results))
