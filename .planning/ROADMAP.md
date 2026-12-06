@@ -49,7 +49,7 @@ Milestone v3.0 adds a result limit to `mnv search` from `openspec/changes/add-se
 **Goal:** `mnv search "<query>"` accepts an optional `--limit N` (1-20, default 5) as specified in openspec/changes/add-search-limit/specs/search/spec.md
 **Requirements**: SRCH-002
 **Depends on:** Nothing
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 20-01-PLAN.md — `--limit N` on `mnv search` (tracer: limit-one end to end; then default 5 and the 1-20 range; then rejected values and the phase gate)
+- [x] 20-01-PLAN.md — `--limit N` on `mnv search` (tracer: limit-one end to end; then default 5 and the 1-20 range; then rejected values and the phase gate)
