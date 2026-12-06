@@ -3,6 +3,7 @@
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -13,7 +14,21 @@ from mnv.search import Hit, SearchError, format_time, load_index, search
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+DEFAULT_K = 5
+MAX_K = 20
 BAD_QUERY = "q is required and must not be empty"
+BAD_K = f"k must be a whole number from 1 to {MAX_K}"
+# Only ASCII digits (\d also matches non-ASCII digits), at most 9, so int() never gets a huge string.
+_K_RE = re.compile(r"[0-9]{1,9}")
+
+
+def parse_k(raw: str | None) -> int:
+    """Return the number of results to serve; anything but a whole number 1..MAX_K is a 400."""
+    if raw is None:
+        return DEFAULT_K
+    if _K_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
+        raise HTTPException(status_code=400, detail=BAD_K)
+    return int(raw)
 
 
 def result_fields(hit: Hit, title: str | None) -> dict:
@@ -40,15 +55,16 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
     app = FastAPI(title="mnv API")
 
     @app.get("/api/search")
-    def api_search(q: str | None = None) -> list[dict]:
+    def api_search(q: str | None = None, k: str | None = None) -> list[dict]:
         if q is None or not q.strip():
             raise HTTPException(status_code=400, detail=BAD_QUERY)
+        limit = parse_k(k)
         try:
             index = load_index(index_dir)
             if index.get("version") != FORMAT_VERSION:
                 raise SearchError("old index format")
             titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
-            hits = search(index, q)
+            hits = search(index, q, limit)
         except (
             SearchError,
             KeyError,

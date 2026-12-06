@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv.api import BAD_QUERY, INDEX_UNAVAILABLE, create_app
+from mnv.api import BAD_K, BAD_QUERY, INDEX_UNAVAILABLE, create_app
 from mnv.chunking import Chunk
 from mnv.index import build_index, index_folder, save_index
 
@@ -234,3 +234,72 @@ def test_no_match_returns_empty_list(client, q):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+@pytest.fixture
+def many_client(tmp_path):
+    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(25)]
+    save_index(build_index([("m.txt", chunks)], {"m.txt": "Many"}), tmp_path / "index")
+    return TestClient(create_app(tmp_path / "index"))
+
+
+def test_k_default_is_5(many_client):
+    response = many_client.get("/api/search", params={"q": "alpha"})
+
+    assert response.status_code == 200
+    assert [item["start_seconds"] for item in response.json()] == [0, 10, 20, 30, 40]
+
+
+@pytest.mark.parametrize(
+    ("k", "expected"),
+    [
+        pytest.param("1", 1, id="one"),
+        pytest.param("7", 7, id="seven"),
+        pytest.param("20", 20, id="twenty"),
+        pytest.param("05", 5, id="leading_zero"),
+    ],
+)
+def test_k_limits_results(many_client, k, expected):
+    response = many_client.get("/api/search", params={"q": "alpha", "k": k})
+
+    assert response.status_code == 200
+    assert [item["start_seconds"] for item in response.json()] == [10 * i for i in range(expected)]
+
+
+@pytest.mark.parametrize(
+    "k",
+    [
+        pytest.param("0", id="zero"),
+        pytest.param("-1", id="negative"),
+        pytest.param("21", id="above_max"),
+        pytest.param("abc", id="word"),
+        pytest.param("", id="empty"),
+        pytest.param("1_0", id="underscore"),
+        pytest.param("5.0", id="decimal"),
+        pytest.param(" 5", id="leading_space"),
+        pytest.param("+5", id="plus_sign"),
+        pytest.param("\u0665", id="arabic_indic_digit"),
+        pytest.param("9" * 5000, id="huge"),
+    ],
+)
+def test_k_rejects_bad_values_with_400(client, k):
+    response = client.get("/api/search", params={"q": "charged twice", "k": k})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": BAD_K}
+
+
+def test_bad_k_wins_over_missing_index(tmp_path):
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": "alpha", "k": "0"})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": BAD_K}
+
+
+def test_bad_q_is_checked_before_k(client):
+    response = client.get("/api/search", params={"q": "", "k": "0"})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": BAD_QUERY}
