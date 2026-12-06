@@ -74,5 +74,5 @@ def _run_search(args) -> int:
 
 
 def _run_serve(args) -> int:
-    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port)
+    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port, workers=1)
     return 0

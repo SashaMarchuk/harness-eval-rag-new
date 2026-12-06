@@ -53,4 +53,4 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     app, kwargs = runs[0]
     assert isinstance(app, FastAPI)
     host, port = expected
-    assert kwargs == {"host": host, "port": port}
+    assert kwargs == {"host": host, "port": port, "workers": 1}
