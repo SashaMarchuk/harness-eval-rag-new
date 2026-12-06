@@ -1,6 +1,8 @@
 """Tests for SRCH-001: the mnv search command.
 
 The requirement text lives in openspec/specs/search/spec.md.
+
+SRCH-002 (`mnv search --limit N`) is specified in openspec/changes/add-search-limit/specs/search/spec.md.
 """
 
 import shutil
@@ -9,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from mnv.chunking import Chunk
 from mnv.cli import main
+from mnv.index import build_index, save_index
 from mnv.search import SNIPPET_CHARS
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -149,3 +153,104 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
     )
     assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
     assert captured.err == ""
+
+
+def test_search_limit_one_prints_only_the_first_result(tmp_path, monkeypatch, capsys):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    assert main(["search", "the"]) == 0
+    first = capsys.readouterr().out.splitlines()[:2]
+
+    assert main(["search", "the", "--limit", "1"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "\n".join(first) + "\n"
+    assert first[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
+    assert captured.err == ""
+
+
+def save_many(root: Path, count: int = 25) -> None:
+    # Every chunk matches "alpha", and there are more matches than the largest limit (20).
+    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(count)]
+    save_index(build_index([("m.txt", chunks)]), root / "index")
+
+
+def headers(out: str) -> list[str]:
+    return [line for line in out.splitlines() if not line.startswith("   ")]
+
+
+def test_search_without_limit_prints_5_results(tmp_path, monkeypatch, capsys):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha"]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == ["1", "2", "3", "4", "5"]
+    assert len(captured.out.splitlines()) == 10
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("n", range(1, 21))
+def test_search_limit_prints_at_most_n(tmp_path, monkeypatch, capsys, n):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha", "--limit", str(n)]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == [
+        str(rank) for rank in range(1, n + 1)
+    ]
+    assert captured.err == ""
+
+
+def test_search_limit_with_leading_zero_is_accepted(tmp_path, monkeypatch, capsys):
+    save_many(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["search", "alpha", "--limit", "05"]) == 0
+    captured = capsys.readouterr()
+    assert [h.split(".", 1)[0] for h in headers(captured.out)] == ["1", "2", "3", "4", "5"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("0", id="zero"),
+        pytest.param("21", id="twenty_one"),
+        pytest.param("abc", id="abc"),
+        pytest.param("2.5", id="two_point_five"),
+        pytest.param("-1", id="minus_one"),
+        pytest.param("", id="empty"),
+        pytest.param("+5", id="plus_sign"),
+        pytest.param(" 5", id="leading_space"),
+        pytest.param("1_0", id="underscore"),
+        pytest.param("٥", id="arabic_indic_digit"),
+    ],
+)
+def test_search_bad_limit_is_a_usage_error(tmp_path, monkeypatch, capsys, value):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as exc:
+        main(["search", "the", "--limit", value])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "usage: mnv search" in captured.err
+    assert "argument --limit" in captured.err
+
+
+def test_search_bad_limit_is_checked_before_the_index(tmp_path, monkeypatch, capsys):
+    enter_work(tmp_path, monkeypatch)
+
+    with pytest.raises(SystemExit) as exc:
+        main(["search", "outage", "--limit", "0"])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert "usage: mnv search" in captured.err
+    assert "mnv: error: no index" not in captured.err
+    assert captured.out == ""

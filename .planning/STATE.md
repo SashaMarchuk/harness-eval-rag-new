@@ -2,13 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: Search result limit
-status: planning
-last_updated: "2026-12-06T09:29:59.871Z"
+current_phase: 20
+current_phase_name: "mnv search: --limit N option (ticket 38, SRCH-002)"
+status: executing
+stopped_at: Completed 18-01-PLAN.md
+last_updated: "2026-12-06T10:15:29.045Z"
 last_activity: 2026-12-06
+last_activity_desc: Phase 20 execution started
+state_head: b84317f731f7c12780d7dc7913993ea6de40d6dc
 progress:
-  total_phases: 0
+  total_phases: 1
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
 ---
@@ -17,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-06 — Milestone v3.0 started
+Phase: 20 (mnv search: --limit N option (ticket 38, SRCH-002)) — EXECUTING
+Plan: 1 of 1
+Status: Executing Phase 20
+Last activity: 2026-12-06 — Phase 20 execution started
 
 
 ## Accumulated Context
@@ -69,6 +74,7 @@ Last activity: 2026-12-06 — Milestone v3.0 started
 - Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
+- Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 
 ### Blockers/Concerns
 None.
