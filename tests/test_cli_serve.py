@@ -17,6 +17,7 @@ from mnv.cli import main
     ("argv", "host", "port"),
     [
         (["serve"], "127.0.0.1", 8000),
+        (["serve", "--host", "0.0.0.0", "--port", "9001"], "0.0.0.0", 9001),
     ],
 )
 def test_serve_runs_uvicorn_with_host_and_port(monkeypatch, argv, host, port):
