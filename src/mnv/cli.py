@@ -1,21 +1,35 @@
-"""The mnv command line (IDX-001, SRCH-001).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search).
+SRCH-002 (`mnv search --limit N`) is specified in
+openspec/changes/add-search-limit/specs/search/spec.md until that change is archived.
 
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
 openspec/specs/.
 """
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
 import uvicorn
 
-from mnv.api import create_app
+from mnv.api import MAX_K, create_app
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
-from mnv.search import NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+
+# Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
+# and at most 9 of them, so int() never gets a huge string.
+_LIMIT_RE = re.compile(r"[0-9]{1,9}")
+
+
+def _parse_limit(raw: str) -> int:
+    """--limit N (SRCH-002): a whole number from 1 to MAX_K, else a usage error."""
+    if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
+        raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
+    return int(raw)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,6 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     index_parser.add_argument("folder", type=Path)
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
+    search_parser.add_argument(
+        "--limit",
+        type=_parse_limit,
+        default=MAX_RESULTS,
+        metavar="N",
+        help=f"most results to print, 1 to {MAX_K} (default: {MAX_RESULTS})",
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -62,7 +83,7 @@ def _run_index(args) -> int:
 
 def _run_search(args) -> int:
     try:
-        hits = search(load_index(DEFAULT_INDEX_DIR), args.query)
+        hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
     except SearchError as exc:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1
