@@ -56,6 +56,7 @@ Last activity: 2026-12-06 — Phase 15 verified and UI-checked
 - [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
 
 ### Roadmap Evolution
+- Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
