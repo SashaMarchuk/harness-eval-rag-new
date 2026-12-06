@@ -8,7 +8,7 @@ status: verifying
 stopped_at: Completed 19-01-PLAN.md
 last_updated: "2026-12-06T07:22:34.052Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 19 execution started
+last_activity_desc: Phase 19 verified and UI-checked
 state_head: b46429e7edd8fc0d5c5e9fb0dbe5f152e6e93b1b
 progress:
   total_phases: 7
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 19 (mnv serve: run the web app locally (ticket 29)) — EXECUTING
+Phase: 19 (mnv serve: run the web app locally (ticket 29)) — VERIFIED
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-06 — Phase 19 execution started
+Status: Phase verified and UI-checked — ready to ship
+Last activity: 2026-12-06 — Phase 19 verified and UI-checked
 
 
 ## Accumulated Context
@@ -54,7 +54,7 @@ Last activity: 2026-12-06 — Phase 19 execution started
 - [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
 - [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
 - [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
-- [Phase 19]: mnv serve uses plain uvicorn (>=0.55.0, no extras) and passes only app, host and port to uvicorn.run; index path fixed to ./index
+- [Phase 19]: mnv serve uses plain uvicorn (>=0.55.0, no extras) and passes app, host, port and workers=1 to uvicorn.run (empty --host and out-of-range --port are rejected, kept after code review with author approval); index path fixed to ./index
 
 ### Roadmap Evolution
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
