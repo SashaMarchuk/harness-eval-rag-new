@@ -6,7 +6,7 @@
 **Date:** 2026-12-06
 **Phase:** 12-meeting-api-get-api-meetings-id-ticket-21-api-002
 **Areas discussed:** Data source, Missing title, Utterance order, Error and empty cases
-**Mode:** `--auto`, unattended harness run. Options a person must pick were left open, not auto-selected.
+**Mode:** `--auto`, unattended harness run. Options a person must pick were left open in the first pass, then settled from the ticket owner's answers (ticket 21 comment 6) in the grill step.
 
 ---
 
@@ -14,21 +14,21 @@
 
 | Option | Description | Selected |
 |--------|-------------|----------|
-| Saved index | Store title and utterances per meeting in the index (IDX-001 change) | recommended, not selected |
+| Saved index | Store title and utterances per meeting in the index (IDX-001 change) | ✓ |
 | Re-read files | Read the transcript at request time; needs a data folder setting | |
 | Mix | Index lists ids, files give content | |
 
-**Choice:** Open — needs a person. No requirement names the source.
+**Choice:** Saved index, field name `title` as in ticket 20. Answered by SashaMarchuk, ticket 21 comment 6 (1).
 
 ## Missing title (OPEN-2)
 
 | Option | Description | Selected |
 |--------|-------------|----------|
 | null | No title in JSON | |
-| Meeting id | Fall back to the file stem | |
+| Meeting id | Fall back to the file stem | ✓ |
 | Empty string | "" | |
 
-**Choice:** Open — needs a person. Same question as ticket 20 OPEN-1.
+**Choice:** Meeting id; never null or empty. Answered by SashaMarchuk, ticket 21 comment 6 (2); same as ticket 20.
 
 ## Utterance order
 

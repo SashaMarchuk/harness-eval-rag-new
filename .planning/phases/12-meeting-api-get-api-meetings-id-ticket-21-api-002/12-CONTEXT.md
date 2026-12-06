@@ -1,7 +1,7 @@
 # Phase 12: Meeting API: GET /api/meetings/<id> (ticket 21, API-002) - Context
 
 **Gathered:** 2026-12-06
-**Status:** Blocked: OPEN-1 and OPEN-2 need a person before planning
+**Status:** Ready for planning (OPEN-1 and OPEN-2 answered by the ticket owner, ticket 21 comment 6)
 
 <domain>
 ## Phase Boundary
@@ -12,26 +12,6 @@ In scope: this one read-only JSON endpoint. Out of scope: API-001 search (ticket
 
 </domain>
 
-<open_questions>
-## Open Questions (need a person; no decision is locked)
-
-GSD `--auto` would pick a recommended option here. The harness rule overrides it: a point that changes what the client gets, and that no requirement settles, goes to a person. Planning must wait for these answers.
-
-### OPEN-1: Where the endpoint gets the title and the utterances
-No requirement names a source for API-002. The saved index (IDX-001, `src/mnv/index.py` `build_index`) holds merged chunks of up to 120 words. It has no title, no single utterances and no source folder; it keeps only the bare file name.
-- a) Store each meeting's title and utterances in the saved index. This changes the meeting rows and maybe the version that `tests/test_index.py:74,85,90` pin (IDX-001). Old indexes need `mnv index` again. Ticket 20 (phase 13, branch t20, commit eee0ddf) already chose to store the title in the saved index for API-001, so (a) stays consistent with it. **Recommended**, but not locked.
-- b) Re-read the transcript file at request time. The server then needs a configured transcripts folder, which no requirement or code provides.
-- c) A mix: the index decides which ids are known, and the files give the content.
-Floor from the sources under every reading: every meeting id that search returns must resolve here (API-001 plus WEB-003).
-
-### OPEN-2: Title of a meeting that has none
-ING-001 gives a title only to a `.txt` whose first line starts with `#`. ING-002 gives `.vtt` no title; `parse_vtt` returns `Transcript(None, ...)`. So the sample `2026-11-17-incident-retro` has no title, and neither does a `.txt` without a `#` line.
-- a) `null`
-- b) the meeting id (file name without extension)
-- c) an empty string
-This is the same question as ticket 20 OPEN-1 (API-001 also returns a meeting title). One answer should cover both tickets.
-
-</open_questions>
 
 <decisions>
 ## Implementation Decisions (settled by the sources)
@@ -40,9 +20,15 @@ This is the same question as ticket 20 OPEN-1 (API-001 also returns a meeting ti
 - **D-01:** Each utterance carries speaker, start time and text. Source: API-002; the `Utterance` dataclass in `src/mnv/ingest.py`.
 - **D-02:** Order is file order for `.txt` and cue order for `.vtt`, as the readers return it. No re-sort by time. Source: ING-001 ("in file order"), ING-002 ("in cue order"); API-002 and WEB-002 say "in order". The working brief's check "utterances created out of order still come back in spoken order" cannot be written as worded, because nothing in this project creates utterances. The test should instead prove that the order matches the transcript's line or cue order.
 - **D-03:** An unknown id returns HTTP 404. The body is FastAPI's default `{"detail": ...}`, because no API error format exists yet. Source: API-002 (status only).
-- **D-04:** A known meeting with no utterances returns 200 and an empty list. A zero-chunk meeting keeps its row in the index (`tests/test_index.py:144`), so this holds under every OPEN-1 reading. Source: ticket assumption 5; IDX-001 behaviour.
+- **D-04:** A known meeting with no utterances returns 200 and an empty list. A zero-chunk meeting keeps its row in the index (`tests/test_index.py:144`); under D-07 that row carries an empty utterance list. Source: ticket assumption 5; IDX-001 behaviour.
 - **D-05:** The meeting id is the transcript file name without extension. Source: ING-003.
 - **D-06:** API-002 is a real requirement in OpenSpec, not only a tracking reference (ticket comment 2 is wrong on this). Source: `openspec/changes/add-web-ui/specs/api/spec.md`.
+
+### Data source and title (were OPEN-1 and OPEN-2)
+- **D-07 (was OPEN-1): The saved index is the only data source.** `build_index` stores, per meeting row, the meeting title and all its utterances (speaker, start time, text) in order. The endpoint reads only the saved index; there is no transcripts-folder setting and no file is re-read at request time. Changing the index format is accepted; indexes saved before the change must be rebuilt with `mnv index`. Keep the change small. Source: ticket 21 comment 6, answer (1) by SashaMarchuk; API-002 (content); IDX-001 (saved index, same ranking on rebuild). — **Reversibility:** costly — old indexes need a rebuild.
+- **D-08: The title field per meeting row is named `title`.** Ticket 20 (phase 13, branch t20, D-08) adds the same field to the same meeting rows. Use the same name and shape so the two lanes merge cleanly; expect a merge conflict in `src/mnv/index.py` and `tests/test_index.py` to resolve by keeping one `title` field. FORMAT_VERSION handling stays Claude's discretion, as in phase 13 D-08. Source: ticket 21 comment 6, answer (1).
+- **D-09 (was OPEN-2): A meeting without a title returns its meeting id as the title.** Example: `2026-11-17-incident-retro` (the `.vtt` sample) and a `.txt` with no `#` line. The title is never `null` and never an empty string. Same rule as ticket 20 (phase 13 D-09). Source: ticket 21 comment 6, answer (2); ING-001, ING-002, ING-003 (meeting id = file name without extension).
+- **D-10:** The index row must stay byte-deterministic when the new fields are added (phase 8 D-07; IDX-001 "building twice gives the same ranking").
 
 ### Claude's Discretion
 - JSON key names and whether start time is also given as `hh:mm:ss`. API-001 gives both seconds and `hh:mm:ss`; matching ticket 20's result keys is preferred. `format_time` in `src/mnv/search.py` exists.
@@ -63,11 +49,11 @@ This is the same question as ticket 20 OPEN-1 (API-001 also returns a meeting ti
 
 ### Current behaviour
 - `openspec/specs/ingest/spec.md` — ING-001, ING-002, ING-003 (title, order, meeting id)
-- `openspec/specs/index/spec.md` — IDX-001 (saved index; touched if OPEN-1 = a)
+- `openspec/specs/index/spec.md` — IDX-001 (saved index; its meeting rows change under D-07)
 - `openspec/specs/search/spec.md` — SRCH-001 (loader and time format precedent)
 
 ### Sibling ticket
-- Ticket 20, phase 13 (`.planning/phases/13-search-api-ticket-20-api-001/13-CONTEXT.md` on branch harness/20261206-021755-f575db/t20) — owns the FastAPI app; decided the title lives in the saved index.
+- Ticket 20, phase 13 (`.planning/phases/13-search-api-ticket-20-api-001/13-CONTEXT.md` on branch harness/20261206-021755-f575db/t20) — owns the FastAPI app; D-08 stores `title` in the saved index, D-09 falls back to the meeting id.
 
 </canonical_refs>
 
