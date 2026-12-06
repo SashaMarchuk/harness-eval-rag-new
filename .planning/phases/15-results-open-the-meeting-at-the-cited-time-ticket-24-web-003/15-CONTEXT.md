@@ -1,7 +1,7 @@
 # Phase 15: Results open the meeting at the cited time (ticket 24, WEB-003) - Context
 
 **Gathered:** 2026-12-06
-**Status:** Blocked: OPEN-1 needs a person before planning
+**Status:** Ready for planning (OPEN-1 answered by the owner, ticket 24 comment 6)
 
 <domain>
 ## Phase Boundary
@@ -30,12 +30,10 @@ Out of scope (working brief, ticket 24 comment 3): search ranking, result conten
 ### Claude's Discretion
 - URL form for the time (D-03), element ids, and whether scroll and highlight use a URL fragment with CSS `:target`, server-side marking, or a small script, as long as D-07 tests can prove the target and highlight.
 
-### Open (needs a person) — OPEN-1: the pages this phase changes do not exist
-This branch (base 931b4ff) has no FastAPI app, no search page (WEB-001) and no meeting view (WEB-002). WEB-001 is ticket 22, blocked on its own OPEN-1. API-001 (ticket 20) and API-002 (ticket 21) are unmerged in their lanes. No ticket for WEB-002 exists in this run (orch/ has tickets 20, 21, 22, 24). No harness or project document says whether one ticket may wait for another (`.harness/README.md` has no rule). CLAUDE.md says "Do only what the ticket asks".
-Readings:
-- (a) `[auto]` pick, not adopted: wait until WEB-001, WEB-002, API-001 and API-002 are merged; then add only the link, scroll and highlight. Needs a WEB-002 ticket first.
-- (b) Build a minimal meeting view and result links in this phase. Overlaps WEB-002 and ticket 22.
-- (c) Make this phase cover WEB-002 as well (owner widens the ticket), then build on ticket 22 once it lands.
+### Resolved — D-08 (was OPEN-1): build on the merged pages, add only WEB-003
+- **D-08:** Reading (a). WEB-001 (ticket 22), WEB-002 (ticket 23, "Meeting page"), API-001 (ticket 20) and API-002 (ticket 21) are merged to main, and this branch contains main (`git merge-base --is-ancestor main HEAD`). Add only what WEB-003 asks: each search result links to `/meetings/<id>` at the cited utterance, and the meeting view scrolls to that utterance and highlights it. Do not rebuild either page. Source: ticket 24 comment 6 (owner answer); WEB-003.
+- **D-09:** An anchor per utterance is allowed (ticket 24 comment 6: "an anchor per utterance is fine"). This fits D-03: the anchor is keyed by the utterance start in seconds. The meeting page already writes `data-seconds` on each `li.utterance` (`src/mnv/web.py` `render_meeting`).
+- **D-10:** The PR needs a short video or screenshots that show the highlighted line in view. Source: PRC-001 (`openspec/changes/add-web-ui/specs/contributing/spec.md`); ticket 24 comment 6.
 
 </decisions>
 
@@ -52,10 +50,8 @@ Readings:
 - `openspec/specs/ingest/spec.md` — ING-002 (WebVTT), ING-003 (chunking, chunk start)
 - No `design.md` exists for the change.
 
-### Sibling lanes (same run)
-- Branch harness/20261206-021755-f575db/t20, `.planning/phases/13-search-api-ticket-20-api-001/13-CONTEXT.md` — owns the FastAPI app and `/api/search`
-- Branch harness/20261206-021755-f575db/t21, `.planning/phases/12-meeting-api-get-api-meetings-id-ticket-21-api-002/12-CONTEXT.md` — `/api/meetings/{id}`, utterances in the saved index
-- Branch harness/20261206-021755-f575db/t22, `.planning/phases/14-search-page-ticket-22-web-001/14-CONTEXT.md` — search page, blocked
+### Merged code this phase builds on
+- `src/mnv/api.py` (API-001, API-002, search page WEB-001, meeting route), `src/mnv/web.py` (meeting page WEB-002); tickets 20, 21, 22, 23 merged to main.
 
 </canonical_refs>
 
@@ -63,15 +59,18 @@ Readings:
 ## Existing Code Insights
 
 ### Reusable Assets
-- `src/mnv/search.py` `Hit` (meeting_id, speaker, start_seconds, snippet, score) and the `hh:mm:ss` time formatting (`format_time` on branch t20).
+- `src/mnv/api.py` `result_fields`: each result has `meeting_id`, `title`, `speaker`, `start_seconds`, `time`, `snippet` (API-001).
+- `src/mnv/api.py` `format_time` (hh:mm:ss) and `_format_utterance` (API-002 utterances: `speaker`, int `start_seconds`, `time`, `text`).
 - `src/mnv/chunking.py` `_make_chunk`: chunk start = first non-blank utterance start.
 
 ### Established Patterns
 - Deterministic output, stdlib-first, tests for every change (CLAUDE.md, phase 8 D-07).
+- Every value in HTML is escaped with `html.escape`; error pages never echo the id or exception text.
 
 ### Integration Points
-- Search page result markup (WEB-001, ticket 22) and the meeting view template (WEB-002, no ticket yet). Neither exists on this branch.
-
+- Search page result markup: `src/mnv/api.py` `_render_result` (docstring says "nothing is a link" today; WEB-003 changes that). The meeting id goes into a URL path, so it must be URL-encoded as well as HTML-escaped.
+- Meeting view: `src/mnv/web.py` `render_meeting` (`li.utterance` with `data-seconds`, `_STYLE` for the highlight rule); route `/meetings/{meeting_id}` in `src/mnv/api.py` `create_app`.
+- Existing tests to extend: `tests/test_web.py` (search page), `tests/test_web_meeting.py` (meeting page).
 </code_context>
 
 <specifics>
