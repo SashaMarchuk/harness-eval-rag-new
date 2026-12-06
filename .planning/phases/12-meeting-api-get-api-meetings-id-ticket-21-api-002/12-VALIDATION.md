@@ -40,15 +40,20 @@ created: "2026-12-06"
 
 Filled by the planner per task. Ticket checks that must each map to a test:
 
-| Check | Requirement | Test Type | Automated Command | File Exists | Status |
-|-------|-------------|-----------|-------------------|-------------|--------|
-| Known meeting → 200, correct title, every utterance (speaker, start, text) | API-002 | integration | `uv run pytest tests/test_api_meeting.py -k known -q` | ❌ W0 | ⬜ pending |
-| Order matches transcript line/cue order, not sorted by time (D-02) | API-002 | integration | `uv run pytest tests/test_api_meeting.py -k order -q` | ❌ W0 | ⬜ pending |
-| Unknown id → 404 (`no-such-meeting`) | API-002 | integration | `uv run pytest tests/test_api_meeting.py -k unknown -q` | ❌ W0 | ⬜ pending |
-| Meeting with no utterances → 200 + `[]` (D-04) | API-002 | integration | `uv run pytest tests/test_api_meeting.py -k empty -q` | ❌ W0 | ⬜ pending |
-| No title → meeting id as title (D-09) | API-002 | integration | `uv run pytest tests/test_api_meeting.py -k title -q` | ❌ W0 | ⬜ pending |
-| Index rows carry `title` + `utterances`, deterministic bytes (D-07, D-08, D-10) | IDX-001 | unit | `uv run pytest tests/test_index.py -q` | ✅ (edit) | ⬜ pending |
-| Existing suite + linter pass | all | full suite | `uv run pytest && uv run ruff check .` | ✅ | ⬜ pending |
+Commands use pytest node ids: `-k known` would also select `unknown`, and `-k title` would also select the known-meeting test.
+
+| Check | Plan / Task | Requirement | Test Type | Automated Command | File Exists | Status |
+|-------|-------------|-------------|-----------|-------------------|-------------|--------|
+| Dependency list pinned after install | 12-01 / T2 | API-002 | unit | `uv run pytest tests/test_console_script.py::test_entry_point_declared -q` | ✅ (edit) | ⬜ pending |
+| Ticket check 1: known meeting → 200, correct title, every utterance (speaker, start, text) | 12-02 / T1 (tracer) | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_known_meeting_returns_title_and_every_utterance -q` | ❌ W0 | ⬜ pending |
+| Index rows carry `title` + `utterances` in reader order (D-07, D-08) | 12-02 / T1 | API-002 | unit | `uv run pytest tests/test_index.py::test_meeting_rows_carry_title_and_utterances_in_reader_order -q` | ✅ (edit) | ⬜ pending |
+| Deterministic bytes with the new fields (D-10) | 12-02 / T1 | IDX-001 | integration | `uv run pytest tests/test_index.py tests/test_cli_index.py -q` | ✅ | ⬜ pending |
+| Ticket check 2: order matches transcript line/cue order, not sorted by time (D-02) | 12-02 / T2 | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_utterances_keep_transcript_order_not_time_order -q` | ❌ W0 | ⬜ pending |
+| Ticket check 3: unknown id → 404 (`no-such-meeting`) | 12-02 / T2 | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_no_such_meeting_returns_404 -q` | ❌ W0 | ⬜ pending |
+| Ticket check 4: meeting with no utterances → 200 + `[]` (D-04) | 12-02 / T2 | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_meeting_without_utterances_returns_empty_list -q` | ❌ W0 | ⬜ pending |
+| No title → meeting id as title (D-09) | 12-02 / T2 | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_missing_title_falls_back_to_meeting_id -q` | ❌ W0 | ⬜ pending |
+| Missing, old or damaged index → fixed 503 | 12-02 / T3 | API-002 | integration | `uv run pytest tests/test_api_meeting.py::test_index_unavailable_returns_503 -q` | ❌ W0 | ⬜ pending |
+| Ticket check 5: existing suite + linter pass | 12-01 / T2, 12-02 / T1-T3 | all | full suite | `uv run pytest -q` then `uv run ruff check .` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
