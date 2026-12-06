@@ -382,3 +382,79 @@ def test_meeting_page_loads_nothing_external(client):
         assert not value.startswith("//")
     assert "url(" not in response.text
     assert "@import" not in response.text
+
+
+def li_ids(page: MeetingPage) -> list[str | None]:
+    """The id attribute of every utterance item, None when it has none."""
+    return [attrs.get("id") for tag, attrs in page.attrs_by_tag if tag == "li"]
+
+
+def test_first_utterance_of_each_second_gets_the_anchor(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    write(
+        folder / "s.txt",
+        [
+            "# S",
+            "[00:00:10] A: first at ten",
+            "[00:00:10] A: second at ten",
+            "[00:00:05] B: earlier by clock",
+            "[00:00:10] B: ten again",
+            "[00:00:20] C: twenty",
+        ],
+    )
+
+    response = client_for(folder, tmp_path).get("/meetings/s")
+
+    page = parse(response)
+    assert li_ids(page) == ["t-10", None, "t-5", None, "t-20"]
+    assert response.text.count('id="t-10"') == 1
+    assert page.utterances == [
+        (10, "00:00:10", "A", "first at ten"),
+        (10, "00:00:10", "A", "second at ten"),
+        (5, "00:00:05", "B", "earlier by clock"),
+        (10, "00:00:10", "B", "ten again"),
+        (20, "00:00:20", "C", "twenty"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "meeting_id",
+    ["2026-11-03-weekly-sync", "2026-11-10-product-review", "2026-11-17-incident-retro"],
+)
+def test_sample_meetings_have_one_anchor_per_distinct_second(client, meeting_id):
+    page = parse(client.get(f"/meetings/{meeting_id}"))
+
+    seconds = [attrs["data-seconds"] for tag, attrs in page.attrs_by_tag if tag == "li"]
+    assert len(set(seconds)) == len(seconds)
+    ids = li_ids(page)
+    assert ids == [f"t-{value}" for value in seconds]
+    assert len(set(ids)) == len(ids)
+
+
+def test_target_line_is_highlighted_and_kept_clear_of_the_top_edge(client):
+    response = client.get("/meetings/2026-11-10-product-review")
+
+    body = response.text
+    start = body.index("li.utterance:target {")
+    target_rule = body[start : body.index("}", start)]
+    assert "background:" in target_rule
+    assert "outline:" in target_rule
+    start = body.index("li.utterance {")
+    line_rule = body[start : body.index("}", start)]
+    assert "scroll-margin-top: 1rem" in line_rule
+    assert "script" not in parse(response).tags
+
+
+def test_single_utterance_and_title_only_meetings(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
+    write(folder / "e.txt", ["# Only title"])
+    client = client_for(folder, tmp_path)
+
+    assert li_ids(parse(client.get("/meetings/a"))) == ["t-1"]
+    empty = client.get("/meetings/e")
+    assert empty.status_code == 200
+    assert "li" not in parse(empty).tags
+    assert 'id="t-' not in empty.text
