@@ -52,6 +52,7 @@ Last activity: 2026-12-06 — Phase 17 verified and UI-checked
 - [Phase 17]: 17-01: meeting page shares one API-002 lookup (_load_meeting); page 404 and 503 are fixed HTML text, /api/* errors stay JSON
 
 ### Roadmap Evolution
+- Phase 16 added: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
