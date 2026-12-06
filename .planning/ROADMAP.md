@@ -61,3 +61,13 @@ Plans:
 
 Plans:
 - [x] 14-01-PLAN.md — Tracer: form at / submits `status page` and lists the incident retro (shared search helper with /api/search); then fields, `No matches found.`, five results, escaping, no links; blank query plain page and 503 page for a missing or damaged index
+
+### Phase 17: Meeting page: /meetings/<id> (ticket 23, WEB-002)
+
+**Goal:** A user opens `/meetings/<id>` and sees the meeting title and every utterance with speaker and time, in order, as WEB-002 specifies (openspec/changes/add-web-ui/specs/web/spec.md). The page reuses the API-002 meeting lookup (Phase 12); an unknown id gives a 404 page.
+**Requirements**: WEB-002
+**Depends on:** Phase 12
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 17-01-PLAN.md — Tracer: /meetings/{id} page from the shared API-002 lookup (title, every utterance with speaker and hh:mm:ss, in order); then HTML 404 and 503 pages; then escaping, title fallback, order, same-second and empty-meeting proofs
