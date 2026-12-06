@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.search import Hit, SearchError, format_time, load_index, search
-from mnv.web import render_meeting, render_not_found, render_unavailable
+from mnv.web import meeting_href, render_meeting, render_not_found, render_unavailable
 
 MEETING_NOT_FOUND = "meeting not found"
 
@@ -167,10 +167,12 @@ _PAGE_STYLE = (
 
 
 def _render_result(result: dict) -> str:
-    """One result as a list item; every value is escaped, nothing is a link."""
+    """One result as a list item; every value is escaped and the title links to the meeting page
+    at the cited second (WEB-003)."""
+    href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
     return (
         '<li class="result">'
-        f'<span class="title">{escape(result["title"])}</span>'
+        f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'
         f'<span class="speaker">{escape(result["speaker"])}</span>'
         f'<span class="time">{escape(result["time"])}</span>'
         f'<p class="snippet">{escape(result["snippet"])}</p>'
