@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from mnv.cli import main
+from mnv.search import SNIPPET_CHARS
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -81,3 +82,47 @@ def test_search_invalid_index_file_is_a_clear_error(tmp_path, monkeypatch, capsy
     assert captured.err.endswith("\n")
     assert "index/index.json" in captured.err
     assert captured.out == ""
+
+
+def test_search_prints_best_first_with_citations(tmp_path, monkeypatch, capsys):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    assert main(["search", "the"]) == 0
+    captured = capsys.readouterr()
+
+    lines = captured.out.splitlines()
+    assert len(lines) == 8
+    assert lines[0::2] == [
+        "1. 2026-11-17-incident-retro, Priya, 00:00:04",
+        "2. 2026-11-10-product-review, Lena, 00:00:03",
+        "3. 2026-11-03-weekly-sync, Anna, 00:00:05",
+        "4. 2026-11-03-weekly-sync, Anna, 00:03:01",
+    ]
+    for snippet_line in lines[1::2]:
+        assert snippet_line.startswith("   ")
+        assert len(snippet_line) <= 3 + SNIPPET_CHARS
+    assert lines[1] == SCENARIO_OUTPUT.splitlines()[1]
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("zzzz", id="unknown_word"),
+        pytest.param("", id="empty"),
+        pytest.param("!!!", id="punctuation"),
+    ],
+)
+def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    assert main(["search", query]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "no matches found\n"
+    assert captured.err == ""

@@ -9,7 +9,15 @@ import pytest
 
 from mnv.chunking import Chunk
 from mnv.index import build_index, index_folder
-from mnv.search import MAX_RESULTS, search
+from mnv.search import (
+    MAX_RESULTS,
+    SNIPPET_CHARS,
+    Hit,
+    format_hit,
+    format_time,
+    make_snippet,
+    search,
+)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -126,3 +134,64 @@ def test_query_uses_the_index_tokenizer():
 
     assert hits == search(index, "database outage")
     assert hits
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        pytest.param(0, "00:00:00", id="zero"),
+        pytest.param(4, "00:00:04", id="four_seconds"),
+        pytest.param(181, "00:03:01", id="three_minutes_one"),
+        pytest.param(3599, "00:59:59", id="last_second_of_hour"),
+        pytest.param(3600, "01:00:00", id="one_hour"),
+        pytest.param(360005, "100:00:05", id="over_99_hours"),
+    ],
+)
+def test_format_time(seconds, expected):
+    assert format_time(seconds) == expected
+
+
+def test_snippet_keeps_short_text_and_collapses_whitespace():
+    assert make_snippet("short  text\n here") == "short text here"
+
+    text = " ".join(["word"] * 32)
+    assert len(text) == 159
+    assert make_snippet(text) == text
+
+
+def test_snippet_cuts_long_text_at_a_word_boundary():
+    assert SNIPPET_CHARS == 160
+
+    snippet = make_snippet(" ".join(["word"] * 100))
+
+    assert snippet == " ".join(["word"] * 31) + "..."
+    assert len(snippet) == 157
+
+
+def test_hit_cites_first_speaker_and_chunk_start():
+    hits = search(tiny_index(), "fix")
+
+    assert [(h.meeting_id, h.speaker, h.start_seconds, h.snippet) for h in hits] == [
+        ("a", "Ann", 30, "The outage, the fix!"),
+        ("b", "Cy", 5, "Fix-it: DB_pool 80%"),
+    ]
+    assert [h.score for h in hits] == pytest.approx([0.470003629, 0.422475172], abs=1e-9)
+
+
+def test_format_hit_prints_citation_then_snippet():
+    hit = Hit("m", "Ann", 181, "hello there", 1.0)
+
+    assert format_hit(2, hit) == "2. m, Ann, 00:03:01\n   hello there"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("   ", id="spaces"),
+        pytest.param("!!!", id="punctuation"),
+        pytest.param("zzzz", id="unknown_word"),
+    ],
+)
+def test_no_query_token_gives_no_hits(query):
+    assert search(tiny_index(), query) == []

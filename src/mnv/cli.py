@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
-from mnv.search import SearchError, format_hit, load_index, search
+from mnv.search import NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +48,9 @@ def _run_search(args) -> int:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1
 
+    if not hits:
+        print(NO_MATCH_MESSAGE)
+        return 0
     for rank, hit in enumerate(hits, start=1):
         print(format_hit(rank, hit))
     return 0

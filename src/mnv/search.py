@@ -13,6 +13,7 @@ from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
 
 MAX_RESULTS = 5
 SNIPPET_CHARS = 160
+NO_MATCH_MESSAGE = "no matches found"
 
 
 class SearchError(Exception):
