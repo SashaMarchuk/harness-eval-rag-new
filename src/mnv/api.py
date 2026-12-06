@@ -40,11 +40,23 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
 
     @app.get("/api/search")
     def api_search(q: str | None = None) -> list[dict]:
-        index = load_index(index_dir)
-        if index.get("version") != FORMAT_VERSION:
-            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE)
-        titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
-        hits = search(index, q)
+        try:
+            index = load_index(index_dir)
+            if index.get("version") != FORMAT_VERSION:
+                raise SearchError("old index format")
+            titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
+            hits = search(index, q)
+        except (
+            SearchError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            ValueError,
+            ZeroDivisionError,
+            IndexError,
+        ):
+            # Never forward the exception: its text can hold the path or the OS error.
+            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
         return [result_fields(hit, titles.get(hit.meeting_id)) for hit in hits]
 
     @app.get("/api/meetings/{meeting_id}")

@@ -3,13 +3,15 @@
 The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
 """
 
+import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
-from mnv.index import index_folder, save_index
+from mnv.chunking import Chunk
+from mnv.index import build_index, index_folder, save_index
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -103,3 +105,96 @@ def test_unavailable_old_format_index_returns_503(tmp_path):
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
     assert "mnv index" in INDEX_UNAVAILABLE
+
+
+RAW_DAMAGE = {
+    "not_json": b"{not json",
+    "invalid_utf8": b"\xff\xfe\x00",
+    "json_list": b"[]",
+    "json_null": b"null",
+    "json_string": b'"SECRET"',
+    "json_object_empty": b"{}",
+    "version_only": b'{"version": 2}',
+    "transcript_marker": b'{"version": 2, "meetings": [], "chunks": [{"text": "SECRET"}]}',
+}
+
+
+def write_damaged_index(index_dir: Path, damage: str) -> None:
+    """Leave index_dir / index.json in the named damaged state."""
+    if damage == "index_path_is_a_folder":
+        (index_dir / "index.json").mkdir(parents=True)
+        return
+    index_dir.mkdir(parents=True)
+    if damage == "missing_file":
+        return
+    if damage in RAW_DAMAGE:
+        (index_dir / "index.json").write_bytes(RAW_DAMAGE[damage])
+        return
+    index = build_index(
+        [("m.txt", [Chunk("m", ["Ann"], 0, "alpha SECRET")])], {"m.txt": "SECRET title"}
+    )
+    if damage == "meeting_row_not_object":
+        index["meetings"] = ["SECRET"]
+    elif damage == "posting_past_chunks":
+        index["postings"]["alpha"] = [[99, 1]]
+    elif damage == "speakers_empty":
+        index["chunks"][0]["speakers"] = []
+    elif damage == "zero_chunks":
+        index["num_chunks"] = 0
+    else:
+        raise ValueError(damage)
+    (index_dir / "index.json").write_bytes(json.dumps(index).encode("utf-8"))
+
+
+DAMAGES = [
+    "missing_file",
+    "not_json",
+    "invalid_utf8",
+    "index_path_is_a_folder",
+    "json_list",
+    "json_null",
+    "json_string",
+    "json_object_empty",
+    "version_only",
+    "meeting_row_not_object",
+    "posting_past_chunks",
+    "speakers_empty",
+    "zero_chunks",
+    "transcript_marker",
+]
+
+
+@pytest.mark.parametrize("damage", [pytest.param(d, id=d) for d in DAMAGES])
+def test_unavailable_index_returns_503(tmp_path, damage):
+    write_damaged_index(tmp_path / "index", damage)
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": "alpha"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
+    for forbidden in ("Errno", "SECRET", tmp_path.as_posix()):
+        assert forbidden not in response.text
+
+
+def test_app_starts_without_index_and_reports_unavailable(tmp_path):
+    app = create_app(tmp_path / "index")
+    assert not (tmp_path / "index").exists()
+    client = TestClient(app)
+
+    response = client.get("/api/search", params={"q": "billing"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
+    assert not (tmp_path / "index").exists()
+
+
+def test_lazy_index_built_after_start_is_served(tmp_path):
+    client = TestClient(create_app(tmp_path / "index"))
+    assert client.get("/api/search", params={"q": "charged twice"}).status_code == 503
+
+    index_folder(DATA_DIR, tmp_path / "index")
+
+    response = client.get("/api/search", params={"q": "charged twice"})
+    assert response.status_code == 200
+    assert response.json()[0]["meeting_id"] == "2026-11-03-weekly-sync"
