@@ -91,3 +91,13 @@ Plans:
 
 Plans:
 - [x] 10-01-PLAN.md — Tracer: `mnv search "database connections outage"` cites 2026-11-17-incident-retro first (in process and through the console script), with one `mnv: error:` line and exit 1 for a missing, unreadable or not-JSON index; then hand-computed BM25 ranking (Lucene idf, chunk-index tie-break, at most 5 results), citation layout, the `no matches found` message with exit 0, and the phase gate (156 tests, ruff, no repo-root index/). Extra index and output hardening is listed for a follow-up ticket
+
+### Phase 11: Search output: strip terminal control characters (ticket 16, SRCH-001)
+
+**Goal:** `mnv search` prints no C0/C1 control characters from transcripts in the snippet, speaker and meeting id; nothing else in SRCH-001 changes (ticket 16, follow-up from ticket 6 review IN-02) — see openspec/changes/add-search-core/specs/search/spec.md
+**Requirements**: SRCH-001
+**Depends on:** Phase 10 (SRCH-001 `mnv search`, ticket 6, merged to main in PR #17)
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 11-01-PLAN.md — Gate (ticket 6 search code on this branch, else blocked; no merge or copy), then tracer: one new test `test_search_output_has_no_control_characters` (ESC/BEL/DEL/C1 in file name, speaker and text) and `strip_control_chars` (each C0/DEL/C1 character becomes one space) used only in `format_hit`; then full-suite regression check (N + 1 passed, ruff clean, no repo-root index/)

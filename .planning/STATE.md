@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 10
-current_phase_name: Command-line search with citations (ticket 6, SRCH-001)
+current_phase: 11
+current_phase_name: "Search output: strip terminal control characters (ticket 16, SRCH-001)"
 status: verified
-stopped_at: Phase 10 verified (10-VERIFICATION.md passed)
-last_updated: "2026-12-06T00:45:53.635Z"
+stopped_at: Phase 11 verified (11-VERIFICATION.md passed)
+last_updated: "2026-12-06T01:42:14.025Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 10 verification passed
-state_head: ec9fd19ff630861f07667f5fc15c92ce522f8234
+last_activity_desc: Phase 11 verification passed
+state_head: 346b9013403f1e412d1d1a3d5af97fbd0c860aa2
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 9
-  completed_plans: 9
+  total_phases: 8
+  completed_phases: 8
+  total_plans: 10
+  completed_plans: 10
   percent: 100
 ---
 
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — VERIFIED
+Phase: 11 (Search output: strip terminal control characters (ticket 16, SRCH-001)) — VERIFIED
 Plan: 1 of 1
-Status: Phase verified (10-VERIFICATION.md passed) — ready to ship; 157 tests pass, ruff clean
-Last activity: 2026-12-06 — Phase 10 verification passed
+Status: Phase verified (11-VERIFICATION.md passed) — ready to ship; 158 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 11 verification passed
 
 ## Accumulated Context
 
@@ -43,6 +43,7 @@ Last activity: 2026-12-06 — Phase 10 verification passed
 - [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
+- [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -65,9 +66,10 @@ None.
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
+| Phase 11 P01 | 4 min | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-06T00:45:53.560Z
-**Stopped at:** Phase 10 verified
+**Last session:** 2026-12-06T01:42:13.924Z
+**Stopped at:** Phase 11 verified
 **Resume file:** None

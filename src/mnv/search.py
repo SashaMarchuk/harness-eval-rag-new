@@ -5,6 +5,7 @@ The requirement text lives in openspec/changes/add-search-core/specs/search/spec
 
 import json
 import math
+import re
 import textwrap
 from collections import defaultdict
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
 MAX_RESULTS = 5
 SNIPPET_CHARS = 160
 NO_MATCH_MESSAGE = "no matches found"
+# C0 (U+0000-U+001F), DEL (U+007F) and C1 (U+0080-U+009F): exactly Unicode category Cc.
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 class SearchError(Exception):
@@ -101,7 +104,15 @@ def make_snippet(text: str) -> str:
     return textwrap.shorten(text, width=SNIPPET_CHARS, placeholder="...")
 
 
+def strip_control_chars(text: str) -> str:
+    """Replace each C0, DEL or C1 control character with one space."""
+    return CONTROL_RE.sub(" ", text)
+
+
 def format_hit(rank: int, hit: Hit) -> str:
     """The citation header, then the snippet on the next line."""
-    header = f"{rank}. {hit.meeting_id}, {hit.speaker}, {format_time(hit.start_seconds)}"
-    return f"{header}\n   {hit.snippet}"
+    meeting_id, speaker, snippet = (
+        strip_control_chars(value) for value in (hit.meeting_id, hit.speaker, hit.snippet)
+    )
+    header = f"{rank}. {meeting_id}, {speaker}, {format_time(hit.start_seconds)}"
+    return f"{header}\n   {snippet}"
