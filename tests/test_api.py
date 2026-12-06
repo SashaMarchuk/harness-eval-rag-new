@@ -110,6 +110,7 @@ def test_unavailable_old_format_index_returns_503(tmp_path):
 RAW_DAMAGE = {
     "not_json": b"{not json",
     "invalid_utf8": b"\xff\xfe\x00",
+    "deeply_nested_json": b"[" * 2000 + b"0" + b"]" * 2000,
     "json_list": b"[]",
     "json_null": b"null",
     "json_string": b'"SECRET"',
@@ -137,6 +138,8 @@ def write_damaged_index(index_dir: Path, damage: str) -> None:
         index["meetings"] = ["SECRET"]
     elif damage == "title_not_text":
         index["meetings"][0]["title"] = ["SECRET"]
+    elif damage == "title_with_lone_surrogate":
+        index["meetings"][0]["title"] = "SECRET\ud800"
     elif damage == "posting_negative_chunk":
         index["postings"]["alpha"] = [[-1, 1]]
     elif damage == "posting_past_chunks":
@@ -149,6 +152,10 @@ def write_damaged_index(index_dir: Path, damage: str) -> None:
         index["chunks"][0]["speakers"] = [42]
     elif damage == "unknown_meeting":
         index["chunks"][0]["meeting_id"] = "unknown"
+    elif damage == "non_string_meeting_id":
+        index["chunks"][0]["meeting_id"] = ["SECRET"]
+    elif damage == "non_finite_time":
+        index["chunks"][0]["start_seconds"] = float("inf")
     elif damage == "bad_statistics":
         index["total_length"] += 1
     elif damage == "zero_chunks":
@@ -162,6 +169,7 @@ DAMAGES = [
     "missing_file",
     "not_json",
     "invalid_utf8",
+    "deeply_nested_json",
     "index_path_is_a_folder",
     "json_list",
     "json_null",
@@ -170,12 +178,15 @@ DAMAGES = [
     "version_only",
     "meeting_row_not_object",
     "title_not_text",
+    "title_with_lone_surrogate",
     "posting_negative_chunk",
     "posting_past_chunks",
     "posting_bad_frequency",
     "speakers_empty",
     "speaker_not_text",
     "unknown_meeting",
+    "non_string_meeting_id",
+    "non_finite_time",
     "bad_statistics",
     "zero_chunks",
     "transcript_marker",
