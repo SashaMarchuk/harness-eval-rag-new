@@ -4,9 +4,9 @@
   "milestone": "v2.0 — Web page and API",
   "phases": [],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (ship)",
-    "reason": "Phase 7 of 7 · 29% · ready to ship"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-06T07:29:57.157Z"
+  "updated_at": "2026-12-06T09:23:25.853Z"
 }

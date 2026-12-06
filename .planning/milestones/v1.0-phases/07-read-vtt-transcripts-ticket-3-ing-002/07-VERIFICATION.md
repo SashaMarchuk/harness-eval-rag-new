@@ -56,6 +56,10 @@ gaps:
         issue: "No pytest.raises(ValueError) test for read_transcript"
     missing:
       - "A test such as read_transcript(tmp_path / 'meeting.srt') under pytest.raises(ValueError)"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-12-06
+  status: gaps_found
 ---
 
 # Phase 7: Read .vtt transcripts (ticket 3, ING-002) Verification Report

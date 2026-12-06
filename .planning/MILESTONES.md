@@ -1,5 +1,24 @@
 # Milestones
 
+## v2.0 Web page and API (Shipped: 2026-12-06)
+
+**Phases completed:** 8 phases, 10 plans, 13 tasks
+
+**Key accomplishments:**
+- `GET /api/meetings/<id>` returns a meeting's title and every utterance in order from the saved index (format 2), with a fixed 404 for an unknown id and a fixed 503 for an unusable index.
+- `GET /api/search?q=&k=` returns cited results as JSON (k from 1 to 20), with 400 for a bad `q` or `k` and 503 for an unusable index.
+- A server-rendered search page at `/` and a meeting page at `/meetings/<id>`, both reusing the API lookups and escaping every value.
+- Search result titles link to `/meetings/<id>#t-<seconds>`; the meeting page puts an id on the first utterance of each second and highlights it with a CSS `:target` rule, so a click lands on the cited line with no script.
+- A stdlib-only PR media check fails any PR that changes a UI path (one list, `UI_PATH_GLOBS`) when its description has no screenshot or video, wired by a read-only `pr-media.yml` workflow, a PR template section and one CLAUDE.md rule.
+- The search page route, the meeting page route and the search page renderers now live in `src/mnv/web.py`, served by the one app from `create_app`, with 44 responses byte-identical to base 2b024a6.
+- `mnv serve [--host 127.0.0.1] [--port 8000]` runs the existing FastAPI app on the saved ./index index with uvicorn 0.55.0, with the lock adding only click and uvicorn.
+
+**Closeout:** override_closeout. Verification of phases 12, 13, 14, 15 and 17 is stale (later phases changed the same files; phase 18 proved the moved pages byte-identical); every phase report says passed and every PR is merged.
+
+Known verification overrides: 2 newly acknowledged, 0 carried forward from a prior close (see STATE.md Deferred Items)
+
+---
+
 ## v1.0 Search core (Shipped: 2026-12-06)
 
 **Phases completed:** 8 phases, 10 plans, 19 tasks

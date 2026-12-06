@@ -2,31 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
-current_phase: 18
-current_phase_name: Move page rendering out of api.py into web.py (ticket 28)
-status: verifying
+status: Awaiting next milestone
 stopped_at: Completed 18-01-PLAN.md
-last_updated: "2026-12-06T07:29:58.908Z"
+last_updated: "2026-12-06T09:23:25.839Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 18 verified and UI-checked
-state_head: c4bd1dca546808039bd28f0e894c873c3211a65a
+last_activity_desc: Milestone v2.0 completed and archived
+state_head: d15f6374818b6ec7ed39cad8cc1c11dfa82d6ba1
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 10
   completed_plans: 10
   percent: 38
+current_phase: 18
+current_phase_name: Move page rendering out of api.py into web.py (ticket 28)
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 18 (Move page rendering out of api.py into web.py (ticket 28)) — VERIFIED
-Plan: 1 of 1
-Status: Phase verified and UI-checked — ready to ship
-Last activity: 2026-12-06 — Phase 18 verified and UI-checked
-
+Phase: Milestone v2.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-06 — Milestone v2.0 completed and archived
 
 ## Accumulated Context
 
@@ -77,6 +76,15 @@ Last activity: 2026-12-06 — Phase 18 verified and UI-checked
 
 ### Blockers/Concerns
 None.
+
+## Deferred Items
+
+Items acknowledged and deferred at milestone close, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
+| verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
 ## Performance Metrics
 
