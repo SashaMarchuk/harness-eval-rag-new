@@ -1,0 +1,107 @@
+"""Search the saved BM25 index (SRCH-001).
+
+The requirement text lives in openspec/changes/add-search-core/specs/search/spec.md.
+"""
+
+import json
+import math
+import textwrap
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
+
+MAX_RESULTS = 5
+SNIPPET_CHARS = 160
+NO_MATCH_MESSAGE = "no matches found"
+
+
+class SearchError(Exception):
+    """A user-facing failure; the command prints the message and exits 1."""
+
+
+@dataclass(frozen=True)
+class Hit:
+    meeting_id: str
+    speaker: str
+    start_seconds: int
+    snippet: str
+    score: float
+
+
+def load_index(directory: Path = DEFAULT_INDEX_DIR) -> dict:
+    """Read the saved index; a missing, unreadable or not-JSON file raises SearchError."""
+    path = directory / INDEX_FILE
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SearchError(
+            f"no index at {path.as_posix()}; build it first with: mnv index <folder>"
+        ) from None
+    except OSError as exc:
+        raise SearchError(f"cannot read the index {path.as_posix()}: {exc}") from exc
+    except ValueError as exc:
+        raise SearchError(
+            f"the index {path.as_posix()} is damaged; rebuild it with: mnv index <folder>"
+        ) from exc
+
+
+def search(index: dict, query: str) -> list[Hit]:
+    """Return the best matching chunks, best first, at most MAX_RESULTS."""
+    terms = dict.fromkeys(tokenize(query))
+    k1 = index["params"]["k1"]
+    b = index["params"]["b"]
+    n = index["num_chunks"]
+    avgdl = index["total_length"] / n
+    chunks = index["chunks"]
+
+    contributions: dict[int, list[float]] = defaultdict(list)
+    for term in terms:
+        posting = index["postings"].get(term)
+        if not posting:
+            continue
+        df = len(posting)
+        idf = math.log(1 + (n - df + 0.5) / (df + 0.5))
+        for chunk_index, tf in posting:
+            dl = chunks[chunk_index]["length"]
+            contributions[chunk_index].append(
+                idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))
+            )
+
+    scores = ((chunk_index, math.fsum(parts)) for chunk_index, parts in contributions.items())
+    ranked = sorted(
+        ((chunk_index, score) for chunk_index, score in scores if score > 0),
+        key=lambda item: (-item[1], item[0]),
+    )[:MAX_RESULTS]
+    hits = []
+    for chunk_index, score in ranked:
+        row = chunks[chunk_index]
+        hits.append(
+            Hit(
+                meeting_id=row["meeting_id"],
+                speaker=row["speakers"][0],
+                start_seconds=int(row["start_seconds"]),
+                snippet=make_snippet(row["text"]),
+                score=score,
+            )
+        )
+    return hits
+
+
+def format_time(seconds: int) -> str:
+    """Format seconds as hh:mm:ss; hours are not capped."""
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def make_snippet(text: str) -> str:
+    """The start of the chunk text, whitespace collapsed, cut at a word boundary."""
+    return textwrap.shorten(text, width=SNIPPET_CHARS, placeholder="...")
+
+
+def format_hit(rank: int, hit: Hit) -> str:
+    """The citation header, then the snippet on the next line."""
+    header = f"{rank}. {hit.meeting_id}, {hit.speaker}, {format_time(hit.start_seconds)}"
+    return f"{header}\n   {hit.snippet}"

@@ -7,4 +7,4 @@ Full requirement text is in the linked spec. Read it before planning, executing 
 - [x] **ING-002**: Read WebVTT transcripts — openspec/changes/add-search-core/specs/ingest/spec.md
 - [x] **ING-003**: Chunks keep speaker and time — openspec/changes/add-search-core/specs/ingest/spec.md
 - [x] **IDX-001**: Build and save a BM25 index — openspec/changes/add-search-core/specs/index/spec.md
-- [ ] **SRCH-001**: Command-line search with citations — openspec/changes/add-search-core/specs/search/spec.md
+- [x] **SRCH-001**: Command-line search with citations — openspec/changes/add-search-core/specs/search/spec.md
