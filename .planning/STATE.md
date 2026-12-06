@@ -5,7 +5,7 @@ milestone_name: Web page and API
 current_phase: 12
 current_phase_name: "Meeting API: GET /api/meetings/<id> (ticket 21, API-002)"
 status: executing
-stopped_at: Phase 11 verified
+stopped_at: Phase 12 plans executed
 last_updated: "2026-12-06T02:55:26.912Z"
 last_activity: 2026-12-06
 last_activity_desc: Milestone v2.0 started
@@ -14,17 +14,17 @@ progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 2
-  completed_plans: 0
-  percent: 0
+  completed_plans: 2
+  percent: 100
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 12 (Meeting API: GET /api/meetings/<id> (ticket 21, API-002)) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
+Phase: 12 (Meeting API: GET /api/meetings/<id> (ticket 21, API-002)) — EXECUTED
+Plan: 2 of 2 executed
+Status: Executed, awaiting code review and verification
 Last activity: 2026-12-06 — Milestone v2.0 started
 
 
@@ -44,6 +44,8 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 - [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
+
+- [Phase 12]: Index rows carry raw title and reader-order utterances (FORMAT_VERSION 2); API falls back to meeting id at response time; 404 fixed text; 503 fixed INDEX_UNAVAILABLE
 
 ### Roadmap Evolution
 - Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
@@ -68,6 +70,8 @@ None.
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
 | Phase 11 P01 | 4 min | 3 tasks | 2 files |
+| Phase 12 P01 | 3 min | 2 tasks | 3 files |
+| Phase 12 P02 | 10 min | 3 tasks | 4 files |
 
 ## Session
 
