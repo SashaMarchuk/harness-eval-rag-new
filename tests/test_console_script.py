@@ -40,3 +40,25 @@ def test_console_script_usage_error_exits_2(tmp_path):
 
     assert result.returncode == 2
     assert "usage: mnv" in result.stderr
+
+
+# Covers SRCH-001 (openspec/changes/add-search-core/specs/search/spec.md).
+def test_console_script_searches_sample_data(tmp_path):
+    shutil.copytree(DATA_DIR, tmp_path / "data")
+
+    indexed = subprocess.run(
+        [str(MNV), "index", "data"], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert indexed.returncode == 0, indexed.stderr
+
+    result = subprocess.run(
+        [str(MNV), "search", "database connections outage"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
+    assert result.stderr == ""
