@@ -7,7 +7,13 @@ This module only builds strings; it imports nothing from the mnv package.
 from html import escape
 
 _STYLE = """
-body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 48rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  overflow-wrap: anywhere;
+}
 ol.utterances { list-style: none; padding: 0; }
 li.utterance { margin: 0.5rem 0; }
 .time { color: #666; font-variant-numeric: tabular-nums; }

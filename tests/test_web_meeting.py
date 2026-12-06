@@ -338,8 +338,10 @@ def test_long_meeting_is_shown_whole_on_one_page(tmp_path):
     write(folder / "long.txt", lines)
     expected = read_transcript(folder / "long.txt").utterances
 
-    page = parse(client_for(folder, tmp_path).get("/meetings/long"))
+    response = client_for(folder, tmp_path).get("/meetings/long")
+    page = parse(response)
 
+    assert "overflow-wrap: anywhere" in response.text
     assert len(page.utterances) == 300
     assert [(s, speaker, text) for s, _, speaker, text in page.utterances] == [
         (u.start_seconds, u.speaker, u.text) for u in expected
