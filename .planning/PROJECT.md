@@ -15,13 +15,20 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Next Milestone
-Not started. The next milestone starts from a new OpenSpec change in `openspec/changes/`.
+## Current Milestone: v3.0 Search result limit
+Built from `openspec/changes/add-search-limit`; see its proposal and delta spec.
+
+**Goal:** The user chooses how many results `mnv search` shows.
+
+**Target features:**
+- SRCH-002 — openspec/changes/add-search-limit/specs/search/spec.md
+
+Phases are added per ticket; numbering continues from 20.
 
 ## Context
-Active OpenSpec change: none
+Active OpenSpec change: openspec/changes/add-search-limit
 
 Requirements live only in `openspec/` (see CLAUDE.md).
 
 ---
-*Last updated: 2026-12-06 after v2.0 milestone*
+*Last updated: 2026-12-06 after starting v3.0 milestone*
