@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv.api import INDEX_UNAVAILABLE, create_app
+from mnv.api import BAD_QUERY, INDEX_UNAVAILABLE, create_app
 from mnv.chunking import Chunk
 from mnv.index import build_index, index_folder, save_index
 
@@ -198,3 +198,39 @@ def test_lazy_index_built_after_start_is_served(tmp_path):
     response = client.get("/api/search", params={"q": "charged twice"})
     assert response.status_code == 200
     assert response.json()[0]["meeting_id"] == "2026-11-03-weekly-sync"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({"q": ""}, id="empty"),
+        pytest.param({"q": "   "}, id="spaces"),
+        pytest.param({"q": "\t\n "}, id="tabs_newlines"),
+    ],
+)
+def test_bad_q_returns_400(client, params):
+    response = client.get("/api/search", params=params)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": BAD_QUERY}
+
+
+def test_bad_q_wins_over_missing_index(tmp_path):
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": ""})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": BAD_QUERY}
+
+
+@pytest.mark.parametrize(
+    "q",
+    [pytest.param("zebra", id="unknown_word"), pytest.param("!!!", id="punctuation_only")],
+)
+def test_no_match_returns_empty_list(client, q):
+    response = client.get("/api/search", params={"q": q})
+
+    assert response.status_code == 200
+    assert response.json() == []

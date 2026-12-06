@@ -13,6 +13,7 @@ from mnv.search import Hit, SearchError, format_time, load_index, search
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+BAD_QUERY = "q is required and must not be empty"
 
 
 def result_fields(hit: Hit, title: str | None) -> dict:
@@ -40,6 +41,8 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
 
     @app.get("/api/search")
     def api_search(q: str | None = None) -> list[dict]:
+        if q is None or not q.strip():
+            raise HTTPException(status_code=400, detail=BAD_QUERY)
         try:
             index = load_index(index_dir)
             if index.get("version") != FORMAT_VERSION:
