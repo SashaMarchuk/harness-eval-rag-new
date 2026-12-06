@@ -20,7 +20,7 @@ status: all_fixed
   prevent joining unrelated fragments.
 - WR-03. Include line breaks when matching recursive UI path globs.
 
-Commit  contains the fixes and 19 regression cases. The first 16
+Commit 6ff6a0e contains the fixes and 19 regression cases. The first 16
 regression cases exposed 15 failures on the original implementation. The final
 suite passed all 260 tests. The locked dependency sync, Ruff, actionlint and
 Git diff checks passed.
