@@ -14,13 +14,14 @@ from mnv.cli import main
 
 
 @pytest.mark.parametrize(
-    ("argv", "host", "port"),
+    ("argv", "expected"),
     [
-        (["serve"], "127.0.0.1", 8000),
-        (["serve", "--host", "0.0.0.0", "--port", "9001"], "0.0.0.0", 9001),
+        (["serve"], ("127.0.0.1", 8000)),
+        (["serve", "--host", "0.0.0.0", "--port", "9001"], ("0.0.0.0", 9001)),
+        (["serve", "--host", ""], "--host must not be empty"),
     ],
 )
-def test_serve_runs_uvicorn_with_host_and_port(monkeypatch, argv, host, port):
+def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, expected):
     runs = []
 
     def fake_run(app, **kwargs):
@@ -37,10 +38,19 @@ def test_serve_runs_uvicorn_with_host_and_port(monkeypatch, argv, host, port):
 
     monkeypatch.setattr(cli, "create_app", recording_create_app)
 
+    if isinstance(expected, str):
+        with pytest.raises(SystemExit) as exc:
+            main(argv)
+        assert exc.value.code == 2
+        assert expected in capsys.readouterr().err
+        assert built == runs == []
+        return
+
     assert main(argv) == 0
 
     assert built == [Path("index")]
     assert len(runs) == 1
     app, kwargs = runs[0]
     assert isinstance(app, FastAPI)
+    host, port = expected
     assert kwargs == {"host": host, "port": port}

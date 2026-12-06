@@ -39,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "search":
         return _run_search(args)
     if args.command == "serve":
+        if not args.host:
+            serve_parser.error("--host must not be empty")
         return _run_serve(args)
     return _run_index(args)
 
