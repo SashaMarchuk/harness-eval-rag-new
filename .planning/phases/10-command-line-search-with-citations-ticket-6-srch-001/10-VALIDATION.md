@@ -46,7 +46,7 @@ Task IDs are filled in from the PLAN.md files; behaviours come from 10-RESEARCH.
 | Each result: meeting id, speaker, `hh:mm:ss`, snippet; best first | SRCH-001 | integration | `uv run pytest tests/test_cli_search.py -k "citation or order" -q` | ❌ W0 | ⬜ pending |
 | BM25 scores match hand computation; tie-break by chunk index; result cap | SRCH-001 | unit | `uv run pytest tests/test_search.py -q` | ❌ W0 | ⬜ pending |
 | No match (unknown word, empty, punctuation-only): clear message, exit 0 | SRCH-001 | integration | `uv run pytest tests/test_cli_search.py -k no_match -q` | ❌ W0 | ⬜ pending |
-| Missing / invalid / wrong-version index: `mnv: error:` on stderr, exit 1 | SRCH-001 (discretion) | integration | `uv run pytest tests/test_cli_search.py -k "missing_index or invalid or version" -q` | ❌ W0 | ⬜ pending |
+| Missing / unreadable / not-JSON index: `mnv: error:` on stderr, exit 1 | SRCH-001 (discretion) | integration | `uv run pytest tests/test_cli_search.py -k "missing_index or invalid or version" -q` | ❌ W0 | ⬜ pending |
 | `mnv index` regression | IDX-001 | regression | `uv run pytest tests/test_cli_index.py tests/test_console_script.py -q` | ✅ | ⬜ pending |
 | Console script end to end | SRCH-001 | e2e subprocess | `uv run pytest tests/test_console_script.py -k search -q` | ❌ W0 | ⬜ pending |
 

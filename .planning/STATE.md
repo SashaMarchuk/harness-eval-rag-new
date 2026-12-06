@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: Search core
-current_phase: 8
-current_phase_name: "BM25 index and mnv index command (ticket #5, IDX-001)"
-status: verified
-stopped_at: Phase 8 verified (08-VERIFICATION.md passed)
-last_updated: "2026-12-05T22:35:53.081Z"
+current_phase: 10
+current_phase_name: Command-line search with citations (ticket 6, SRCH-001)
+status: ready_to_execute
+stopped_at: Phase 10 planned (10-01-PLAN.md, plan check passed)
+last_updated: "2026-12-06T00:40:15.014Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 8 verification passed
-state_head: e077d5a6f50bb764d96374a3b00068011e03ea41
+last_activity_desc: Phase 10 planned
+state_head: 33c1701f01af0b0bbf4ef77334ce971c55eaa814
 progress:
-  total_phases: 6
+  total_phases: 7
   completed_phases: 6
-  total_plans: 8
+  total_plans: 9
   completed_plans: 8
-  percent: 100
+  percent: 86
 ---
 
 # Project State
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 8 (BM25 index and mnv index command (ticket #5, IDX-001)) — VERIFIED
-Plan: 3 of 3
-Status: Phase verified (08-VERIFICATION.md passed) — ready to ship; 110 tests pass, ruff clean
-Last activity: 2026-12-06 — Phase 8 verification passed
+Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — READY TO EXECUTE
+Plan: 0 of 1
+Status: Phase 10 planned (1 plan, plan check passed) — ready to execute; 124 tests pass
+Last activity: 2026-12-06 — Phase 10 planned
 
 ## Accumulated Context
 
