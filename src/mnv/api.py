@@ -1,0 +1,58 @@
+"""HTTP API over the saved index (API-002 meeting endpoint).
+
+The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+"""
+
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+
+from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION
+from mnv.search import SearchError, format_time, load_index
+
+MEETING_NOT_FOUND = "meeting not found"
+INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
+
+
+def _format_utterance(row: dict) -> dict:
+    speaker, start, text = row["speaker"], row["start_seconds"], row["text"]
+    if not isinstance(speaker, str) or type(start) is not int or not isinstance(text, str):
+        raise SearchError("invalid utterance fields")
+    return {"speaker": speaker, "start_seconds": start, "time": format_time(start), "text": text}
+
+
+def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
+    """Build the app; the index is read on every request, never at import time."""
+    app = FastAPI(title="mnv API")
+
+    @app.get("/api/meetings/{meeting_id}")
+    def api_meeting(meeting_id: str) -> dict:
+        try:
+            index = load_index(index_dir)
+            if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:
+                raise SearchError("unsupported index format")
+            meetings = index["meetings"]
+            if not isinstance(meetings, list):
+                raise SearchError("invalid meeting list")
+            for row in meetings:
+                stored_id = row["meeting_id"]
+                if not isinstance(stored_id, str):
+                    raise SearchError("invalid meeting id")
+                if stored_id != meeting_id:
+                    continue
+                title, utterances = row["title"], row["utterances"]
+                if title is not None and not isinstance(title, str):
+                    raise SearchError("invalid meeting title")
+                if not isinstance(utterances, list):
+                    raise SearchError("invalid utterance list")
+                return {
+                    "meeting_id": meeting_id,
+                    "title": title or meeting_id,
+                    "utterances": [_format_utterance(utterance) for utterance in utterances],
+                }
+        except (SearchError, KeyError, TypeError):
+            # One fixed message: the SearchError text can hold the path and the OS error.
+            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
+        raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
+
+    return app

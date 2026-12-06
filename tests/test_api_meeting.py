@@ -1,0 +1,171 @@
+"""Tests for API-002: GET /api/meetings/<id>.
+
+The requirement text lives in openspec/changes/add-web-ui/specs/api/spec.md.
+"""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mnv.api import INDEX_UNAVAILABLE, create_app
+from mnv.index import index_folder
+from mnv.ingest import read_transcript
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+
+def write(path: Path, lines: list[str]) -> None:
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def client_for(folder: Path, tmp_path: Path) -> TestClient:
+    index_folder(folder, tmp_path / "index")
+    return TestClient(create_app(tmp_path / "index"))
+
+
+@pytest.fixture
+def client(tmp_path):
+    index_folder(DATA_DIR, tmp_path / "index")
+    return TestClient(create_app(tmp_path / "index"))
+
+
+def test_known_meeting_returns_title_and_every_utterance(client):
+    response = client.get("/api/meetings/2026-11-03-weekly-sync")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"meeting_id", "title", "utterances"}
+    assert body["meeting_id"] == "2026-11-03-weekly-sync"
+    assert body["title"] == "Weekly sync — 2026-11-03"
+    utterances = body["utterances"]
+    for utterance in utterances:
+        assert set(utterance) == {"speaker", "start_seconds", "time", "text"}
+    assert (utterances[0]["speaker"], utterances[0]["start_seconds"]) == ("Anna", 5)
+    assert utterances[0]["time"] == "00:00:05"
+    assert (utterances[-1]["speaker"], utterances[-1]["start_seconds"]) == ("Anna", 260)
+    assert utterances[-1]["time"] == "00:04:20"
+
+    expected = read_transcript(DATA_DIR / "2026-11-03-weekly-sync.txt").utterances
+    assert len(expected) == 13
+    assert [(u["speaker"], u["start_seconds"], u["text"]) for u in utterances] == [
+        (u.speaker, u.start_seconds, u.text) for u in expected
+    ]
+
+
+@pytest.mark.parametrize("meeting_id", ["no-such-meeting", "2026-11-03-weekly-sync.txt"])
+def test_no_such_meeting_returns_404(client, meeting_id):
+    response = client.get(f"/api/meetings/{meeting_id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "meeting not found"}
+
+
+def test_meeting_without_utterances_returns_empty_list(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    # a.txt gives the folder one chunk, so index_folder accepts it.
+    write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
+    write(folder / "e.txt", ["# Only title"])
+
+    response = client_for(folder, tmp_path).get("/api/meetings/e")
+
+    assert response.status_code == 200
+    assert response.json() == {"meeting_id": "e", "title": "Only title", "utterances": []}
+
+
+@pytest.mark.parametrize("meeting_id", ["2026-11-17-incident-retro", "n", "b"])
+def test_missing_title_falls_back_to_meeting_id(tmp_path, meeting_id):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    shutil.copy(DATA_DIR / "2026-11-17-incident-retro.vtt", folder)
+    write(folder / "n.txt", ["[00:00:01] Ann: No title line"])
+    write(folder / "b.txt", ["#", "[00:00:01] Bo: Bare title line"])
+
+    response = client_for(folder, tmp_path).get(f"/api/meetings/{meeting_id}")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == meeting_id
+
+
+def test_utterances_keep_transcript_order_not_time_order(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    write(
+        folder / "m.txt",
+        [
+            "# T",
+            "[00:00:30] A: third by clock",
+            "[00:00:10] B: first by clock",
+            "[00:00:20] C: second",
+        ],
+    )
+    (folder / "v.vtt").write_text(
+        "WEBVTT\n\n"
+        "00:00:30.000 --> 00:00:31.000\n<v A>late cue\n\n"
+        "00:00:05.000 --> 00:00:06.000\n<v B>early cue\n",
+        encoding="utf-8",
+    )
+    client = client_for(folder, tmp_path)
+
+    def pairs(meeting_id):
+        body = client.get(f"/api/meetings/{meeting_id}").json()
+        return [(u["speaker"], u["start_seconds"]) for u in body["utterances"]]
+
+    assert pairs("m") == [("A", 30), ("B", 10), ("C", 20)]
+    assert pairs("v") == [("A", 30), ("B", 5)]
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        None,  # no index folder at all
+        "{not json",
+        '{"version": 1, "meetings": [{"meeting_id": "x"}]}',
+        '{"version": 2, "meetings": [{"meeting_id": "x", "title": null}]}',
+        "[]",
+    ],
+    ids=["missing", "not-json", "version-1", "row-without-utterances", "wrong-shape"],
+)
+def test_index_unavailable_returns_503(tmp_path, contents):
+    index_dir = tmp_path / "index"
+    if contents is not None:
+        index_dir.mkdir()
+        (index_dir / "index.json").write_text(contents, encoding="utf-8")
+
+    response = TestClient(create_app(index_dir)).get("/api/meetings/x")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
+    assert "Errno" not in response.text
+    assert str(tmp_path) not in response.text
+
+
+@pytest.mark.parametrize(
+    "meetings",
+    [
+        {},
+        [{"meeting_id": 1, "title": "Meeting", "utterances": []}],
+        [{"meeting_id": "x", "title": 7, "utterances": []}],
+        [{"meeting_id": "x", "title": "Meeting", "utterances": {}}],
+        [
+            {
+                "meeting_id": "x",
+                "title": "Meeting",
+                "utterances": [{"speaker": "Ann", "start_seconds": "1", "text": "Hello"}],
+            }
+        ],
+    ],
+    ids=["meeting-object", "invalid-id", "invalid-title", "utterance-object", "string-seconds"],
+)
+def test_index_with_invalid_field_types_returns_503(tmp_path, meetings):
+    (tmp_path / "index.json").write_text(
+        json.dumps({"version": 2, "meetings": meetings}), encoding="utf-8"
+    )
+
+    response = TestClient(create_app(tmp_path)).get("/api/meetings/x")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}

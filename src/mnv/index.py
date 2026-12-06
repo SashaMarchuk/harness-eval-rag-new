@@ -7,17 +7,17 @@ import json
 import os
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
-from mnv.ingest import read_transcript
+from mnv.ingest import Utterance, read_transcript
 
 K1 = 1.5
 B = 0.75
 TOKENIZER = "lower-unicode-alnum-v1"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 INDEX_FILE = "index.json"
 DEFAULT_INDEX_DIR = Path("index")
 
@@ -43,15 +43,34 @@ def collect_transcripts(folder: Path) -> list[Path]:
     return sorted(paths, key=lambda p: p.name)
 
 
-def build_index(meetings: Sequence[tuple[str, list[Chunk]]]) -> dict:
-    """Build the BM25 statistics over the chunks, keeping the given meeting order."""
+def build_index(
+    meetings: Sequence[tuple[str, list[Chunk]]],
+    titles: Mapping[str, str | None] | None = None,
+    utterances: Mapping[str, Sequence[Utterance]] | None = None,
+) -> dict:
+    """Build the BM25 statistics over the chunks, keeping the given meeting order.
+
+    ``titles`` and ``utterances`` are keyed by file name. Each meeting row stores the raw
+    title (a string, None or "") and the utterances in reader order, unsorted (API-002).
+    """
+    titles = titles or {}
+    utterances = utterances or {}
     meeting_rows = []
     chunk_rows = []
     postings: dict[str, list[list[int]]] = {}
     total_length = 0
     for file_name, chunks in meetings:
         meeting_rows.append(
-            {"chunks": len(chunks), "file": file_name, "meeting_id": Path(file_name).stem}
+            {
+                "chunks": len(chunks),
+                "file": file_name,
+                "meeting_id": Path(file_name).stem,
+                "title": titles.get(file_name),
+                "utterances": [
+                    {"speaker": u.speaker, "start_seconds": u.start_seconds, "text": u.text}
+                    for u in utterances.get(file_name, [])
+                ],
+            }
         )
         for chunk in chunks:
             tokens = tokenize(chunk.text)
@@ -144,6 +163,8 @@ def index_folder(
         seen[path.stem] = path.name
 
     collected = []
+    titles: dict[str, str | None] = {}
+    utterances: dict[str, list[Utterance]] = {}
     for path in paths:
         try:
             transcript = read_transcript(path)
@@ -154,7 +175,9 @@ def index_folder(
         chunks = chunk_utterances(transcript.utterances, path.stem)
         # The bare file name keeps the bytes independent of how the folder was spelled.
         collected.append((path.name, chunks))
-    index = build_index(collected)
+        titles[path.name] = transcript.title
+        utterances[path.name] = transcript.utterances
+    index = build_index(collected, titles, utterances)
     if index["num_chunks"] == 0:
         raise IndexBuildError(f"no utterances found in the transcripts in {folder}")
     save_index(index, Path(out_dir))
