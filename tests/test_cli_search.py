@@ -2,7 +2,7 @@
 
 The requirement text lives in openspec/specs/search/spec.md.
 
-SRCH-002 (`mnv search --limit N`) is specified in openspec/changes/add-search-limit/specs/search/spec.md.
+SRCH-002 (`mnv search --limit N`) is specified in the same file.
 """
 
 import shutil

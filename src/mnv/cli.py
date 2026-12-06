@@ -1,9 +1,7 @@
 """The mnv command line (IDX-001, SRCH-001, SRCH-002).
 
 Requirement text: openspec/specs/index/spec.md (index)
-and openspec/specs/search/spec.md (search).
-SRCH-002 (`mnv search --limit N`) is specified in
-openspec/changes/add-search-limit/specs/search/spec.md until that change is archived.
+and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).
 
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
 openspec/specs/.
