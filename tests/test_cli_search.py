@@ -4,6 +4,7 @@ The requirement text lives in openspec/changes/add-search-core/specs/search/spec
 """
 
 import shutil
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -125,4 +126,26 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
     assert main(["search", query]) == 0
     captured = capsys.readouterr()
     assert captured.out == "no matches found\n"
+    assert captured.err == ""
+
+
+def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
+    work = enter_work(tmp_path, monkeypatch)
+    data = work / "data"
+    data.mkdir()
+    (data / "retro\x1b[31m.txt").write_text(
+        "[00:00:04] Ann\x1b[31m\x7f: the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
+        encoding="utf-8",
+    )
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    assert main(["search", "outage"]) == 0
+    captured = capsys.readouterr()
+
+    assert captured.out == (
+        "1. retro [31m, Ann [31m , 00:00:04\n"
+        "   the  [31m outage [0m bell   31m ended\n"
+    )
+    assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
     assert captured.err == ""
