@@ -4,18 +4,18 @@ milestone: v1.0
 milestone_name: Search core
 current_phase: 10
 current_phase_name: Command-line search with citations (ticket 6, SRCH-001)
-status: verifying
-stopped_at: Completed 10-01-PLAN.md
+status: verified
+stopped_at: Phase 10 verified (10-VERIFICATION.md passed)
 last_updated: "2026-12-06T00:45:53.635Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 10 execution started
+last_activity_desc: Phase 10 verification passed
 state_head: ec9fd19ff630861f07667f5fc15c92ce522f8234
 progress:
   total_phases: 7
-  completed_phases: 6
+  completed_phases: 7
   total_plans: 9
   completed_plans: 9
-  percent: 86
+  percent: 100
 ---
 
 # Project State
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — EXECUTING
+Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — VERIFIED
 Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-06 — Phase 10 execution started
+Status: Phase verified (10-VERIFICATION.md passed) — ready to ship; 157 tests pass, ruff clean
+Last activity: 2026-12-06 — Phase 10 verification passed
 
 ## Accumulated Context
 
@@ -69,5 +69,5 @@ None.
 ## Session
 
 **Last session:** 2026-12-06T00:45:53.560Z
-**Stopped at:** Completed 10-01-PLAN.md
+**Stopped at:** Phase 10 verified
 **Resume file:** None
