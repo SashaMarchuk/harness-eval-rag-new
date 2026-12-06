@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
-current_phase: 16
-current_phase_name: "PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)"
-status: verified
-stopped_at: Phase 16 verified (16-VERIFICATION.md passed)
-last_updated: "2026-12-06T04:48:11.745Z"
+current_phase: 15
+current_phase_name: Results open the meeting at the cited time (ticket 24, WEB-003)
+status: verifying
+stopped_at: Completed 15-01-PLAN.md
+last_updated: "2026-12-06T06:15:49.486Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 16 verification passed
-state_head: 8d8c10d4a36b298fb1e694c4acad3b3122582418
+last_activity_desc: Phase 15 verified and UI-checked
+state_head: 13c6d4b259e3f1f393eef90a34e165ed8d90160d
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 1
-  total_plans: 7
-  completed_plans: 6
-  percent: 86
+  total_plans: 8
+  completed_plans: 7
+  percent: 88
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 16 (PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)) — VERIFIED
+Phase: 15 (Results open the meeting at the cited time (ticket 24, WEB-003)) — VERIFIED
 Plan: 1 of 1
-Status: Phase verified (16-VERIFICATION.md passed) — ready to ship; 260 tests pass, ruff clean
-Last activity: 2026-12-06 — Phase 16 verification passed
+Status: Phase verified and UI-checked — ready to ship
+Last activity: 2026-12-06 — Phase 15 verified and UI-checked
 
 
 ## Accumulated Context
@@ -53,19 +53,21 @@ Last activity: 2026-12-06 — Phase 16 verification passed
 - [Phase 16]: A-DEL: deleted or renamed UI files make a PR a UI PR (git diff --no-renames); owner confirms on the PR
 - [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
 - [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
+- [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
 
 ### Roadmap Evolution
-- Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
-- Phase 13 added: Search API (ticket 20, API-001)
-- Phase 14 added: Search page (ticket 22, WEB-001)
-- Phase 16 added: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
-- Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
 - Phase 8 added: BM25 index and mnv index command (ticket #5, IDX-001)
 - Phase 9 added: Chunking: skip utterances with empty text (ticket 7, ING-003)
 - Phase 10 added: Command-line search with citations (ticket 6, SRCH-001)
+- Phase 12 added: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
+- Phase 13 added: Search API (ticket 20, API-001)
+- Phase 14 added: Search page (ticket 22, WEB-001)
+- Phase 15 added: Results open the meeting at the cited time (ticket 24, WEB-003); 12-14 are taken by tickets 21, 20, 22 in this run
+- Phase 16 added: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
+- Phase 17 added: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 
 ### Blockers/Concerns
 None.
@@ -85,13 +87,14 @@ None.
 | Phase 12 P02 | 10 min | 3 tasks | 4 files |
 | Phase 13 P01 | 15min | 2 tasks | 7 files |
 | Phase 13 P02 | 20min | 3 tasks | 4 files |
+| Phase 15 P01 | 25 min | 3 tasks | 8 files |
 | Phase 16 P01 | 8 min | 3 tasks | 6 files |
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-06T04:48:04.447Z
-**Stopped at:** Phase 16 verified
+**Last session:** 2026-12-06T06:15:49.383Z
+**Stopped at:** Completed 15-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

@@ -1,4 +1,4 @@
-"""Tests for WEB-001: the search page.
+"""Tests for WEB-001 (the search page) and WEB-003 (a result links to its meeting line).
 
 The requirement text lives in openspec/changes/add-web-ui/specs/web/spec.md.
 """
@@ -20,7 +20,7 @@ FIELDS = ("title", "speaker", "time", "snippet")
 
 
 class PageParser(HTMLParser):
-    """Collect what a browser shows: forms, inputs, buttons, results and messages."""
+    """Collect what a browser shows: forms, inputs, buttons, results, links and messages."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -29,7 +29,9 @@ class PageParser(HTMLParser):
         self.inputs: list[dict] = []
         self.buttons: list[dict] = []
         self.results: list[dict] = []
+        self.links: list[tuple[int | None, dict]] = []
         self.messages: list[str] = []
+        self._open_result: int | None = None
         self._open_tag: str | None = None
         self._open_field: str | None = None
 
@@ -45,6 +47,9 @@ class PageParser(HTMLParser):
         classes = (attributes.get("class") or "").split()
         if tag == "li" and "result" in classes:
             self.results.append({})
+            self._open_result = len(self.results) - 1
+        if tag == "a":
+            self.links.append((self._open_result, attributes))
         for field in FIELDS:
             if field in classes and self.results:
                 self._open_tag, self._open_field = tag, field
@@ -54,6 +59,8 @@ class PageParser(HTMLParser):
             self.messages.append("")
 
     def handle_endtag(self, tag):
+        if tag == "li":
+            self._open_result = None
         if tag == self._open_tag:
             self._open_tag = self._open_field = None
 
@@ -240,14 +247,138 @@ def test_query_is_echoed_into_input(client, q, raw_value):
     assert page.tags["script"] == 0
 
 
-def test_results_have_no_links(client):
-    root = client.get("/")
-    found = client.get("/", params={"q": "status page"})
-
-    assert parse_page(found.text).results
-    for response in (root, found):
+def test_root_and_no_match_pages_have_no_links_and_each_result_has_one(client):
+    for params in ({}, {"q": "zzzznomatch"}):
+        response = client.get("/", params=params)
         assert parse_page(response.text).tags["a"] == 0
         assert "<a " not in response.text
+
+    found = client.get("/", params={"q": "status page"})
+    page = parse_page(found.text)
+
+    assert [owner for owner, _ in page.links] == [0, 1]
+    assert [attributes["href"] for _, attributes in page.links] == [
+        "/meetings/2026-11-17-incident-retro#t-4",
+        "/meetings/2026-11-10-product-review#t-3",
+    ]
+    api_items = client.get("/api/search", params={"q": "status page"}).json()
+    assert [(item["meeting_id"], item["start_seconds"]) for item in api_items] == [
+        ("2026-11-17-incident-retro", 4),
+        ("2026-11-10-product-review", 3),
+    ]
+    assert found.text.count("<a ") == 2
+
+
+def test_result_link_opens_the_cited_line_of_its_meeting(client):
+    found = client.get("/", params={"q": "status page"})
+    href = parse_page(found.text).links[0][1]["href"]
+    path, fragment = href.split("#", 1)
+
+    assert path == "/meetings/2026-11-17-incident-retro"
+    assert fragment == "t-4"
+    response = client.get(path)
+
+    assert response.status_code == 200
+    body = response.text
+    assert (
+        '<li class="utterance" id="t-4" data-seconds="4">'
+        '<span class="time">00:00:04</span> <span class="speaker">Priya</span>'
+    ) in body
+    assert body.count('id="t-4"') == 1
+    start = body.index("li.utterance:target {")
+    rule = body[start : body.index("}", start)]
+    assert "background:" in rule
+    assert "outline:" in rule
+
+
+def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
+    sentence = "Any complaints about the verification link?"
+    source = (DATA_DIR / "2026-11-03-weekly-sync.txt").read_text(encoding="utf-8")
+    assert source.count(sentence) == 1
+    folder = tmp_path / "in"
+    folder.mkdir()
+    (folder / "2026-11-03-weekly-sync.txt").write_text(
+        source.replace(sentence, sentence + " filler" * 70), encoding="utf-8"
+    )
+    index_folder(folder, tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    results = client.get("/api/search", params={"q": "expired"}).json()
+    assert len(results) == 1
+    assert results[0]["meeting_id"] == "2026-11-03-weekly-sync"
+    assert results[0]["start_seconds"] == 62
+    assert results[0]["time"] == "00:01:02"
+    assert results[0]["speaker"] == "Marco"
+
+    page = parse_page(client.get("/", params={"q": "expired"}).text)
+    assert [attributes["href"] for _, attributes in page.links] == [
+        "/meetings/2026-11-03-weekly-sync#t-62"
+    ]
+    path = page.links[0][1]["href"].split("#", 1)[0]
+    response = client.get(path)
+
+    assert response.status_code == 200
+    body = response.text
+    assert "<h1>Weekly sync \u2014 2026-11-03</h1>" in body
+    assert (
+        '<li class="utterance" id="t-62" data-seconds="62">'
+        '<span class="time">00:01:02</span> <span class="speaker">Marco</span> '
+        '<span class="text">Two users said the link expired too fast.'
+    ) in body
+    assert body.count('id="t-62"') == 1
+
+
+def test_two_results_of_one_meeting_land_on_their_own_lines(client):
+    results = client.get("/api/search", params={"q": "verification link"}).json()
+    assert [item["meeting_id"] for item in results] == ["2026-11-03-weekly-sync"] * 2
+    assert [item["start_seconds"] for item in results] == [5, 181]
+
+    page = parse_page(client.get("/", params={"q": "verification link"}).text)
+    hrefs = [attributes["href"] for _, attributes in page.links]
+    assert hrefs == [
+        "/meetings/2026-11-03-weekly-sync#t-5",
+        "/meetings/2026-11-03-weekly-sync#t-181",
+    ]
+    assert [owner for owner, _ in page.links] == [0, 1]
+    assert len({href.split("#", 1)[1] for href in hrefs}) == 2
+    first = client.get(hrefs[0].split("#", 1)[0])
+    second = client.get(hrefs[1].split("#", 1)[0])
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert (
+        '<li class="utterance" id="t-5" data-seconds="5">'
+        '<span class="time">00:00:05</span> <span class="speaker">Anna</span>'
+    ) in first.text
+    assert (
+        '<li class="utterance" id="t-181" data-seconds="181">'
+        '<span class="time">00:03:01</span> <span class="speaker">Anna</span>'
+    ) in second.text
+    assert first.text.count('id="t-5"') == 1
+    assert second.text.count('id="t-181"') == 1
+
+
+def test_result_link_quotes_and_escapes_the_meeting_id(tmp_path):
+    source = tmp_path / "in"
+    source.mkdir()
+    (source / 'a b#c%d?e<i>&"y.txt').write_text("[00:00:01] Ann: zebra here\n", encoding="utf-8")
+    index_folder(source, tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"))
+    expected = "/meetings/a%20b%23c%25d%3Fe%3Ci%3E%26%22y#t-1"
+
+    response = client.get("/", params={"q": "zebra"})
+
+    assert response.status_code == 200
+    assert f'href="{expected}"' in response.text
+    assert "<i>" not in response.text
+    page = parse_page(response.text)
+    assert page.links == [(0, {"href": expected})]
+    href = page.links[0][1]["href"]
+    assert href.startswith("/meetings/")
+    assert "://" not in href
+    meeting = client.get(href.split("#", 1)[0])
+    assert meeting.status_code == 200
+    assert 'id="t-1"' in meeting.text
 
 
 RAW_DAMAGE = {
