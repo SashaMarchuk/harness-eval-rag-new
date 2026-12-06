@@ -1,6 +1,8 @@
 """Tests for SRCH-001: the mnv search command.
 
 The requirement text lives in openspec/specs/search/spec.md.
+
+SRCH-002 (`mnv search --limit N`) is specified in openspec/changes/add-search-limit/specs/search/spec.md.
 """
 
 import shutil
@@ -148,4 +150,20 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
         "   the  [31m outage [0m bell   31m ended\n"
     )
     assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
+    assert captured.err == ""
+
+
+def test_search_limit_one_prints_only_the_first_result(tmp_path, monkeypatch, capsys):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", "data"]) == 0
+    capsys.readouterr()
+
+    assert main(["search", "the"]) == 0
+    first = capsys.readouterr().out.splitlines()[:2]
+
+    assert main(["search", "the", "--limit", "1"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "\n".join(first) + "\n"
+    assert first[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
     assert captured.err == ""
