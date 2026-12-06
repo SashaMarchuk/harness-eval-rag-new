@@ -67,7 +67,7 @@ Plans:
 **Goal:** A user opens `/meetings/<id>` and sees the meeting title and every utterance with speaker and time, in order, as WEB-002 specifies (openspec/changes/add-web-ui/specs/web/spec.md). The page reuses the API-002 meeting lookup (Phase 12); an unknown id gives a 404 page.
 **Requirements**: WEB-002
 **Depends on:** Phase 12
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 17-01-PLAN.md — Tracer: /meetings/{id} page from the shared API-002 lookup (title, every utterance with speaker and hh:mm:ss, in order); then HTML 404 and 503 pages; then escaping, title fallback, order, same-second and empty-meeting proofs
+- [x] 17-01-PLAN.md — Tracer: /meetings/{id} page from the shared API-002 lookup (title, every utterance with speaker and hh:mm:ss, in order); then HTML 404 and 503 pages; then escaping, title fallback, order, same-second and empty-meeting proofs

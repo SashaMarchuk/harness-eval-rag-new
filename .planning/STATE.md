@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 17
 current_phase_name: "Meeting page: /meetings/<id> (ticket 23, WEB-002)"
-status: executing
-stopped_at: Completed 13-02-PLAN.md
-last_updated: "2026-12-06T05:10:16.884Z"
+status: verifying
+stopped_at: Completed 17-01-PLAN.md
+last_updated: "2026-12-06T05:15:09.305Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 13 execution started
-state_head: 5f99e6436a66db6b383d101fdd6aa1fa32bd570a
+state_head: 02606517aeeab2fc2dec4efba844ef351fc1d50c
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -24,7 +24,7 @@ progress:
 
 Phase: 17 (Meeting page: /meetings/<id> (ticket 23, WEB-002)) — READY TO EXECUTE
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-06 — Phase 13 execution started
 
 
@@ -49,6 +49,7 @@ Last activity: 2026-12-06 — Phase 13 execution started
 - [Phase 13]: Title fallback to meeting id applied only in api.result_fields; test client is httpx2
 - [Phase 13]: 13-02: k accepts 1 to 9 ASCII digits valued 1 to 20 (empty k and leading signs give 400, 05 is 5); checks run q, k, index
 - [Phase 13]: 13-02: only SearchError and structural errors become 503 with the fixed INDEX_UNAVAILABLE text; other errors stay visible
+- [Phase 17]: 17-01: meeting page shares one API-002 lookup (_load_meeting); page 404 and 503 are fixed HTML text, /api/* errors stay JSON
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -79,11 +80,12 @@ None.
 | Phase 12 P02 | 10 min | 3 tasks | 4 files |
 | Phase 13 P01 | 15min | 2 tasks | 7 files |
 | Phase 13 P02 | 20min | 3 tasks | 4 files |
+| Phase 17 P01 | 20 min | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-06T03:07:16.049Z
-**Stopped at:** Completed 13-02-PLAN.md
+**Last session:** 2026-12-06T05:15:09.150Z
+**Stopped at:** Completed 17-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
