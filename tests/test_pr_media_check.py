@@ -118,6 +118,8 @@ def test_e2e_no_ui_pr_passes_without_media(tmp_path):
         "docs/a/b/page.HTML",
         "a/b/x.css",
         "x.js",
+        "src/mnv/static/a\n/image.bin",
+        "unusual\nfolder/index.html",
     ],
 )
 def test_ui_globs_match(path):
@@ -158,6 +160,10 @@ def test_ui_globs_do_not_match(path):
         "see https://example.com/clip.webm for the flow",
         "Before\n\n<https://example.com/a.jpeg>\n",
         "https://github.com/user-attachments/files/123/demo.mp4",
+        "[shot](<docs/shots/search page.png>)",
+        "![shot](\n  docs/shots/search.png\n)",
+        "The screenshot is at https://example.com/search.png.",
+        '<img alt="a > b" SRC="https://example.com/screenshot">',
     ],
 )
 def test_media_forms_count(body):
@@ -176,6 +182,13 @@ def test_media_forms_count(body):
         "![alt]()",
         "https://github.com/user-attachments/files/123/log.zip",
         "https://example.com/a.png.zip",
+        "![alt](shot.png",
+        "[shot](shot.png",
+        '<img src="">',
+        '<img data-src="placeholder.png">',
+        '<img alt="src=https://example.com/shot.png">',
+        '<img src="/shot.png"',
+        "![alt](<>)",
     ],
 )
 def test_empty_and_non_media_bodies_do_not_count(body):
@@ -239,6 +252,9 @@ def test_stress_hostile_body_is_fast(body):
         "~~~md\n<img src=x.png>\n~~~",
         "``` \n![alt](x.png)",
         "use `![alt](x.png)` in markdown",
+        "use `` code ` ![alt](x.png) `` in markdown",
+        "!`code`[alt](extensionless)",
+        "````\n![alt](x.png)\n````~\n![alt](y.png)",
     ],
 )
 def test_media_in_comment_or_code_does_not_count(body):
@@ -252,6 +268,9 @@ def test_media_in_comment_or_code_does_not_count(body):
         "```\ncode\n```\n" + IMAGE,
         "```\r\ncode\r\n```\r\n" + IMAGE + "\r\n",
         "`code` and " + IMAGE,
+        "<!-- note\n```\n-->\n" + IMAGE,
+        "```\n<!--\n```\n" + IMAGE,
+        "~~~\ncode\n~~~~\n" + IMAGE,
     ],
 )
 def test_media_after_comment_or_code_counts(body):
