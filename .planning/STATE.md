@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Web page and API
-current_phase: 15
-current_phase_name: Results open the meeting at the cited time (ticket 24, WEB-003)
+current_phase: 19
+current_phase_name: "mnv serve: run the web app locally (ticket 29)"
 status: verifying
-stopped_at: Completed 15-01-PLAN.md
-last_updated: "2026-12-06T06:15:49.486Z"
+stopped_at: Completed 19-01-PLAN.md
+last_updated: "2026-12-06T07:22:34.052Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 15 verified and UI-checked
-state_head: 13c6d4b259e3f1f393eef90a34e165ed8d90160d
+last_activity_desc: Phase 19 verified and UI-checked
+state_head: b46429e7edd8fc0d5c5e9fb0dbe5f152e6e93b1b
 progress:
-  total_phases: 6
-  completed_phases: 1
-  total_plans: 8
-  completed_plans: 7
-  percent: 88
+  total_phases: 7
+  completed_phases: 2
+  total_plans: 9
+  completed_plans: 9
+  percent: 29
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 15 (Results open the meeting at the cited time (ticket 24, WEB-003)) — VERIFIED
+Phase: 19 (mnv serve: run the web app locally (ticket 29)) — VERIFIED
 Plan: 1 of 1
 Status: Phase verified and UI-checked — ready to ship
-Last activity: 2026-12-06 — Phase 15 verified and UI-checked
+Last activity: 2026-12-06 — Phase 19 verified and UI-checked
 
 
 ## Accumulated Context
@@ -54,8 +54,10 @@ Last activity: 2026-12-06 — Phase 15 verified and UI-checked
 - [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
 - [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
 - [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
+- [Phase 19]: mnv serve uses plain uvicorn (>=0.55.0, no extras) and passes app, host, port and workers=1 to uvicorn.run (empty --host and out-of-range --port are rejected, kept after code review with author approval); index path fixed to ./index
 
 ### Roadmap Evolution
+- Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -90,11 +92,12 @@ None.
 | Phase 15 P01 | 25 min | 3 tasks | 8 files |
 | Phase 16 P01 | 8 min | 3 tasks | 6 files |
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
+| Phase 19 P01 | 8 min | 3 tasks | 5 files |
 
 ## Session
 
-**Last session:** 2026-12-06T06:15:49.383Z
-**Stopped at:** Completed 15-01-PLAN.md
+**Last session:** 2026-12-06T07:22:33.911Z
+**Stopped at:** Completed 19-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

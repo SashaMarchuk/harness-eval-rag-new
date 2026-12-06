@@ -5,6 +5,7 @@ description = "Local search over meeting transcripts"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.165.2",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]

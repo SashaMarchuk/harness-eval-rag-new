@@ -91,3 +91,13 @@ Plans:
 
 Plans:
 - [x] 17-01-PLAN.md — Tracer: /meetings/{id} page from the shared API-002 lookup (title, every utterance with speaker and hh:mm:ss, in order); then HTML 404 and 503 pages; then escaping, title fallback, order, same-second and empty-meeting proofs
+
+### Phase 19: mnv serve: run the web app locally (ticket 29)
+
+**Goal:** `mnv serve [--host 127.0.0.1] [--port 8000]` runs the existing FastAPI app (`mnv.api.create_app`, saved index in ./index) with uvicorn, so the API-001, API-002 and WEB-001..003 pages can be used from the repo. Adds uvicorn to pyproject.toml and uv.lock. Scope and checks: ticket 29.
+**Requirements**: none new (ticket 29 is a tooling follow-up to #22; it serves API-001, API-002, WEB-001..003 from openspec/changes/add-web-ui)
+**Depends on:** Phase 17
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] 19-01-PLAN.md — Tracer: uvicorn declared and locked, `mnv serve` builds the app from ./index and calls uvicorn.run on 127.0.0.1:8000 (one faked-uvicorn test); then the --host/--port override case; then the phase gate (suite, ruff, lock, no other changes) and an optional live check stopped by its exact PID
