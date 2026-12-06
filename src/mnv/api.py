@@ -11,6 +11,7 @@ from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION
 from mnv.search import Hit, SearchError, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
+
 INDEX_UNAVAILABLE = "the search index is missing or unreadable; build it with: mnv index <folder>"
 
 
@@ -40,6 +41,8 @@ def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
     @app.get("/api/search")
     def api_search(q: str | None = None) -> list[dict]:
         index = load_index(index_dir)
+        if index.get("version") != FORMAT_VERSION:
+            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE)
         titles = {row["meeting_id"]: row.get("title") for row in index["meetings"]}
         hits = search(index, q)
         return [result_fields(hit, titles.get(hit.meeting_id)) for hit in hits]
