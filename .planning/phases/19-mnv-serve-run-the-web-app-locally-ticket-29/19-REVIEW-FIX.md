@@ -15,26 +15,34 @@ status: all_fixed
 
 ### CR-01: An empty host exposes the listener on all interfaces
 
-**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`  
-**Commit:** `ad13a25`  
+**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`
+
+**Commit:** `ad13a25`
+
 **Applied fix:** Reject an empty host as a usage error before constructing the app. The mock test checks the exit code, error message, and absence of a factory or Uvicorn call.
 
 ### WR-01: An inherited worker setting prevents startup
 
-**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`  
-**Commit:** `0101211`  
+**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`
+
+**Commit:** `0101211`
+
 **Applied fix:** Pass `workers=1` so Uvicorn serves the app object in the current process even when the environment configures multiple workers. The mock test checks the worker argument.
 
 ### WR-02: The parser accepts out-of-range ports
 
-**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`  
-**Commit:** `ad5f7a0`  
+**Files modified:** `src/mnv/cli.py`, `tests/test_cli_serve.py`
+
+**Commit:** `ad5f7a0`
+
 **Applied fix:** Accept ports from 0 through 65535. The mock test checks both out-of-range boundaries and confirms that port 0 reaches Uvicorn.
 
 ### WR-03: The test can pass when Uvicorn receives a different app
 
-**Files modified:** `tests/test_cli_serve.py`  
-**Commit:** `060f737`  
+**Files modified:** `tests/test_cli_serve.py`
+
+**Commit:** `060f737`
+
 **Applied fix:** Assert that Uvicorn receives the exact app built with `Path("index")`.
 
 ## Checks
