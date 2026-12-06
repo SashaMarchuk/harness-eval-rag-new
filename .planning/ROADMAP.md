@@ -67,10 +67,10 @@ Plans:
 **Goal:** A person who clicks a search result lands on the cited line of that meeting, highlighted and in view. Requirement: WEB-003 (text in openspec/changes/add-web-ui/specs/web/spec.md).
 **Requirements**: WEB-003
 **Depends on:** Phase 11 (the search page, WEB-001, and the meeting view, WEB-002, must exist first; see the ticket 24 classify result)
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 15-01-PLAN.md — Tracer: result title links to /meetings/<id>#t-<seconds>, first utterance of each second gets the id, CSS :target highlight; then scenario 00:01:02, two lines of one meeting, empty cases and quoted id; then phase gate and PR screenshots
+- [x] 15-01-PLAN.md — Tracer: result title links to /meetings/<id>#t-<seconds>, first utterance of each second gets the id, CSS :target highlight; then scenario 00:01:02, two lines of one meeting, empty cases and quoted id; then phase gate and PR screenshots
 
 ### Phase 16: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
 

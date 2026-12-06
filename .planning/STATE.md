@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 15
 current_phase_name: Results open the meeting at the cited time (ticket 24, WEB-003)
-status: executing
-stopped_at: Phase 11 verified
-last_updated: "2026-12-06T06:10:50.405Z"
+status: verifying
+stopped_at: Completed 15-01-PLAN.md
+last_updated: "2026-12-06T06:15:49.486Z"
 last_activity: 2026-12-06
-last_activity_desc: Milestone v2.0 started
-state_head: eb37d693e481d9bf3b795506bb22c3f55ea99ffe
+last_activity_desc: Phase 15 execution started
+state_head: 13c6d4b259e3f1f393eef90a34e165ed8d90160d
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 15 (Results open the meeting at the cited time (ticket 24, WEB-003)) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
-Last activity: 2026-12-06 — Milestone v2.0 started
+Phase: 15 (Results open the meeting at the cited time (ticket 24, WEB-003)) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-06 — Phase 15 execution started
 
 
 ## Accumulated Context
@@ -50,6 +50,7 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - [Phase 13]: 13-02: k accepts 1 to 9 ASCII digits valued 1 to 20 (empty k and leading signs give 400, 05 is 5); checks run q, k, index
 - [Phase 13]: 13-02: only SearchError and structural errors become 503 with the fixed INDEX_UNAVAILABLE text; other errors stay visible
 - [Phase 17]: 17-01: meeting page shares one API-002 lookup (_load_meeting); page 404 and 503 are fixed HTML text, /api/* errors stay JSON
+- [Phase 15]: Result links are /meetings/<quoted id>#t-<seconds>; the first utterance of each second gets the id; highlight is a CSS :target rule with no script
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -83,11 +84,12 @@ None.
 | Phase 13 P01 | 15min | 2 tasks | 7 files |
 | Phase 13 P02 | 20min | 3 tasks | 4 files |
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
+| Phase 15 P01 | 25 min | 3 tasks | 8 files |
 
 ## Session
 
-**Last session:** 2026-12-06T01:42:13.924Z
-**Stopped at:** Phase 11 verified
+**Last session:** 2026-12-06T06:15:49.383Z
+**Stopped at:** Completed 15-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
