@@ -36,8 +36,9 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     real_create_app = cli.create_app
 
     def recording_create_app(index_dir):
-        built.append(index_dir)
-        return real_create_app(index_dir)
+        app = real_create_app(index_dir)
+        built.append((index_dir, app))
+        return app
 
     monkeypatch.setattr(cli, "create_app", recording_create_app)
 
@@ -51,9 +52,12 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
 
     assert main(argv) == 0
 
-    assert built == [Path("index")]
+    assert len(built) == 1
+    index_dir, built_app = built[0]
+    assert index_dir == Path("index")
     assert len(runs) == 1
     app, kwargs = runs[0]
     assert isinstance(app, FastAPI)
+    assert app is built_app
     host, port = expected
     assert kwargs == {"host": host, "port": port, "workers": 1}
