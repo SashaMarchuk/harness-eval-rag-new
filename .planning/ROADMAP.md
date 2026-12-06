@@ -32,7 +32,7 @@ Milestone v2.0 builds the web page and API from `openspec/changes/add-web-ui`. P
 **Goal:** A client can open one meeting from the saved index through the meeting endpoint, as API-002 specifies (openspec/changes/add-web-ui/specs/api/spec.md). The saved index carries each meeting's title and utterances (CONTEXT D-07).
 **Requirements**: API-002
 **Depends on:** Phase 11
-**Plans:** 2 plans
+**Plans:** 2/2 plans executed
 
 Plans:
 **Wave 1**
