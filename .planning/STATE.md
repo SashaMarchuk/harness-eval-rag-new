@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: Web page and API
 current_phase: 16
 current_phase_name: "PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)"
-status: executing
-stopped_at: Phase 11 verified
-last_updated: "2026-12-06T04:41:01.999Z"
+status: verifying
+stopped_at: Completed 16-01-PLAN.md
+last_updated: "2026-12-06T04:48:11.745Z"
 last_activity: 2026-12-06
 last_activity_desc: Milestone v2.0 started
-state_head: c107ceab80884cfcdecaee55846390eb9088ef8d
+state_head: 8d8c10d4a36b298fb1e694c4acad3b3122582418
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 1
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -23,8 +23,8 @@ progress:
 ## Current Position
 
 Phase: 16 (PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
+Plan: 1 of 1
+Status: Phase complete — ready for verification
 Last activity: 2026-12-06 — Milestone v2.0 started
 
 
@@ -44,6 +44,9 @@ Last activity: 2026-12-06 — Milestone v2.0 started
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 - [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
+- [Phase 16]: A-DEL: deleted or renamed UI files make a PR a UI PR (git diff --no-renames); owner confirms on the PR
+- [Phase 16]: A-WEB: web module is src/mnv/web.py or src/mnv/web/; the later web phase must keep these UI_PATH_GLOBS entries in sync
+- [Phase 16]: PR media check lives in its own workflow pr-media.yml (ci.yml unchanged); UI path list only in UI_PATH_GLOBS
 
 ### Roadmap Evolution
 - Phase 16 added: PR screenshots: template, CI media check, agent rule (ticket 25, PRC-001)
@@ -68,11 +71,12 @@ None.
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
 | Phase 11 P01 | 4 min | 3 tasks | 2 files |
+| Phase 16 P01 | 8 min | 3 tasks | 6 files |
 
 ## Session
 
-**Last session:** 2026-12-06T01:42:13.924Z
-**Stopped at:** Phase 11 verified
+**Last session:** 2026-12-06T04:48:04.447Z
+**Stopped at:** Completed 16-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

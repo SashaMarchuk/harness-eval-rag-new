@@ -67,10 +67,10 @@ Plans:
 **Goal:** UI pull requests in this repo show the change (PRC-001): a PR template with a "Screenshots / video" section, a CI check that fails a UI PR (by changed path) whose description has no image or video, and one CLAUDE.md rule for agents
 **Requirements**: PRC-001
 **Depends on:** Phase 11
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 16-01-PLAN.md — PR media check end to end (script, workflow, tests), hostile and tricky PR cases, PR template and CLAUDE.md rule
+- [x] 16-01-PLAN.md — PR media check end to end (script, workflow, tests), hostile and tricky PR cases, PR template and CLAUDE.md rule
 
 ### Phase 17: Meeting page: /meetings/<id> (ticket 23, WEB-002)
 
