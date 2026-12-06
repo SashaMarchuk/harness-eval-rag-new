@@ -408,14 +408,16 @@ Optional (the planner decides): add `"+5"`, `" 5"`, `"1_0"` and `"٥"` to the ba
 | A2 | Exit code 2 (argparse standard) is acceptable. The spec says only "not 0". [orchestrator assumption] | Code Examples | Low. Tests could assert `!= 0` instead, but `== 2` matches `test_cli_serve.py`. |
 | A3 | The usage-error message text (`must be a whole number from 1 to 20`) is free to choose. The spec fixes no wording. [ASSUMED] | Pattern 1 | Low. Tests should check `usage: mnv search` and `--limit`, not the exact message. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Reuse `MAX_K` from `mnv.api`, or a local constant?**
    - What we know: `cli.py` already imports `mnv.api`. The proposal ties the range to `k`.
    - Recommendation: import `MAX_K`. Do not refactor `api.parse_k` into a shared helper; that is outside the ticket scope (note it as a possible follow-up ticket only).
+   - RESOLVED: import `MAX_K` from `mnv.api` (20-01 Task 1: `from mnv.api import MAX_K, create_app`). No shared parser refactor; it is recorded as a follow-up idea in the SUMMARY (20-01 Task 3).
 2. **Spec path in docstrings after archive.**
    - What we know: SRCH-002 lives at `openspec/changes/add-search-limit/specs/search/spec.md` until `openspec archive add-search-limit --yes` runs after the merge. A previous commit (`bebb9dd`) repointed links after an archive.
    - Recommendation: cite the change path now. Repointing after the archive is a later chore, not this phase.
+   - RESOLVED: cite the OpenSpec change path `openspec/changes/add-search-limit/specs/search/spec.md` in the cli.py and test docstrings (20-01 Task 1). Repointing after the archive is a follow-up idea in the SUMMARY (20-01 Task 3).
 
 ## Environment Availability
 

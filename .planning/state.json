@@ -4,9 +4,9 @@
   "milestone": "v3.0 — Search result limit",
   "phases": [],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 1 · 0% · executing"
   },
-  "updated_at": "2026-12-06T09:46:35.569Z"
+  "updated_at": "2026-12-06T10:13:37.239Z"
 }
