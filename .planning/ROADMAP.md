@@ -87,7 +87,7 @@ Plans:
 **Goal:** SRCH-001 (Command-line search with citations) holds — see openspec/changes/add-search-core/specs/search/spec.md
 **Requirements**: SRCH-001
 **Depends on:** Phase 8 (IDX-001 BM25 index and `mnv index`, ticket #5), which needs Phases 2, 3, 7 and 9
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] 10-01-PLAN.md — Tracer: `mnv search "database connections outage"` cites 2026-11-17-incident-retro first (in process and through the console script), with one `mnv: error:` line and exit 1 for a missing, unreadable or not-JSON index; then hand-computed BM25 ranking (Lucene idf, chunk-index tie-break, at most 5 results), citation layout, the `no matches found` message with exit 0, and the phase gate (156 tests, ruff, no repo-root index/). Extra index and output hardening is listed for a follow-up ticket
+- [x] 10-01-PLAN.md — Tracer: `mnv search "database connections outage"` cites 2026-11-17-incident-retro first (in process and through the console script), with one `mnv: error:` line and exit 1 for a missing, unreadable or not-JSON index; then hand-computed BM25 ranking (Lucene idf, chunk-index tie-break, at most 5 results), citation layout, the `no matches found` message with exit 0, and the phase gate (156 tests, ruff, no repo-root index/). Extra index and output hardening is listed for a follow-up ticket

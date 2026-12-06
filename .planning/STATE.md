@@ -4,17 +4,17 @@ milestone: v1.0
 milestone_name: Search core
 current_phase: 10
 current_phase_name: Command-line search with citations (ticket 6, SRCH-001)
-status: ready_to_execute
-stopped_at: Phase 10 planned (10-01-PLAN.md, plan check passed)
-last_updated: "2026-12-06T00:40:15.014Z"
+status: verifying
+stopped_at: Completed 10-01-PLAN.md
+last_updated: "2026-12-06T00:45:53.635Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 10 planned
-state_head: 33c1701f01af0b0bbf4ef77334ce971c55eaa814
+last_activity_desc: Phase 10 execution started
+state_head: ec9fd19ff630861f07667f5fc15c92ce522f8234
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 86
 ---
 
@@ -23,10 +23,10 @@ progress:
 ## Current Position
 
 Milestone: v1.0 Search core
-Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — READY TO EXECUTE
-Plan: 0 of 1
-Status: Phase 10 planned (1 plan, plan check passed) — ready to execute; 124 tests pass
-Last activity: 2026-12-06 — Phase 10 planned
+Phase: 10 (Command-line search with citations (ticket 6, SRCH-001)) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-06 — Phase 10 execution started
 
 ## Accumulated Context
 
@@ -41,6 +41,8 @@ Last activity: 2026-12-06 — Phase 10 planned
 - [Phase 07]: Fractional WebVTT cue starts are truncated to int; Utterance.start_seconds stays int
 - [Phase 07]: A cue without a voice tag gets speaker Unknown and is kept (ING-002 overrides ticket wording)
 - [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
+- [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
+- [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -62,9 +64,10 @@ None.
 | Phase 3 P01 | 3 min | 3 tasks | 2 files |
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
+| Phase 10 P01 | 3 min | 3 tasks | 5 files |
 
 ## Session
 
-**Last session:** 2026-12-05T20:57:26.548Z
-**Stopped at:** Phase 8 context gathered
-**Resume file:** .planning/phases/08-bm25-index-and-mnv-index-command-ticket-5-idx-001/08-CONTEXT.md
+**Last session:** 2026-12-06T00:45:53.560Z
+**Stopped at:** Completed 10-01-PLAN.md
+**Resume file:** None
