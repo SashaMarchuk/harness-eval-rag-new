@@ -27,4 +27,12 @@ Milestone v2.0 builds the web page and API from `openspec/changes/add-web-ui`. P
 
 ### 🚧 v2.0 Web page and API
 
-No phases yet.
+### Phase 12: Meeting API: GET /api/meetings/<id> (ticket 21, API-002)
+
+**Goal:** [To be planned]
+**Requirements**: API-002
+**Depends on:** Phase 11
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 12 to break down)
