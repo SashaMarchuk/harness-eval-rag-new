@@ -18,6 +18,7 @@ ol.utterances { list-style: none; padding: 0; }
 li.utterance { margin: 0.5rem 0; }
 .time { color: #666; font-variant-numeric: tabular-nums; }
 .speaker { font-weight: bold; }
+h1, .speaker, .text { white-space: pre-wrap; }
 """
 
 

@@ -326,6 +326,22 @@ def test_title_only_meeting_shows_no_lines(tmp_path):
     assert "li" not in page.tags
 
 
+def test_meeting_page_preserves_internal_whitespace(tmp_path):
+    folder = tmp_path / "t"
+    folder.mkdir()
+    title = "Product  review"
+    speaker = "Ann  Lee"
+    text = "Keep  spaces\tand tabs."
+    write(folder / "spacing.txt", [f"# {title}", f"[00:00:01] {speaker}: {text}"])
+
+    response = client_for(folder, tmp_path).get("/meetings/spacing")
+    page = parse(response)
+
+    assert page.h1 == title
+    assert page.utterances == [(1, "00:00:01", speaker, text)]
+    assert "white-space: pre-wrap" in response.text
+
+
 def test_long_meeting_is_shown_whole_on_one_page(tmp_path):
     folder = tmp_path / "t"
     folder.mkdir()
