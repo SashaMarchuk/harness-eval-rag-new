@@ -5,17 +5,17 @@ milestone_name: Search core
 current_phase: 11
 current_phase_name: "Search output: strip terminal control characters (ticket 16, SRCH-001)"
 status: verified
-stopped_at: Phase 8 verified (08-VERIFICATION.md passed)
-last_updated: "2026-12-06T01:35:16.948Z"
+stopped_at: Completed 11-01-PLAN.md
+last_updated: "2026-12-06T01:42:14.025Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 8 verification passed
-state_head: 4fdc0f984964a7dc05045a103391ec74276d3f0a
+state_head: 346b9013403f1e412d1d1a3d5af97fbd0c860aa2
 progress:
   total_phases: 8
   completed_phases: 7
   total_plans: 10
-  completed_plans: 9
-  percent: 90
+  completed_plans: 10
+  percent: 88
 ---
 
 # Project State
@@ -43,6 +43,7 @@ Last activity: 2026-12-06 — Phase 8 verification passed
 - [Phase 9]: Blank check is str.strip() as first loop statement in chunk_utterances; skipped utterances dropped silently (no log, no exception); scenario test asserts chunk starts [5, 181]
 - [Phase 10]: Lucene-style idf ln(1 + (N - df + 0.5) / (df + 0.5)) with saved k1 and b; MAX_RESULTS=5, SNIPPET_CHARS=160 fixed; cited speaker is speakers[0]
 - [Phase 10]: mnv search: no match prints 'no matches found' with exit 0; missing, unreadable or not-JSON index is one 'mnv: error:' line with exit 1
+- [Phase 11]: mnv search replaces each C0, DEL and C1 character with one space in format_hit only; stored data and Hit stay raw
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -65,9 +66,10 @@ None.
 | Phase 07 P01 | 5min | 3 tasks | 2 files |
 | Phase 9 P01 | 3 min | 3 tasks | 2 files |
 | Phase 10 P01 | 3 min | 3 tasks | 5 files |
+| Phase 11 P01 | 4 min | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-05T20:57:26.548Z
-**Stopped at:** Phase 8 context gathered
-**Resume file:** .planning/phases/08-bm25-index-and-mnv-index-command-ticket-5-idx-001/08-CONTEXT.md
+**Last session:** 2026-12-06T01:42:13.924Z
+**Stopped at:** Completed 11-01-PLAN.md
+**Resume file:** None
