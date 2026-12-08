@@ -1,11 +1,15 @@
+import shutil
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import duckdb
+import pytest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRODUCT_REVIEW = DATA_DIR / "2026-11-10-product-review.txt"
+INCIDENT_RETRO = DATA_DIR / "2026-11-17-incident-retro.vtt"
 MNV = Path(sys.executable).with_name("mnv")
 
 
@@ -26,3 +30,176 @@ def test_console_script_ingests_product_review(tmp_path):
             ("2026-11-10-product-review",)
         ]
         assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (9,)
+
+
+def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
+    data = tmp_path / "data"
+    shutil.copytree(DATA_DIR, data)
+    (data / "nested").mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.txt")
+    (data / "README.md").write_text("unrelated\n", encoding="utf-8")
+    (data / "ignored.TXT").write_text("not a transcript\n", encoding="utf-8")
+    (data / "folder.vtt").mkdir()
+
+    indexed = run_mnv(tmp_path, "index", "data")
+    assert indexed.returncode == 0, indexed.stderr
+    destination = tmp_path / "index"
+    unrelated = destination / "notes.txt"
+    unrelated.write_bytes(b"leave these bytes alone\n")
+    index = destination / "index.json"
+    index_before = index.read_bytes()
+
+    result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash")
+
+    expected = [
+        ("2026-11-03-weekly-sync", 13, 3),
+        ("2026-11-10-product-review", 9, 2),
+        ("2026-11-17-incident-retro", 6, 1),
+    ]
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        *(f"{meeting}: {u} utterances, {s} segments" for meeting, u, s in expected),
+        "saved: index/layers.duckdb",
+    ]
+    assert index.read_bytes() == index_before
+    assert unrelated.read_bytes() == b"leave these bytes alone\n"
+    assert sorted(p.name for p in destination.iterdir()) == [
+        "index.json",
+        "layers.duckdb",
+        "notes.txt",
+    ]
+
+    with duckdb.connect(str(destination / "layers.duckdb"), read_only=True) as conn:
+        assert (
+            conn.execute("""
+            SELECT m.meeting_id, count(u.utterance_id), count(DISTINCT s.segment_id)
+            FROM meetings AS m
+            LEFT JOIN segments AS s ON s.meeting_id = m.meeting_id
+            LEFT JOIN utterances AS u ON u.segment_id = s.segment_id
+            GROUP BY m.meeting_id ORDER BY m.meeting_id
+        """).fetchall()
+            == expected
+        )
+        assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (28,)
+        assert conn.execute("""
+            SELECT count(*) FROM utterances AS u
+            LEFT JOIN segments AS s ON s.segment_id = u.segment_id AND s.meeting_id = u.meeting_id
+            WHERE s.segment_id IS NULL
+        """).fetchone() == (0,)
+        assert conn.execute("""
+            SELECT count(*) FROM segments AS s
+            LEFT JOIN meetings AS m ON m.meeting_id = s.meeting_id
+            WHERE m.meeting_id IS NULL
+        """).fetchone() == (0,)
+
+
+def test_ingest_vtt_in_custom_store(tmp_path):
+    source = tmp_path / "incident-retro.vtt"
+    raw = b"\xef\xbb\xbf" + INCIDENT_RETRO.read_bytes()
+    source.write_bytes(raw)
+
+    result = run_mnv(
+        tmp_path, "ingest", source.name, "--store", "custom/store", "--embedder", "hash"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout == (
+        "incident-retro: 6 utterances, 1 segments\nsaved: custom/store/layers.duckdb\n"
+    )
+    assert not (tmp_path / "index").exists()
+    with duckdb.connect(str(tmp_path / "custom/store/layers.duckdb"), read_only=True) as conn:
+        assert conn.execute("""
+            SELECT meeting_id, title, date, source_file, source_sha256 FROM meetings
+        """).fetchall() == [
+            (
+                "incident-retro",
+                "incident-retro",
+                None,
+                "incident-retro.vtt",
+                sha256(raw).hexdigest(),
+            )
+        ]
+
+
+def snapshot(db_path: Path) -> dict:
+    with duckdb.connect(str(db_path), read_only=True) as conn:
+        return {
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+            for table in ("store_info", "meetings", "segments", "utterances")
+        }
+
+
+@pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
+@pytest.mark.parametrize(
+    "case", ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8"]
+)
+def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
+    destination = tmp_path / "store"
+    destination.mkdir()
+    (destination / "notes.txt").write_bytes(b"keep this\n")
+    database = destination / "layers.duckdb"
+    if populated:
+        initial = run_mnv(
+            tmp_path, "ingest", str(PRODUCT_REVIEW), "--store", "store", "--embedder", "hash"
+        )
+        assert initial.returncode == 0, initial.stderr
+        before = snapshot(database)
+
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    if case == "missing":
+        source = batch / "missing.txt"
+        detail = "missing.txt"
+    elif case == "empty":
+        source = batch
+        detail = "no .txt or .vtt"
+    elif case == "unsupported":
+        source = batch / "README.md"
+        shutil.copyfile(PRODUCT_REVIEW, source)
+        detail = "README.md"
+    elif case == "no-utterances":
+        source = batch / "empty.txt"
+        source.write_text("# private transcript body\n", encoding="utf-8")
+        detail = "no nonblank utterances"
+    else:
+        source = batch
+        shutil.copyfile(INCIDENT_RETRO, batch / "a-valid.vtt")
+        invalid = (
+            b"# private transcript body\n" if case == "mixed" else b"private transcript body\xff"
+        )
+        (batch / "z-invalid.txt").write_bytes(invalid)
+        detail = "z-invalid.txt"
+
+    result = run_mnv(tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash")
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout == ""
+    (diagnostic,) = result.stderr.splitlines()
+    assert diagnostic.startswith("mnv: error: ")
+    assert detail in diagnostic
+    assert "private transcript body" not in diagnostic
+    assert (destination / "notes.txt").read_bytes() == b"keep this\n"
+    if populated:
+        assert snapshot(database) == before
+        assert {p.name for p in destination.iterdir()} == {"layers.duckdb", "notes.txt"}
+    else:
+        assert not database.exists()
+        assert {p.name for p in destination.iterdir()} == {"notes.txt"}
+
+
+def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
+    initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+
+    added = run_mnv(tmp_path, "ingest", str(INCIDENT_RETRO), "--embedder", "hash")
+
+    assert added.returncode == 0, added.stderr
+    assert added.stderr == ""
+    assert added.stdout == (
+        "2026-11-17-incident-retro: 6 utterances, 1 segments\nsaved: index/layers.duckdb\n"
+    )
+    rows = snapshot(tmp_path / "index" / "layers.duckdb")
+    assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
+    assert len(rows["utterances"]) == 15

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import duckdb
 
+from mnv import store
+from mnv.cli import main
 from mnv.embeddings import HashEmbedder
 from mnv.ingest import read_transcript
 from mnv.layers import build_meeting_layers
@@ -121,3 +123,27 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
             )
             for item in items
         ]
+
+
+def test_initial_publication_preserves_competing_creator(tmp_path, monkeypatch, capsys):
+    destination = tmp_path / "layers.duckdb"
+    real_link = store.os.link
+
+    def link_after_competitor(staged, final):
+        assert final == destination
+        with duckdb.connect(str(staged), read_only=True) as conn:
+            assert conn.execute("SELECT count(*) FROM meetings").fetchone() == (1,)
+        destination.write_bytes(b"competing creator")
+        real_link(staged, final)
+
+    monkeypatch.setattr(store.os, "link", link_after_competitor)
+
+    assert (
+        main(["ingest", str(PRODUCT_REVIEW), "--store", str(tmp_path), "--embedder", "hash"]) == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "already exists" in diagnostic
+    assert destination.read_bytes() == b"competing creator"
+    assert list(tmp_path.iterdir()) == [destination]
