@@ -1,9 +1,9 @@
 ---
 phase: "23"
 slug: meeting-layer
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: passed
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-09"
 ---
 
@@ -35,6 +35,8 @@ Task `23-01-01` covers the two weekly sync rows. Task `23-01-02` covers the titl
 
 ## Wave 0 and sign-off
 
-- [ ] Add the focused module during the first implementation task.
-- [ ] Record passing focused checks for each of the five scenario references.
-- [ ] Record the full default suite and lint outcomes.
+- [x] Add the focused module during the first implementation task.
+- [x] Record passing focused checks for each of the five scenario references.
+- [x] Record the full default suite and lint outcomes.
+
+Results for all five scenarios and the full suite are recorded in [phase verification](23-VERIFICATION.md).

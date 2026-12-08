@@ -4,12 +4,12 @@ milestone: v4.0
 milestone_name: Layered embeddings
 current_phase: 23
 current_phase_name: Meeting layer
-status: executing
-stopped_at: Phase 23 plan executed; ready for code review
-last_updated: "2026-12-08T22:04:19.175Z"
+status: verified
+stopped_at: Phase 23 verified and ready for shipping
+last_updated: "2026-12-08T22:11:46+00:00"
 last_activity: 2026-12-09
-last_activity_desc: Executed plan 23-01
-state_head: a05613c6439a8a289df00e3589db54d531bbd4ce
+last_activity_desc: Reviewed ticket 46 for shipping
+state_head: 11982cfe050e6fb83f5ed8e0741294b7d60f511b
 progress:
   total_phases: 5
   completed_phases: 1
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 23 (Meeting layer) — EXECUTED
+Phase: 23 (Meeting layer) — VERIFIED
 Plan: 23-01
-Status: Ready for code review
-Last activity: 2026-12-09 — Executed plan 23-01
+Status: Ready for shipping
+Last activity: 2026-12-09 — Reviewed ticket 46 for shipping
 
 
 ## Accumulated Context
