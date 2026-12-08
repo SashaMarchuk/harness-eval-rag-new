@@ -126,9 +126,9 @@ def _run_search(args) -> int:
 
 
 def _run_semantic(args: argparse.Namespace) -> int:
-    from mnv.search import format_time, strip_control_chars
     import duckdb
 
+    from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
     from mnv.store import StoreError
 

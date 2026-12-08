@@ -24,7 +24,7 @@ def store(tmp_path, monkeypatch, capsys):
 
 
 def test_batch_job_console(store):
-    result = subprocess.run([MNV, "semantic", *BATCH], capture_output=True, text=True)
+    result = subprocess.run([MNV, "semantic", *BATCH], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     (line,) = result.stdout.splitlines()
