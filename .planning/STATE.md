@@ -1,31 +1,32 @@
 ---
 gsd_state_version: "1.0"
-milestone: v3.0
-milestone_name: Search result limit
-status: Awaiting next milestone
-stopped_at: Completed 18-01-PLAN.md
-last_updated: "2026-12-06T10:58:09.074Z"
-last_activity: 2026-12-06
-last_activity_desc: Milestone v3.0 completed and archived
-state_head: b4ea0e71623e888c00e14264f987924bb38a9110
+milestone: v4.0
+milestone_name: Layered embeddings
+current_phase: 21
+current_phase_name: Layered embeddings
+status: planning
+stopped_at: Milestone v4.0 initialized
+last_updated: "2026-12-08T20:58:37.826Z"
+last_activity: 2026-12-09
+last_activity_desc: Milestone v4.0 started
+state_head: 81612bf9cdb5a221abaeb711decb03e4f7136d65
 progress:
   total_phases: 1
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 100
-current_phase: 20
-current_phase_name: "mnv search: --limit N option (ticket 38, SRCH-002)"
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: Milestone v3.0 complete
+Phase: 21 of 21 (Layered embeddings)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-06 — Milestone v3.0 completed and archived
+Status: Ready to plan
+Last activity: 2026-12-09 — Milestone v4.0 started
+
 
 ## Accumulated Context
 
@@ -111,8 +112,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-06T07:29:58.739Z
-**Stopped at:** Completed 18-01-PLAN.md
+**Last session:** 2026-12-08T20:58:37.809Z
+**Stopped at:** Milestone v4.0 initialized
 **Resume file:** None
 
 ## Operator Next Steps

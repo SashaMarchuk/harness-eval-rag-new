@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v3.0 — Search result limit",
+  "milestone": "v4.0 — Layered embeddings",
   "phases": [],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step (plan phase 21)",
+    "reason": "Phase 1 of 1 — needs a plan"
   },
-  "updated_at": "2026-12-06T10:58:09.091Z"
+  "updated_at": "2026-12-08T20:58:37.899Z"
 }
