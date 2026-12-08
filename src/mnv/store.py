@@ -152,6 +152,11 @@ def _find_sources(path: Path) -> list[Path]:
             sources = collect_transcripts(path)
             if not sources:
                 raise StoreError(f"no .txt or .vtt transcripts in {path}")
+            seen = set()
+            for source in sources:
+                if source.stem in seen:
+                    raise StoreError(f"duplicate meeting id: {source.stem}")
+                seen.add(source.stem)
             return sources
         if path.is_file():
             if path.suffix not in TRANSCRIPT_SUFFIXES:
@@ -186,6 +191,8 @@ def _write_store(
                     f"store uses {stored_name}, but selected {backend.name}. "
                     "delete the store to rebuild"
                 )
+            if metadata.get("format_version") != FORMAT_VERSION:
+                raise StoreError("unsupported layer store format version")
             if metadata.get("dimension") != str(backend.dimension):
                 raise StoreError(f"cannot add layers for {backend.name} to this store")
 

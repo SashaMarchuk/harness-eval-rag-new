@@ -177,7 +177,8 @@ def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
 
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize(
-    "case", ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8", "database"]
+    "case",
+    ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8", "database", "duplicate-id"],
 )
 def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     destination = tmp_path / "store"
@@ -203,6 +204,11 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         source = batch / "README.md"
         shutil.copyfile(PRODUCT_REVIEW, source)
         detail = "README.md"
+    elif case == "duplicate-id":
+        source = batch
+        shutil.copyfile(PRODUCT_REVIEW, batch / "sync.txt")
+        shutil.copyfile(INCIDENT_RETRO, batch / "sync.vtt")
+        detail = "duplicate meeting id: sync"
     elif case == "no-utterances":
         source = batch / "empty.txt"
         source.write_text("# private transcript body\n", encoding="utf-8")
@@ -260,12 +266,13 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     assert len(rows["utterances"]) == 15
 
 
-def test_existing_store_rejects_incompatible_vector_dimension(tmp_path):
+@pytest.mark.parametrize(("key", "value"), [("dimension", "42"), ("format_version", "2")])
+def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
     database = tmp_path / "index" / "layers.duckdb"
     with duckdb.connect(str(database)) as conn:
-        conn.execute("UPDATE store_info SET value = '42' WHERE key = 'dimension'")
+        conn.execute("UPDATE store_info SET value = ? WHERE key = ?", [value, key])
     before = snapshot(database)
 
     result = run_mnv(tmp_path, "ingest", str(INCIDENT_RETRO), "--embedder", "hash")
