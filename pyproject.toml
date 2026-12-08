@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Local search over meeting transcripts"
 requires-python = ">=3.11"
 dependencies = [
+    "duckdb==2.0.1",
     "fastapi>=0.165.2",
+    "model2vec==0.12.1",
+    "numpy>=2.4.6",
     "uvicorn>=0.55.0",
 ]
 
@@ -27,6 +30,8 @@ packages = ["src/mnv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not model'"
+markers = ["model: exercises the real local model"]
 
 [tool.ruff]
 line-length = 100

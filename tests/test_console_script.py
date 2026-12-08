@@ -20,7 +20,9 @@ def test_entry_point_declared():
         data = tomllib.load(f)
 
     assert data["project"]["scripts"] == {"mnv": "mnv.cli:main"}
-    assert data["project"]["dependencies"] == ["fastapi>=0.165.2", "uvicorn>=0.55.0"]
+    assert data["project"]["dependencies"] == [
+        "duckdb==2.0.1", "fastapi>=0.165.2", "model2vec==0.12.1", "numpy>=2.4.6", "uvicorn>=0.55.0",
+    ]
 
 
 def test_console_script_indexes_sample_data(tmp_path):

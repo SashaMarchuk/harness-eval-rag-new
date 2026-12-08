@@ -1,0 +1,85 @@
+"""Local embedding backends for ordered batches of transcript text."""
+
+import os
+from hashlib import sha256
+
+import numpy as np
+
+from mnv.index import tokenize
+
+DIMENSION = 256
+STOP_WORDS = frozenset(
+    (
+        "a", "an", "and", "are", "as", "at", "be", "by", "do", "for", "from", "has",
+        "have", "i", "if", "in", "is", "it", "its", "of", "on", "or", "so", "that",
+        "the", "then", "this", "to", "was", "we", "were", "what", "when", "with", "you",
+    )
+)
+
+
+def _normalize(rows: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(rows, axis=1, keepdims=True)
+    return np.divide(rows, norms, out=rows, where=norms != 0)
+
+
+class HashEmbedder:
+    name = "hash-256-v1"
+    dimension = DIMENSION
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        rows = np.zeros((len(texts), self.dimension), dtype=np.float32)
+        for row, text in zip(rows, texts):
+            for token in tokenize(text):
+                if token not in STOP_WORDS:
+                    digest = sha256(token.encode("utf-8")).digest()
+                    position = int.from_bytes(digest[:4], "big") % self.dimension
+                    row[position] += 1 if digest[4] & 1 else -1
+        return _normalize(rows)
+
+
+MODEL_ID = "minishlab/potion-base-8M"
+REVISION = "bf8b056651a2c21b8d2565580b8569da283cab23"
+
+
+class ModelLoadError(Exception):
+    """A user-facing error loading the pinned model."""
+
+
+class Model2VecEmbedder:
+    name = f"model2vec:{MODEL_ID}@{REVISION}"
+    dimension = DIMENSION
+
+    def __init__(self, *, local_files_only: bool = False):
+        try:
+            from huggingface_hub import snapshot_download
+            from model2vec import StaticModel
+
+            path = snapshot_download(
+                repo_id=MODEL_ID,
+                revision=REVISION,
+                local_files_only=local_files_only,
+                allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "modules.json"],
+            )
+            self._model = StaticModel.from_pretrained(path, force_download=False)
+            if self._model.dim != self.dimension:
+                raise ValueError("Unexpected model dimension")
+        except Exception as exc:
+            raise ModelLoadError(f"Could not load {MODEL_ID}") from exc
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        rows = np.zeros((len(texts), self.dimension), dtype=np.float32)
+        indices = [i for i, text in enumerate(texts) if tokenize(text)]
+        if indices:
+            rows[indices] = self._model.encode([texts[i] for i in indices])
+        return _normalize(rows)
+
+
+def get_embedder(
+    name: str | None = None, *, local_files_only: bool = False
+) -> HashEmbedder | Model2VecEmbedder:
+    selected = os.environ.get("MNV_EMBEDDER", "model2vec") if name is None else name
+    if selected == "hash":
+        return HashEmbedder()
+    if selected == "model2vec":
+        return Model2VecEmbedder(local_files_only=local_files_only)
+    raise ValueError(f"Unknown embedder: {selected!r}")
