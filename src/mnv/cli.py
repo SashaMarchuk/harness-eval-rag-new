@@ -52,8 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser = subparsers.add_parser("semantic", help="search transcript layers by meaning")
     semantic_parser.add_argument("query")
-    semantic_parser.add_argument("--layer", choices=("utterance", "segment", "meeting", "all"),
-                                 default="all")
+    semantic_parser.add_argument(
+        "--layer", choices=("utterance", "segment", "meeting", "all"), default="all"
+    )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
@@ -66,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "semantic":
+        if not args.query.strip():
+            semantic_parser.error("query must not be blank")
         return _run_semantic(args)
     if args.command == "search":
         return _run_search(args)
@@ -124,18 +127,27 @@ def _run_search(args) -> int:
 
 def _run_semantic(args: argparse.Namespace) -> int:
     from mnv.search import format_time, strip_control_chars
+    import duckdb
+
     from mnv.semantic import semantic_search
     from mnv.store import StoreError
 
     try:
         hits = semantic_search(args.store, args.query, args.layer, args.limit)
-    except StoreError as exc:
+    except (StoreError, duckdb.Error) as exc:
         print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
         return 1
     for rank, hit in enumerate(hits, 1):
-        print(rank, hit.layer, strip_control_chars(hit.item_id), f"{hit.score:.3f}",
-              format_time(hit.start_seconds), strip_control_chars(hit.label),
-              strip_control_chars(hit.text[:160]), sep="\t")
+        print(
+            rank,
+            hit.layer,
+            strip_control_chars(hit.item_id),
+            f"{hit.score:.3f}",
+            format_time(hit.start_seconds),
+            strip_control_chars(hit.label),
+            strip_control_chars(hit.text[:160]),
+            sep="\t",
+        )
     return 0
 
 

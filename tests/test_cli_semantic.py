@@ -27,7 +27,7 @@ def test_batch_job_console(store):
     result = subprocess.run([MNV, "semantic", *BATCH], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    line, = result.stdout.splitlines()
+    (line,) = result.stdout.splitlines()
     assert line.split("\t")[:3] == ["1", "utterance", BATCH_ID]
 
 
@@ -49,11 +49,14 @@ def test_meeting_sample_in_custom_store(store, capsys):
     assert rows[0][2] == "2026-11-17-incident-retro"
 
 
-@pytest.mark.parametrize(("layer", "sql"), [
-    ("utterance", "SELECT utterance_id, start_seconds, speaker, text FROM utterances"),
-    ("segment", "SELECT segment_id, start_seconds, speakers, text FROM segments"),
-    ("meeting", "SELECT meeting_id, 0, title, summary FROM meetings"),
-])
+@pytest.mark.parametrize(
+    ("layer", "sql"),
+    [
+        ("utterance", "SELECT utterance_id, start_seconds, speaker, text FROM utterances"),
+        ("segment", "SELECT segment_id, start_seconds, speakers, text FROM segments"),
+        ("meeting", "SELECT meeting_id, 0, title, summary FROM meetings"),
+    ],
+)
 def test_result_fields(store, capsys, layer, sql):
     with duckdb.connect(str(store / STORE_FILE), read_only=True) as conn:
         source = sorted(conn.execute(sql).fetchall())
@@ -64,8 +67,13 @@ def test_result_fields(store, capsys, layer, sql):
         if layer == "segment":
             label = ", ".join(label)
         assert line.split("\t") == [
-            str(rank), layer, item_id, "0.000",
-            f"{start // 3600:02}:{start // 60 % 60:02}:{start % 60:02}", label, text[:160],
+            str(rank),
+            layer,
+            item_id,
+            "0.000",
+            f"{start // 3600:02}:{start // 60 % 60:02}:{start % 60:02}",
+            label,
+            text[:160],
         ]
     if layer == "segment":
         assert any(len(text) > 160 and text[159:161].isalpha() for _, _, _, text in source)
@@ -73,10 +81,13 @@ def test_result_fields(store, capsys, layer, sql):
 
 def test_all_layers_share_tie_order_and_limit(store, capsys):
     with duckdb.connect(str(store / STORE_FILE), read_only=True) as conn:
-        ids = sorted(row[0] for row in conn.execute(
-            "SELECT utterance_id FROM utterances UNION ALL SELECT segment_id FROM segments "
-            "UNION ALL SELECT meeting_id FROM meetings"
-        ).fetchall())
+        ids = sorted(
+            row[0]
+            for row in conn.execute(
+                "SELECT utterance_id FROM utterances UNION ALL SELECT segment_id FROM segments "
+                "UNION ALL SELECT meeting_id FROM meetings"
+            ).fetchall()
+        )
     for options, limit in [([], 5), (["--layer", "all"], 5), (["--limit", "20"], 20)]:
         assert main(["semantic", "the", *options]) == 0
         assert [line.split("\t")[2] for line in capsys.readouterr().out.splitlines()] == ids[:limit]
@@ -99,20 +110,30 @@ def test_pinned_backend_resolution(store, monkeypatch):
     from mnv import semantic
 
     with duckdb.connect(str(store / STORE_FILE)) as conn:
-        conn.execute("UPDATE store_info SET value = ? WHERE key = 'embedder'", [Model2VecEmbedder.name])
+        conn.execute(
+            "UPDATE store_info SET value = ? WHERE key = 'embedder'", [Model2VecEmbedder.name]
+        )
     requested = []
+
     def fake_backend(alias):
         requested.append(alias)
         return HashEmbedder()
+
     monkeypatch.setattr(semantic, "get_embedder", fake_backend)
     assert main(["semantic", "billing"]) == 0
     assert requested == ["model2vec"]
 
 
-@pytest.mark.parametrize("args", [
-    ["billing", "--limit", "0"], ["billing", "--limit", "21"], ["billing", "--limit", "abc"],
-    ["billing", "--layer", "words"], ["  "],
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["billing", "--limit", "0"],
+        ["billing", "--limit", "21"],
+        ["billing", "--limit", "abc"],
+        ["billing", "--layer", "words"],
+        ["  "],
+    ],
+)
 def test_invalid_arguments_before_store(tmp_path, monkeypatch, capsys, args):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as error:

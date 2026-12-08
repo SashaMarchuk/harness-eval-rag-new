@@ -11,7 +11,7 @@ from mnv.store import STORE_FILE, StoreError
 
 _PROJECTIONS = {
     "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
-               "embedding FROM segments",
+    "embedding FROM segments",
     "meeting": "SELECT meeting_id, 0, title, summary, embedding FROM meetings",
     "utterance": "SELECT utterance_id, start_seconds, speaker, text, embedding FROM utterances",
 }
@@ -30,7 +30,10 @@ class SemanticHit:
 
 def semantic_search(store_dir: Path, query: str, layer: str, limit: int) -> list[SemanticHit]:
     hits = []
-    with duckdb.connect(str(store_dir / STORE_FILE), read_only=True) as conn:
+    path = store_dir / STORE_FILE
+    if not path.exists():
+        raise StoreError("semantic store missing; run mnv ingest first")
+    with duckdb.connect(str(path), read_only=True) as conn:
         row = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone()
         if not row or row[0] not in _BACKENDS:
             raise StoreError("unknown embedder in store")
