@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v4.0
 milestone_name: Layered embeddings
-current_phase: 23
-current_phase_name: Meeting layer
-status: verified
-stopped_at: Phase 23 verified and ready for shipping
-last_updated: "2026-12-08T22:11:46+00:00"
+current_phase: 24
+current_phase_name: mnv ingest
+status: in_progress
+stopped_at: Completed 24-01-PLAN.md
+last_updated: "2026-12-08T22:36:15Z"
 last_activity: 2026-12-09
-last_activity_desc: Reviewed ticket 46 for shipping
-state_head: 11982cfe050e6fb83f5ed8e0741294b7d60f511b
+last_activity_desc: Completed plan 24-01
+state_head: b0e8dcad4061b6ff8a301142e456d91c4b201983
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 9
+  completed_plans: 8
   percent: 20
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 23 (Meeting layer) — VERIFIED
-Plan: 23-01
-Status: Ready for shipping
-Last activity: 2026-12-09 — Reviewed ticket 46 for shipping
+Phase: 24 (mnv ingest)
+Plan: 2 of 2
+Status: In progress
+Last activity: 2026-12-09 — Completed plan 24-01
 
 
 ## Accumulated Context
@@ -59,6 +59,8 @@ Last activity: 2026-12-09 — Reviewed ticket 46 for shipping
 - [Phase 18]: Page routes registered at their base positions so /openapi.json stays byte-identical (OD-2)
 - [Phase 18]: web.py imports the lookups from mnv.api at top level; create_app imports mnv.web inside the function to avoid the import cycle
 - [Phase 20]: mnv search --limit is checked by an argparse type= callable before the index loads (bad value: exit 2); it uses the API k rule, 1-9 ASCII digits valued 1 to api.MAX_K, so 05 is 5 (remarks accepted by the owner on PR #39)
+- [Phase 24]: The optional ISO date uses nullable VARCHAR to match the layer builder's data type.
+- [Phase 24]: The closed DuckDB store is published from an adjacent private directory with a hard link that preserves an existing destination.
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -109,13 +111,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 17 P01 | 20 min | 3 tasks | 3 files |
 | Phase 18 P01 | 3 min | 3 tasks | 5 files |
 | Phase 19 P01 | 8 min | 3 tasks | 5 files |
+| Phase 24 P01 | 5 min | 2 tasks | 4 files |
 
 ## Session
 
-**Last session:** 2026-12-08T21:01:42.024Z
-**Stopped at:** Milestone v4.0 ticket phases ready
+**Last session:** 2026-12-08T22:36:15Z
+**Stopped at:** Completed 24-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Execute plan 24-02.
