@@ -107,3 +107,49 @@ def test_pinned_backend_resolution(store, monkeypatch):
     monkeypatch.setattr(semantic, "get_embedder", fake_backend)
     assert main(["semantic", "billing"]) == 0
     assert requested == ["model2vec"]
+
+
+@pytest.mark.parametrize("args", [
+    ["billing", "--limit", "0"], ["billing", "--limit", "21"], ["billing", "--limit", "abc"],
+    ["billing", "--layer", "words"], ["  "],
+])
+def test_invalid_arguments_before_store(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as error:
+        main(["semantic", *args])
+    assert error.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "usage: mnv semantic" in err
+    assert not list(tmp_path.iterdir())
+
+
+def test_missing_store(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["semantic", "billing"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1 and "mnv ingest" in err
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("bad_schema", [True, False])
+def test_unusable_store(store, capsys, bad_schema):
+    with duckdb.connect(str(store / STORE_FILE)) as conn:
+        if bad_schema:
+            conn.execute("DROP TABLE store_info")
+        else:
+            conn.execute("UPDATE store_info SET value = 'unknown' WHERE key = 'embedder'")
+    assert main(["semantic", "billing"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1 and err.startswith("mnv: error:")
+
+
+def test_transcript_control_characters(store, capsys):
+    with duckdb.connect(str(store / STORE_FILE)) as conn:
+        conn.execute("UPDATE meetings SET title = ?, summary = ?", ["one\ttwo", "a\nb\x1bc"])
+    assert main(["semantic", "billing", "--layer", "meeting"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert all(line.split("\t")[5:] == ["one two", "a b c"] for line in lines)
