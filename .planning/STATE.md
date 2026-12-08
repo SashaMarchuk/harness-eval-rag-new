@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v4.0
 milestone_name: Layered embeddings
-current_phase: 21
-current_phase_name: "Embeddings: local model + test embedder"
-status: planning
-stopped_at: Milestone v4.0 ticket phases ready
-last_updated: "2026-12-08T21:01:42.047Z"
+current_phase: 23
+current_phase_name: Meeting layer
+status: verified
+stopped_at: Phase 23 verified and ready for shipping
+last_updated: "2026-12-08T22:11:46+00:00"
 last_activity: 2026-12-09
-last_activity_desc: Milestone v4.0 started
-state_head: fed091ceb613031f10011d70cc4f4b4af2b941d1
+last_activity_desc: Reviewed ticket 46 for shipping
+state_head: 11982cfe050e6fb83f5ed8e0741294b7d60f511b
 progress:
   total_phases: 5
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 6
+  completed_plans: 6
+  percent: 20
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 21 of 25 (Embeddings: local model + test embedder)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-12-09 — Milestone v4.0 started
+Phase: 23 (Meeting layer) — VERIFIED
+Plan: 23-01
+Status: Ready for shipping
+Last activity: 2026-12-09 — Reviewed ticket 46 for shipping
 
 
 ## Accumulated Context
