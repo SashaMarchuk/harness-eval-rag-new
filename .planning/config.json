@@ -52,5 +52,12 @@
   },
   "project_code": null,
   "agent_skills": {},
-  "claude_md_path": "./CLAUDE.md"
+  "claude_md_path": "./AGENTS.md",
+  "model_profile_overrides": {
+    "codex": {
+      "opus": "gpt-6.2-astra",
+      "sonnet": "gpt-6.2-sol",
+      "haiku": "gpt-6-luna"
+    }
+  }
 }

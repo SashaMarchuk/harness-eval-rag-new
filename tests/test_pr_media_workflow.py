@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "pr-media.yml"
 SCRIPT = ROOT / ".github" / "scripts" / "check_pr_media.py"
 TEMPLATE = ROOT / ".github" / "pull_request_template.md"
-CLAUDE_MD = ROOT / "CLAUDE.md"
+CLAUDE_MD = ROOT / "AGENTS.md"  # the rules file; CLAUDE.md imports it
 RUN_LINE = "run: python3 .github/scripts/check_pr_media.py"
 
 _spec = importlib.util.spec_from_file_location("check_pr_media", SCRIPT)

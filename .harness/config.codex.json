@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "_comment": "Codex-only profile (home#186): every role and every flow step runs on Codex; no Claude Code needed. GSD model choice for Codex is in .planning/config.json (model_profile_overrides.codex).",
+  "runtime": {
+    "main": "codex"
+  },
+  "flow": {
+    "use": "gsd"
+  },
+  "requirements": {
+    "format": "openspec"
+  },
+  "autonomy": {
+    "profile": "full",
+    "always_human_paths": [
+      ".harness/**",
+      ".github/**",
+      ".env*",
+      "**/secrets/**",
+      "**/*.lock",
+      "**/package-lock.json",
+      "**/pnpm-lock.yaml",
+      "**/package.json",
+      "**/pyproject.toml",
+      "**/requirements*.txt",
+      "pyproject.toml",
+      "*.lock",
+      "package.json",
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "requirements*.txt",
+      "secrets/*"
+    ]
+  },
+  "tickets": {
+    "source": "github"
+  },
+  "limits": {
+    "workers": 3
+  },
+  "run": {
+    "on_only_review": "wait",
+    "on_only_human_blocked": "wait"
+  },
+  "models": {
+    "orchestrator": "strong",
+    "worker": "strong",
+    "validator": "strong"
+  },
+  "gate": {
+    "use": "mini-mn"
+  }
+}
