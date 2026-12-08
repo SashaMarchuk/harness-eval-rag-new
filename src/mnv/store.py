@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import duckdb
 
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
-from mnv.index import TRANSCRIPT_SUFFIXES
+from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import parse_txt, parse_vtt
 from mnv.layers import build_meeting_layers
 
@@ -144,9 +144,47 @@ def _insert_transcript(
     return f"{meeting.meeting_id}: {len(utterances)} utterances, {len(segments)} segments"
 
 
+def _find_sources(path: Path) -> list[Path]:
+    try:
+        if path.is_dir():
+            sources = collect_transcripts(path)
+            if not sources:
+                raise StoreError(f"no .txt or .vtt transcripts in {path}")
+            return sources
+        if path.is_file():
+            if path.suffix not in TRANSCRIPT_SUFFIXES:
+                raise StoreError(f"expected a .txt or .vtt transcript: {path}")
+            return [path]
+    except OSError as exc:
+        raise StoreError(f"cannot access transcripts at {path}: {exc.strerror}") from exc
+    raise StoreError(f"transcript file or directory not found: {path}")
+
+
+def _write_store(
+    database: Path,
+    sources: list[Path],
+    embedder: HashEmbedder | Model2VecEmbedder,
+    *,
+    initialize: bool,
+) -> list[str]:
+    # Closing the connection rolls back any unfinished transaction.
+    with closing(duckdb.connect(str(database))) as conn:
+        conn.begin()
+        if initialize:
+            _create_schema(conn, embedder)
+        else:
+            metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            if metadata.get("embedder") != embedder.name or metadata.get("dimension") != str(
+                embedder.dimension
+            ):
+                raise StoreError(f"cannot add layers for {embedder.name} to this store")
+        lines = [_insert_transcript(conn, source, embedder) for source in sources]
+        conn.commit()
+    return lines
+
+
 def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> list[str]:
-    if not path.is_file() or path.suffix not in TRANSCRIPT_SUFFIXES:
-        raise StoreError(f"expected a .txt or .vtt transcript: {path}")
+    sources = _find_sources(path)
     try:
         embedder = get_embedder(embedder_name)
     except (ModelLoadError, ValueError) as exc:
@@ -155,21 +193,22 @@ def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> lis
     destination = store_dir / STORE_FILE
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
-            staged = Path(private_dir) / STORE_FILE
-            # Closing the connection rolls back any unfinished transaction.
-            with closing(duckdb.connect(str(staged))) as conn:
-                conn.begin()
-                _create_schema(conn, embedder)
-                line = _insert_transcript(conn, path, embedder)
-                conn.commit()
-            # A hard link publishes without overwriting a competing import.
-            os.link(staged, destination)
-    except FileExistsError as exc:
-        raise StoreError(f"cannot publish {destination}: destination already exists") from exc
+        if destination.exists():
+            lines = _write_store(destination, sources, embedder, initialize=False)
+        else:
+            with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
+                staged = Path(private_dir) / STORE_FILE
+                lines = _write_store(staged, sources, embedder, initialize=True)
+                # A hard link publishes without overwriting a competing import.
+                try:
+                    os.link(staged, destination)
+                except FileExistsError as exc:
+                    raise StoreError(
+                        f"cannot publish {destination}: destination already exists"
+                    ) from exc
     except OSError as exc:
         raise StoreError(f"cannot save {destination}: {exc.strerror}") from exc
     except duckdb.Error as exc:
         raise StoreError(f"cannot write layer store {destination}") from exc
 
-    return [line, f"saved: {destination.as_posix()}"]
+    return [*lines, f"saved: {destination.as_posix()}"]

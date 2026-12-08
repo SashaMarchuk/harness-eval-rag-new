@@ -133,7 +133,7 @@ def snapshot(db_path: Path) -> dict:
 
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize(
-    "case", ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8"]
+    "case", ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8", "database"]
 )
 def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     destination = tmp_path / "store"
@@ -166,11 +166,22 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     else:
         source = batch
         shutil.copyfile(INCIDENT_RETRO, batch / "a-valid.vtt")
-        invalid = (
-            b"# private transcript body\n" if case == "mixed" else b"private transcript body\xff"
-        )
-        (batch / "z-invalid.txt").write_bytes(invalid)
-        detail = "z-invalid.txt"
+        if case == "database":
+            # The parser accepts variable-length hours. This value exceeds the store's BIGINT.
+            (batch / "z-invalid.vtt").write_text(
+                "WEBVTT\n\n10000000000000000:00:00.000 --> 10000000000000000:00:01.000\n"
+                "<v A>private transcript body\n",
+                encoding="utf-8",
+            )
+            detail = "cannot write layer store"
+        else:
+            invalid = (
+                b"# private transcript body\n"
+                if case == "mixed"
+                else b"private transcript body\xff"
+            )
+            (batch / "z-invalid.txt").write_bytes(invalid)
+            detail = "z-invalid.txt"
 
     result = run_mnv(tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash")
 
@@ -203,3 +214,20 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     rows = snapshot(tmp_path / "index" / "layers.duckdb")
     assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
     assert len(rows["utterances"]) == 15
+
+
+def test_existing_store_rejects_incompatible_vector_dimension(tmp_path):
+    initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    database = tmp_path / "index" / "layers.duckdb"
+    with duckdb.connect(str(database)) as conn:
+        conn.execute("UPDATE store_info SET value = '42' WHERE key = 'dimension'")
+    before = snapshot(database)
+
+    result = run_mnv(tmp_path, "ingest", str(INCIDENT_RETRO), "--embedder", "hash")
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout == ""
+    (diagnostic,) = result.stderr.splitlines()
+    assert diagnostic.startswith("mnv: error: ")
+    assert snapshot(database) == before
