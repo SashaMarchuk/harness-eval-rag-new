@@ -74,12 +74,22 @@ class Model2VecEmbedder:
         return _normalize(rows)
 
 
+def select_embedder(
+    name: str | None = None,
+) -> tuple[str, type[HashEmbedder] | type[Model2VecEmbedder]]:
+    """Resolve the requested alias and backend type without loading a model."""
+    selected = os.environ.get("MNV_EMBEDDER", "model2vec") if name is None else name
+    if selected == "hash":
+        return selected, HashEmbedder
+    if selected == "model2vec":
+        return selected, Model2VecEmbedder
+    raise ValueError(f"Unknown embedder: {selected!r}")
+
+
 def get_embedder(
     name: str | None = None, *, local_files_only: bool = False
 ) -> HashEmbedder | Model2VecEmbedder:
-    selected = os.environ.get("MNV_EMBEDDER", "model2vec") if name is None else name
-    if selected == "hash":
-        return HashEmbedder()
-    if selected == "model2vec":
-        return Model2VecEmbedder(local_files_only=local_files_only)
-    raise ValueError(f"Unknown embedder: {selected!r}")
+    _, backend = select_embedder(name)
+    if backend is Model2VecEmbedder:
+        return backend(local_files_only=local_files_only)
+    return backend()

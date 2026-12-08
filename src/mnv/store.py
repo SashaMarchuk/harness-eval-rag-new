@@ -8,7 +8,13 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
+from mnv.embeddings import (
+    HashEmbedder,
+    Model2VecEmbedder,
+    ModelLoadError,
+    get_embedder,
+    select_embedder,
+)
 from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import parse_txt, parse_vtt
 from mnv.layers import build_meeting_layers
@@ -21,10 +27,7 @@ class StoreError(Exception):
     """An ingest error safe to report at the command line."""
 
 
-def _create_schema(
-    conn: duckdb.DuckDBPyConnection, embedder: HashEmbedder | Model2VecEmbedder
-) -> None:
-    dimension = embedder.dimension
+def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -> None:
     conn.execute(f"""
         CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
         CREATE TABLE meetings (
@@ -65,20 +68,19 @@ def _create_schema(
         "INSERT INTO store_info VALUES (?, ?)",
         [
             ("format_version", FORMAT_VERSION),
-            ("embedder", embedder.name),
+            ("embedder", name),
             ("dimension", str(dimension)),
         ],
     )
 
 
 def _insert_transcript(
-    conn: duckdb.DuckDBPyConnection, source: Path, embedder: HashEmbedder | Model2VecEmbedder
+    conn: duckdb.DuckDBPyConnection,
+    source: Path,
+    raw: bytes,
+    digest: str,
+    embedder: HashEmbedder | Model2VecEmbedder,
 ) -> str:
-    try:
-        raw = source.read_bytes()
-    except OSError as exc:
-        raise StoreError(f"cannot read {source.name}: {exc.strerror}") from exc
-    digest = sha256(raw).hexdigest()
     parse = parse_txt if source.suffix == ".txt" else parse_vtt
     try:
         transcript = parse(raw.decode("utf-8-sig"))
@@ -163,42 +165,62 @@ def _find_sources(path: Path) -> list[Path]:
 def _write_store(
     database: Path,
     sources: list[Path],
-    embedder: HashEmbedder | Model2VecEmbedder,
+    embedder_name: str | None,
     *,
     initialize: bool,
 ) -> list[str]:
+    try:
+        alias, backend = select_embedder(embedder_name)
+    except ValueError as exc:
+        raise StoreError(str(exc)) from exc
     # Closing the connection rolls back any unfinished transaction.
     with closing(duckdb.connect(str(database))) as conn:
         conn.begin()
         if initialize:
-            _create_schema(conn, embedder)
+            _create_schema(conn, backend.name, backend.dimension)
         else:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
-            if metadata.get("embedder") != embedder.name or metadata.get("dimension") != str(
-                embedder.dimension
-            ):
-                raise StoreError(f"cannot add layers for {embedder.name} to this store")
-        lines = [_insert_transcript(conn, source, embedder) for source in sources]
+            stored_name = metadata.get("embedder", "unknown")
+            if stored_name != backend.name:
+                raise StoreError(
+                    f"store uses {stored_name}, but selected {backend.name}. "
+                    "delete the store to rebuild"
+                )
+            if metadata.get("dimension") != str(backend.dimension):
+                raise StoreError(f"cannot add layers for {backend.name} to this store")
+
+        lines = []
+        embedder = None
+        for source in sources:
+            try:
+                raw = source.read_bytes()
+            except OSError as exc:
+                raise StoreError(f"cannot read {source.name}: {exc.strerror}") from exc
+            digest = sha256(raw).hexdigest()
+            previous = conn.execute(
+                "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [source.stem]
+            ).fetchone()
+            if previous == (digest,):
+                lines.append(f"{source.stem}: unchanged")
+                continue
+            if embedder is None:
+                embedder = get_embedder(alias)
+            lines.append(_insert_transcript(conn, source, raw, digest, embedder))
         conn.commit()
     return lines
 
 
 def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> list[str]:
     sources = _find_sources(path)
-    try:
-        embedder = get_embedder(embedder_name)
-    except (ModelLoadError, ValueError) as exc:
-        raise StoreError(str(exc)) from exc
-
     destination = store_dir / STORE_FILE
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            lines = _write_store(destination, sources, embedder, initialize=False)
+            lines = _write_store(destination, sources, embedder_name, initialize=False)
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
-                lines = _write_store(staged, sources, embedder, initialize=True)
+                lines = _write_store(staged, sources, embedder_name, initialize=True)
                 # A hard link publishes without overwriting a competing import.
                 try:
                     os.link(staged, destination)
@@ -206,6 +228,8 @@ def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> lis
                     raise StoreError(
                         f"cannot publish {destination}: destination already exists"
                     ) from exc
+    except ModelLoadError as exc:
+        raise StoreError(str(exc)) from exc
     except OSError as exc:
         raise StoreError(f"cannot save {destination}: {exc.strerror}") from exc
     except duckdb.Error as exc:
