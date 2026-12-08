@@ -2,6 +2,7 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
@@ -47,15 +48,24 @@ def _gap_scores(vectors: np.ndarray) -> np.ndarray:
 def _boundaries(scores: np.ndarray) -> list[int]:
     n = len(scores) + 1
     cuts = [0, n]
-    if n < 6:
-        return cuts
-    threshold = scores.mean() - 0.5 * scores.std()
-    candidates = np.flatnonzero(scores < threshold)
+    # Center first so identical, non-binary scores have an exact zero deviation.
+    centered = scores - scores.min()
+    threshold = centered.mean() - 0.5 * centered.std()
+    candidates = np.flatnonzero(centered < threshold)
     for index in candidates[np.argsort(scores[candidates], kind="stable")]:
         gap = int(index) + 1
         at = bisect_left(cuts, gap)
         if gap - cuts[at - 1] >= 3 and cuts[at] - gap >= 3:
             cuts.insert(at, gap)
+    at = 0
+    while at < len(cuts) - 1:
+        start, end = cuts[at], cuts[at + 1]
+        if end - start > 12:
+            first = start + 3
+            legal_scores = scores[first - 1 : end - 3]
+            cuts.insert(at + 1, first + int(np.argmin(legal_scores)))
+        else:
+            at += 1
     return cuts
 
 
@@ -70,7 +80,7 @@ def build_layers(
 
     vectors = embedder.embed([u.text for _, u in rows])
     cuts = _boundaries(_gap_scores(vectors)) if len(rows) >= 6 else [0, len(rows)]
-    spans = list(zip(cuts, cuts[1:]))
+    spans = list(pairwise(cuts))
     texts = [" ".join(u.text for _, u in rows[start:end]) for start, end in spans]
     segment_vectors = embedder.embed(texts)
     items = []
@@ -79,15 +89,29 @@ def build_layers(
         segment_id = f"{meeting_id}#s{number:02}"
         members = [
             UtteranceItem(
-                f"{meeting_id}#u{pos:04}", meeting_id, segment_id, pos,
-                u.speaker, u.start_seconds, u.text, vector,
+                f"{meeting_id}#u{pos:04}",
+                meeting_id,
+                segment_id,
+                pos,
+                u.speaker,
+                u.start_seconds,
+                u.text,
+                vector,
             )
             for (pos, u), vector in zip(rows[start:end], vectors[start:end], strict=True)
         ]
         items.extend(members)
-        segments.append(SegmentItem(
-            segment_id, meeting_id, number, members[0].start_seconds,
-            members[-1].start_seconds, list(dict.fromkeys(u.speaker for u in members)),
-            [u.utterance_id for u in members], texts[number - 1], segment_vectors[number - 1],
-        ))
+        segments.append(
+            SegmentItem(
+                segment_id,
+                meeting_id,
+                number,
+                members[0].start_seconds,
+                members[-1].start_seconds,
+                list(dict.fromkeys(u.speaker for u in members)),
+                [u.utterance_id for u in members],
+                texts[number - 1],
+                segment_vectors[number - 1],
+            )
+        )
     return items, segments

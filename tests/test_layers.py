@@ -17,7 +17,9 @@ def assert_records(meeting, transcript, backend, items, segments):
         assert item.position == position
         assert item.meeting_id == meeting
         assert (item.speaker, item.start_seconds, item.text) == (
-            source.speaker, source.start_seconds, source.text
+            source.speaker,
+            source.start_seconds,
+            source.text,
         )
         np.testing.assert_allclose(item.embedding, backend.embed([source.text])[0])
 
@@ -46,10 +48,16 @@ def test_short_transcript_layers(tmp_path):
     assert_records(path.stem, transcript, backend, items, segments)
 
 
-@pytest.mark.parametrize("texts", [
-    [], [" ", "\t"], ["the"], [" hi ", "   ", "the"],
-    ["red", "blue", "cyan", "price", "refund"],
-])
+@pytest.mark.parametrize(
+    "texts",
+    [
+        [],
+        [" ", "\t"],
+        ["the"],
+        [" hi ", "   ", "the"],
+        ["red", "blue", "cyan", "price", "refund"],
+    ],
+)
 def test_filter_and_short_meetings(texts):
     transcript = Transcript(None, [Utterance("Mo", i, t) for i, t in enumerate(texts)])
     backend = get_embedder("hash")
@@ -65,12 +73,15 @@ def test_gap_scores():
     np.testing.assert_array_equal(vectors, original)
 
 
-@pytest.mark.parametrize(("scores", "expected"), [
-    ([0, 1, 1, 3, 4], [0, 3, 6]),  # Only the population deviation admits gap 3.
-    ([0, 0, 0, 0, 5], [0, 6]),  # Exactly on the cutoff.
-    ([1, 1, 0, -1, 1, 1], [0, 4, 7]),
-    ([1, 1, -1, -1, 1, 1], [0, 3, 7]),
-])
+@pytest.mark.parametrize(
+    ("scores", "expected"),
+    [
+        ([0, 1, 1, 3, 4], [0, 3, 6]),  # Only the population deviation admits gap 3.
+        ([0, 0, 0, 0, 5], [0, 6]),  # Exactly on the cutoff.
+        ([1, 1, 0, -1, 1, 1], [0, 4, 7]),
+        ([1, 1, -1, -1, 1, 1], [0, 3, 7]),
+    ],
+)
 def test_boundaries(scores, expected):
     assert _boundaries(np.array(scores)) == expected
 
@@ -94,3 +105,20 @@ def test_sample_records(path):
     elif path.stem == "2026-11-17-incident-retro":
         assert [s.segment_id for s in segments] == ["2026-11-17-incident-retro#s01"]
         assert len(segments[0].utterance_ids) == 6
+
+
+@pytest.mark.parametrize(("count", "lengths"), [(12, [12]), (13, [3, 10]), (16, [3, 3, 10])])
+def test_long_meeting(count, lengths):
+    transcript = Transcript(None, [Utterance("Ana", i, "billing") for i in range(count)])
+    backend = get_embedder("hash")
+    items, segments = build_layers("long", transcript, backend)
+    assert [len(s.utterance_ids) for s in segments] == lengths
+    assert_records("long", transcript, backend, items, segments)
+
+
+def test_long_meeting_chooses_lowest_legal_gap():
+    scores = np.ones(18)
+    scores[0] = -1  # Below threshold but too close to the start.
+    scores[13] = 0.9  # Cut at 14, then split its oversized left side.
+    scores[6] = 0.95
+    assert _boundaries(scores) == [0, 7, 14, 19]
