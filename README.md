@@ -18,7 +18,13 @@ uv run pytest
 uv run ruff check .
 ```
 
-Ordinary tests and CI use the deterministic `hash` embedder and run offline. To run the real-model ranking test explicitly, use the following command. On a cold cache this opt-in test needs access to Hugging Face.
+Ordinary tests and CI use the deterministic `hash` embedder and run offline. The opt-in ranking test reads the pinned weights from the Hugging Face cache and fails if they are missing. To populate the cache once, run the production loader with network access outside pytest:
+
+```bash
+uv run python -c 'from mnv.embeddings import get_embedder; get_embedder("model2vec")'
+```
+
+Then run the ranking test offline using the same cache (keep the same `HF_HOME` if you set it):
 
 ```bash
 uv run pytest -m model

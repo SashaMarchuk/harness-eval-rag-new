@@ -6,7 +6,7 @@ from mnv.embeddings import get_embedder
 
 @pytest.mark.model
 def test_real_model_ranks_paraphrase():
-    backend = get_embedder("model2vec")
+    backend = get_embedder("model2vec", local_files_only=True)
     rows = backend.embed(["customers were charged twice", "billing bug refund", "hiring a designer"])
     assert rows.shape == (3, 256)
     assert rows.dtype == np.float32

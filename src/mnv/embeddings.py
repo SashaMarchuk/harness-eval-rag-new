@@ -49,7 +49,7 @@ class Model2VecEmbedder:
     name = f"model2vec:{MODEL_ID}@{REVISION}"
     dimension = DIMENSION
 
-    def __init__(self):
+    def __init__(self, *, local_files_only: bool = False):
         try:
             from huggingface_hub import snapshot_download
             from model2vec import StaticModel
@@ -57,6 +57,7 @@ class Model2VecEmbedder:
             path = snapshot_download(
                 repo_id=MODEL_ID,
                 revision=REVISION,
+                local_files_only=local_files_only,
                 allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "modules.json"],
             )
             self._model = StaticModel.from_pretrained(path, force_download=False)
@@ -73,10 +74,12 @@ class Model2VecEmbedder:
         return _normalize(rows)
 
 
-def get_embedder(name: str | None = None) -> HashEmbedder | Model2VecEmbedder:
+def get_embedder(
+    name: str | None = None, *, local_files_only: bool = False
+) -> HashEmbedder | Model2VecEmbedder:
     selected = os.environ.get("MNV_EMBEDDER", "model2vec") if name is None else name
     if selected == "hash":
         return HashEmbedder()
     if selected == "model2vec":
-        return Model2VecEmbedder()
+        return Model2VecEmbedder(local_files_only=local_files_only)
     raise ValueError(f"Unknown embedder: {selected!r}")

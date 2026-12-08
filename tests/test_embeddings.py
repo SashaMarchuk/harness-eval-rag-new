@@ -54,8 +54,8 @@ def test_ordinary_environment():
     assert os.environ["HF_HUB_OFFLINE"] == "1"
 
 
-@pytest.mark.parametrize("explicit", [True, False])
-def test_pinned_model_loader(monkeypatch, tmp_path, explicit):
+@pytest.mark.parametrize("explicit, cache_only", [(True, False), (False, False), (True, True)])
+def test_pinned_model_loader(monkeypatch, tmp_path, explicit, cache_only):
     import huggingface_hub
     from model2vec import StaticModel
 
@@ -83,10 +83,11 @@ def test_pinned_model_loader(monkeypatch, tmp_path, explicit):
     monkeypatch.setattr(StaticModel, "from_pretrained", load)
     if not explicit:
         monkeypatch.delenv("MNV_EMBEDDER")
-    backend = get_embedder("model2vec" if explicit else None)
+    options = {"local_files_only": True} if cache_only else {}
+    backend = get_embedder("model2vec" if explicit else None, **options)
     revision = "bf8b056651a2c21b8d2565580b8569da283cab23"
     assert calls == [
-        {"repo_id": "minishlab/potion-base-8M", "revision": revision,
+        {"repo_id": "minishlab/potion-base-8M", "revision": revision, "local_files_only": cache_only,
          "allow_patterns": ["config.json", "model.safetensors", "tokenizer.json", "modules.json"]},
         (str(tmp_path), False),
     ]
