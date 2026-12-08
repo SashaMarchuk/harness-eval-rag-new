@@ -192,19 +192,24 @@ def _write_store(
         lines = []
         embedder = None
         for source in sources:
+            meeting_id = source.stem
             try:
                 raw = source.read_bytes()
             except OSError as exc:
                 raise StoreError(f"cannot read {source.name}: {exc.strerror}") from exc
             digest = sha256(raw).hexdigest()
             previous = conn.execute(
-                "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [source.stem]
+                "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
             ).fetchone()
             if previous == (digest,):
-                lines.append(f"{source.stem}: unchanged")
+                lines.append(f"{meeting_id}: unchanged")
                 continue
             if embedder is None:
                 embedder = get_embedder(alias)
+            if previous is not None:
+                conn.execute("DELETE FROM utterances WHERE meeting_id = ?", [meeting_id])
+                conn.execute("DELETE FROM segments WHERE meeting_id = ?", [meeting_id])
+                conn.execute("DELETE FROM meetings WHERE meeting_id = ?", [meeting_id])
             lines.append(_insert_transcript(conn, source, raw, digest, embedder))
         conn.commit()
     return lines
