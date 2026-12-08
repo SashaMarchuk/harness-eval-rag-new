@@ -160,7 +160,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 **Plans:** 1 plan
 
-- [ ] [25-01-PLAN.md](phases/25-search-by-meaning/25-01-PLAN.md) — Query the layered store from the terminal and verify ranking, output and diagnostics.
+- [x] [25-01-PLAN.md](phases/25-search-by-meaning/25-01-PLAN.md) — Query the layered store from the terminal and verify ranking, output and diagnostics.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
