@@ -1,5 +1,6 @@
 """Build linked utterance and topic segment layers for one transcript."""
 
+from bisect import bisect_left
 from dataclasses import dataclass
 
 import numpy as np
@@ -33,6 +34,31 @@ class SegmentItem:
     embedding: np.ndarray
 
 
+def _gap_scores(vectors: np.ndarray) -> np.ndarray:
+    """Score each gap using the two neighboring windows on either side."""
+    vectors = np.asarray(vectors, dtype=np.float64)
+    means = (vectors[:-1] + vectors[1:]) / 2
+    windows = np.vstack((vectors[0], means, vectors[-1]))
+    norms = np.linalg.norm(windows, axis=1, keepdims=True)
+    np.divide(windows, norms, out=windows, where=norms != 0)
+    return np.einsum("ij,ij->i", windows[:-2], windows[2:])
+
+
+def _boundaries(scores: np.ndarray) -> list[int]:
+    n = len(scores) + 1
+    cuts = [0, n]
+    if n < 6:
+        return cuts
+    threshold = scores.mean() - 0.5 * scores.std()
+    candidates = np.flatnonzero(scores < threshold)
+    for index in candidates[np.argsort(scores[candidates], kind="stable")]:
+        gap = int(index) + 1
+        at = bisect_left(cuts, gap)
+        if gap - cuts[at - 1] >= 3 and cuts[at] - gap >= 3:
+            cuts.insert(at, gap)
+    return cuts
+
+
 def build_layers(
     meeting_id: str, transcript: Transcript, embedder: HashEmbedder | Model2VecEmbedder
 ) -> tuple[list[UtteranceItem], list[SegmentItem]]:
@@ -43,7 +69,7 @@ def build_layers(
         return [], []
 
     vectors = embedder.embed([u.text for _, u in rows])
-    cuts = [0, len(rows)]
+    cuts = _boundaries(_gap_scores(vectors)) if len(rows) >= 6 else [0, len(rows)]
     spans = list(zip(cuts, cuts[1:]))
     texts = [" ".join(u.text for _, u in rows[start:end]) for start, end in spans]
     segment_vectors = embedder.embed(texts)

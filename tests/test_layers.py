@@ -5,7 +5,7 @@ import pytest
 
 from mnv.embeddings import get_embedder
 from mnv.ingest import Transcript, Utterance, read_transcript
-from mnv.layers import build_layers
+from mnv.layers import _boundaries, _gap_scores, build_layers
 
 
 def assert_records(meeting, transcript, backend, items, segments):
@@ -56,3 +56,41 @@ def test_filter_and_short_meetings(texts):
     items, segments = build_layers("m", transcript, backend)
     assert len(segments) == int(any(t.strip() for t in texts))
     assert_records("m", transcript, backend, items, segments)
+
+
+def test_gap_scores():
+    vectors = np.array([[1, 0], [0, 1], [0, -1], [0, 0], [0, -1]], dtype=float)
+    original = vectors.copy()
+    np.testing.assert_allclose(_gap_scores(vectors), [0, -1 / np.sqrt(2), 0, 1])
+    np.testing.assert_array_equal(vectors, original)
+
+
+@pytest.mark.parametrize(("scores", "expected"), [
+    ([0, 1, 1, 3, 4], [0, 3, 6]),  # Only the population deviation admits gap 3.
+    ([0, 0, 0, 0, 5], [0, 6]),  # Exactly on the cutoff.
+    ([1, 1, 0, -1, 1, 1], [0, 4, 7]),
+    ([1, 1, -1, -1, 1, 1], [0, 3, 7]),
+])
+def test_boundaries(scores, expected):
+    assert _boundaries(np.array(scores)) == expected
+
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+
+
+@pytest.mark.parametrize("path", sorted((*DATA.glob("*.txt"), *DATA.glob("*.vtt"))))
+def test_sample_records(path):
+    transcript = read_transcript(path)
+    backend = get_embedder("hash")
+    items, segments = build_layers(path.stem, transcript, backend)
+    assert_records(path.stem, transcript, backend, items, segments)
+    if path.stem == "2026-11-03-weekly-sync":
+        assert len(items) == 13
+        assert items[0].utterance_id == "2026-11-03-weekly-sync#u0001"
+        assert (items[0].speaker, items[0].start_seconds) == ("Anna", 5)
+        assert items[-1].utterance_id == "2026-11-03-weekly-sync#u0013"
+        assert items[-1].start_seconds == 260
+        assert [s.start_seconds for s in segments] == [5, 155, 220]
+    elif path.stem == "2026-11-17-incident-retro":
+        assert [s.segment_id for s in segments] == ["2026-11-17-incident-retro#s01"]
+        assert len(segments[0].utterance_ids) == 6
