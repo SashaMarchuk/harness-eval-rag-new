@@ -1,0 +1,123 @@
+import subprocess
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+import duckdb
+
+from mnv.embeddings import HashEmbedder
+from mnv.ingest import read_transcript
+from mnv.layers import build_meeting_layers
+
+PRODUCT_REVIEW = Path(__file__).resolve().parent.parent / "data" / "2026-11-10-product-review.txt"
+TABLE_COLUMNS = {
+    "store_info": ["key", "value"],
+    "meetings": [
+        "meeting_id",
+        "title",
+        "date",
+        "participants",
+        "duration_seconds",
+        "summary",
+        "segment_ids",
+        "source_file",
+        "source_sha256",
+        "embedding",
+    ],
+    "segments": [
+        "segment_id",
+        "meeting_id",
+        "position",
+        "start_seconds",
+        "last_start_seconds",
+        "speakers",
+        "utterance_ids",
+        "text",
+        "embedding",
+    ],
+    "utterances": [
+        "utterance_id",
+        "meeting_id",
+        "segment_id",
+        "position",
+        "speaker",
+        "start_seconds",
+        "text",
+        "embedding",
+    ],
+}
+
+
+def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
+    mnv = Path(sys.executable).with_name("mnv")
+    result = subprocess.run(
+        [str(mnv), "ingest", str(PRODUCT_REVIEW), "--embedder", "hash"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+    items, segments, meeting = build_meeting_layers(
+        PRODUCT_REVIEW.stem, read_transcript(PRODUCT_REVIEW), HashEmbedder()
+    )
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        assert conn.execute("SHOW TABLES").fetchall() == [
+            (table,) for table in sorted(TABLE_COLUMNS)
+        ]
+        for table, names in TABLE_COLUMNS.items():
+            columns = conn.execute(f"DESCRIBE {table}").fetchall()
+            assert [column[0] for column in columns] == names
+            if "embedding" in names:
+                assert columns[-1][1] == "FLOAT[256]"
+            if table == "meetings":
+                assert columns[names.index("date")][2] == "YES"
+
+        assert conn.execute("SELECT * FROM store_info ORDER BY key").fetchall() == [
+            ("dimension", "256"),
+            ("embedder", "hash-256-v1"),
+            ("format_version", "1"),
+        ]
+        assert conn.execute("SELECT * FROM meetings").fetchall() == [
+            (
+                "2026-11-10-product-review",
+                meeting.title,
+                meeting.date,
+                meeting.participants,
+                meeting.duration_seconds,
+                meeting.summary,
+                meeting.segment_ids,
+                PRODUCT_REVIEW.name,
+                sha256(PRODUCT_REVIEW.read_bytes()).hexdigest(),
+                tuple(meeting.embedding.tolist()),
+            )
+        ]
+        assert conn.execute("SELECT * FROM segments ORDER BY position").fetchall() == [
+            (
+                item.segment_id,
+                item.meeting_id,
+                item.position,
+                item.start_seconds,
+                item.last_start_seconds,
+                item.speakers,
+                item.utterance_ids,
+                item.text,
+                tuple(item.embedding.tolist()),
+            )
+            for item in segments
+        ]
+        assert len(items) == 9
+        assert conn.execute("SELECT * FROM utterances ORDER BY position").fetchall() == [
+            (
+                item.utterance_id,
+                item.meeting_id,
+                item.segment_id,
+                item.position,
+                item.speaker,
+                item.start_seconds,
+                item.text,
+                tuple(item.embedding.tolist()),
+            )
+            for item in items
+        ]
