@@ -2,13 +2,15 @@
 
 ## Overview
 
-No milestone is active. The next milestone starts from a new OpenSpec change. Phases are added per ticket.
+Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes/add-layered-embeddings/proposal.md).
 
 ## Milestones
 
 - ✅ **v1.0 Search core** — Phases 1-11 (shipped 2026-12-06) — [archive](milestones/v1.0-ROADMAP.md)
 - ✅ **v2.0 Web page and API** — Phases 12-19 (shipped 2026-12-06) — [archive](milestones/v2.0-ROADMAP.md)
 - ✅ **v3.0 Search result limit** — Phase 20 (shipped 2026-12-06) — [archive](milestones/v3.0-ROADMAP.md)
+
+- 🚧 **v4.0 Layered embeddings** — Phase 21 (active)
 
 ## Phases
 
@@ -46,3 +48,30 @@ No milestone is active. The next milestone starts from a new OpenSpec change. Ph
 - [x] Phase 20: mnv search: --limit N option (ticket 38, SRCH-002) (1/1 plans) — completed 2026-12-06
 
 </details>
+
+### v4.0 Layered embeddings
+
+- [ ] Phase 21: Layered embeddings (ticket #42)
+
+## Phase Details
+
+### Phase 21: Layered embeddings
+
+**Goal:** Deliver the [OpenSpec change](../openspec/changes/add-layered-embeddings/proposal.md).
+**Depends on:** Phase 20
+**Requirements**: EMB-001, EMB-002, LAY-001, LAY-002, LAY-003, SEM-001, STO-001, STO-002
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for EMB-001 and EMB-002 in the [embeddings spec](../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md).
+  2. Verify the scenarios for LAY-001, LAY-002, and LAY-003 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
+  3. Verify the scenarios for STO-001 and STO-002 in the [store spec](../openspec/changes/add-layered-embeddings/specs/store/spec.md).
+  4. Verify the scenarios for SEM-001 in the [semantic search spec](../openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-layered-embeddings/proposal.md
+- openspec/changes/add-layered-embeddings/design.md
+- openspec/changes/add-layered-embeddings/tasks.md
+- openspec/changes/add-layered-embeddings/specs/embeddings/spec.md
+- openspec/changes/add-layered-embeddings/specs/layers/spec.md
+- openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md
+- openspec/changes/add-layered-embeddings/specs/store/spec.md
+</canonical_refs>

@@ -17,13 +17,18 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Next Milestone
-Not started. The next milestone starts from a new OpenSpec change in `openspec/changes/`.
+## Current Milestone: v4.0 Layered embeddings
+
+- OpenSpec change: [add-layered-embeddings](../openspec/changes/add-layered-embeddings/proposal.md)
+- [Requirement index](REQUIREMENTS.md) and [roadmap](ROADMAP.md)
 
 ## Context
-Active OpenSpec change: none
 
-Requirements live only in `openspec/` (see CLAUDE.md).
+[AGENTS.md](../AGENTS.md) defines how GSD uses OpenSpec.
+
+## Evolution
+
+Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-06 after v3.0 milestone*
+*Last updated: 2026-12-09 at v4.0 setup*
