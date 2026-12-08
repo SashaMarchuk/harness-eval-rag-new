@@ -4,17 +4,17 @@ milestone: v4.0
 milestone_name: Layered embeddings
 current_phase: 24
 current_phase_name: mnv ingest
-status: in_progress
-stopped_at: Completed 24-01-PLAN.md
-last_updated: "2026-12-08T22:36:15Z"
+status: verifying
+stopped_at: Completed 24-02-PLAN.md
+last_updated: "2026-12-08T22:42:25Z"
 last_activity: 2026-12-09
-last_activity_desc: Completed plan 24-01
-state_head: b0e8dcad4061b6ff8a301142e456d91c4b201983
+last_activity_desc: Completed plan 24-02
+state_head: 607b3e5d6e5d313112668615fdda5e7932d2e524
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 20
 ---
 
@@ -24,8 +24,8 @@ progress:
 
 Phase: 24 (mnv ingest)
 Plan: 2 of 2
-Status: In progress
-Last activity: 2026-12-09 — Completed plan 24-01
+Status: Phase complete — ready for verification
+Last activity: 2026-12-09 — Completed plan 24-02
 
 
 ## Accumulated Context
@@ -61,6 +61,8 @@ Last activity: 2026-12-09 — Completed plan 24-01
 - [Phase 20]: mnv search --limit is checked by an argparse type= callable before the index loads (bad value: exit 2); it uses the API k rule, 1-9 ASCII digits valued 1 to api.MAX_K, so 05 is 5 (remarks accepted by the owner on PR #39)
 - [Phase 24]: The optional ISO date uses nullable VARCHAR to match the layer builder's data type.
 - [Phase 24]: The closed DuckDB store is published from an adjacent private directory with a hard link that preserves an existing destination.
+- [Phase 24]: Read canonical backend metadata from the selected class before constructing a backend.
+- [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -112,13 +114,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 18 P01 | 3 min | 3 tasks | 5 files |
 | Phase 19 P01 | 8 min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
+| Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 
 ## Session
 
-**Last session:** 2026-12-08T22:36:15Z
-**Stopped at:** Completed 24-01-PLAN.md
+**Last session:** 2026-12-08T22:42:25Z
+**Stopped at:** Completed 24-02-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Execute plan 24-02.
+- Verify Phase 24 independently.
