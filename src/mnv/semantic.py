@@ -10,6 +10,9 @@ from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_
 from mnv.store import STORE_FILE, StoreError
 
 _PROJECTIONS = {
+    "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
+               "embedding FROM segments",
+    "meeting": "SELECT meeting_id, 0, title, summary, embedding FROM meetings",
     "utterance": "SELECT utterance_id, start_seconds, speaker, text, embedding FROM utterances",
 }
 _BACKENDS = {HashEmbedder.name: "hash", Model2VecEmbedder.name: "model2vec"}
