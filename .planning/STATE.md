@@ -4,18 +4,18 @@ milestone: v4.0
 milestone_name: Layered embeddings
 current_phase: 24
 current_phase_name: mnv ingest
-status: verifying
-stopped_at: Completed 24-02-PLAN.md
-last_updated: "2026-12-08T22:42:25Z"
+status: verified
+stopped_at: Phase 24 verified and ready for shipping
+last_updated: "2026-12-08T22:49:48Z"
 last_activity: 2026-12-09
-last_activity_desc: Completed plan 24-02
-state_head: 607b3e5d6e5d313112668615fdda5e7932d2e524
+last_activity_desc: Reviewed ticket 47 for shipping
+state_head: 428c39a5af5103d0863b19ee0c679f1c99647119
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 3
   total_plans: 9
   completed_plans: 9
-  percent: 20
+  percent: 60
 ---
 
 # Project State
@@ -24,8 +24,8 @@ progress:
 
 Phase: 24 (mnv ingest)
 Plan: 2 of 2
-Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Completed plan 24-02
+Status: Verified and ready for shipping
+Last activity: 2026-12-09 — Reviewed ticket 47 for shipping
 
 
 ## Accumulated Context
@@ -118,10 +118,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-08T22:42:25Z
-**Stopped at:** Completed 24-02-PLAN.md
+**Last session:** 2026-12-08T22:49:48Z
+**Stopped at:** Phase 24 verified and ready for shipping
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Verify Phase 24 independently.
+- Open the ticket 47 pull request through the harness.

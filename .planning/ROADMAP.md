@@ -54,7 +54,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 - [x] Phase 21: Embeddings: local model + test embedder (ticket #44)
 - [x] Phase 22: Utterances and topic segments (ticket #45)
 - [ ] Phase 23: Meeting layer (ticket #46)
-- [ ] Phase 24: mnv ingest (ticket #47)
+- [x] Phase 24: mnv ingest (ticket #47)
 - [ ] Phase 25: Search by meaning (ticket #48)
 
 ## Phase Details

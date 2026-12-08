@@ -1,9 +1,9 @@
 ---
 phase: "24"
 slug: mnv-ingest
-status: draft
+status: complete
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-09"
 ---
 
@@ -19,4 +19,4 @@ Use the existing pytest configuration and installed CLI in temporary working dir
 | 24-02-02 | Compare the edited meeting with a clean import and peers with their original rows. Exercise rollback after an earlier change in the batch. |
 | 24-02-03 | Invoke the installed command under controlled environment variables. Capture precedence, unknown-name usage errors and single-line cold-cache failures without creating a database. |
 
-Use hash for successful imports. Isolate the cache and set offline mode before starting model failure subprocesses. Run the default pytest suite and Ruff at the end of each wave, as specified in the plans. Execution results are pending.
+Use hash for successful imports. Isolate the cache and set offline mode before starting model failure subprocesses. Run the default pytest suite and Ruff at the end of each wave, as specified in the plans. [Phase verification](24-VERIFICATION.md) records the results for all ten checks.
