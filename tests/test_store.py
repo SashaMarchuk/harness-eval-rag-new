@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 from hashlib import sha256
@@ -203,3 +204,71 @@ def test_backend_conflict_is_reported_before_model_construction(tmp_path, monkey
     (diagnostic,) = captured.err.splitlines()
     assert HashEmbedder.name in diagnostic
     assert Model2VecEmbedder.name in diagnostic
+
+
+def _stored_rows(store_dir):
+    with duckdb.connect(str(store_dir / store.STORE_FILE), read_only=True) as conn:
+        return {
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+            for table in TABLE_COLUMNS
+        }
+
+
+def _remove_product_review_utterance(source):
+    lines = source.read_bytes().splitlines(keepends=True)
+    source.write_bytes(b"".join(line for line in lines if not line.startswith(b"[00:00:15]")))
+
+
+def test_reingest_replaces_only_the_edited_meeting(tmp_path):
+    data = tmp_path / "data"
+    shutil.copytree(PRODUCT_REVIEW.parent, data)
+    destination = tmp_path / "original"
+    store.ingest(data, destination, "hash")
+    before = _stored_rows(destination)
+    edited = data / PRODUCT_REVIEW.name
+    _remove_product_review_utterance(edited)
+
+    lines = store.ingest(data, destination, "hash")
+
+    fresh = tmp_path / "fresh"
+    store.ingest(edited, fresh, "hash")
+    expected = _stored_rows(fresh)
+    actual = _stored_rows(destination)
+    assert lines == [
+        "2026-11-03-weekly-sync: unchanged",
+        "2026-11-10-product-review: 8 utterances, 2 segments",
+        "2026-11-17-incident-retro: unchanged",
+        f"saved: {destination / store.STORE_FILE}",
+    ]
+    assert actual["store_info"] == before["store_info"] == expected["store_info"]
+    assert len(expected["utterances"]) == 8
+    for table, columns in TABLE_COLUMNS.items():
+        if table == "store_info":
+            continue
+        meeting_column = columns.index("meeting_id")
+        edited_rows = [row for row in actual[table] if row[meeting_column] == edited.stem]
+        assert edited_rows == expected[table]
+        assert [row for row in actual[table] if row[meeting_column] != edited.stem] == [
+            row for row in before[table] if row[meeting_column] != edited.stem
+        ]
+
+
+def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
+    destination = tmp_path / "existing"
+    store.ingest(PRODUCT_REVIEW.parent, destination, "hash")
+    before = _stored_rows(destination)
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    edited = batch / PRODUCT_REVIEW.name
+    shutil.copyfile(PRODUCT_REVIEW, edited)
+    _remove_product_review_utterance(edited)
+    invalid = batch / "z-invalid.txt"
+    invalid.write_text("# Missing utterances\n", encoding="utf-8")
+
+    assert main(["ingest", str(batch), "--store", str(destination), "--embedder", "hash"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "z-invalid.txt: no nonblank utterances" in diagnostic
+    assert _stored_rows(destination) == before
