@@ -50,6 +50,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="N",
         help=f"most results to print, 1 to {MAX_K} (default: {MAX_RESULTS})",
     )
+    semantic_parser = subparsers.add_parser("semantic", help="search transcript layers by meaning")
+    semantic_parser.add_argument("query")
+    semantic_parser.add_argument("--layer", choices=("utterance", "segment", "meeting", "all"),
+                                 default="all")
+    semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -59,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.command == "semantic":
+        return _run_semantic(args)
     if args.command == "search":
         return _run_search(args)
     if args.command == "ingest":
@@ -111,6 +119,23 @@ def _run_search(args) -> int:
         return 0
     for rank, hit in enumerate(hits, start=1):
         print(format_hit(rank, hit))
+    return 0
+
+
+def _run_semantic(args: argparse.Namespace) -> int:
+    from mnv.search import format_time, strip_control_chars
+    from mnv.semantic import semantic_search
+    from mnv.store import StoreError
+
+    try:
+        hits = semantic_search(args.store, args.query, args.layer, args.limit)
+    except StoreError as exc:
+        print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
+        return 1
+    for rank, hit in enumerate(hits, 1):
+        print(rank, hit.layer, strip_control_chars(hit.item_id), f"{hit.score:.3f}",
+              format_time(hit.start_seconds), strip_control_chars(hit.label),
+              strip_control_chars(hit.text[:160]), sep="\t")
     return 0
 
 
