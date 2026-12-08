@@ -51,7 +51,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 ### v4.0 Layered embeddings
 
-- [ ] Phase 21: Embeddings: local model + test embedder (ticket #44)
+- [x] Phase 21: Embeddings: local model + test embedder (ticket #44)
 - [ ] Phase 22: Utterances and topic segments (ticket #45)
 - [ ] Phase 23: Meeting layer (ticket #46)
 - [ ] Phase 24: mnv ingest (ticket #47)
@@ -69,8 +69,8 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 **Plans:** 2 plans
 
-- [ ] [21-01-PLAN.md](phases/21-embeddings/21-01-PLAN.md) — Hash embeddings, the approved project rule, and offline pytest defaults.
-- [ ] [21-02-PLAN.md](phases/21-embeddings/21-02-PLAN.md) — Pinned model loading, backend selection, quality test, and ticket documentation.
+- [x] [21-01-PLAN.md](phases/21-embeddings/21-01-PLAN.md) — Hash embeddings, the approved project rule, and offline pytest defaults.
+- [x] [21-02-PLAN.md](phases/21-embeddings/21-02-PLAN.md) — Pinned model loading, backend selection, quality test, and ticket documentation.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
