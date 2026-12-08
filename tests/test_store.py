@@ -4,10 +4,11 @@ from hashlib import sha256
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from mnv import store
 from mnv.cli import main
-from mnv.embeddings import HashEmbedder
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.ingest import read_transcript
 from mnv.layers import build_meeting_layers
 
@@ -147,3 +148,58 @@ def test_initial_publication_preserves_competing_creator(tmp_path, monkeypatch, 
     assert "already exists" in diagnostic
     assert destination.read_bytes() == b"competing creator"
     assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_unchanged_ingest_does_not_parse_construct_or_write(tmp_path, monkeypatch):
+    store.ingest(PRODUCT_REVIEW, tmp_path, "hash")
+    real_connect = duckdb.connect
+    writes = []
+
+    class ConnectionSpy:
+        def __init__(self, database):
+            self.connection = real_connect(database)
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+        def execute(self, sql, *args):
+            if sql.strip().split()[0].upper() != "SELECT":
+                writes.append(sql)
+            return self.connection.execute(sql, *args)
+
+        def executemany(self, sql, *args):
+            writes.append(sql)
+            return self.connection.executemany(sql, *args)
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("unchanged ingest tried to parse, construct an embedder or build layers")
+
+    monkeypatch.setattr(duckdb, "connect", ConnectionSpy)
+    monkeypatch.setattr(HashEmbedder, "__init__", unexpected_call)
+    monkeypatch.setattr(store, "parse_txt", unexpected_call)
+    monkeypatch.setattr(store, "build_meeting_layers", unexpected_call)
+
+    assert store.ingest(PRODUCT_REVIEW, tmp_path, "hash") == [
+        f"{PRODUCT_REVIEW.stem}: unchanged",
+        f"saved: {tmp_path / store.STORE_FILE}",
+    ]
+    assert writes == []
+
+
+def test_backend_conflict_is_reported_before_model_construction(tmp_path, monkeypatch, capsys):
+    store.ingest(PRODUCT_REVIEW, tmp_path, "hash")
+
+    def unexpected_model_load(*args, **kwargs):
+        pytest.fail("an incompatible store reached model construction")
+
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", unexpected_model_load)
+
+    assert (
+        main(["ingest", str(PRODUCT_REVIEW), "--store", str(tmp_path), "--embedder", "model2vec"])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert HashEmbedder.name in diagnostic
+    assert Model2VecEmbedder.name in diagnostic

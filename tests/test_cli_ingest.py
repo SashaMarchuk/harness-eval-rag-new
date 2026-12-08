@@ -7,6 +7,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRODUCT_REVIEW = DATA_DIR / "2026-11-10-product-review.txt"
 INCIDENT_RETRO = DATA_DIR / "2026-11-17-incident-retro.vtt"
@@ -129,6 +131,42 @@ def snapshot(db_path: Path) -> dict:
             table: conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
             for table in ("store_info", "meetings", "segments", "utterances")
         }
+
+
+def test_ingest_sample_twice_preserves_all_rows(tmp_path):
+    initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    database = tmp_path / "index" / "layers.duckdb"
+    before = snapshot(database)
+
+    repeated = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert repeated.returncode == 0, repeated.stderr
+    assert repeated.stderr == ""
+    assert repeated.stdout.splitlines() == [
+        "2026-11-03-weekly-sync: unchanged",
+        "2026-11-10-product-review: unchanged",
+        "2026-11-17-incident-retro: unchanged",
+        "saved: index/layers.duckdb",
+    ]
+    assert snapshot(database) == before
+
+
+def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
+    initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    database = tmp_path / "index" / "layers.duckdb"
+    before = snapshot(database)
+
+    conflict = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "model2vec")
+
+    assert conflict.returncode == 1, conflict.stderr
+    assert conflict.stdout == ""
+    (diagnostic,) = conflict.stderr.splitlines()
+    assert HashEmbedder.name in diagnostic
+    assert Model2VecEmbedder.name in diagnostic
+    assert "delete the store to rebuild" in diagnostic.lower()
+    assert snapshot(database) == before
 
 
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
