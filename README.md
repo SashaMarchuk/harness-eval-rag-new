@@ -2,11 +2,11 @@
 
 A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time.
 
-No API keys and no network: the index is BM25 over plain text, so results are deterministic.
+BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
 ## Status
 
-Early. The repository has the project skeleton, sample transcripts in `data/` and the requirements. Nothing is built yet.
+Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
 ## Development
 
@@ -16,6 +16,18 @@ Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run pytest
 uv run ruff check .
+```
+
+Ordinary tests and CI use the deterministic `hash` embedder and run offline. The opt-in ranking test reads the pinned weights from the Hugging Face cache and fails if they are missing. To populate the cache once, run the production loader with network access outside pytest:
+
+```bash
+uv run python -c 'from mnv.embeddings import get_embedder; get_embedder("model2vec")'
+```
+
+Then run the ranking test offline using the same cache (keep the same `HF_HOME` if you set it):
+
+```bash
+uv run pytest -m model
 ```
 
 ## Requirements and planning

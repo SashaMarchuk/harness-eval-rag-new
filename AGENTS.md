@@ -10,7 +10,7 @@ Local search over meeting transcripts (Python, BM25, later a small FastAPI page)
 - Lint: `uv run ruff check .`
 
 ## Rules
-- Keep it small and deterministic: no API keys, no network calls, no embeddings.
+- Keep it small and deterministic: no API keys and no paid services. Embeddings come from a local open-source model (model2vec `minishlab/potion-base-8M` at a pinned revision), downloaded once from Hugging Face on first real use. Tests and CI use the deterministic `hash` embedder and never download a model or call the network, except tests marked `model`, which do not run by default.
 - Every change comes with tests. Never skip or weaken a test.
 - Do only what the ticket asks. Put extra ideas in a new ticket.
 - PRs and code comments in English.
