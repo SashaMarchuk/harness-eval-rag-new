@@ -54,7 +54,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 - [x] Phase 21: Embeddings: local model + test embedder (ticket #44)
 - [x] Phase 22: Utterances and topic segments (ticket #45)
 - [ ] Phase 23: Meeting layer (ticket #46)
-- [ ] Phase 24: mnv ingest (ticket #47)
+- [x] Phase 24: mnv ingest (ticket #47)
 - [ ] Phase 25: Search by meaning (ticket #48)
 
 ## Phase Details
@@ -134,6 +134,11 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Requirements**: STO-001, STO-002
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for STO-001, STO-002 in the [store spec](../openspec/changes/add-layered-embeddings/specs/store/spec.md).
+
+**Plans:** 2/2 plans executed
+
+- [x] [24-01-PLAN.md](phases/24-mnv-ingest/24-01-PLAN.md) — Import transcripts into DuckDB and verify atomic folder imports and BM25 compatibility.
+- [x] [24-02-PLAN.md](phases/24-mnv-ingest/24-02-PLAN.md) — Verify repeat imports, meeting replacement, backend selection and offline failures.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md

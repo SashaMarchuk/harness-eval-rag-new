@@ -1,4 +1,4 @@
-"""The mnv command line (IDX-001, SRCH-001, SRCH-002).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).
@@ -37,6 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
     index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
     index_parser.add_argument("folder", type=Path)
+    ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
+    ingest_parser.add_argument("path", type=Path)
+    ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
@@ -57,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "search":
         return _run_search(args)
+    if args.command == "ingest":
+        return _run_ingest(args)
     if args.command == "serve":
         if not args.host:
             serve_parser.error("--host must not be empty")
@@ -64,6 +70,20 @@ def main(argv: list[str] | None = None) -> int:
             serve_parser.error("--port must be between 0 and 65535")
         return _run_serve(args)
     return _run_index(args)
+
+
+def _run_ingest(args: argparse.Namespace) -> int:
+    from mnv.store import StoreError, ingest
+
+    try:
+        lines = ingest(args.path, args.store, args.embedder)
+    except StoreError as exc:
+        message = " ".join(str(exc).splitlines())
+        print(f"mnv: error: {message}", file=sys.stderr)
+        return 1
+
+    print(*lines, sep="\n")
+    return 0
 
 
 def _run_index(args) -> int:
