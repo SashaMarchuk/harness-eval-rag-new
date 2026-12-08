@@ -1,10 +1,10 @@
 """Build linked utterance, topic segment and meeting layers for one transcript."""
 
+import re
 from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
-import re
 
 import numpy as np
 
