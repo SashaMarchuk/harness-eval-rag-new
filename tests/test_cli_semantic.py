@@ -23,7 +23,11 @@ def store(tmp_path, monkeypatch, capsys):
     return tmp_path / "index"
 
 
-def test_batch_job_console(store):
+def test_batch_job_console(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(
+        [MNV, "ingest", str(DATA), "--embedder", "hash"], check=True, capture_output=True
+    )
     result = subprocess.run([MNV, "semantic", *BATCH], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
