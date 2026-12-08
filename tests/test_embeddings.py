@@ -3,8 +3,9 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
-from mnv.embeddings import HashEmbedder
+from mnv.embeddings import HashEmbedder, ModelLoadError, get_embedder
 
 BILLING = "Billing bug: customers were charged twice"
 
@@ -51,3 +52,93 @@ def test_process_repeatability():
 def test_ordinary_environment():
     assert os.environ["MNV_EMBEDDER"] == "hash"
     assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_pinned_model_loader(monkeypatch, tmp_path, explicit):
+    import huggingface_hub
+    from model2vec import StaticModel
+
+    calls = []
+
+    class Encoder:
+        dim = 256
+
+        def encode(self, texts):
+            assert texts == ["the and of", "billing"]
+            rows = np.zeros((2, 256))
+            rows[0, 5] = 3
+            rows[1, 8] = -4
+            return rows
+
+    def snapshot(**kwargs):
+        calls.append(kwargs)
+        return str(tmp_path)
+
+    def load(path, *, force_download):
+        calls.append((path, force_download))
+        return Encoder()
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    monkeypatch.setattr(StaticModel, "from_pretrained", load)
+    if not explicit:
+        monkeypatch.delenv("MNV_EMBEDDER")
+    backend = get_embedder("model2vec" if explicit else None)
+    revision = "bf8b056651a2c21b8d2565580b8569da283cab23"
+    assert calls == [
+        {"repo_id": "minishlab/potion-base-8M", "revision": revision,
+         "allow_patterns": ["config.json", "model.safetensors", "tokenizer.json", "modules.json"]},
+        (str(tmp_path), False),
+    ]
+    assert backend.name == f"model2vec:minishlab/potion-base-8M@{revision}"
+    assert backend.dimension == 256
+    assert backend.embed([]).shape == (0, 256)
+    rows = backend.embed(["", "the and of", "!?!", "billing"])
+    expected = np.zeros((4, 256), dtype=np.float32)
+    expected[1, 5], expected[3, 8] = 1, -1
+    assert rows.dtype == np.float32
+    np.testing.assert_array_equal(rows, expected)
+
+
+def test_backend_selection(monkeypatch):
+    assert isinstance(get_embedder(), HashEmbedder)
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    assert isinstance(get_embedder("hash"), HashEmbedder)
+    with pytest.raises(ValueError, match="Unknown embedder"):
+        get_embedder("")
+    monkeypatch.setenv("MNV_EMBEDDER", "bert")
+    with pytest.raises(ValueError, match="Unknown embedder"):
+        get_embedder()
+
+
+@pytest.mark.parametrize("stage", ["snapshot", "weights"])
+def test_loader_failure(monkeypatch, stage):
+    import huggingface_hub
+    from model2vec import StaticModel
+
+    def fail(*args, **kwargs):
+        raise OSError("detail\nsecond line")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download",
+                        fail if stage == "snapshot" else lambda **kw: "/snapshot")
+    monkeypatch.setattr(StaticModel, "from_pretrained", fail)
+    with pytest.raises(ModelLoadError) as error:
+        get_embedder("model2vec")
+    assert str(error.value).splitlines() == ["Could not load minishlab/potion-base-8M"]
+    assert isinstance(error.value.__cause__, OSError)
+
+
+def test_empty_offline_cache(tmp_path):
+    script = """
+from mnv.embeddings import ModelLoadError, get_embedder
+try:
+    get_embedder("model2vec")
+except ModelLoadError as exc:
+    print(exc)
+else:
+    raise AssertionError("Loaded model from an empty cache")
+"""
+    env = {**os.environ, "HF_HOME": str(tmp_path), "HF_HUB_CACHE": str(tmp_path / "hub"),
+           "HUGGINGFACE_HUB_CACHE": str(tmp_path / "hub"), "HF_HUB_OFFLINE": "1"}
+    output = subprocess.check_output([sys.executable, "-c", script], text=True, env=env)
+    assert output.splitlines() == ["Could not load minishlab/potion-base-8M"]
