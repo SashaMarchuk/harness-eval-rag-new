@@ -3,15 +3,15 @@ gsd_state_version: "1.0"
 milestone: v4.0
 milestone_name: Layered embeddings
 current_phase: 21
-current_phase_name: Layered embeddings
+current_phase_name: "Embeddings: local model + test embedder"
 status: planning
-stopped_at: Milestone v4.0 initialized
-last_updated: "2026-12-08T20:58:37.826Z"
+stopped_at: Milestone v4.0 ticket phases ready
+last_updated: "2026-12-08T21:01:42.047Z"
 last_activity: 2026-12-09
 last_activity_desc: Milestone v4.0 started
-state_head: 81612bf9cdb5a221abaeb711decb03e4f7136d65
+state_head: fed091ceb613031f10011d70cc4f4b4af2b941d1
 progress:
-  total_phases: 1
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -22,7 +22,7 @@ progress:
 
 ## Current Position
 
-Phase: 21 of 21 (Layered embeddings)
+Phase: 21 of 25 (Embeddings: local model + test embedder)
 Plan: —
 Status: Ready to plan
 Last activity: 2026-12-09 — Milestone v4.0 started
@@ -112,8 +112,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-08T20:58:37.809Z
-**Stopped at:** Milestone v4.0 initialized
+**Last session:** 2026-12-08T21:01:42.024Z
+**Stopped at:** Milestone v4.0 ticket phases ready
 **Resume file:** None
 
 ## Operator Next Steps

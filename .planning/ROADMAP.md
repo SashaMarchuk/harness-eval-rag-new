@@ -10,7 +10,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 - ✅ **v2.0 Web page and API** — Phases 12-19 (shipped 2026-12-06) — [archive](milestones/v2.0-ROADMAP.md)
 - ✅ **v3.0 Search result limit** — Phase 20 (shipped 2026-12-06) — [archive](milestones/v3.0-ROADMAP.md)
 
-- 🚧 **v4.0 Layered embeddings** — Phase 21 (active)
+- 🚧 **v4.0 Layered embeddings** — Phases 21–25 (active)
 
 ## Phases
 
@@ -51,20 +51,93 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 ### v4.0 Layered embeddings
 
-- [ ] Phase 21: Layered embeddings (ticket #42)
+- [ ] Phase 21: Embeddings: local model + test embedder (ticket #44)
+- [ ] Phase 22: Utterances and topic segments (ticket #45)
+- [ ] Phase 23: Meeting layer (ticket #46)
+- [ ] Phase 24: mnv ingest (ticket #47)
+- [ ] Phase 25: Search by meaning (ticket #48)
 
 ## Phase Details
 
-### Phase 21: Layered embeddings
+### Phase 21: Embeddings: local model + test embedder (ticket #44)
 
-**Goal:** Deliver the [OpenSpec change](../openspec/changes/add-layered-embeddings/proposal.md).
+**Goal:** Deliver the scope of [ticket #44](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/44).
 **Depends on:** Phase 20
-**Requirements**: EMB-001, EMB-002, LAY-001, LAY-002, LAY-003, SEM-001, STO-001, STO-002
+**Requirements**: EMB-001, EMB-002
 **Success Criteria** (what must be TRUE):
-  1. Verify the scenarios for EMB-001 and EMB-002 in the [embeddings spec](../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md).
-  2. Verify the scenarios for LAY-001, LAY-002, and LAY-003 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
-  3. Verify the scenarios for STO-001 and STO-002 in the [store spec](../openspec/changes/add-layered-embeddings/specs/store/spec.md).
-  4. Verify the scenarios for SEM-001 in the [semantic search spec](../openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md).
+  1. Verify the scenarios for EMB-001, EMB-002 in the [embeddings spec](../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-layered-embeddings/proposal.md
+- openspec/changes/add-layered-embeddings/design.md
+- openspec/changes/add-layered-embeddings/tasks.md
+- openspec/changes/add-layered-embeddings/specs/embeddings/spec.md
+- openspec/changes/add-layered-embeddings/specs/layers/spec.md
+- openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md
+- openspec/changes/add-layered-embeddings/specs/store/spec.md
+</canonical_refs>
+
+### Phase 22: Utterances and topic segments (ticket #45)
+
+**Goal:** Deliver the scope of [ticket #45](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/45).
+**Depends on:** Phase 21
+**Requirements**: LAY-001, LAY-002
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for LAY-001, LAY-002 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-layered-embeddings/proposal.md
+- openspec/changes/add-layered-embeddings/design.md
+- openspec/changes/add-layered-embeddings/tasks.md
+- openspec/changes/add-layered-embeddings/specs/embeddings/spec.md
+- openspec/changes/add-layered-embeddings/specs/layers/spec.md
+- openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md
+- openspec/changes/add-layered-embeddings/specs/store/spec.md
+</canonical_refs>
+
+### Phase 23: Meeting layer (ticket #46)
+
+**Goal:** Deliver the scope of [ticket #46](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/46).
+**Depends on:** Phase 22
+**Requirements**: LAY-003
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for LAY-003 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-layered-embeddings/proposal.md
+- openspec/changes/add-layered-embeddings/design.md
+- openspec/changes/add-layered-embeddings/tasks.md
+- openspec/changes/add-layered-embeddings/specs/embeddings/spec.md
+- openspec/changes/add-layered-embeddings/specs/layers/spec.md
+- openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md
+- openspec/changes/add-layered-embeddings/specs/store/spec.md
+</canonical_refs>
+
+### Phase 24: mnv ingest (ticket #47)
+
+**Goal:** Deliver the scope of [ticket #47](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/47).
+**Depends on:** Phase 21, Phase 22, Phase 23
+**Requirements**: STO-001, STO-002
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for STO-001, STO-002 in the [store spec](../openspec/changes/add-layered-embeddings/specs/store/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-layered-embeddings/proposal.md
+- openspec/changes/add-layered-embeddings/design.md
+- openspec/changes/add-layered-embeddings/tasks.md
+- openspec/changes/add-layered-embeddings/specs/embeddings/spec.md
+- openspec/changes/add-layered-embeddings/specs/layers/spec.md
+- openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md
+- openspec/changes/add-layered-embeddings/specs/store/spec.md
+</canonical_refs>
+
+### Phase 25: Search by meaning (ticket #48)
+
+**Goal:** Deliver the scope of [ticket #48](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/48).
+**Depends on:** Phase 24
+**Requirements**: SEM-001
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for SEM-001 in the [semantic-search spec](../openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md).
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
