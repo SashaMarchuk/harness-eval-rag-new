@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from mnv.embeddings import get_embedder
-from mnv.ingest import Transcript, Utterance, read_transcript
+from mnv.ingest import Transcript, Utterance, parse_txt, read_transcript
 from mnv.layers import build_meeting_layers
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -104,3 +104,42 @@ def test_summary_prefers_earlier_turns_across_tied_topics():
     transcript = Transcript(None, [Utterance("Mo", i, text) for i, text in enumerate(texts)])
     _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
     assert meeting.summary == " ".join(texts[:3])
+
+
+def test_summary_four_way_hash_tie():
+    groups = [
+        "morning everyone three items today onboarding flow billing bug q4",
+        "hiring plan new welcome email went out friday open rate",
+        "41 percent far good any complaints about verification link two",
+        "users said expired fast valid 15 now suggest 24 hours",
+    ]
+    counts = [5, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    texts = [
+        " ".join(word for word, count in zip(group.split(), counts, strict=True)
+                 for _ in range(count))
+        for group in groups
+    ]
+    transcript = parse_txt("\n".join(f"[00:00:0{i}] Anna: {text}" for i, text in enumerate(texts)))
+    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    assert meeting.summary == " ".join(texts[:3])
+
+
+@pytest.mark.parametrize(
+    ("vectors", "expected"),
+    [
+        ([[1, 0], [1, 0], [1, 0], [1, 2**-149]], "first second fourth"),
+        ([[1, 0], [0, 1], [-1, 0], [0, -1]], "first second third"),
+    ],
+    ids=["subnormal-breaks-cutoff-tie", "opposite-vectors-cancel"],
+)
+def test_summary_float32_scores(vectors, expected):
+    texts = ["first", "second", "third", "fourth"]
+    transcript = Transcript(None, [Utterance("Mo", i, text) for i, text in enumerate(texts)])
+    backend = Mock(spec=get_embedder("hash"))
+    backend.embed.side_effect = [
+        np.array(vectors, dtype=np.float32),
+        np.zeros((1, 2), dtype=np.float32),
+        np.zeros((1, 2), dtype=np.float32),
+    ]
+    _, _, meeting = build_meeting_layers("sync", transcript, backend)
+    assert meeting.summary == expected

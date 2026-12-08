@@ -5,6 +5,7 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
+from math import ldexp
 
 import numpy as np
 
@@ -142,11 +143,13 @@ def _meeting_date(meeting_id: str) -> str | None:
 
 
 def _extractive_summary(items: list[UtteranceItem]) -> str:
-    vectors = np.stack([item.embedding for item in items])
-    # The sum ranks exactly like the unit mean. Omitting the shared scale
-    # avoids introducing rounding differences between tied scores.
-    scores = vectors @ vectors.sum(axis=0, dtype=np.float64)
-    selected = np.argsort(-scores, kind="stable")[:3]
+    # Every finite float32 is an integer multiple of 2**-149. In these units
+    # Python integer sums and dot products are exact, even for subnormals.
+    vectors = [[int(ldexp(x, 149)) for x in item.embedding] for item in items]
+    total = list(map(sum, zip(*vectors, strict=True)))
+    # Normalizing a nonzero total scales all scores equally. A zero total ties all turns.
+    scores = [sum(x * y for x, y in zip(vector, total, strict=True)) for vector in vectors]
+    selected = sorted(range(len(items)), key=scores.__getitem__, reverse=True)[:3]
     return " ".join(items[i].text for i in sorted(selected))
 
 
