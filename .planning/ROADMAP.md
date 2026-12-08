@@ -90,6 +90,10 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for LAY-001, LAY-002 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
 
+**Plans:** 1 plan
+
+- [ ] [22-01-PLAN.md](phases/22-utterances-and-topic-segments/22-01-PLAN.md) — Build and test linked utterance and topic-segment records with both embedding backends.
+
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
 - openspec/changes/add-layered-embeddings/design.md
