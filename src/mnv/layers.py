@@ -76,7 +76,7 @@ def build_layers(
     kept = (u for u in transcript.utterances if u.text.strip())
     rows = sorted(enumerate(kept, 1), key=lambda row: row[1].start_seconds)
     if not rows:
-        return [], []
+        raise ValueError(f"Transcript {meeting_id!r} has no nonblank utterances")
 
     vectors = embedder.embed([u.text for _, u in rows])
     cuts = _boundaries(_gap_scores(vectors)) if len(rows) >= 6 else [0, len(rows)]

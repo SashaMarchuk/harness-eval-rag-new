@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -48,21 +49,30 @@ def test_short_transcript_layers(tmp_path):
     assert_records(path.stem, transcript, backend, items, segments)
 
 
+@pytest.mark.parametrize("texts", [[], [" ", "\t"]], ids=["empty", "whitespace-only"])
+def test_no_kept_utterances_rejected_before_embedding(texts):
+    transcript = Transcript(None, [Utterance("Mo", i, t) for i, t in enumerate(texts)])
+    backend = Mock(spec=get_embedder("hash"))
+    with pytest.raises(ValueError, match="no nonblank utterances"):
+        build_layers("m", transcript, backend)
+    backend.embed.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "texts",
     [
-        [],
-        [" ", "\t"],
         ["the"],
         [" hi ", "   ", "the"],
+        ["red", "blue", "cyan"],
+        ["red", "blue", "cyan", "price"],
         ["red", "blue", "cyan", "price", "refund"],
     ],
 )
 def test_filter_and_short_meetings(texts):
-    transcript = Transcript(None, [Utterance("Mo", i, t) for i, t in enumerate(texts)])
+    transcript = Transcript(None, [Utterance("Mo", 7 + 3 * i, t) for i, t in enumerate(texts)])
     backend = get_embedder("hash")
     items, segments = build_layers("m", transcript, backend)
-    assert len(segments) == int(any(t.strip() for t in texts))
+    assert len(segments) == 1
     assert_records("m", transcript, backend, items, segments)
 
 
