@@ -135,6 +135,11 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for STO-001, STO-002 in the [store spec](../openspec/changes/add-layered-embeddings/specs/store/spec.md).
 
+**Plans:** 2 plans
+
+- [ ] [24-01-PLAN.md](phases/24-mnv-ingest/24-01-PLAN.md) — Import transcripts into DuckDB and verify atomic folder imports and BM25 compatibility.
+- [ ] [24-02-PLAN.md](phases/24-mnv-ingest/24-02-PLAN.md) — Verify repeat imports, meeting replacement, backend selection and offline failures.
+
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
 - openspec/changes/add-layered-embeddings/design.md
