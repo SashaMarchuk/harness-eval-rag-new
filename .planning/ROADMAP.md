@@ -113,6 +113,10 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for LAY-003 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
 
+**Plans:** 1 plan
+
+- [x] [23-01-PLAN.md](phases/23-meeting-layer/23-01-PLAN.md) — Build the meeting record and verify its metadata, summary, child links and embedding.
+
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
 - openspec/changes/add-layered-embeddings/design.md

@@ -1,8 +1,11 @@
-"""Build linked utterance and topic segment layers for one transcript."""
+"""Build linked utterance, topic segment and meeting layers for one transcript."""
 
+import re
 from bisect import bisect_left
 from dataclasses import dataclass
+from datetime import date
 from itertools import pairwise
+from math import ldexp
 
 import numpy as np
 
@@ -32,6 +35,18 @@ class SegmentItem:
     speakers: list[str]
     utterance_ids: list[str]
     text: str
+    embedding: np.ndarray
+
+
+@dataclass(frozen=True)
+class MeetingItem:
+    meeting_id: str
+    title: str
+    date: str | None
+    participants: list[str]
+    duration_seconds: int
+    summary: str
+    segment_ids: list[str]
     embedding: np.ndarray
 
 
@@ -115,3 +130,44 @@ def build_layers(
             )
         )
     return items, segments
+
+
+def _meeting_date(meeting_id: str) -> str | None:
+    prefix = meeting_id[:10]
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", prefix):
+        try:
+            return date.fromisoformat(prefix).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def _extractive_summary(items: list[UtteranceItem]) -> str:
+    # Every finite float32 is an integer multiple of 2**-149. In these units
+    # Python integer sums and dot products are exact, even for subnormals.
+    vectors = [[int(ldexp(x, 149)) for x in item.embedding] for item in items]
+    total = list(map(sum, zip(*vectors, strict=True)))
+    # Normalizing a nonzero total scales all scores equally. A zero total ties all turns.
+    scores = [sum(x * y for x, y in zip(vector, total, strict=True)) for vector in vectors]
+    selected = sorted(range(len(items)), key=scores.__getitem__, reverse=True)[:3]
+    return " ".join(items[i].text for i in sorted(selected))
+
+
+def build_meeting_layers(
+    meeting_id: str, transcript: Transcript, embedder: HashEmbedder | Model2VecEmbedder
+) -> tuple[list[UtteranceItem], list[SegmentItem], MeetingItem]:
+    """Build all three linked layers for a single transcript."""
+    items, segments = build_layers(meeting_id, transcript, embedder)
+    title = transcript.title or meeting_id
+    summary = _extractive_summary(items)
+    meeting = MeetingItem(
+        meeting_id=meeting_id,
+        title=title,
+        date=_meeting_date(meeting_id),
+        participants=list(dict.fromkeys(item.speaker for item in items)),
+        duration_seconds=items[-1].start_seconds,
+        summary=summary,
+        segment_ids=[segment.segment_id for segment in segments],
+        embedding=embedder.embed([f"{title}. {summary}"])[0],
+    )
+    return items, segments, meeting
