@@ -38,4 +38,4 @@ The scenario names below refer to the [SEM-001 delta spec](../../../openspec/cha
 | Phase research | Task 01 owns read-only access and persisted identity lookup. Task 02 owns projections and ranking. Task 03 checks input validation and display boundaries. |
 | Phase context | This phase has no CONTEXT.md or separately locked decisions. |
 
-All checks are pending execution.
+The [verification report](25-VERIFICATION.md) records the passing results for all six scenarios and both repository checks.
