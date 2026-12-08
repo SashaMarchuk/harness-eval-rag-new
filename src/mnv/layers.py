@@ -1,8 +1,10 @@
-"""Build linked utterance and topic segment layers for one transcript."""
+"""Build linked utterance, topic segment and meeting layers for one transcript."""
 
 from bisect import bisect_left
 from dataclasses import dataclass
+from datetime import date
 from itertools import pairwise
+import re
 
 import numpy as np
 
@@ -32,6 +34,18 @@ class SegmentItem:
     speakers: list[str]
     utterance_ids: list[str]
     text: str
+    embedding: np.ndarray
+
+
+@dataclass(frozen=True)
+class MeetingItem:
+    meeting_id: str
+    title: str
+    date: str | None
+    participants: list[str]
+    duration_seconds: int
+    summary: str
+    segment_ids: list[str]
     embedding: np.ndarray
 
 
@@ -115,3 +129,44 @@ def build_layers(
             )
         )
     return items, segments
+
+
+def _meeting_date(meeting_id: str) -> str | None:
+    prefix = meeting_id[:10]
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", prefix):
+        try:
+            return date.fromisoformat(prefix).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def _extractive_summary(items: list[UtteranceItem]) -> str:
+    vectors = np.stack([item.embedding for item in items])
+    centroid = vectors.mean(axis=0, dtype=np.float64)
+    norm = np.linalg.norm(centroid)
+    if norm:
+        centroid /= norm
+    scores = vectors @ centroid
+    selected = np.argsort(-scores, kind="stable")[:3]
+    return " ".join(items[i].text for i in sorted(selected))
+
+
+def build_meeting_layers(
+    meeting_id: str, transcript: Transcript, embedder: HashEmbedder | Model2VecEmbedder
+) -> tuple[list[UtteranceItem], list[SegmentItem], MeetingItem]:
+    """Build all three linked layers for a single transcript."""
+    items, segments = build_layers(meeting_id, transcript, embedder)
+    title = transcript.title or meeting_id
+    summary = _extractive_summary(items)
+    meeting = MeetingItem(
+        meeting_id=meeting_id,
+        title=title,
+        date=_meeting_date(meeting_id),
+        participants=list(dict.fromkeys(item.speaker for item in items)),
+        duration_seconds=items[-1].start_seconds,
+        summary=summary,
+        segment_ids=[segment.segment_id for segment in segments],
+        embedding=embedder.embed([f"{title}. {summary}"])[0],
+    )
+    return items, segments, meeting
