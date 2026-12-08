@@ -21,7 +21,7 @@ re_verification:
 
 ## Acceptance evidence
 
-The scenario names below refer to the [layers delta](../../../../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
+The scenario names below refer to the [layers delta](../../../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
 
 | Scenario | Verdict | Observed evidence |
 |---|---|---|

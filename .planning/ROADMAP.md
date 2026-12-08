@@ -52,7 +52,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 ### v4.0 Layered embeddings
 
 - [x] Phase 21: Embeddings: local model + test embedder (ticket #44)
-- [ ] Phase 22: Utterances and topic segments (ticket #45)
+- [x] Phase 22: Utterances and topic segments (ticket #45)
 - [ ] Phase 23: Meeting layer (ticket #46)
 - [ ] Phase 24: mnv ingest (ticket #47)
 - [ ] Phase 25: Search by meaning (ticket #48)
@@ -90,9 +90,10 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for LAY-001, LAY-002 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
 
-**Plans:** 1 plan
+**Plans:** 2 plans
 
-- [ ] [22-01-PLAN.md](phases/22-utterances-and-topic-segments/22-01-PLAN.md) — Build and test linked utterance and topic-segment records with both embedding backends.
+- [x] [22-01-PLAN.md](phases/22-utterances-and-topic-segments/22-01-PLAN.md) — Build and test linked utterance and topic-segment records with both embedding backends.
+- [x] [22-02-PLAN.md](phases/22-utterances-and-topic-segments/22-02-PLAN.md) — Reject transcripts with no retained utterances and verify short meetings.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
