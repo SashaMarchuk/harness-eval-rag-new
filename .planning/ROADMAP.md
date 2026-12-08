@@ -115,7 +115,7 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 **Plans:** 1 plan
 
-- [ ] [23-01-PLAN.md](phases/23-meeting-layer/23-01-PLAN.md) — Build the meeting record and verify its metadata, summary, child links and embedding.
+- [x] [23-01-PLAN.md](phases/23-meeting-layer/23-01-PLAN.md) — Build the meeting record and verify its metadata, summary, child links and embedding.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
