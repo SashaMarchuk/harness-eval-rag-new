@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -7,6 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from mnv.cli import main
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -15,8 +17,12 @@ INCIDENT_RETRO = DATA_DIR / "2026-11-17-incident-retro.vtt"
 MNV = Path(sys.executable).with_name("mnv")
 
 
-def run_mnv(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(MNV), *args], cwd=cwd, capture_output=True, text=True, check=False)
+def run_mnv(
+    cwd: Path, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(MNV), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+    )
 
 
 def test_console_script_ingests_product_review(tmp_path):
@@ -269,3 +275,72 @@ def test_existing_store_rejects_incompatible_vector_dimension(tmp_path):
     (diagnostic,) = result.stderr.splitlines()
     assert diagnostic.startswith("mnv: error: ")
     assert snapshot(database) == before
+
+
+@pytest.mark.parametrize(
+    ("environment", "option", "exit_code"),
+    [
+        pytest.param("hash", None, 0, id="environment-hash"),
+        pytest.param("model2vec", "hash", 0, id="explicit-hash-override"),
+        pytest.param("hash", "model2vec", 1, id="explicit-model2vec-override"),
+        pytest.param(None, None, 1, id="default-model2vec"),
+        pytest.param("hash", "bert", 2, id="invalid-option"),
+    ],
+)
+def test_installed_ingest_selects_embedder_offline(tmp_path, environment, option, exit_code):
+    cache = tmp_path / "empty-cache"
+    cache.mkdir()
+    env = {
+        **os.environ,
+        "HF_HUB_OFFLINE": "1",
+        "HF_HOME": str(cache),
+        "HF_HUB_CACHE": str(cache),
+        "HUGGINGFACE_HUB_CACHE": str(cache),
+    }
+    if environment is None:
+        env.pop("MNV_EMBEDDER", None)
+    else:
+        env["MNV_EMBEDDER"] = environment
+    options = ["--embedder", option] if option is not None else []
+
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), *options, env=env)
+
+    database = tmp_path / "index" / "layers.duckdb"
+    assert result.returncode == exit_code, result.stderr
+    if exit_code == 0:
+        assert result.stderr == ""
+        with duckdb.connect(str(database), read_only=True) as conn:
+            identity = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone()
+            assert identity == ("hash-256-v1",)
+    else:
+        assert result.stdout == ""
+        assert not database.exists()
+        if exit_code == 1:
+            (diagnostic,) = result.stderr.splitlines()
+            assert diagnostic == "mnv: error: Could not load minishlab/potion-base-8M"
+        else:
+            assert "usage: mnv ingest" in result.stderr
+            assert "invalid choice: 'bert'" in result.stderr
+
+
+def test_ingest_defaults_to_pinned_snapshot_at_loader(tmp_path, monkeypatch, capsys):
+    import huggingface_hub
+
+    calls = []
+
+    def unavailable_snapshot(*, repo_id, revision, **kwargs):
+        calls.append((repo_id, revision))
+        raise OSError("snapshot is unavailable")
+
+    monkeypatch.delenv("MNV_EMBEDDER")
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", unavailable_snapshot)
+
+    assert main(["ingest", str(PRODUCT_REVIEW), "--store", str(tmp_path)]) == 1
+
+    assert calls == [
+        ("minishlab/potion-base-8M", "bf8b056651a2c21b8d2565580b8569da283cab23")
+    ]
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == ["mnv: error: Could not load minishlab/potion-base-8M"]
+    assert list(tmp_path.iterdir()) == []
