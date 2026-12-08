@@ -173,8 +173,10 @@ def test_unusable_store(store, capsys, bad_schema):
 
 def test_transcript_control_characters(store, capsys):
     with duckdb.connect(str(store / STORE_FILE)) as conn:
-        conn.execute("UPDATE meetings SET title = ?, summary = ?", ["one\ttwo", "a\nb\x1bc"])
+        conn.execute(
+            "UPDATE meetings SET title = ?, summary = ?", ["one\ttwo\u2028three", "a\nb\x1bc\u2029d"]
+        )
     assert main(["semantic", "billing", "--layer", "meeting"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 3
-    assert all(line.split("\t")[5:] == ["one two", "a b c"] for line in lines)
+    assert all(line.split("\t")[5:] == ["one two three", "a b c d"] for line in lines)

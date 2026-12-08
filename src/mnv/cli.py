@@ -137,15 +137,19 @@ def _run_semantic(args: argparse.Namespace) -> int:
     except (StoreError, duckdb.Error) as exc:
         print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
         return 1
+
+    def field(value: str) -> str:
+        return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
+
     for rank, hit in enumerate(hits, 1):
         print(
             rank,
             hit.layer,
-            strip_control_chars(hit.item_id),
+            field(hit.item_id),
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
-            strip_control_chars(hit.label),
-            strip_control_chars(hit.text[:160]),
+            field(hit.label),
+            field(hit.text[:160]),
             sep="\t",
         )
     return 0
