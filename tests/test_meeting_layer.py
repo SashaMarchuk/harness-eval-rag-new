@@ -94,3 +94,13 @@ def test_empty_transcript_rejected_before_embedding(texts):
     with pytest.raises(ValueError, match="no nonblank utterances"):
         build_meeting_layers("sync", transcript, backend)
     backend.embed.assert_not_called()
+
+
+def test_summary_prefers_earlier_turns_across_tied_topics():
+    texts = [
+        "turn3 topic3", "turn5 topic0", "turn4 topic2", "turn0 topic0",
+        "turn2 topic3", "turn1 topic2", "turn6 topic1",
+    ]
+    transcript = Transcript(None, [Utterance("Mo", i, text) for i, text in enumerate(texts)])
+    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    assert meeting.summary == " ".join(texts[:3])

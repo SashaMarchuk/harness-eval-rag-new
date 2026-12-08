@@ -143,11 +143,9 @@ def _meeting_date(meeting_id: str) -> str | None:
 
 def _extractive_summary(items: list[UtteranceItem]) -> str:
     vectors = np.stack([item.embedding for item in items])
-    centroid = vectors.mean(axis=0, dtype=np.float64)
-    norm = np.linalg.norm(centroid)
-    if norm:
-        centroid /= norm
-    scores = vectors @ centroid
+    # The sum ranks exactly like the unit mean. Omitting the shared scale
+    # avoids introducing rounding differences between tied scores.
+    scores = vectors @ vectors.sum(axis=0, dtype=np.float64)
     selected = np.argsort(-scores, kind="stable")[:3]
     return " ".join(items[i].text for i in sorted(selected))
 
