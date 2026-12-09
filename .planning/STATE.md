@@ -4,28 +4,28 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 30
 current_phase_name: Search and open context (ticket 61, MCP-005, MCP-006)
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T15:24:01.940Z"
+status: Phase 30 execution complete, ready for code review
+stopped_at: Phase 30 execution complete
+last_updated: "2026-12-09T15:41:58.022621+00:00"
 last_activity: 2026-12-09
-last_activity_desc: Phase 30 planning complete
-state_head: 0ee60a66e374d4b05d87b7e9237ad5a544b2f89f
+last_activity_desc: Phase 30 implementation and repository gates passed
+state_head: 77ee39567db97b02f051c6dc2c4434ec79edf6df
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 5
-  completed_plans: 1
-  percent: 20
+  completed_plans: 4
+  percent: 80
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 30 (Search and open context (ticket 61, MCP-005, MCP-006)) — READY TO EXECUTE
-Plan: —
-Status: Awaiting implementation tickets
-Last activity: 2026-12-09 — Phase 30 planning complete
+Phase: 30 (Search and open context (ticket 61, MCP-005, MCP-006))
+Plans: 30-01, 30-02 and 30-03 executed
+Status: Phase 30 execution complete, ready for code review
+Last activity: 2026-12-09 — Phase 30 implementation and repository gates passed
 
 
 ## Accumulated Context
@@ -84,7 +84,7 @@ Last activity: 2026-12-09 — Phase 30 planning complete
 - Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
 
 ### Blockers/Concerns
-- Phase 27 requires the production search and fetch handlers from ticket 61. The acceptance tests are committed in tests/test_mcp_server.py.
+- Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
 
 ## Deferred Items
 
@@ -121,10 +121,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 30 execution complete
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Map the filed tickets to GSD phases before starting the harness run.
+- Route ticket 61 to code review and send its handler commits to the ticket 58 retry.

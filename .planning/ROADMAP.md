@@ -96,8 +96,8 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 30-01-PLAN.md — Reuse CLI ranking for filtered search results.
-- [ ] 30-02-PLAN.md — Open stored items and follow their ordered links.
+- [x] 30-01-PLAN.md — Reuse CLI ranking for filtered search results.
+- [x] 30-02-PLAN.md — Open stored items and follow their ordered links.
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.
+**Wave 2**
+- [x] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.
