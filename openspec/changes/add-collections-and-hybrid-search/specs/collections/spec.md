@@ -36,7 +36,7 @@ When the `classify` role is on, a file that no rule decides SHALL be scored with
 - **THEN** it is held and `mnv review` shows both scores
 
 ### Requirement: COL-003 Review and the privacy gate
-`mnv review` SHALL list held files with source, name, date, reason and scores, and `mnv review <key> --collection NAME|--exclude` SHALL record a person's decision, which SHALL win over rules and scores on every later sync. Held and excluded files SHALL NOT be embedded, stored in a collection, or sent to any provider except the `classify` pre-score. `mnv route --dry-run` SHALL print each decision and its rule without changing anything.
+`mnv review` SHALL list held files with source, name, date, reason and scores, and `mnv review <key> --collection NAME|--exclude` SHALL record a person's decision, which SHALL win over rules and scores on every later build. Held and excluded files SHALL NOT be embedded, stored in a collection, or sent to any provider except the `classify` pre-score. `mnv route --dry-run` SHALL print each decision and its rule without changing anything.
 
 #### Scenario: A person decides
 - **GIVEN** a held file

@@ -1,7 +1,17 @@
 ## ADDED Requirements
 
 ### Requirement: ENR-001 Enrich command
-`mnv enrich [--collection NAME] [--meeting ID] [--dry-run]` SHALL, with the `summarize` role on, process each primary meeting whose enrichment input changed: one `summarize` call per segment, then one call per meeting over the segment results. `--dry-run` SHALL print the planned calls and input tokens and change nothing. A failing meeting SHALL NOT stop the others and SHALL make the exit code 1.
+`mnv enrich [--collection NAME] [--meeting ID] [--dry-run] [--prune]` SHALL, with the `summarize` role on, process each primary meeting whose enrichment input changed: one `summarize` call per segment, then one call per meeting over the segment results. `--dry-run` SHALL print the planned calls and input tokens and change nothing. It SHALL take the build lock and write stores as COL-006 states. A failing meeting SHALL NOT stop the others and SHALL make the exit code 1.
+
+#### Scenario: Role off
+- **GIVEN** the `summarize` role is `off`
+- **WHEN** the user runs `mnv enrich`
+- **THEN** one error line names `summarize` and `mnv enrich`, and the exit code is 1
+
+#### Scenario: During a build
+- **GIVEN** a running `mnv build`
+- **WHEN** `mnv enrich` starts
+- **THEN** it prints one line saying a build is running and exits 1, changing nothing
 
 #### Scenario: Prompt lines
 - **WHEN** a segment prompt is built
@@ -57,7 +67,7 @@ An item SHALL be dropped and counted in the run report when its range is missing
 - **THEN** 3 items are stored, 3 are dropped, and the report gives each dropped item's reason
 
 ### Requirement: ENR-005 Cache and limits
-Results SHALL be cached in `<data_dir>/enrich-cache/` by the SHA-256 of the input text, prompt version, schema version and model id, and reused without a call. A meeting SHALL start only when its planned calls and input tokens fit what remains of `enrich.max_calls` and `enrich.max_tokens` for the run. A limit error (HTTP 429 after the last retry, HTTP 402, or a `command` exit code 75) SHALL stop the run, keeping finished meetings. A later run SHALL continue with the rest.
+Results SHALL be cached in `<data_dir>/enrich-cache/` by the SHA-256 of the input text, prompt version, schema version and model id, and reused without a call. A meeting SHALL start only when its planned calls and input tokens fit what remains of `enrich.max_calls` and `enrich.max_tokens` (default unlimited) for the run. A limit error (HTTP 429 after the last retry, HTTP 402, or a `command` exit code 75) SHALL stop the run, keeping finished meetings. A later run SHALL continue with the rest.
 
 #### Scenario: Nothing changed
 - **GIVEN** an enriched collection
@@ -72,7 +82,7 @@ Results SHALL be cached in `<data_dir>/enrich-cache/` by the SHA-256 of the inpu
 #### Scenario: Pruning
 - **GIVEN** a cache entry whose input text belongs to no stored meeting
 - **WHEN** `mnv enrich --prune` runs
-- **THEN** that entry is deleted and the others stay
+- **THEN** that entry is deleted, the others stay, and no provider call is made
 
 #### Scenario: A usage limit
 - **GIVEN** a fake command that exits with code 75 on its second meeting

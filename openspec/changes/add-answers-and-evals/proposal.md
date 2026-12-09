@@ -9,7 +9,7 @@ People also want direct answers, not only search hits, and every claim must poin
 
 ## Impact
 - New modules and tests. No new dependency.
-- `POST /api/ask` is served by `mnv server` (milestone 8) with the same keys, limits and audit.
+- `POST /api/ask` is added to `mnv server` (milestone 8) with the same keys and audit (MCP-010 and ACC-003 modified).
 - README: answer mode, the support check and its language limits, how a team writes gold files (with `mnv show` positions) and compares two configurations.
 
 ## Non-goals

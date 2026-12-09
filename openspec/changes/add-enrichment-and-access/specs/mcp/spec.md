@@ -62,7 +62,7 @@ The system SHALL provide `mnv mcp [--store DIR | --index-dir DIR]` (default `--i
 - **THEN** each succeeds, and at least one ranks by meaning with `embed()`
 
 ### Requirement: MCP-008 Search tool
-`search(query, collections?, types?, speaker?, date_from?, date_to?, limit=10, cursor?, response_format="concise")` SHALL return hits ranked as SEM-003 over the caller's readable collections, at most `limits.max_results` per page, each with its citation fields and the text in a field `untrusted_text`, and a `next_cursor` when more hits exist. Errors SHALL say how to correct the call.
+`search(query, collections?, types? (default `["window"]`), speaker?, date_from?, date_to?, limit=10, cursor?, response_format="concise")` SHALL return hits ranked as SEM-003 over the caller's readable collections, at most `limits.max_results` per page, each with its citation fields and the text in a field `untrusted_text`, and a `next_cursor` when more hits exist. Errors SHALL say how to correct the call.
 
 #### Scenario: Hit fields
 - **WHEN** a hit is returned
@@ -96,7 +96,7 @@ The system SHALL provide `mnv mcp [--store DIR | --index-dir DIR]` (default `--i
 - **THEN** both errors have the same text
 
 ### Requirement: MCP-010 Shared HTTP server
-`mnv server [--host 127.0.0.1] [--port 8765]` SHALL serve MCP over Streamable HTTP at `/mcp` and the answer endpoint of ANS-001, offering `describe`, `search` and `get` only. Each request SHALL carry `Authorization: Bearer <key>`; a key in the URL SHALL be refused. A bad key SHALL get HTTP 401 with `WWW-Authenticate: Bearer`. Requests whose `Host` is not in `server.allowed_hosts`, or that carry an `Origin` not in `server.allowed_origins`, SHALL be refused with HTTP 403.
+`mnv server [--host 127.0.0.1] [--port 8765]` SHALL serve MCP over Streamable HTTP at `/mcp`, offering `describe`, `search` and `get` only. Each request SHALL carry `Authorization: Bearer <key>`; a key in the URL SHALL be refused. A bad key SHALL get HTTP 401 with `WWW-Authenticate: Bearer`. Requests whose `Host` is not in `server.allowed_hosts`, or that carry an `Origin` not in `server.allowed_origins`, SHALL be refused with HTTP 403.
 
 #### Scenario: No key
 - **GIVEN** a server app tested in-process

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: CFG-001 Configuration file
-The system SHALL read its configuration from `--config FILE`, else the file named by `MNV_CONFIG`, else `mnv.yaml` in the working directory, else built-in defaults. A scalar at path `a.b.c` SHALL be overridable by the environment variable `MNV_A__B__C`, parsed as a YAML scalar, which wins over the file. An unknown key SHALL be an error that names the key.
+The system SHALL read its configuration from `--config FILE`, else the file named by `MNV_CONFIG`, else `mnv.yaml` in the working directory, else built-in defaults. A scalar at path `a.b.c` SHALL be overridable by the environment variable `MNV_A__B__C`, parsed as a YAML scalar, which wins over the file. An unknown key SHALL be an error that names the key. `MNV_CONFIG` and `MNV_EMBEDDER` are not overrides.
 
 #### Scenario: Lookup order
 - **GIVEN** both `MNV_CONFIG=other.yaml` and a `mnv.yaml` in the working directory
@@ -14,9 +14,9 @@ The system SHALL read its configuration from `--config FILE`, else the file name
 - **THEN** the `summarize` model is `large`
 
 #### Scenario: Types and typos
-- **GIVEN** `MNV_ROUTING__CLASSIFY_THRESHOLD=0.9` and, in the file, a key `routing.clasify_threshold`
+- **GIVEN** a `summarize` role with `type: openai`, `MNV_MODELS__SUMMARIZE__TIMEOUT_S=30` and, in the file, a key `models.summarize.timout_s`
 - **WHEN** the configuration is loaded
-- **THEN** loading fails with one error naming `routing.clasify_threshold`; without that key the threshold is the number 0.9
+- **THEN** loading fails with one error naming `models.summarize.timout_s`; without that key the timeout is the number 30
 
 #### Scenario: One reference table
 - **WHEN** the README is read
@@ -30,18 +30,13 @@ The section `models` SHALL assign one provider to each role: `embed`, `summarize
 - **WHEN** the user runs `mnv config check`
 - **THEN** it prints `embed: model2vec` and `off` for the other four roles, and the exit code is 0
 
-#### Scenario: A feature needs a role that is off
-- **GIVEN** the `summarize` role is `off`
-- **WHEN** a command that needs it runs
-- **THEN** one error line names `summarize` and the command, and the exit code is 1
-
 ### Requirement: CFG-003 Secrets
 Secrets SHALL be read only from environment variables named in configuration fields ending in `_env`. A secret value SHALL NOT be written to any output, log, error message, store or file. `mnv config check` SHALL print the names, never the values, of the variables each role needs, and SHALL exit with code 1 when one is unset.
 
 #### Scenario: A secret never appears
-- **GIVEN** `models.answer.api_key_env: TEST_KEY`, `TEST_KEY=sk-test-123456`, and a fake server that answers HTTP 401
-- **WHEN** `mnv config check` runs and an `answer` call fails
-- **THEN** `sk-test-123456` appears in no output, error, log, store or file written by the run
+- **GIVEN** `models.answer.api_key_env: TEST_KEY` and `TEST_KEY=sk-test-123456`
+- **WHEN** `mnv config check` runs
+- **THEN** `sk-test-123456` appears in no output or file written by the run
 
 #### Scenario: A missing secret
 - **GIVEN** `models.answer.api_key_env: MISSING_KEY` and `MISSING_KEY` unset
@@ -56,6 +51,11 @@ A role with `type: openai` SHALL have `base_url` and `model`, and MAY have `api_
 - **WHEN** a summarize call runs
 - **THEN** one request reaches `/chat/completions` with the configured model, and the reply is returned
 
+#### Scenario: A failed call does not leak the key
+- **GIVEN** `api_key_env: TEST_KEY`, `TEST_KEY=sk-test-123456` and a fake server that answers HTTP 401
+- **WHEN** a call fails
+- **THEN** `sk-test-123456` appears in no error, log or file
+
 #### Scenario: Rate limited
 - **GIVEN** a fake server that answers HTTP 429 with `Retry-After: 1` once, then succeeds
 - **WHEN** a call runs with `max_retries: 3`
@@ -67,7 +67,7 @@ An `embed` role with `type: openai` SHALL call `{base_url}/embeddings` with `enc
 #### Scenario: Batches and no dimensions field
 - **GIVEN** an `embed` role pointing at a fake server that returns 1024 values per vector
 - **WHEN** 70 texts are embedded
-- **THEN** 3 requests carry 32, 32 and 6 texts, each with `"encoding_format": "float"` and no `dimensions`, and 70 vectors of 1024 values are returned
+- **THEN** besides the one probe request, 3 requests carry 32, 32 and 6 texts, each with `"encoding_format": "float"` and no `dimensions`, and 70 vectors of 1024 values are returned
 
 #### Scenario: Prefixes
 - **GIVEN** `query_prefix: "query: "` and `document_prefix: "passage: "`

@@ -1,3 +1,46 @@
+## MODIFIED Requirements
+
+### Requirement: LAY-001 Utterance layer
+The system SHALL turn each utterance of a transcript (read by any reader of SRC-005) into one layer-1 item, and SHALL skip utterances whose text is empty or only whitespace. Each item SHALL have the id `<meeting_id>#u<NNNN>` (the 1-based position among kept utterances, 4 digits), the meeting id, the id of its segment (LAY-006), its window ids (LAY-004), the position, the speaker, the start time in seconds, the text and the embedding of its text alone, without the speaker.
+
+#### Scenario: The weekly sync utterances
+- **GIVEN** the `hash` embedder
+- **WHEN** `data/2026-11-03-weekly-sync.txt` is turned into layers
+- **THEN** there are 13 utterance items, the first has id `2026-11-03-weekly-sync#u0001`, speaker `Anna` and start time 5, and the last has id `2026-11-03-weekly-sync#u0013` and start time 260
+
+#### Scenario: Empty utterances are skipped
+- **GIVEN** a transcript with three utterances whose second has only spaces as text
+- **WHEN** it is turned into layers
+- **THEN** there are 2 utterance items with ids ending `#u0001` and `#u0002`
+
+### Requirement: LAY-003 Meeting layer
+The system SHALL make one layer-3 item per meeting. Its id SHALL be the meeting id. It SHALL have a title, a date, the participants, the duration, an extractive summary, its segment ids in order and the embedding of `<title>. <summary>`, as the scenarios below fix.
+
+#### Scenario: Title, date, participants and duration
+- **GIVEN** any meeting
+- **WHEN** its meeting item is made
+- **THEN** the title and date are those of SRC-008; the participants are the distinct speakers in order of first appearance; the duration in seconds is the start time of the last utterance with a time, else unknown
+
+#### Scenario: Summary rule
+- **GIVEN** any meeting
+- **WHEN** its summary is made
+- **THEN** it holds the 3 utterances (all of them when fewer) whose embeddings have the highest dot product with the unit-length mean of all utterance embeddings of the meeting (ties: the earlier utterance), written in time order and joined with one space
+
+#### Scenario: Weekly sync metadata
+- **GIVEN** the `hash` embedder
+- **WHEN** `data/2026-11-03-weekly-sync.txt` is turned into layers
+- **THEN** the meeting item has title `Weekly sync — 2026-11-03`, date `2026-11-03`, participants `Anna`, `Marco`, `Priya` in that order and duration 260
+
+#### Scenario: Weekly sync summary (hash embedder)
+- **GIVEN** the `hash` embedder
+- **WHEN** `data/2026-11-03-weekly-sync.txt` is turned into layers
+- **THEN** the summary is the texts of the utterances at `00:00:05`, `00:01:02` and `00:01:44`, in that order, joined with one space
+
+#### Scenario: A WebVTT meeting has no title
+- **GIVEN** the `hash` embedder
+- **WHEN** `data/2026-11-17-incident-retro.vtt` is turned into layers
+- **THEN** the meeting title is `2026-11-17-incident-retro` and the participants are `Priya`, `Omar`, `Anna`
+
 ## ADDED Requirements
 
 ### Requirement: LAY-004 Turn windows
@@ -19,7 +62,7 @@ A turn SHALL be a maximal run of utterances of one known speaker (an utterance w
 - **THEN** every window has at most 200 tokens, every turn is in at least one window, and two windows share at most one turn
 
 #### Scenario: A long turn is split
-- **GIVEN** a meeting with one turn of 500 tokens, one word per token
+- **GIVEN** a meeting with one turn of 500 tokens without a speaker, one word per token
 - **WHEN** it is turned into layers
 - **THEN** `n = ceil(500 / 200) = 3` windows hold 167, 166 and 167 tokens (window `i` ends after the word at which the running count first reaches `round(i * 500 / 3)`), all cite the same utterance, and their texts joined with one space give the turn text
 

@@ -30,7 +30,7 @@ When `answer.rerank` is `classify`, the retrieved hits SHALL be reordered by the
 - **THEN** the hits reach the `answer` role in the order second, third, first
 
 ### Requirement: ANS-004 Support check
-When `answer.support_check` is on and the `classify` role is on, each cited claim SHALL be scored with the question `Is this claim fully supported by the passage? Claim: <claim>` over the texts of its citations, and SHALL be marked `unsupported` when the score is below `answer.support_threshold` (0.5). The score SHALL be shown with the claim. The README SHALL state that the support model must cover the transcripts' languages.
+When `answer.support_check` (default off) is on and the `classify` role is on, each cited claim SHALL be scored with the question `Is this claim fully supported by the passage? Claim: <claim>` over the texts of its citations, and SHALL be marked `unsupported` when the score is below `answer.support_threshold` (0.5). The score SHALL be shown with the claim. The README SHALL state that the support model must cover the transcripts' languages.
 
 #### Scenario: Two claims
 - **GIVEN** a fake `classify` command that scores two cited claims 0.2 and 0.9
@@ -41,7 +41,7 @@ When `answer.support_check` is on and the `classify` role is on, each cited clai
 The system SHALL abstain, answering that the available meetings do not contain the information and listing the closest hits, when no hit is readable; when no hit has a keyword match and the best vector score (SEM-003) is below `answer.min_similarity` (default off; tuned per embedder with EVAL-004); when reranking is on and the best probability is below `answer.min_relevance` (0.5); or when no claim is cited.
 
 #### Scenario: Nothing relevant
-- **GIVEN** `answer.min_similarity: 0.99` and the question `What is the office wifi password?`, whose words occur in no meeting of `data/`
+- **GIVEN** `answer.min_similarity: 0.99` and the question `office wifi password`, none of whose tokens occur in `data/`
 - **WHEN** `mnv ask` runs
 - **THEN** no `answer` call is made, the reply says the meetings do not contain it, and the closest hits are listed
 

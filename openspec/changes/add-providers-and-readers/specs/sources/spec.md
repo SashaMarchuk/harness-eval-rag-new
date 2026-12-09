@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: SRC-001 Configured sources
-The section `sources` SHALL list named sources of `type: folder` (field `path`; read recursively, symlinks not followed) or `type: gdrive` (fields `folder_ids` and `credentials_env`, the variable holding the path of a service-account or authorized-user JSON file). A Drive source SHALL use only the scope `https://www.googleapis.com/auth/drive.readonly`, SHALL include subfolders and shared drives, and SHALL export Google Docs as `text/plain`.
+The section `sources` SHALL list named sources of `type: folder` (field `path`; read recursively, symlinks not followed) or `type: gdrive` (fields `folder_ids` and `credentials_env`, the variable holding the path of a service-account or authorized-user JSON file). A source MAY set `format` (a reader name) and `suffixes`. A Drive source SHALL be read-only, include subfolders and shared drives, and export Google Docs as plain text.
 
 #### Scenario: A Drive source without network
 - **GIVEN** a `gdrive` source whose client the test replaces with a fake listing one Google Doc in a subfolder and one `.vtt` file
@@ -39,7 +39,7 @@ Only Google Docs and files whose suffix is in the source's `suffixes` list (defa
 - **THEN** the readable file is cached, the other line says `error`, and the exit code is 1
 
 ### Requirement: SRC-004 Upload and meeting ids
-`mnv add <file> [--source NAME]` SHALL register one file as a folder source would (default source `upload`). A meeting SHALL be keyed by (source, source file id), and its id SHALL be assigned at the first sync and kept after renames and moves. Ids SHALL be unique across the whole service.
+`mnv add <file> [--source NAME] [--format READER]` SHALL register one file as a folder source would (default source `upload`). A meeting SHALL be keyed by (source, source file id), and its id SHALL be assigned at the first sync and kept after renames and moves. Ids SHALL be unique across the whole service.
 
 #### Scenario: The id rule
 - **GIVEN** a new key whose file name is `Weekly Sync.txt`
@@ -74,7 +74,11 @@ The reader SHALL be chosen in this order, unless a source `format` field or `mnv
 - **THEN** speakers, start and end times are read from both
 
 ### Requirement: SRC-006 Speaker lines
-A speaker line SHALL be `<name>: <text>` with an optional time mark (`[h:mm:ss]`, `[mm:ss]`, `(h:mm:ss)`, `(mm:ss)`) before the name or inside its brackets. A name SHALL be `SPEAKER_<digits>`, or 1 to 4 words and at most 40 characters that do not end in `note`, `notes`, `agenda`, `summary` or `action items` (any case). In WebVTT and SRT the same name rule SHALL apply to a `Name:` prefix when there is no voice tag.
+A speaker line SHALL be `<name>: <text>`, `[<name>]: <text>` or `[<name> <time mark>] <text>`, with an optional time mark (`[h:mm:ss]`, `[mm:ss]`, `(h:mm:ss)`, `(mm:ss)`) before the name. A name SHALL be `SPEAKER_<digits>`, or 1 to 4 words and at most 40 characters that are not, and do not end in, a reserved word (see the scenario). In WebVTT and SRT the same name rule SHALL apply to a `Name:` prefix when there is no voice tag.
+
+#### Scenario: Reserved words
+- **WHEN** a name is checked
+- **THEN** it is refused when it is, or ends in, `note`, `notes`, `agenda`, `summary`, `action items`, `duration`, `date`, `time`, `title`, `attendees` or `participants` (any case)
 
 #### Scenario: Label styles
 - **GIVEN** lines `[SPEAKER_00]: hello`, `[Anna 0:05] hi`, `(01:02) Marco: ok` and `Action items: Omar fixes the alert`
@@ -82,12 +86,12 @@ A speaker line SHALL be `<name>: <text>` with an optional time mark (`[h:mm:ss]`
 - **THEN** the first three speakers are `SPEAKER_00`, `Anna` and `Marco`, the second and third start at 5 and 62 seconds, and the fourth line is text, not a speaker line
 
 ### Requirement: SRC-007 No lost text
-Readers SHALL accept UTF-8 with or without a byte-order mark, UTF-16 with a byte-order mark, and CRLF. A non-blank text line that does not parse SHALL be appended to the previous utterance, or become an utterance without speaker when there is none. Consecutive cues (WebVTT, SRT, JSON) SHALL be merged when they have the same non-null speaker and the next start minus the previous end is under 2 seconds.
+Readers SHALL accept UTF-8 with or without a byte-order mark, UTF-16 with a byte-order mark, and CRLF. A non-blank text line that does not parse SHALL be appended to the previous utterance, or become an utterance without speaker when there is none and it is not a header line (SRC-008). Consecutive cues (WebVTT, SRT, JSON) SHALL be merged when they have the same non-null speaker and the next start minus the previous end is under 2 seconds.
 
 #### Scenario: Every word is kept
 - **GIVEN** any fixture in `tests/fixtures/formats/`
 - **WHEN** it is read
-- **THEN** every word of every cue text (WebVTT, SRT, JSON) or of every non-blank line after the header (text, DOCX) appears in some utterance, in order
+- **THEN** every word of every cue text (WebVTT, SRT, JSON), or of the text part (after the speaker label and time mark) of every non-blank line after the header (text, DOCX), appears in some utterance, in order
 
 #### Scenario: Text without punctuation or speakers
 - **GIVEN** a UTF-8 file of 300 Ukrainian words with no punctuation, speakers or time marks
@@ -100,12 +104,16 @@ Readers SHALL accept UTF-8 with or without a byte-order mark, UTF-16 with a byte
 - **THEN** the three results are equal
 
 ### Requirement: SRC-008 Header, title and date
-Lines before the first utterance SHALL be the header, stored as meeting metadata. The title SHALL be a `#` line, else the first header line that is not a date or duration, else the meeting id. The date SHALL be the first ISO date (`YYYY-MM-DD`) in the header, else at the start of the file name, else the Drive created time (UTC), else none.
+In the speaker-line and DOCX readers, the non-blank lines before the first speaker line SHALL be the header, stored as metadata; other readers have only a `#` title line as header. The title SHALL be a `#` line, else the first header line that is not a date or duration, else the meeting id. The date SHALL be the first ISO date (`YYYY-MM-DD`) in the header, else at the start of the file name, else the Drive created time (UTC), else none.
 
 #### Scenario: A header block
 - **GIVEN** a file whose first three lines are `Product sync`, `2026-11-10` and `Duration: 42 min`, then speaker lines
 - **WHEN** it is read
 - **THEN** the title is `Product sync`, the date is 2026-11-10, the three lines are metadata, and the first utterance is the first speaker line
+
+#### Scenario: Format syntax is not a header
+- **WHEN** `data/2026-11-17-incident-retro.vtt` is read
+- **THEN** it has no header lines and no title, so its title is the meeting id
 
 #### Scenario: Date from the file name
 - **GIVEN** a file `2026-11-03-weekly-sync.txt` with no date in its header
@@ -122,5 +130,5 @@ Each read file SHALL get a parse report: reader, utterance count, appended line 
 
 #### Scenario: An empty file
 - **GIVEN** a `.txt` file with only blank lines
-- **WHEN** it is added
-- **THEN** the line says `error` and no meeting is created
+- **WHEN** it is read
+- **THEN** reading fails with an error and no utterances

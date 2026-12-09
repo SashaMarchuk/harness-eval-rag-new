@@ -27,7 +27,7 @@ A user's readable set SHALL be the union of the collections granted to the user,
 - **THEN** the command exits 0 and no `eng` result is returned
 
 ### Requirement: ACC-003 One readable set per request
-Every HTTP path that returns collection data (`describe`, `search`, `get` and `/api/ask`) SHALL compute the caller's readable set once per request and SHALL open no store outside it. An item in an unreadable collection and an item that does not exist SHALL give the same error, and counts SHALL cover readable collections only.
+Every HTTP path that returns collection data (`describe`, `search`, `get`, and every endpoint added later) SHALL compute the caller's readable set once per request and SHALL open no store outside it. An item in an unreadable collection and an item that does not exist SHALL give the same error, and counts SHALL cover readable collections only.
 
 #### Scenario: Permission matrix
 - **GIVEN** a fixture with three users (one admin), one team, four collections and grants to a user, a team and `anyone`
@@ -59,7 +59,7 @@ Each HTTP request SHALL append one JSON line to `<data_dir>/audit.jsonl`: time, 
 - **THEN** one audit line has `actor: cli`, the command and the target `eng`
 
 ### Requirement: ACC-006 Limits and admin commands
-Each request SHALL be bounded by `limits.max_results` (50 per page), `limits.max_response_chars` (20,000) and `limits.timeout_s` (10); `limits.requests_per_minute` per key SHALL be optional. `mnv users add NAME [--admin]`, `mnv users set NAME --admin|--no-admin|--disable|--enable`, and the add, list and remove commands of `mnv users`, `mnv teams` and `mnv grants` SHALL manage the catalog. Removing or demoting the last admin SHALL be refused.
+Each `describe`, `search` and `get` request SHALL be bounded by `limits.max_results` (50 per page), `limits.max_response_chars` (20,000) and `limits.timeout_s` (10); `limits.requests_per_minute` per key SHALL be optional. `mnv users add NAME [--admin]`, `mnv users set NAME --admin|--no-admin|--disable|--enable`, and the add, list and remove commands of `mnv users`, `mnv teams` and `mnv grants` SHALL manage the catalog. Removing or demoting the last admin SHALL be refused.
 
 #### Scenario: Response cap
 - **GIVEN** `limits.max_response_chars: 2000`
