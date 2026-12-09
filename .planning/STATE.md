@@ -4,17 +4,17 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 29
 current_phase_name: Lock down agent queries (ticket 60, MCP-004)
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T15:09:01.965Z"
+status: executing
+stopped_at: Completed 29-01-PLAN.md
+last_updated: "2026-12-09T15:18:55.740Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 29 planning complete
-state_head: 977fab103551ababf7e291cd3656fdb7cf9ec930
+last_activity_desc: Completed 29-01-PLAN.md
+state_head: 8ddb147dee088618dba3d2a98fd59871e6c8a7b3
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 2
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -22,10 +22,11 @@ progress:
 
 ## Current Position
 
-Phase: 29 (Lock down agent queries (ticket 60, MCP-004)) — READY TO EXECUTE
-Plan: —
-Status: Awaiting implementation tickets
-Last activity: 2026-12-09 — Phase 29 planning complete
+Phase: 29 (Lock down agent queries (ticket 60, MCP-004)) — IN PROGRESS
+Plan: 2 of 2
+Status: Ready to execute
+Last activity: 2026-12-09 — Completed 29-01-PLAN.md
+Progress: [░░░░░░░░░░] 0%
 
 
 ## Accumulated Context
@@ -63,6 +64,9 @@ Last activity: 2026-12-09 — Phase 29 planning complete
 - [Phase 24]: The closed DuckDB store is published from an adjacent private directory with a hard link that preserves an existing destination.
 - [Phase 24]: Read canonical backend metadata from the selected class before constructing a backend.
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
+- [Phase 29]: Serialize guarded calls because DuckDB shares Python UDF registrations between connections to the same database.
+- [Phase 29]: Disable DuckDB progress output before locking configuration to protect MCP stdio.
+- [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -116,11 +120,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 19 P01 | 8 min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
+| Phase 29 P01 | 7min | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Last session:** 2026-12-09T15:18:46.253Z
+**Stopped at:** Completed 29-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
