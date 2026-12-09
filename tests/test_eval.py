@@ -1,15 +1,17 @@
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import duckdb
 import pytest
 
 from mnv.cli import main
-from mnv.embeddings import Model2VecEmbedder
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.eval import evaluate
 from mnv.semantic import SemanticHit
 from mnv.store import STORE_FILE
@@ -103,8 +105,11 @@ def test_fixture_matches_canonical_questions():
 
 def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
     from mnv import eval as retrieval_eval
+    from mnv import semantic
 
     with duckdb.connect(str(tmp_path / STORE_FILE)) as conn:
+        conn.execute("CREATE TABLE store_info (key VARCHAR, value VARCHAR)")
+        conn.execute("INSERT INTO store_info VALUES ('embedder', ?)", [HashEmbedder.name])
         conn.execute("CREATE TABLE utterances (utterance_id VARCHAR, segment_id VARCHAR)")
         conn.executemany(
             "INSERT INTO utterances VALUES (?, ?)",
@@ -144,16 +149,23 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
         },
     }
 
-    def search(store, question, layer, limit):
-        assert store == tmp_path
+    backend = Mock()
+    backend.embed.side_effect = lambda texts: texts
+    loader = Mock(return_value=backend)
+
+    def search(conn, question, layer, limit):
+        assert Path(conn.execute("PRAGMA database_list").fetchone()[2]) == tmp_path / STORE_FILE
         assert limit == {"utterance": 5, "segment": 3, "meeting": 1}[layer]
         return [
             SemanticHit(layer, item_id, 0.0, 0, "", "")
             for item_id in rankings[question][layer][:limit]
         ]
 
-    monkeypatch.setattr(retrieval_eval, "semantic_search", search)
+    monkeypatch.setattr(semantic, "get_embedder", loader)
+    monkeypatch.setattr(retrieval_eval, "rank_vector", search)
     assert retrieval_eval.evaluate(questions, tmp_path) == (2 / 4, 1 / 4, 3 / 4)
+    loader.assert_called_once_with("hash", quiet=True)
+    assert [call.args[0] for call in backend.embed.call_args_list] == [[q] for q in rankings]
 
 
 @pytest.mark.parametrize(
@@ -221,3 +233,31 @@ def test_model2vec_thresholds(tmp_path, capsys):
 
     assert rates.utterance >= 0.85, f"model2vec utterance_hit@5 was {rates.utterance}"
     assert rates.segment >= 0.90, f"model2vec segment_hit@3 was {rates.segment}"
+
+
+@pytest.mark.model
+def test_model2vec_console_streams(tmp_path):
+    env = {**os.environ, "HF_HUB_OFFLINE": "1"}
+    env.pop("HF_HUB_DISABLE_PROGRESS_BARS", None)
+    default_fixture = tmp_path / FIXTURE.relative_to(ROOT)
+    default_fixture.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURE, default_fixture)
+    subprocess.run(
+        [MNV, "ingest", DATA, "--embedder", "model2vec"], cwd=tmp_path, env=env,
+        check=True, capture_output=True,
+    )
+
+    def run_eval(env):
+        return subprocess.run([MNV, "eval"], cwd=tmp_path, env=env, check=False, capture_output=True)
+
+    result = run_eval(env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == b"utterance_hit@5: 0.95\nsegment_hit@3: 1.00\nmeeting_hit@1: 0.80\n"
+    assert result.stderr == b""
+
+    empty_cache = str(tmp_path / "empty-cache")
+    failed = run_eval({**env, "HF_HOME": empty_cache, "HF_HUB_CACHE": empty_cache,
+                       "HUGGINGFACE_HUB_CACHE": empty_cache})
+    assert failed.returncode == 1
+    assert failed.stdout == b""
+    assert failed.stderr == b"mnv: error: Could not load minishlab/potion-base-8M\n"

@@ -88,6 +88,7 @@ def test_pinned_model_loader(monkeypatch, tmp_path, explicit, cache_only):
     revision = "bf8b056651a2c21b8d2565580b8569da283cab23"
     assert calls == [
         {"repo_id": "minishlab/potion-base-8M", "revision": revision, "local_files_only": cache_only,
+         "tqdm_class": None,
          "allow_patterns": ["config.json", "model.safetensors", "tokenizer.json", "modules.json"]},
         (str(tmp_path), False),
     ]

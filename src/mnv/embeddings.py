@@ -49,15 +49,17 @@ class Model2VecEmbedder:
     name = f"model2vec:{MODEL_ID}@{REVISION}"
     dimension = DIMENSION
 
-    def __init__(self, *, local_files_only: bool = False):
+    def __init__(self, *, local_files_only: bool = False, quiet: bool = False):
         try:
             from huggingface_hub import snapshot_download
             from model2vec import StaticModel
+            from model2vec.persistence.utils import SilentTqdm
 
             path = snapshot_download(
                 repo_id=MODEL_ID,
                 revision=REVISION,
                 local_files_only=local_files_only,
+                tqdm_class=SilentTqdm if quiet else None,
                 allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "modules.json"],
             )
             self._model = StaticModel.from_pretrained(path, force_download=False)
@@ -87,9 +89,9 @@ def select_embedder(
 
 
 def get_embedder(
-    name: str | None = None, *, local_files_only: bool = False
+    name: str | None = None, *, local_files_only: bool = False, quiet: bool = False
 ) -> HashEmbedder | Model2VecEmbedder:
     _, backend = select_embedder(name)
     if backend is Model2VecEmbedder:
-        return backend(local_files_only=local_files_only)
+        return backend(local_files_only=local_files_only, quiet=quiet)
     return backend()

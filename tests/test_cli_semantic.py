@@ -119,7 +119,8 @@ def test_pinned_backend_resolution(store, monkeypatch):
         )
     requested = []
 
-    def fake_backend(alias):
+    def fake_backend(alias, *, quiet):
+        assert not quiet
         requested.append(alias)
         return HashEmbedder()
 

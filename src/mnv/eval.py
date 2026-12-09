@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import duckdb
 
-from mnv.semantic import semantic_search
+from mnv.semantic import SemanticHit, rank_vector, store_embedder
 from mnv.store import STORE_FILE, StoreError
 
 
@@ -49,10 +49,8 @@ def _load_questions(path: Path) -> list[tuple[str, str, str]]:
     return questions
 
 
-def _has_hit(
-    store_dir: Path, question: str, layer: str, limit: int, expected: str | None
-) -> bool:
-    return any(hit.item_id == expected for hit in semantic_search(store_dir, question, layer, limit))
+def _has_hit(hits: list[SemanticHit], expected: str | None) -> bool:
+    return any(hit.item_id == expected for hit in hits)
 
 
 def evaluate(path: Path, store_dir: Path) -> EvalRates:
@@ -63,11 +61,13 @@ def evaluate(path: Path, store_dir: Path) -> EvalRates:
     with duckdb.connect(str(database), read_only=True) as conn:
         parents = dict(conn.execute("SELECT utterance_id, segment_id FROM utterances").fetchall())
 
-    utterance_hits = segment_hits = meeting_hits = 0
-    for question, meeting_id, utterance_id in questions:
-        utterance_hits += _has_hit(store_dir, question, "utterance", 5, utterance_id)
-        segment_hits += _has_hit(store_dir, question, "segment", 3, parents.get(utterance_id))
-        meeting_hits += _has_hit(store_dir, question, "meeting", 1, meeting_id)
+        backend = store_embedder(conn, quiet=True)
+        utterance_hits = segment_hits = meeting_hits = 0
+        for question, meeting_id, utterance_id in questions:
+            vector = backend.embed([question])[0]
+            utterance_hits += _has_hit(rank_vector(conn, vector, "utterance", 5), utterance_id)
+            segment_hits += _has_hit(rank_vector(conn, vector, "segment", 3), parents.get(utterance_id))
+            meeting_hits += _has_hit(rank_vector(conn, vector, "meeting", 1), meeting_id)
 
     total = len(questions)
     return EvalRates(utterance_hits / total, segment_hits / total, meeting_hits / total)
