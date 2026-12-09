@@ -1,10 +1,13 @@
+import json
 from pathlib import Path
 
 import duckdb
+import mcp
 import pytest
 
 from mnv import mcp_query
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+from mnv.mcp_server import create_server
 from mnv.store import STORE_FILE, StoreError, ingest
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -139,3 +142,134 @@ def test_formats_vector_cells_and_preserves_ordinary_arrays(store):
     assert mcp_query.format_cell(floats17) == "<vector 17>"
     assert mcp_query.format_cell(strings17) == strings17
     assert mcp_query.format_cell(integers17) == integers17
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def client(store, anyio_backend):
+    async with mcp.Client(create_server(store.parent)) as session:
+        yield session
+
+
+async def _call(client, name, **arguments):
+    result = await client.call_tool(name, arguments)
+    assert not result.is_error, result.content
+    payload = json.loads(result.content[0].text)
+    assert isinstance(payload, dict)
+    return payload
+
+
+@pytest.mark.anyio
+async def test_one_example_ranks_by_meaning(client):
+    schema = await _call(client, "describe_schema")
+    sql = next(
+        example["sql"]
+        for example in schema["examples"]
+        if "embed(" in example["sql"] and "array_cosine_similarity(" in example["sql"]
+    )
+    assert (await _call(client, "run_query", sql=sql))["rows"]
+
+
+@pytest.mark.anyio
+async def test_rank_utterances_by_meaning(client, monkeypatch):
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda *args: pytest.fail("loaded model"))
+    assert await _call(client, "run_query", sql=RANKING_SQL) == {
+        "columns": ["utterance_id"],
+        "rows": [["2026-11-17-incident-retro#u0002"]],
+        "row_count": 1,
+        "truncated": False,
+    }
+    invalid = await client.call_tool("run_query", {"sql": ""})
+    assert invalid.is_error and "rejected:" in invalid.content[0].text
+
+
+@pytest.mark.anyio
+async def test_schema_lists_the_layers(client, store):
+    schema = await _call(client, "describe_schema")
+    assert schema["embedder"] == {"name": "hash-256-v1", "dimension": 256}
+    counts = {"meetings": 3, "segments": 6, "utterances": 28, "store_info": 3}
+    assert schema["tables"].keys() == counts.keys()
+    with duckdb.connect(str(store), read_only=True) as conn:
+        for name, count in counts.items():
+            table = schema["tables"][name]
+            assert table["row_count"] == count
+            columns = table["columns"]
+            assert [(c["name"], c["type"]) for c in columns] == [
+                (n, t) for n, t, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
+            ]
+            assert all(
+                c["description"].strip() and len(c["description"].splitlines()) == 1
+                for c in columns
+            )
+    assert {f["name"] for f in schema["functions"]} == {"embed", "array_cosine_similarity"}
+    assert schema["limits"] == {
+        "max_statements": 1,
+        "statement_type": "SELECT",
+        "max_rows": 100,
+        "max_output_chars": 20_000,
+        "timeout_seconds": 5,
+        "max_embed_texts": 8,
+        "max_embed_chars": 1000,
+        "embed_text_must_be_constant": True,
+    }
+
+
+@pytest.mark.anyio
+async def test_all_examples_return_rows(client):
+    examples = (await _call(client, "describe_schema"))["examples"]
+    assert len(examples) >= 3
+    for example in examples:
+        assert example["question"].strip()
+        result = await _call(client, "run_query", sql=example["sql"])
+        assert result["row_count"] == len(result["rows"]) > 0
+
+
+@pytest.mark.anyio
+async def test_filter_and_join(client):
+    assert await _call(client, "run_query", sql=SPEAKER_SQL) == {
+        "columns": ["title", "n"],
+        "rows": [["2026-11-17-incident-retro", 3], ["Weekly sync — 2026-11-03", 4]],
+        "row_count": 2,
+        "truncated": False,
+    }
+
+
+@pytest.mark.anyio
+async def test_vectors_are_not_dumped(client):
+    payload = await _call(
+        client, "run_query", sql="SELECT utterance_id, embedding FROM utterances LIMIT 1"
+    )
+    [[identifier, vector]] = payload["rows"]
+    assert isinstance(identifier, str)
+    assert vector == "<vector 256>"
+    assert payload == {
+        "columns": ["utterance_id", "embedding"],
+        "rows": [[identifier, vector]],
+        "row_count": 1,
+        "truncated": False,
+    }
+    arrays = await _call(
+        client,
+        "run_query",
+        sql="""
+        SELECT range(16)::FLOAT[16], range(17)::FLOAT[17], range(17)::FLOAT[],
+               range(17)::VARCHAR[]
+    """,
+    )
+    assert arrays["rows"] == [
+        [list(range(16)), "<vector 17>", "<vector 17>", [str(i) for i in range(17)]]
+    ]
+    assert await _call(client, "run_query", sql="SELECT title FROM meetings WHERE false") == {
+        "columns": ["title"],
+        "rows": [],
+        "row_count": 0,
+        "truncated": False,
+    }
+    capped = await _call(client, "run_query", sql="SELECT * FROM range(101)")
+    assert capped["row_count"] == len(capped["rows"]) == 100
+    assert capped["truncated"] is True
