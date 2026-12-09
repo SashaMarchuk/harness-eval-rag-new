@@ -11,7 +11,7 @@ import duckdb
 
 from mnv.embeddings import DIMENSION, ModelLoadError
 from mnv.mcp_query import make_query_embedder
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError, open_store_reader
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -62,11 +62,7 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        database = duckdb.connect(
-            str(store_dir / STORE_FILE),
-            read_only=True,
-            config={"enable_external_access": "false", "lock_configuration": "true"},
-        )
+        database = open_store_reader(store_dir)
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(database.cursor()) as connection:
             def interrupt():

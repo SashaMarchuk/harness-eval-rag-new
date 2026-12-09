@@ -273,3 +273,17 @@ async def test_vectors_are_not_dumped(client):
     capped = await _call(client, "run_query", sql="SELECT * FROM range(101)")
     assert capped["row_count"] == len(capped["rows"]) == 100
     assert capped["truncated"] is True
+
+
+@pytest.mark.anyio
+async def test_public_tools_share_an_open_query_store(client, store):
+    # Keep a reader open with the executor's settings throughout all four calls.
+    with duckdb.connect(
+        str(store),
+        read_only=True,
+        config={"enable_external_access": "false", "lock_configuration": "true"},
+    ):
+        assert (await _call(client, "describe_schema"))["tables"]["utterances"]["row_count"] == 28
+        identifier = (await _call(client, "run_query", sql=RANKING_SQL))["rows"][0][0]
+        assert (await _call(client, "fetch", id=identifier))["item"]["id"] == identifier
+        assert (await _call(client, "semantic_search", query="batch job", limit=1))["results"]
