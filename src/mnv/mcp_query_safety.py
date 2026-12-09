@@ -12,16 +12,15 @@ from time import monotonic
 import duckdb
 
 from mnv.embeddings import DIMENSION, ModelLoadError
-from mnv.mcp_query import query_embedder_settings
-from mnv.store import open_read_store
+from mnv.mcp_query import embedding_dimension
+from mnv.semantic import read_stored_embedder
+from mnv.store import StoreError, open_store_reader
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
 QUERY_TIMEOUT_SECONDS = 5
 MAX_EMBED_TEXTS = 8
 MAX_EMBED_CHARS = 1000
-
-_EmbedText = Callable[[str], Sequence[float]]
 
 # DuckDB shares Python UDF registrations between connections to the same database.
 _QUERY_LOCK = Lock()
@@ -49,11 +48,12 @@ def execute_query(
     sql: str,
     *,
     format_cell: Callable[[object], object],
-    embed_text: _EmbedText | None = None,
-    make_embed_text: Callable[[duckdb.DuckDBPyConnection], _EmbedText] | None = None,
+    embed_text: Callable[[str], Sequence[float]] | None = None,
+    deadline: float | None = None,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
-    deadline = monotonic() + QUERY_TIMEOUT_SECONDS
+    if deadline is None:
+        deadline = monotonic() + QUERY_TIMEOUT_SECONDS
     expired = Event()
     timeout_message = f"query exceeded {QUERY_TIMEOUT_SECONDS} seconds"
 
@@ -61,12 +61,13 @@ def execute_query(
         if expired.is_set() or monotonic() >= deadline:
             raise QueryError("timeout", timeout_message)
 
-    if not _QUERY_LOCK.acquire(timeout=QUERY_TIMEOUT_SECONDS):
+    if not _QUERY_LOCK.acquire(timeout=max(0, deadline - monotonic())):
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        connection = open_read_store(store_dir)
-        with closing(connection):
+        database = open_store_reader(store_dir, guarded=True)
+        # A child connection leaves the Python client progress printer off for stdio.
+        with closing(database), closing(database.cursor()) as connection:
             def interrupt():
                 expired.set()
                 connection.interrupt()
@@ -76,25 +77,21 @@ def execute_query(
             timer.start()
             try:
                 with ExitStack() as resources:
-                    if embed_text is None:
-                        if make_embed_text is None:
-                            _, alias = query_embedder_settings(connection)
-                            embed_text = _prepare_store_embedder(alias, deadline, resources)
-                        else:
-                            embed_text = make_embed_text(connection)
-                    return _run_query(connection, sql, embed_text, format_cell, check_deadline)
+                    return _run_query(
+                        connection, sql, embed_text, format_cell, check_deadline, deadline, resources
+                    )
             finally:
                 timer.cancel()
                 timer.join()
                 check_deadline()
-    except duckdb.Error as exc:
+    except (duckdb.Error, StoreError) as exc:
         check_deadline()
         raise QueryError("error", str(exc)) from exc
     finally:
         _QUERY_LOCK.release()
 
 
-def _run_query(connection, sql, embed_text, format_cell, check_deadline):
+def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources):
     check_deadline()
     try:
         statements = connection.extract_statements(sql)
@@ -123,6 +120,11 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         raise QueryError("rejected", "embed(text) requires a constant expression") from exc
     check_deadline()
     connection.execute("DROP MACRO embed")
+    dimension = DIMENSION
+    if embed_text is None:
+        _, alias = read_stored_embedder(connection)
+        dimension = embedding_dimension(connection)
+        embed_text = _prepare_store_embedder(alias, deadline, resources)
 
     cache = {}
     violation = None
@@ -145,12 +147,12 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
                 raise violation
             try:
                 cache[text] = embed_text(text)
-            except ModelLoadError as exc:
+            except (ModelLoadError, StoreError) as exc:
                 violation = QueryError("error", str(exc))
                 raise violation from exc
         return cache[text]
 
-    connection.create_function("embed", embed, ["VARCHAR"], _VECTOR_TYPE)
+    connection.create_function("embed", embed, ["VARCHAR"], f"FLOAT[{dimension}]")
     try:
         check_deadline()
         cursor = connection.execute(statement)
@@ -162,6 +164,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
             raise violation from exc
         raise
     finally:
+        connection.abort()
         connection.remove_function("embed")
     if violation is not None:
         raise violation
@@ -209,17 +212,20 @@ def _prepare_store_embedder(alias, deadline, resources):
 
 def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
     def serialize(rows):
-        return json.dumps(
-            {
-                "columns": columns,
-                "rows": rows,
-                "row_count": len(rows),
-                "truncated": len(rows) < len(raw_rows),
-            },
-            ensure_ascii=False,
-            default=str,
-            allow_nan=False,
-        )
+        try:
+            return json.dumps(
+                {
+                    "columns": columns,
+                    "rows": rows,
+                    "row_count": len(rows),
+                    "truncated": len(rows) < len(raw_rows),
+                },
+                ensure_ascii=False,
+                default=str,
+                allow_nan=False,
+            )
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise QueryError("error", f"result cannot be represented as JSON: {exc}") from exc
 
     rows = []
     prefix = serialize(rows)
@@ -230,10 +236,7 @@ def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
     for raw_row in raw_rows[:MAX_ROWS]:
         check_deadline()
         rows.append([format_cell(value) for value in raw_row])
-        try:
-            candidate = serialize(rows)
-        except (TypeError, ValueError) as exc:
-            raise QueryError("error", f"result cannot be represented as JSON: {exc}") from exc
+        candidate = serialize(rows)
         if len(candidate) > MAX_OUTPUT_CHARS:
             break
         prefix = candidate

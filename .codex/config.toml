@@ -1,0 +1,3 @@
+# Codex settings for this project. Normal speed, not the "priority" (fast) tier:
+# it applies to every Codex session here, including the codex exec processes GSD starts.
+service_tier = "default"

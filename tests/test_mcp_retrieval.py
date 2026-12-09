@@ -73,7 +73,7 @@ def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
         async with mcp.Client(create_server(retrieval_store)) as client:
             for options in ({}, {"expand": "parent"}, {"expand": "children"}):
                 result = await client.call_tool("fetch", {"id": INCIDENT_UTTERANCE, **options})
-                assert result.is_error
+                assert result.is_error is True
                 assert _first_text(result) == (
                     "Error executing tool fetch: invalid: ambiguous id matches multiple layers: "
                     + INCIDENT_UTTERANCE

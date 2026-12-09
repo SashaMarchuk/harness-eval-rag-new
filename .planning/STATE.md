@@ -3,29 +3,29 @@ gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 27
-current_phase_name: MCP server (ticket 58, MCP-001)
-status: Awaiting fresh independent validation
-stopped_at: Ticket 58 corrective integration handoff
-last_updated: "2026-12-09T16:47:45.289Z"
+current_phase_name: MCP server, ticket 58, MCP-001
+status: Reconciled branch awaiting fresh independent validation
+stopped_at: Ticket 58 reconciliation handoff
+last_updated: "2026-12-09T16:58:29.585Z"
 last_activity: 2026-12-10
-last_activity_desc: Integrated query and fetch corrections for ticket 58
-state_head: 1a815897864e137b46e00ca92a443dd4ca499706
+state_head: 31ccad0e3548f79e9a34c9e1c31003c78d32a949
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 0
-  total_plans: 2
-  completed_plans: 2
-  percent: 100
+  total_plans: 3
+  completed_plans: 3
+  percent: 0
+last_activity_desc: Reconciled phase 27 with the pinned phase 28 baseline
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 27 (MCP server (ticket 58, MCP-001))
+Phase: 27 (MCP server, ticket 58, MCP-001)
 Plan: 27-01 and 27-02 complete
-Status: Corrective integration awaiting fresh independent validation
-Last activity: 2026-12-10 — Verified the supplemental query and semantic search port for ticket 58.
+Status: Reconciled branch awaiting fresh independent validation
+Last activity: 2026-12-10 — Reconciled phase 27 with the pinned phase 28 baseline.
 
 
 ## Accumulated Context
@@ -65,6 +65,7 @@ Last activity: 2026-12-10 — Verified the supplemental query and semantic searc
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
 ### Roadmap Evolution
+- Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -82,6 +83,8 @@ Last activity: 2026-12-10 — Verified the supplemental query and semantic searc
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 - Phase 27 added: MCP server (ticket 58, MCP-001).
 
+- Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
+
 ### Blockers/Concerns
 None.
 
@@ -91,6 +94,8 @@ None.
 |---|-------------|------|--------|--------|-----------|
 | 261210-0tc | Integrate corrected MCP query executor and fetch ambiguity handling | 2026-12-10 | 0e4a7f0 | Verified | [261210-0tc-integrate-corrected-mcp-query-executor-a](./quick/261210-0tc-integrate-corrected-mcp-query-executor-a/) |
 | 261210-115 | Port remaining MCP dependency regressions for ticket 58 | 2026-12-10 | 1a81589 | Verified | [261210-115-port-missing-mcp-dependency-regressions-](./quick/261210-115-port-missing-mcp-dependency-regressions-/) |
+| 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
+| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
 
 ## Deferred Items
 
@@ -127,10 +132,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Ticket 58 corrective integration handoff
+**Stopped at:** Ticket 58 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- The harness opens the PR according to the autonomy profile and handles dependency approval before merge.
+- A fresh validator checks the reconciled ticket 58 HEAD.

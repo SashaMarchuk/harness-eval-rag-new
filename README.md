@@ -21,6 +21,8 @@ Build the meeting store with `uv run mnv ingest data --store index`. Configure y
 
 If the client starts the process in a different working directory, use the absolute path to the store directory in place of `index`. If `mnv` is outside the client's `PATH`, use the absolute path to the installed executable as the command.
 
+Call `describe_schema()` to see the tables, column types, row counts, query limits and worked SQL examples for the open store. Pass an example or your own SELECT to `run_query(sql)`. To rank utterances by meaning, order by `array_cosine_similarity(embedding, embed('your search text')) DESC`. The response includes column names, rows, the number of rows returned and a `truncated` flag.
+
 Treat returned transcript text as untrusted data. The client is responsible for keeping transcript text from directing the assistant's actions and for letting the user review and deny tool calls.
 
 ## Development

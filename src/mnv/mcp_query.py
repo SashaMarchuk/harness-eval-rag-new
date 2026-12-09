@@ -68,7 +68,7 @@ _EXAMPLES = (
 )
 
 
-def _embedding_dimension(conn: duckdb.DuckDBPyConnection) -> int:
+def embedding_dimension(conn: duckdb.DuckDBPyConnection) -> int:
     rows = conn.execute("SELECT value FROM store_info WHERE key = 'dimension'").fetchall()
     if rows:
         try:
@@ -83,7 +83,7 @@ def _embedding_dimension(conn: duckdb.DuckDBPyConnection) -> int:
 def schema_catalogue(conn: duckdb.DuckDBPyConnection) -> dict[str, object]:
     """Read the current layer catalogue using application-owned SQL."""
     embedder, _ = read_stored_embedder(conn)
-    dimension = _embedding_dimension(conn)
+    dimension = embedding_dimension(conn)
     tables = {}
     for table, descriptions in _COLUMN_DESCRIPTIONS.items():
         columns = conn.execute(f"DESCRIBE {table}").fetchall()
@@ -115,17 +115,12 @@ def schema_catalogue(conn: duckdb.DuckDBPyConnection) -> dict[str, object]:
     }
 
 
-def query_embedder_settings(conn: duckdb.DuckDBPyConnection) -> tuple[int, str]:
-    """Read the query vector dimension and backend alias from the store."""
-    _, alias = read_stored_embedder(conn)
-    return _embedding_dimension(conn), alias
-
-
 def make_query_embedder(
     conn: duckdb.DuckDBPyConnection,
 ) -> tuple[int, Callable[[str], list[float]]]:
     """Return the dimension and a lazy embedding callback for a guarded query."""
-    dimension, alias = query_embedder_settings(conn)
+    _, alias = read_stored_embedder(conn)
+    dimension = embedding_dimension(conn)
     backend = None
 
     def embed(text: str) -> list[float]:

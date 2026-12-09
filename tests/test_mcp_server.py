@@ -274,7 +274,7 @@ def test_run_query_rejects_non_json_values(populated_store: Path):
 
 
 def test_tools_share_store_with_an_active_query_connection(populated_store: Path):
-    from mnv.store import open_read_store
+    from mnv.store import open_store_reader
 
     async def check():
         async with mcp.Client(create_server(populated_store)) as client:
@@ -287,7 +287,7 @@ def test_tools_share_store_with_an_active_query_connection(populated_store: Path
             ]:
                 _read_object(await client.call_tool(name, args))
 
-    with open_read_store(populated_store) as reader:
+    with open_store_reader(populated_store, guarded=True) as reader:
         settings = reader.execute(
             "SELECT current_setting('enable_external_access'), "
             "current_setting('lock_configuration'), current_setting('enable_progress_bar')"

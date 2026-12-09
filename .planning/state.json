@@ -2,11 +2,27 @@
   "contract": "1.0.0",
   "flavor": "core",
   "milestone": "v5.0 — MCP retrieval",
-  "phases": [],
+  "phases": [
+    {
+      "number": "26",
+      "name": "MCP retrieval",
+      "status": "pending"
+    },
+    {
+      "number": "27",
+      "name": "MCP server (ticket 58, MCP-001)",
+      "status": "in_progress"
+    },
+    {
+      "number": "28",
+      "name": "Let the agent write its own queries (ticket 59)",
+      "status": "pending"
+    }
+  ],
   "next": {
     "command": "$gsd-progress",
     "label": "Show progress",
     "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-09T15:09:30.573Z"
+  "updated_at": "2026-12-09T16:58:29.764Z"
 }
