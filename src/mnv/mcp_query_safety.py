@@ -10,7 +10,7 @@ from time import monotonic
 import duckdb
 
 from mnv.embeddings import DIMENSION
-from mnv.store import STORE_FILE
+from mnv.store import open_read_store
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -62,16 +62,8 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        connection = duckdb.connect(
-            str(store_dir / STORE_FILE),
-            read_only=True,
-            config={"enable_external_access": "false"},
-        )
+        connection = open_read_store(store_dir)
         with closing(connection):
-            # Progress output would write into the MCP stdio transport.
-            connection.execute("SET enable_progress_bar = false")
-            connection.execute("SET lock_configuration = true")
-
             def interrupt():
                 expired.set()
                 connection.interrupt()
@@ -141,8 +133,8 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         return cache[text]
 
     connection.create_function("embed", embed, ["VARCHAR"], _VECTOR_TYPE)
-    check_deadline()
     try:
+        check_deadline()
         cursor = connection.execute(statement)
         check_deadline()
         columns = [item[0] for item in cursor.description]
@@ -151,6 +143,8 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         if violation is not None:
             raise violation from exc
         raise
+    finally:
+        connection.remove_function("embed")
     if violation is not None:
         raise violation
     check_deadline()
@@ -168,6 +162,7 @@ def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
             },
             ensure_ascii=False,
             default=str,
+            allow_nan=False,
         )
 
     rows = []
@@ -179,7 +174,10 @@ def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
     for raw_row in raw_rows[:MAX_ROWS]:
         check_deadline()
         rows.append([format_cell(value) for value in raw_row])
-        candidate = serialize(rows)
+        try:
+            candidate = serialize(rows)
+        except (TypeError, ValueError) as exc:
+            raise QueryError("error", f"result cannot be represented as JSON: {exc}") from exc
         if len(candidate) > MAX_OUTPUT_CHARS:
             break
         prefix = candidate

@@ -7,7 +7,7 @@ import duckdb
 import numpy as np
 
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import STORE_FILE, StoreError, open_read_store
 
 _PROJECTIONS = {
     "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
@@ -44,7 +44,13 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
 
 
 def semantic_search(
-    store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None
+    store_dir: Path,
+    query: str,
+    layer: str,
+    limit: int,
+    meeting_id: str | None = None,
+    *,
+    guarded: bool = False,
 ) -> list[SemanticHit]:
     hits = []
     path = store_dir / STORE_FILE
@@ -52,7 +58,7 @@ def semantic_search(
         raise StoreError("semantic store missing; run mnv ingest first")
     predicate = "" if meeting_id is None else " WHERE meeting_id = ?"
     parameters = [] if meeting_id is None else [meeting_id]
-    with duckdb.connect(str(path), read_only=True) as conn:
+    with open_read_store(store_dir, guarded=guarded) as conn:
         _, alias = read_stored_embedder(conn)
         try:
             query_vector = get_embedder(alias).embed([query])[0]
