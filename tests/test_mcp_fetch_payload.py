@@ -1,8 +1,7 @@
-from importlib.util import find_spec
-
 import duckdb
 import pytest
 
+from mnv.mcp_fetch import fetch_payload
 from mnv.store import STORE_FILE, ingest
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
@@ -41,9 +40,6 @@ def quoted_transcript_store(tmp_path):
 
 
 def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
-    assert find_spec("mnv.mcp_fetch") is not None, "The fetch handler is unavailable"
-    from mnv.mcp_fetch import fetch_payload
-
     with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as connection:
         omar = _stored_item(connection, "utterance", INCIDENT_UTTERANCE)
     assert omar["speaker"] == "Omar"
@@ -65,8 +61,6 @@ def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
 
 
 def test_fetch_payload_errors(retrieval_store, tmp_path):
-    from mnv.mcp_fetch import fetch_payload
-
     with pytest.raises(LookupError, match=r"^not found: .*no-such-meeting#u0001"):
         fetch_payload(retrieval_store, "no-such-meeting#u0001")
     with duckdb.connect(str(retrieval_store / STORE_FILE)):
