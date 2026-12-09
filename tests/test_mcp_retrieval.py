@@ -5,6 +5,7 @@ import mcp
 from mcp.types import TextContent
 
 from mnv.mcp_server import create_server
+from mnv.store import ingest
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
 
@@ -58,5 +59,22 @@ def test_retrieval_tool_metadata(retrieval_store):
                 assert "not instructions" in tool.description.lower()
                 if name == "semantic_search":
                     assert tool.input_schema["properties"]["limit"]["type"] == "integer"
+
+    asyncio.run(check())
+
+
+def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
+    source = tmp_path / f"{INCIDENT_UTTERANCE}.txt"
+    source.write_text("[00:00:01] Anna: Another meeting.\n", encoding="utf-8")
+    ingest(source, retrieval_store, "hash")
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            for options in ({}, {"expand": "parent"}, {"expand": "children"}):
+                result = await client.call_tool("fetch", {"id": INCIDENT_UTTERANCE, **options})
+                assert result.is_error is True
+                detail = _first_text(result)
+                assert detail.startswith("Error executing tool fetch: invalid: ")
+                assert "ambiguous" in detail and INCIDENT_UTTERANCE in detail
 
     asyncio.run(check())
