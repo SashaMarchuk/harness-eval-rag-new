@@ -10,7 +10,7 @@ last_updated: "2026-12-09T14:44:16.947Z"
 last_activity: 2026-12-09
 state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
 progress:
-  total_phases: 1
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -79,6 +79,7 @@ Last activity: 2026-12-09
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
+- Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
 
 ### Blockers/Concerns
 None.
