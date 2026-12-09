@@ -64,6 +64,7 @@ Last activity: 2026-12-09
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
 ### Roadmap Evolution
+- Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
