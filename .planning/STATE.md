@@ -6,16 +6,16 @@ current_phase: 27
 current_phase_name: MCP server, ticket 58, MCP-001
 status: Reconciled branch awaiting fresh independent validation
 stopped_at: Ticket 58 reconciliation handoff
-last_updated: "2026-12-09T16:58:29.585Z"
+last_updated: "2026-12-09T17:00:23.704Z"
 last_activity: 2026-12-10
-state_head: 31ccad0e3548f79e9a34c9e1c31003c78d32a949
+last_activity_desc: Reconciled phase 27 with the pinned phase 28 baseline
+state_head: c85f3b075c652693c3c8f858eb8c5ffa36082027
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 3
   completed_plans: 3
   percent: 0
-last_activity_desc: Reconciled phase 27 with the pinned phase 28 baseline
 ---
 
 # Project State
@@ -96,6 +96,7 @@ None.
 | 261210-115 | Port remaining MCP dependency regressions for ticket 58 | 2026-12-10 | 1a81589 | Verified | [261210-115-port-missing-mcp-dependency-regressions-](./quick/261210-115-port-missing-mcp-dependency-regressions-/) |
 | 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
 | 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
+| 261210-1bi | Reconcile ticket 58 with pinned integration | 2026-12-10 | c85f3b0 | passed | [261210-1bi-reconcile-ticket-58-with-pinned-integrat](./quick/261210-1bi-reconcile-ticket-58-with-pinned-integrat/) |
 
 ## Deferred Items
 
