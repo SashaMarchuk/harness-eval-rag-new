@@ -6,10 +6,10 @@ current_phase: 28
 current_phase_name: Let the agent write its own queries
 status: Execution complete
 stopped_at: Phase 28 plan 01 executed
-last_updated: "2026-12-09T16:33:01.716Z"
+last_updated: "2026-12-09T16:46:51.410Z"
 last_activity: 2026-12-10
 last_activity_desc: Integrated ticket 59 review fixes
-state_head: e63c93eea9facc70970407078238bd8ce026abf1
+state_head: 5b7c6545a254adf1d437d22117601b3c7adfe01f
 progress:
   total_phases: 2
   completed_phases: 0
@@ -123,6 +123,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | # | Description | Date | Commit | Status | Directory |
 |---|-------------|------|--------|--------|-----------|
 | 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
+| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
 
 ## Session
 
