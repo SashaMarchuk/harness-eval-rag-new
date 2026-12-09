@@ -43,11 +43,15 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
     return name, _BACKENDS[name]
 
 
-def semantic_search(store_dir: Path, query: str, layer: str, limit: int) -> list[SemanticHit]:
+def semantic_search(
+    store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None
+) -> list[SemanticHit]:
     hits = []
     path = store_dir / STORE_FILE
     if not path.exists():
         raise StoreError("semantic store missing; run mnv ingest first")
+    predicate = "" if meeting_id is None else " WHERE meeting_id = ?"
+    parameters = [] if meeting_id is None else [meeting_id]
     with duckdb.connect(str(path), read_only=True) as conn:
         _, alias = read_stored_embedder(conn)
         try:
@@ -56,7 +60,7 @@ def semantic_search(store_dir: Path, query: str, layer: str, limit: int) -> list
             raise StoreError(str(exc)) from exc
         for name, sql in _PROJECTIONS.items():
             if layer in ("all", name):
-                rows = conn.execute(sql).fetchall()
+                rows = conn.execute(sql + predicate, parameters).fetchall()
                 for item_id, start, label, text, vector, meeting, parent, speaker, speakers in rows:
                     score = float(np.dot(vector, query_vector))
                     hits.append(
