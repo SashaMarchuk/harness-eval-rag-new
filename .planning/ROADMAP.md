@@ -79,8 +79,12 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 **Goal:** Deliver [MCP-004](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-004-query-safety-limits) for the MCP-003 query tool.
 **Requirements**: MCP-004
-**Depends on:** Phase 26
-**Plans:** 0 plans
+**Depends on:** Phase 24 (shipped layer store)
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 29 to break down)
+**Wave 1**
+- [ ] 29-01-PLAN.md — Build and test the guarded DuckDB query executor on an offline store.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 29-02-PLAN.md — Use the MCP-001 server factory and SDK from ticket 58 for public verification. Share the guarded query route with ticket 59 (MCP-003) in either integration order.
