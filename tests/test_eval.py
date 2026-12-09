@@ -211,3 +211,13 @@ def test_hash_thresholds(tmp_path, monkeypatch, capsys):
 
     assert rates.utterance >= 0.70, f"hash utterance_hit@5 was {rates.utterance}"
     assert rates.segment >= 0.80, f"hash segment_hit@3 was {rates.segment}"
+
+
+@pytest.mark.model
+def test_model2vec_thresholds(tmp_path, capsys):
+    store = _ingest_sample(tmp_path, "model2vec", capsys)
+
+    rates = evaluate(FIXTURE, store)
+
+    assert rates.utterance >= 0.85, f"model2vec utterance_hit@5 was {rates.utterance}"
+    assert rates.segment >= 0.90, f"model2vec segment_hit@3 was {rates.segment}"
