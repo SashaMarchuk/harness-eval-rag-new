@@ -9,6 +9,8 @@ import duckdb
 import pytest
 
 from mnv.cli import main
+from mnv.embeddings import Model2VecEmbedder
+from mnv.eval import evaluate
 from mnv.semantic import SemanticHit
 from mnv.store import STORE_FILE
 
@@ -188,3 +190,24 @@ def test_eval_missing_store(tmp_path, capsys):
     assert line.startswith("mnv: error:")
     assert "run mnv ingest first" in line
     assert not store.exists()
+
+
+def _ingest_sample(tmp_path, embedder, capsys):
+    store = tmp_path / embedder
+    result = main(["ingest", str(DATA), "--embedder", embedder, "--store", str(store)])
+    captured = capsys.readouterr()
+    assert result == 0, captured.err
+    return store
+
+
+def test_hash_thresholds(tmp_path, monkeypatch, capsys):
+    store = _ingest_sample(tmp_path, "hash", capsys)
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    monkeypatch.setattr(
+        Model2VecEmbedder, "__init__", lambda *args, **kwargs: pytest.fail("loaded model2vec")
+    )
+
+    rates = evaluate(FIXTURE, store)
+
+    assert rates.utterance >= 0.70, f"hash utterance_hit@5 was {rates.utterance}"
+    assert rates.segment >= 0.80, f"hash segment_hit@3 was {rates.segment}"
