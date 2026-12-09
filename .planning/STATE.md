@@ -79,6 +79,7 @@ Last activity: 2026-12-09
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
+- Phase 29 added: Lock down agent queries (ticket 60, MCP-004)
 
 ### Blockers/Concerns
 None.

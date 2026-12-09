@@ -54,6 +54,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 ### v5.0 MCP retrieval
 
 - [ ] Phase 26: MCP retrieval
+- [ ] Phase 29: Lock down agent queries (ticket 60, MCP-004)
 
 ## Phase Details
 
@@ -73,3 +74,13 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
 - openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
 </canonical_refs>
+
+### Phase 29: Lock down agent queries (ticket 60, MCP-004)
+
+**Goal:** Deliver [MCP-004](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-004-query-safety-limits) for the MCP-003 query tool.
+**Requirements**: MCP-004
+**Depends on:** Phase 26
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 29 to break down)
