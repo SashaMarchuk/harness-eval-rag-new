@@ -17,6 +17,11 @@
       "number": "28",
       "name": "Let the agent write its own queries (ticket 59)",
       "status": "pending"
+    },
+    {
+      "number": "29",
+      "name": "Lock down agent queries (ticket 60, MCP-004)",
+      "status": "in_progress"
     }
   ],
   "next": {
@@ -24,5 +29,5 @@
     "label": "Show progress",
     "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-09T16:58:29.764Z"
+  "updated_at": "2026-12-09T17:06:51.502358+00:00"
 }

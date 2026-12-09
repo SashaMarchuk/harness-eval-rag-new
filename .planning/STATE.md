@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 27
-current_phase_name: MCP server, ticket 58, MCP-001
+current_phase: 29
+current_phase_name: Lock down agent queries, ticket 60, MCP-004
 status: Reconciled branch awaiting fresh independent validation
-stopped_at: Ticket 58 reconciliation handoff
-last_updated: "2026-12-09T17:00:23.704Z"
+stopped_at: Ticket 60 reconciliation handoff
+last_updated: "2026-12-09T17:08:32.936Z"
 last_activity: 2026-12-10
-last_activity_desc: Reconciled phase 27 with the pinned phase 28 baseline
-state_head: c85f3b075c652693c3c8f858eb8c5ffa36082027
+last_activity_desc: Reconciled phase 29 with the reviewed phase 27 and 28 baseline
+state_head: ec881e9c28064a32c15182353fe5fd4a659e5161
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 0
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 5
+  completed_plans: 5
   percent: 0
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 27 (MCP server, ticket 58, MCP-001)
-Plan: 27-01 and 27-02 complete
+Phase: 29 (Lock down agent queries, ticket 60, MCP-004)
+Plan: 29-01 and 29-02 complete
 Status: Reconciled branch awaiting fresh independent validation
-Last activity: 2026-12-10 — Reconciled phase 27 with the pinned phase 28 baseline.
+Last activity: 2026-12-10 — Reconciled phase 29 with the reviewed phase 27 and 28 baseline.
 
 
 ## Accumulated Context
@@ -64,6 +64,12 @@ Last activity: 2026-12-10 — Reconciled phase 27 with the pinned phase 28 basel
 - [Phase 24]: Read canonical backend metadata from the selected class before constructing a backend.
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
+- [Phase 29]: Serialize guarded calls because DuckDB shares Python UDF registrations between connections to the same database.
+- [Phase 29]: Disable DuckDB progress output before locking configuration to protect MCP stdio.
+- [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
+- [Phase 29]: Resolve the store's embedder alias on the guarded query connection and load the backend on its first invocation.
+- [Phase 29]: Keep a single run_query registration in the server factory for ticket 59 to reuse.
+
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -85,6 +91,8 @@ Last activity: 2026-12-10 — Reconciled phase 27 with the pinned phase 28 basel
 
 - Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
+- Phase 29 added: Lock down agent queries (ticket 60, MCP-004)
+
 ### Blockers/Concerns
 None.
 
@@ -97,6 +105,8 @@ None.
 | 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
 | 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
 | 261210-1bi | Reconcile ticket 58 with pinned integration | 2026-12-10 | c85f3b0 | passed | [261210-1bi-reconcile-ticket-58-with-pinned-integrat](./quick/261210-1bi-reconcile-ticket-58-with-pinned-integrat/) |
+| 261210-0e1 | Repair ticket 60 query handling | 2026-12-10 | 3c90952 | passed | [261210-0e1-repair-ticket-60-query-handling](./quick/261210-0e1-repair-ticket-60-query-handling/) |
+| 261210-1j6 | Reconcile ticket 60 with pinned integration | 2026-12-10 | ec881e9 | Verified | [261210-1j6-reconcile-ticket-60-phase-29](./quick/261210-1j6-reconcile-ticket-60-phase-29/) |
 
 ## Deferred Items
 
@@ -129,14 +139,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 19 P01 | 8 min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
+| Phase 29 P01 | 7min | 3 tasks | 2 files |
+| Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Ticket 58 reconciliation handoff
+**Stopped at:** Ticket 60 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- A fresh validator checks the reconciled ticket 58 HEAD.
+- A fresh validator checks the reconciled ticket 60 HEAD.
