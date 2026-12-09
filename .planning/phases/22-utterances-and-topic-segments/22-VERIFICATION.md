@@ -1,10 +1,10 @@
 ---
 phase: 22-utterances-and-topic-segments
-verified: 2026-12-08T21:50:42Z
+verified: 2026-12-09T11:52:25Z
 status: passed
 score: 4/4 must-haves verified
 covered_files: [".planning/phases/22-utterances-and-topic-segments/22-01-PLAN.md", ".planning/phases/22-utterances-and-topic-segments/22-01-SUMMARY.md", ".planning/phases/22-utterances-and-topic-segments/22-02-PLAN.md", ".planning/phases/22-utterances-and-topic-segments/22-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_layers.py", "tests/test_layers_model.py"]
-covered_digest: "v4:sha256:051e756f83babd8a7d6568ca8be41689e403d2fce7ec23c33c7bb76a311f11c0"
+covered_digest: "v4:sha256:923b531b4f85b6525e80c2399256864174fa28b1ce85f8ad84a54169dcdb17b3"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -53,3 +53,9 @@ The roadmap criterion and the three plan checks passed. Both readers supplied re
 ## Advisory
 
 None. All acceptance checks have automated evidence. Ticket 47 owns the CLI and store checks.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `747e0aa5331acaaab6b3b0bd6ec6e0aef3ae0a68` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #51](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/51)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.

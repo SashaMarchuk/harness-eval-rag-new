@@ -1,6 +1,6 @@
 ---
 phase: 25-search-by-meaning
-verified: 2026-12-08T23:08:00Z
+verified: 2026-12-09T11:52:25Z
 status: passed
 score: 4/4 must-haves verified
 behavior_unverified: 0
@@ -47,3 +47,9 @@ The GSD artifact query passed 3/3. Its key-link query reported “Target not ref
 | `UV_OFFLINE=1 uv run ruff check .` | Exit 0. All checks passed. |
 
 No outstanding acceptance gaps, debt markers in the changed implementation and tests, or human verification items.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `3e43c02e4d9ba5a85bf5516ecd196fced8ccdda2` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #54](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/54)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.

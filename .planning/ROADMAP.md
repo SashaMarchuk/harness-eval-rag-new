@@ -53,9 +53,9 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 
 - [x] Phase 21: Embeddings: local model + test embedder (ticket #44)
 - [x] Phase 22: Utterances and topic segments (ticket #45)
-- [ ] Phase 23: Meeting layer (ticket #46)
+- [x] Phase 23: Meeting layer (ticket #46)
 - [x] Phase 24: mnv ingest (ticket #47)
-- [ ] Phase 25: Search by meaning (ticket #48)
+- [x] Phase 25: Search by meaning (ticket #48)
 
 ## Phase Details
 
@@ -67,10 +67,11 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for EMB-001, EMB-002 in the [embeddings spec](../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md).
 
-**Plans:** 2 plans
+**Plans:** 3 plans
 
 - [x] [21-01-PLAN.md](phases/21-embeddings/21-01-PLAN.md) — Hash embeddings, the approved project rule, and offline pytest defaults.
 - [x] [21-02-PLAN.md](phases/21-embeddings/21-02-PLAN.md) — Pinned model loading, backend selection, quality test, and ticket documentation.
+- [x] [21-03-PLAN.md](phases/21-embeddings/21-03-PLAN.md) — Keep the opt-in ranking test cache-only.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md
@@ -113,9 +114,10 @@ Milestone v4.0 follows the [add-layered-embeddings proposal](../openspec/changes
 **Success Criteria** (what must be TRUE):
   1. Verify the scenarios for LAY-003 in the [layers spec](../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
 
-**Plans:** 1 plan
+**Plans:** 2 plans
 
 - [x] [23-01-PLAN.md](phases/23-meeting-layer/23-01-PLAN.md) — Build the meeting record and verify its metadata, summary, child links and embedding.
+- [x] [23-02-PLAN.md](phases/23-meeting-layer/23-02-PLAN.md) — Preserve exact score ties in the extractive summary.
 
 <canonical_refs>
 - openspec/changes/add-layered-embeddings/proposal.md

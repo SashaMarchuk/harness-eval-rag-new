@@ -1,12 +1,12 @@
 ---
 phase: 21-embeddings
-verified: 2026-12-08T21:20:18Z
+verified: 2026-12-09T11:52:25Z
 status: passed
 score: 6/6 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".github/workflows/ci.yml", ".planning/phases/21-embeddings/21-01-PLAN.md", ".planning/phases/21-embeddings/21-01-SUMMARY.md", ".planning/phases/21-embeddings/21-02-PLAN.md", ".planning/phases/21-embeddings/21-02-SUMMARY.md", "AGENTS.md", "README.md", "openspec/changes/add-layered-embeddings/proposal.md", "openspec/changes/add-layered-embeddings/specs/embeddings/spec.md", "openspec/config.yaml", "pyproject.toml", "src/mnv/embeddings.py", "tests/conftest.py", "tests/test_console_script.py", "tests/test_embeddings.py", "tests/test_embeddings_model.py", "uv.lock"]
-covered_digest: "v4:sha256:e3f6b853fa80a46ec251bd2b6b4cc15935d22dcc15912564aeec39b520a47947"
+covered_files: [".github/workflows/ci.yml", ".planning/phases/21-embeddings/21-01-PLAN.md", ".planning/phases/21-embeddings/21-01-SUMMARY.md", ".planning/phases/21-embeddings/21-02-PLAN.md", ".planning/phases/21-embeddings/21-02-SUMMARY.md", ".planning/phases/21-embeddings/21-03-PLAN.md", ".planning/phases/21-embeddings/21-03-SUMMARY.md", "AGENTS.md", "README.md", "openspec/changes/add-layered-embeddings/proposal.md", "openspec/changes/add-layered-embeddings/specs/embeddings/spec.md", "openspec/config.yaml", "pyproject.toml", "src/mnv/cli.py", "src/mnv/embeddings.py", "tests/conftest.py", "tests/test_cli_ingest.py", "tests/test_cli_semantic.py", "tests/test_console_script.py", "tests/test_embeddings.py", "tests/test_embeddings_model.py", "uv.lock"]
+covered_digest: "v4:sha256:13c8220210b3d1ae66178cdb1aca7e3a2f59ecc9db39cf0efdf31af145014591"
 deferred:
   - truth: Ingest option parsing, exit status, stderr and store creation
     addressed_in: "Phase 24 (ticket 47)"
@@ -39,3 +39,9 @@ All four acceptance criteria for ticket 44 passed at commit `6e868c5`. The check
 ## Notes
 
 Phase 24 owns subprocess verification for `mnv ingest`, including flag precedence, usage errors and failure before store creation. Phase 25 owns selection from the stored embedder during queries. Both are recorded in the phase validation handoff. No human verification is pending for ticket 44.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `5fc79415418606d950d90fa7a796a19bec452339` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #50](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/50)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.

@@ -1,17 +1,17 @@
 ---
 phase: 23-meeting-layer
-verified: 2026-12-08T22:09:13Z
-status: pending_independent_revalidation
-original_score: 4/4 must-haves verified
+verified: 2026-12-09T11:52:25Z
+status: passed
+score: 4/4 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-original_covered_files: [".planning/phases/23-meeting-layer/23-01-PLAN.md", ".planning/phases/23-meeting-layer/23-01-SUMMARY.md", "src/mnv/layers.py", "tests/test_meeting_layer.py"]
-original_covered_digest: "v4:sha256:e7b08aadb49cc47a963a5477dc6709958cf16543822b3e42e3a1de0acc2dec6f"
+covered_files: [".planning/phases/23-meeting-layer/23-01-PLAN.md", ".planning/phases/23-meeting-layer/23-01-SUMMARY.md", ".planning/phases/23-meeting-layer/23-02-PLAN.md", ".planning/phases/23-meeting-layer/23-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_meeting_layer.py"]
+covered_digest: "v4:sha256:baf0b1c9acb1b4286f5fbcf5fbc0b6b61ab9533cbbd388c0bf0f0cc195dddc5d"
 ---
 
 # Phase 23 meeting layer verification
 
-Independent validation found a four-turn hash tie that the original checks at `51973ee` missed. Repair `34ec3a9` reproduced seconds 0, 2 and 3 before the fix and returned seconds 0, 1 and 2 afterward. The local repair checks passed. Independent revalidation is pending.
+Independent validation found a four-turn hash tie that the original checks at `51973ee` missed. Repair `34ec3a9` reproduced seconds 0, 2 and 3 before the fix and returned seconds 0, 1 and 2 afterward. The local repair checks passed. Harness independently revalidated the repaired lane and reproduced the expected selection.
 
 | LAY-003 scenario | Evidence from tests/test_meeting_layer.py |
 | --- | --- |
@@ -38,3 +38,9 @@ GSD's artifact check passed both implementation and test files. Its link scan re
 ## Repair checks at `34ec3a9`
 
 The unchanged independent reproduction printed one exact score and selected seconds 0, 1 and 2. All 19 meeting-layer tests passed, including the weekly TXT and incident VTT samples. The full default suite passed 491 tests with two opt-in model tests deselected. Locked dependency sync, Ruff and the diff whitespace check passed.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `b0af5bab9826df200a6c5399f892e51e7ec9a2c0` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #52](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/52)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.
