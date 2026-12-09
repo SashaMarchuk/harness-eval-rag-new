@@ -6,13 +6,13 @@ current_phase: 26
 current_phase_name: MCP retrieval
 status: Awaiting implementation tickets
 stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T14:44:16.947Z"
+last_updated: "2026-12-09T15:10:23.599Z"
 last_activity: 2026-12-09
-state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
+state_head: de60468fc96ee1db75e1bf2839e7fd7c01b00f31
 progress:
-  total_phases: 1
+  total_phases: 2
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
 ---
@@ -82,7 +82,8 @@ Last activity: 2026-12-09
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 
 ### Blockers/Concerns
-None.
+
+- Phase 28-01 Task 1 is blocked pending ticket #58 (MCP SDK and server factory) and ticket #60 (guarded query executor with embedding and output limits). The independent query helpers have offline store-level coverage. Public wiring and client verification are pending.
 
 ## Deferred Items
 
