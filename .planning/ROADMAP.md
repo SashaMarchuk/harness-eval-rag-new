@@ -83,5 +83,5 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 **Plans:** 2 plans
 
 Plans:
-- [ ] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
+- [x] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
 - [ ] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
