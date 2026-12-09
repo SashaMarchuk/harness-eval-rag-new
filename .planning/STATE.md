@@ -4,12 +4,12 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 27
 current_phase_name: MCP server (ticket 58, MCP-001)
-status: Execution complete, ready for code review
-stopped_at: Phase 27 execution complete
-last_updated: "2026-12-09T15:50:07.622849+00:00"
+status: Verified and ready for PR creation
+stopped_at: Phase 27 shipping handoff
+last_updated: "2026-12-09T16:04:28.190252+00:00"
 last_activity: 2026-12-09
-last_activity_desc: All four MCP tools integrated and execution gates passed
-state_head: b5b6155c89b49b572af007c65a709a345241b0b4
+last_activity_desc: Code review, verification and UI check passed
+state_head: d71f4693281efd8e27dd7eabb7254d057343844f
 progress:
   total_phases: 2
   completed_phases: 0
@@ -24,8 +24,8 @@ progress:
 
 Phase: 27 (MCP server (ticket 58, MCP-001))
 Plan: 27-01 and 27-02 complete
-Status: Execution complete, ready for code review
-Last activity: 2026-12-09 — All six MCP-001 scenarios passed.
+Status: Verified and ready for PR creation
+Last activity: 2026-12-09 — Prepared the PR handoff after verification.
 
 
 ## Accumulated Context
@@ -83,7 +83,7 @@ Last activity: 2026-12-09 — All six MCP-001 scenarios passed.
 - Phase 27 added: MCP server (ticket 58, MCP-001).
 
 ### Blockers/Concerns
-- Ticket 61 supplied the search and fetch handlers in b5b6155.
+None.
 
 ## Deferred Items
 
@@ -120,10 +120,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Phase 27 execution complete
+**Stopped at:** Phase 27 shipping handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Ticket 58 is ready for code review.
+- The harness opens the PR according to the autonomy profile and handles dependency approval before merge.
