@@ -1,22 +1,12 @@
 ---
 phase: 28-let-the-agent-write-its-own-queries-ticket-59
-verified: 2026-12-09T16:05:08Z
+verified: 2026-12-09T18:05:20Z
 status: passed
 score: 3/3 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [
-  ".planning/phases/28-let-the-agent-write-its-own-queries-ticket-59/28-01-PLAN.md",
-  ".planning/phases/28-let-the-agent-write-its-own-queries-ticket-59/28-01-SUMMARY.md",
-  "src/mnv/mcp_query.py",
-  "src/mnv/mcp_query_safety.py",
-  "src/mnv/mcp_server.py",
-  "src/mnv/semantic.py",
-  "tests/test_mcp_query.py",
-  "tests/test_mcp_query_safety.py",
-  "tests/test_mcp_query_safety_core.py"
-]
-covered_digest: "v4:sha256:e46691f19ab305106b2bd1bfd9f26298d0350072e7600e60d1f65446e14a22e7"
+covered_files: [".planning/phases/28-let-the-agent-write-its-own-queries-ticket-59/28-01-PLAN.md", ".planning/phases/28-let-the-agent-write-its-own-queries-ticket-59/28-01-SUMMARY.md", "src/mnv/mcp_query.py", "src/mnv/mcp_query_safety.py", "src/mnv/mcp_server.py", "src/mnv/semantic.py", "tests/test_mcp_query.py", "tests/test_mcp_query_safety.py", "tests/test_mcp_query_safety_core.py"]
+covered_digest: "v4:sha256:11bda90538f166a0c9e5687c42f666b830ee23daf88bba73549ee9222492e0f2"
 ---
 
 # Phase 28 verification
@@ -47,3 +37,9 @@ GSD's artifact check passed for all three declared files. Its key-link matcher d
 - The bounded executor calls `make_query_embedder`. This helper calls `semantic.read_stored_embedder` to resolve the backend and reads the dimension from the store. The embedding callback uses that backend to produce the query vector. The executor serializes the actual result rows after cell formatting.
 
 The checks verify schema discovery and example execution, semantic ranking and grouped counts, and vector formatting and row accounting. No acceptance gaps or human checks remain.
+
+## Milestone closeout verification
+
+Verified on merged `main` at `1fe57a5e8ed5b793fc520fe99b43bc4978063e84`. Implementation PR #64 is merged. The milestone integration review traced MCP-002, MCP-003 through `tests/test_mcp_query.py`. Locked offline sync, Ruff, 726 default tests and four opt-in model tests passed. See the v5.0 milestone audit for the cross-phase evidence.
+
+The phase-level evidence above was recorded on `2026-12-09T16:05:08Z` with fingerprint `v4:sha256:e46691f19ab305106b2bd1bfd9f26298d0350072e7600e60d1f65446e14a22e7`.

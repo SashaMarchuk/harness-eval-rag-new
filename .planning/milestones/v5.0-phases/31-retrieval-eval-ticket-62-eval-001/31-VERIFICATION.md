@@ -1,12 +1,12 @@
 ---
 phase: 31-retrieval-eval-ticket-62-eval-001
-verified: 2026-12-09T16:19:46Z
+verified: 2026-12-09T18:05:20Z
 status: passed
 score: 5/5 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
 covered_files: [".github/workflows/ci.yml", ".planning/phases/31-retrieval-eval-ticket-62-eval-001/31-01-PLAN.md", ".planning/phases/31-retrieval-eval-ticket-62-eval-001/31-01-SUMMARY.md", "pyproject.toml", "src/mnv/cli.py", "src/mnv/embeddings.py", "src/mnv/eval.py", "src/mnv/semantic.py", "src/mnv/store.py", "tests/eval/retrieval.json", "tests/test_cli_semantic.py", "tests/test_embeddings.py", "tests/test_eval.py"]
-covered_digest: "v4:sha256:74d18ea7e9f0837a1ce1f640e669a362af3238433a1b74bb1fa0525fe76d820e"
+covered_digest: "v4:sha256:eb44fc199b15e15e7a7137d4d9819ffbe093bb634cfad527ae7750c6160010b6"
 ---
 
 # Phase 31 retrieval eval verification
@@ -76,3 +76,9 @@ Both ingests and both evaluations exited 0. Each store contained three sample me
 ## Artifact and wiring checks
 
 GSD confirmed all four declared artifacts exist. Its key-link scanner recognized the fixture reference. Source inspection and runtime tests verified the three Python imports it missed. The handler passes both CLI paths to `mnv.eval.evaluate`, which uses `mnv.store.STORE_FILE` for the read-only parent lookup and `mnv.semantic.semantic_search` to score stored embeddings. The CLI prints the resulting rates. The changed files had no unresolved debt markers. No standalone probe or human check was declared.
+
+## Milestone closeout verification
+
+Verified on merged `main` at `1fe57a5e8ed5b793fc520fe99b43bc4978063e84`. Implementation PR #65 is merged. The milestone integration review traced EVAL-001 through `tests/test_eval.py` and the installed CLI reproduction for both backends. Locked offline sync, Ruff, 726 default tests and four opt-in model tests passed. See the v5.0 milestone audit for the cross-phase evidence.
+
+The phase-level evidence above was recorded on `2026-12-09T16:19:46Z` with fingerprint `v4:sha256:74d18ea7e9f0837a1ce1f640e669a362af3238433a1b74bb1fa0525fe76d820e`.

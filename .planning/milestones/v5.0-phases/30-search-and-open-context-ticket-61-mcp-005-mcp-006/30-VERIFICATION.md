@@ -1,12 +1,12 @@
 ---
 phase: 30-search-and-open-context-ticket-61-mcp-005-mcp-006
-verified: 2026-12-09T16:32:33Z
+verified: 2026-12-09T18:05:20Z
 status: passed
 score: 8/8
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-01-PLAN.md",".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-01-SUMMARY.md",".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-02-PLAN.md",".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-02-SUMMARY.md",".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-03-PLAN.md",".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-03-SUMMARY.md","src/mnv/cli.py","src/mnv/mcp_fetch.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/search.py","src/mnv/semantic.py","src/mnv/store.py","tests/conftest.py","tests/test_cli_semantic.py","tests/test_mcp_fetch_payload.py","tests/test_mcp_retrieval.py","tests/test_mcp_search_payload.py","tests/test_mcp_server.py"]
-covered_digest: "v4:sha256:2a09c555241522a358a2402c7e304448750443f44ede1e9988760c1e5ab38809"
+covered_files: [".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-01-PLAN.md", ".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-01-SUMMARY.md", ".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-02-PLAN.md", ".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-02-SUMMARY.md", ".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-03-PLAN.md", ".planning/phases/30-search-and-open-context-ticket-61-mcp-005-mcp-006/30-03-SUMMARY.md", "src/mnv/cli.py", "src/mnv/mcp_fetch.py", "src/mnv/mcp_search.py", "src/mnv/mcp_server.py", "src/mnv/search.py", "src/mnv/semantic.py", "src/mnv/store.py", "tests/conftest.py", "tests/test_cli_semantic.py", "tests/test_mcp_fetch_payload.py", "tests/test_mcp_retrieval.py", "tests/test_mcp_search_payload.py", "tests/test_mcp_server.py"]
+covered_digest: "v4:sha256:174979ae1b7efc0c8c8f5fd1cd1cb3c772633b7ddf83c40228a0e6414a3a6bb1"
 ---
 
 # Phase 30 verification
@@ -38,3 +38,9 @@ The production factory registers both tools and passes its store directory to ea
 The fetch payload imports `open_readonly_store`, checks the three layer projections for the supplied ID, and rejects multiple matches before choosing a row or reading a relationship. Parent selection uses a layer-specific foreign key. Child lookups iterate the stored ID array. The payload and public SDK tests compare results with database rows, including reordered arrays.
 
 The phase has no recorded human checks or unresolved acceptance gaps.
+
+## Milestone closeout verification
+
+Verified on merged `main` at `1fe57a5e8ed5b793fc520fe99b43bc4978063e84`. Implementation PR #68 is merged. The milestone integration review traced MCP-005, MCP-006 through `tests/test_mcp_retrieval.py` and the search/fetch payload suites. Locked offline sync, Ruff, 726 default tests and four opt-in model tests passed. See the v5.0 milestone audit for the cross-phase evidence.
+
+The phase-level evidence above was recorded on `2026-12-09T16:32:33Z` with fingerprint `v4:sha256:2a09c555241522a358a2402c7e304448750443f44ede1e9988760c1e5ab38809`.

@@ -2,31 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 31
-current_phase_name: Retrieval eval (ticket 62, EVAL-001)
-status: Reconciled branch awaiting fresh independent validation
-stopped_at: Ticket 62 reconciliation handoff
-last_updated: "2026-12-09T17:27:44.898920+00:00"
+status: Awaiting next milestone
+stopped_at: Milestone v5.0 completed and archived
+last_updated: "2026-12-09T18:05:53.139Z"
 last_activity: 2026-12-10
-last_activity_desc: Reconciled phase 31 with the reviewed phase 27–30 baseline
-state_head: 1676083967e9326479752daa163de7fbc6946308
+last_activity_desc: Milestone v5.0 completed and archived
+state_head: 1fe57a5e8ed5b793fc520fe99b43bc4978063e84
 progress:
-  total_phases: 6
-  completed_phases: 0
+  total_phases: 5
+  completed_phases: 5
   total_plans: 9
   completed_plans: 9
-  percent: 0
+  percent: 100
+current_phase: 31
+current_phase_name: Retrieval eval (ticket 62, EVAL-001)
 ---
 
 # Project State
 
+## Project Reference
+
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is planning the next milestone.
+
 ## Current Position
 
-Phase: 31 (Retrieval eval, ticket 62, EVAL-001)
-Plan: 31-01 complete
-Status: Reconciled branch awaiting fresh independent validation
-Last activity: 2026-12-10 — Reconciled phase 31 with the reviewed phase 27–30 baseline.
-
+Phase: Milestone v5.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-10 — Milestone v5.0 completed and archived
 
 ## Accumulated Context
 
@@ -153,10 +156,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-10
-**Stopped at:** Ticket 62 reconciliation handoff
+**Stopped at:** Milestone v5.0 completed and archived
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- A fresh validator checks the reconciled ticket 62 HEAD.
+
+- Start the next milestone with $gsd-new-milestone
