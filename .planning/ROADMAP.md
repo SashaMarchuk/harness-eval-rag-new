@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phases 26–29 (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26–30 (active)
 
 ## Phases
 
@@ -57,6 +57,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - [ ] **Phase 27: MCP server (ticket 58, MCP-001)**
 - [ ] **Phase 28: Let the agent write its own queries (ticket 59)**
 - [ ] **Phase 29: Lock down agent queries (ticket 60, MCP-004)**
+- [ ] **Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)**
 
 ## Phase Details
 
@@ -112,3 +113,18 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 29-02-PLAN.md — Use the MCP-001 server factory and SDK from ticket 58 for public verification. Share the guarded query route with ticket 59 (MCP-003) in either integration order.
+
+### Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)
+
+**Goal:** Deliver the [MCP-005 and MCP-006 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-005-semantic-search-tool).
+**Requirements**: MCP-005, MCP-006
+**Depends on:** Phase 27
+**Plans:** 3 plans
+
+Plans:
+**Wave 1**
+- [x] 30-01-PLAN.md — Reuse CLI ranking for filtered search results.
+- [x] 30-02-PLAN.md — Open stored items and follow their ordered links.
+
+**Wave 2**
+- [x] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.

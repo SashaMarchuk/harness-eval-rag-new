@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 29
-current_phase_name: Lock down agent queries, ticket 60, MCP-004
+current_phase: 30
+current_phase_name: Search and open context, ticket 61, MCP-005 and MCP-006
 status: Reconciled branch awaiting fresh independent validation
-stopped_at: Ticket 60 reconciliation handoff
-last_updated: "2026-12-09T17:08:32.936Z"
+stopped_at: Ticket 61 reconciliation handoff
+last_updated: "2026-12-09T17:16:25.502594+00:00"
 last_activity: 2026-12-10
-last_activity_desc: Reconciled phase 29 with the reviewed phase 27 and 28 baseline
-state_head: ec881e9c28064a32c15182353fe5fd4a659e5161
+last_activity_desc: Reconciled phase 30 with the reviewed phase 27–29 baseline
+state_head: 408f9acec848e7c68e4bf27bb483c6156528c5e2
 progress:
-  total_phases: 4
+  total_phases: 5
   completed_phases: 0
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 8
+  completed_plans: 8
   percent: 0
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 29 (Lock down agent queries, ticket 60, MCP-004)
-Plan: 29-01 and 29-02 complete
+Phase: 30 (Search and open context, ticket 61, MCP-005 and MCP-006)
+Plan: 30-01, 30-02 and 30-03 complete
 Status: Reconciled branch awaiting fresh independent validation
-Last activity: 2026-12-10 — Reconciled phase 29 with the reviewed phase 27 and 28 baseline.
+Last activity: 2026-12-10 — Reconciled phase 30 with the reviewed phase 27–29 baseline.
 
 
 ## Accumulated Context
@@ -93,6 +93,9 @@ Last activity: 2026-12-10 — Reconciled phase 29 with the reviewed phase 27 and
 
 - Phase 29 added: Lock down agent queries (ticket 60, MCP-004)
 
+- Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
+- Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
+
 ### Blockers/Concerns
 None.
 
@@ -107,6 +110,7 @@ None.
 | 261210-1bi | Reconcile ticket 58 with pinned integration | 2026-12-10 | c85f3b0 | passed | [261210-1bi-reconcile-ticket-58-with-pinned-integrat](./quick/261210-1bi-reconcile-ticket-58-with-pinned-integrat/) |
 | 261210-0e1 | Repair ticket 60 query handling | 2026-12-10 | 3c90952 | passed | [261210-0e1-repair-ticket-60-query-handling](./quick/261210-0e1-repair-ticket-60-query-handling/) |
 | 261210-1j6 | Reconcile ticket 60 with pinned integration | 2026-12-10 | ec881e9 | Verified | [261210-1j6-reconcile-ticket-60-phase-29](./quick/261210-1j6-reconcile-ticket-60-phase-29/) |
+| 261210-1ph | Reconcile ticket 61 phase 30 with pinned integration | 2026-12-10 | 408f9ac | Verified | [261210-1ph-reconcile-ticket-61-phase-30](./quick/261210-1ph-reconcile-ticket-61-phase-30/) |
 
 ## Deferred Items
 
@@ -145,10 +149,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Ticket 60 reconciliation handoff
+**Stopped at:** Ticket 61 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- A fresh validator checks the reconciled ticket 60 HEAD.
+- A fresh validator checks the reconciled ticket 61 HEAD.
