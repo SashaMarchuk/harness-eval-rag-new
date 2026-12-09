@@ -1,6 +1,6 @@
 ---
 phase: 28-let-the-agent-write-its-own-queries-ticket-59
-reviewed: 2026-12-09T15:59:46.398435+00:00
+reviewed: 2026-12-09T16:00:59.927109+00:00
 depth: standard
 files_reviewed: 9
 files_reviewed_list:
@@ -15,13 +15,13 @@ files_reviewed_list:
   - tests/test_mcp_query.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 ## Narrative Findings (AI reviewer)
 
-**WR-01 — Concurrent tool calls can fail to open the store.** The schema and SQL tools open guarded DuckDB connections. Fetch and semantic search use default connections. DuckDB requires concurrent connections to a database to agree on these settings. The SDK regression test held a guarded reader open, ran schema inspection and ranking, then observed a configuration mismatch when fetching the returned ID. Use the same guarded settings for all four read paths.
+WR-01 was fixed in `eb0a719` and `c2eba54`. All four tools use the same read-only DuckDB configuration. The public MCP client completed schema inspection, ranking, fetch and search while a guarded reader held the database open. Re-review found no open issues.
