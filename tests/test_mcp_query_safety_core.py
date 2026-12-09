@@ -287,3 +287,94 @@ def test_deadline_interrupts_real_query_and_closes_connection(store):
     assert message.startswith("timeout:")
     assert 4.9 <= elapsed < 10
     assert followup["rows"] == [[1]]
+
+
+@pytest.mark.parametrize("size", [99, 100, 101, 1000])
+def test_fetch_consumption_bound(store, monkeypatch, size):
+    fetches = []
+    connect = safety.duckdb.connect
+
+    class Cursor:
+        def __init__(self, actual):
+            self.actual = actual
+            self.description = actual.description
+
+        def fetchall(self):
+            rows = self.actual.fetchall()
+            fetches.append(("fetchall", None, len(rows)))
+            return rows
+
+        def fetchmany(self, limit):
+            rows = self.actual.fetchmany(limit)
+            fetches.append(("fetchmany", limit, len(rows)))
+            return rows
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            self.actual = connect(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.actual, name)
+
+        def execute(self, statement):
+            cursor = self.actual.execute(statement)
+            if isinstance(statement, safety.duckdb.Statement):
+                return Cursor(cursor)
+            return cursor
+
+    monkeypatch.setattr(safety.duckdb, "connect", Connection)
+    result = json.loads(_query(store, f"SELECT range FROM range({size}) ORDER BY range DESC"))
+    assert fetches == [("fetchmany", 101, min(size, 101))]
+    assert result == {
+        "columns": ["range"],
+        "rows": [[value] for value in list(reversed(range(size)))[:100]],
+        "row_count": min(size, 100),
+        "truncated": size > 100,
+    }
+
+
+@pytest.mark.parametrize("extra_chars", [0, 1])
+def test_serialized_prefix_exact_fit_and_first_overflow(store, extra_chars):
+    metadata = {"columns": ["s"], "rows": [[""]], "row_count": 1, "truncated": False}
+    length = 20_000 - len(json.dumps(metadata)) + extra_chars
+    text = _query(store, f"SELECT repeat('é', {length}) AS s")
+    if extra_chars:
+        assert json.loads(text) == {
+            "columns": ["s"],
+            "rows": [],
+            "row_count": 0,
+            "truncated": True,
+        }
+    else:
+        assert len(text) == 20_000
+        assert json.loads(text) == {**metadata, "rows": [["é" * length]]}
+
+
+def test_serialized_prefix_counts_escapes_and_keeps_whole_rows(store):
+    cell = ('"\\\n\té🙂') * 600
+    text = _query(
+        store,
+        "SELECT i, repeat(chr(34) || chr(92) || chr(10) || chr(9) || 'é🙂', 600) AS s "
+        "FROM range(6) AS t(i) ORDER BY i",
+    )
+    assert len(text) <= 20_000
+    assert json.loads(text) == {
+        "columns": ["i", "s"],
+        "rows": [[i, cell] for i in range(3)],
+        "row_count": 3,
+        "truncated": True,
+    }
+
+
+def test_serialized_prefix_applies_vector_formatter_first(store):
+    result = json.loads(_query(store, "SELECT embedding FROM utterances"))
+    assert result["rows"] == [["<vector 256>"]] * 28
+    assert result["row_count"] == 28
+    assert not result["truncated"]
+
+
+def test_serialized_prefix_rejects_oversized_column_metadata(store):
+    name = "a" * 20_000
+    with pytest.raises(QueryError, match="^error:.*column metadata") as caught:
+        _query(store, f'SELECT 1 AS "{name}"')
+    assert len(str(caught.value)) < 100
