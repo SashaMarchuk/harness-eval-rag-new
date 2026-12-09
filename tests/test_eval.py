@@ -1,0 +1,190 @@
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from mnv.cli import main
+from mnv.semantic import SemanticHit
+from mnv.store import STORE_FILE
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+FIXTURE = ROOT / "tests/eval/retrieval.json"
+MNV = Path(sys.executable).with_name("mnv")
+BATCH = {
+    "question": "batch job opened a connection per row",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0002",
+}
+ALL_HITS = "utterance_hit@5: 1.00\nsegment_hit@3: 1.00\nmeeting_hit@1: 1.00\n"
+
+
+def test_eval_console_with_file_override(tmp_path):
+    subprocess.run(
+        [MNV, "ingest", DATA, "--embedder", "hash"], cwd=tmp_path, check=True, capture_output=True
+    )
+    questions = tmp_path / "batch.json"
+    questions.write_text(json.dumps([BATCH]), encoding="utf-8")
+
+    result = subprocess.run(
+        [MNV, "eval", "--file", questions], cwd=tmp_path, capture_output=True, text=True
+    )
+
+    assert result.stdout == ALL_HITS, result.stderr
+    assert result.returncode == 0
+    assert result.stderr == ""
+
+
+def test_eval_console_defaults_and_store_override(tmp_path):
+    subprocess.run(
+        [MNV, "ingest", DATA, "--embedder", "hash"], cwd=tmp_path, check=True, capture_output=True
+    )
+    default_fixture = tmp_path / FIXTURE.relative_to(ROOT)
+    default_fixture.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURE, default_fixture)
+    questions = tmp_path / "batch.json"
+    questions.write_text(json.dumps([BATCH]), encoding="utf-8")
+    custom = tmp_path / "custom"
+    subprocess.run(
+        [MNV, "ingest", DATA / "2026-11-03-weekly-sync.txt", "--embedder", "hash", "--store", custom],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+    )
+
+    def evaluate(*args):
+        result = subprocess.run(
+            [MNV, "eval", *args], cwd=tmp_path, capture_output=True, text=True
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stderr == ""
+        return result.stdout
+
+    default = evaluate()
+    assert default == evaluate("--file", default_fixture, "--store", tmp_path / "index")
+    assert re.fullmatch(
+        r"utterance_hit@5: [01]\.\d{2}\nsegment_hit@3: [01]\.\d{2}\nmeeting_hit@1: [01]\.\d{2}\n",
+        default,
+    )
+    assert default != ALL_HITS
+    assert evaluate("--file", questions) == ALL_HITS
+    assert evaluate("--file", questions, "--store", custom) == (
+        "utterance_hit@5: 0.00\nsegment_hit@3: 0.00\nmeeting_hit@1: 0.00\n"
+    )
+
+
+def test_fixture_matches_canonical_questions():
+    relative = Path("retrieval-eval/spec.md")
+    spec = ROOT / "openspec/changes/add-mcp-retrieval/specs" / relative
+    if not spec.exists():
+        spec = ROOT / "openspec/specs" / relative
+    scenario = spec.read_text(encoding="utf-8").split("#### Scenario: The questions\n", 1)[1]
+    scenario = scenario.split("\n#### ", 1)[0]
+    entries = re.findall(r"^\s*(\d+)\. `([^`]+)` -> `([^`]+)`$", scenario, re.MULTILINE)
+    assert [int(number) for number, _, _ in entries] == list(range(1, 21))
+
+    rows = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert len(rows) == len(entries)
+    for (number, question, utterance_id), row in zip(entries, rows, strict=True):
+        expected = {
+            "question": question,
+            "meeting_id": utterance_id.split("#", 1)[0],
+            "utterance_id": utterance_id,
+        }
+        assert row == expected, f"question {number}"
+
+
+def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
+    from mnv import eval as retrieval_eval
+
+    with duckdb.connect(str(tmp_path / STORE_FILE)) as conn:
+        conn.execute("CREATE TABLE utterances (utterance_id VARCHAR, segment_id VARCHAR)")
+        conn.executemany(
+            "INSERT INTO utterances VALUES (?, ?)",
+            [("m#u1", "parent-a"), ("m#u2", "parent-b"), ("other#u1", "other-parent")],
+        )
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps([
+            {"question": "at cutoff", "meeting_id": "m", "utterance_id": "m#u1"},
+            {"question": "past cutoff", "meeting_id": "m", "utterance_id": "m#u1"},
+            {"question": "wrong parent", "meeting_id": "m", "utterance_id": "m#u2"},
+            {"question": "missing target", "meeting_id": "m", "utterance_id": "absent#missing"},
+        ]),
+        encoding="utf-8",
+    )
+    other_utterances = ["other#u1", "other#u2", "other#u3", "other#u4"]
+    rankings = {
+        "at cutoff": {
+            "utterance": [*other_utterances, "m#u1", "m#u2"],
+            "segment": ["other-parent", "parent-b", "parent-a"],
+            "meeting": ["m", "other"],
+        },
+        "past cutoff": {
+            "utterance": [*other_utterances, "m#u2", "m#u1"],
+            "segment": ["other-parent", "parent-b", "other-parent-2", "parent-a"],
+            "meeting": ["other", "m"],
+        },
+        "wrong parent": {
+            "utterance": [*other_utterances, "m#u2"],
+            "segment": ["other-parent", "parent-a", "other-parent-2", "parent-b"],
+            "meeting": ["m", "other"],
+        },
+        "missing target": {
+            "utterance": other_utterances,
+            "segment": ["other-parent", "parent-a", "parent-b"],
+            "meeting": ["m", "other"],
+        },
+    }
+
+    def search(store, question, layer, limit):
+        assert store == tmp_path
+        assert limit == {"utterance": 5, "segment": 3, "meeting": 1}[layer]
+        return [
+            SemanticHit(layer, item_id, 0.0, 0, "", "")
+            for item_id in rankings[question][layer][:limit]
+        ]
+
+    monkeypatch.setattr(retrieval_eval, "semantic_search", search)
+    assert retrieval_eval.evaluate(questions, tmp_path) == (2 / 4, 1 / 4, 3 / 4)
+
+
+@pytest.mark.parametrize(
+    ("contents", "message"),
+    [
+        (None, "cannot read"),
+        (b"\xff", "invalid UTF-8"),
+        (b"{", "invalid JSON"),
+        (b"{}", "non-empty array"),
+        (b"[]", "non-empty array"),
+        (b"[0]", "question, meeting_id and utterance_id"),
+        (b'[{"question": "  ", "meeting_id": "m", "utterance_id": null}]', "non-empty strings"),
+    ],
+)
+def test_eval_rejects_invalid_file(tmp_path, capsys, contents, message):
+    questions = tmp_path / "questions.json"
+    if contents is not None:
+        questions.write_bytes(contents)
+
+    assert main(["eval", "--file", str(questions)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    assert message in line
+
+
+def test_eval_missing_store(tmp_path, capsys):
+    store = tmp_path / "missing"
+    assert main(["eval", "--file", str(FIXTURE), "--store", str(store)]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    assert "run mnv ingest first" in line
+    assert not store.exists()
