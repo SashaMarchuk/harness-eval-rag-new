@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phases 26–30 (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26–31 (active)
 
 ## Phases
 
@@ -58,6 +58,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - [ ] **Phase 28: Let the agent write its own queries (ticket 59)**
 - [ ] **Phase 29: Lock down agent queries (ticket 60, MCP-004)**
 - [ ] **Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)**
+- [ ] **Phase 31: Retrieval eval (ticket 62, EVAL-001)**
 
 ## Phase Details
 
@@ -128,3 +129,13 @@ Plans:
 
 **Wave 2**
 - [x] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.
+
+### Phase 31: Retrieval eval (ticket 62, EVAL-001)
+
+**Goal:** Deliver [EVAL-001](../openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md).
+**Requirements**: EVAL-001
+**Depends on:** Phase 25
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] [31-01-PLAN.md](phases/31-retrieval-eval-ticket-62-eval-001/31-01-PLAN.md) — Implement the retrieval evaluator, check both backends and capture CLI measurements.

@@ -57,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
+    eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
+    eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
+    eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     mcp_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
@@ -76,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_search(args)
     if args.command == "ingest":
         return _run_ingest(args)
+    if args.command == "eval":
+        return _run_eval(args)
     if args.command == "mcp":
         return _run_mcp(args)
     if args.command == "serve":
@@ -169,6 +174,24 @@ def _run_semantic(args: argparse.Namespace) -> int:
             field(hit.text[:160]),
             sep="\t",
         )
+    return 0
+
+
+def _run_eval(args: argparse.Namespace) -> int:
+    import duckdb
+
+    from mnv.eval import EvalError, evaluate
+    from mnv.store import StoreError
+
+    try:
+        rates = evaluate(args.file, args.store)
+    except (EvalError, StoreError, duckdb.Error) as exc:
+        print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
+        return 1
+
+    print(f"utterance_hit@5: {rates.utterance:.2f}")
+    print(f"segment_hit@3: {rates.segment:.2f}")
+    print(f"meeting_hit@1: {rates.meeting:.2f}")
     return 0
 
 

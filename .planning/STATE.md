@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 30
-current_phase_name: Search and open context, ticket 61, MCP-005 and MCP-006
+current_phase: 31
+current_phase_name: Retrieval eval (ticket 62, EVAL-001)
 status: Reconciled branch awaiting fresh independent validation
-stopped_at: Ticket 61 reconciliation handoff
-last_updated: "2026-12-09T17:16:25.502594+00:00"
+stopped_at: Ticket 62 reconciliation handoff
+last_updated: "2026-12-09T17:27:44.898920+00:00"
 last_activity: 2026-12-10
-last_activity_desc: Reconciled phase 30 with the reviewed phase 27–29 baseline
-state_head: 408f9acec848e7c68e4bf27bb483c6156528c5e2
+last_activity_desc: Reconciled phase 31 with the reviewed phase 27–30 baseline
+state_head: 1676083967e9326479752daa163de7fbc6946308
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 0
-  total_plans: 8
-  completed_plans: 8
+  total_plans: 9
+  completed_plans: 9
   percent: 0
 ---
 
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 30 (Search and open context, ticket 61, MCP-005 and MCP-006)
-Plan: 30-01, 30-02 and 30-03 complete
+Phase: 31 (Retrieval eval, ticket 62, EVAL-001)
+Plan: 31-01 complete
 Status: Reconciled branch awaiting fresh independent validation
-Last activity: 2026-12-10 — Reconciled phase 30 with the reviewed phase 27–29 baseline.
+Last activity: 2026-12-10 — Reconciled phase 31 with the reviewed phase 27–30 baseline.
 
 
 ## Accumulated Context
@@ -96,6 +96,8 @@ Last activity: 2026-12-10 — Reconciled phase 30 with the reviewed phase 27–2
 - Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
 - Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
 
+- Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
+
 ### Blockers/Concerns
 None.
 
@@ -111,6 +113,8 @@ None.
 | 261210-0e1 | Repair ticket 60 query handling | 2026-12-10 | 3c90952 | passed | [261210-0e1-repair-ticket-60-query-handling](./quick/261210-0e1-repair-ticket-60-query-handling/) |
 | 261210-1j6 | Reconcile ticket 60 with pinned integration | 2026-12-10 | ec881e9 | Verified | [261210-1j6-reconcile-ticket-60-phase-29](./quick/261210-1j6-reconcile-ticket-60-phase-29/) |
 | 261210-1ph | Reconcile ticket 61 phase 30 with pinned integration | 2026-12-10 | 408f9ac | Verified | [261210-1ph-reconcile-ticket-61-phase-30](./quick/261210-1ph-reconcile-ticket-61-phase-30/) |
+| 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
+| 261210-20a | Reconcile phase 31 with reviewed MCP integration | 2026-12-10 | 1676083 | Verified | [261210-20a](./quick/261210-20a-reconcile-phase-31-with-reviewed-integra/) |
 
 ## Deferred Items
 
@@ -148,11 +152,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-09
-**Stopped at:** Ticket 61 reconciliation handoff
+**Last session:** 2026-12-10
+**Stopped at:** Ticket 62 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- A fresh validator checks the reconciled ticket 61 HEAD.
+- A fresh validator checks the reconciled ticket 62 HEAD.

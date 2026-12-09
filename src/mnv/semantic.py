@@ -43,41 +43,57 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
     return name, _BACKENDS[name]
 
 
+def store_embedder(
+    conn: duckdb.DuckDBPyConnection, *, quiet: bool = False
+) -> HashEmbedder | Model2VecEmbedder:
+    _, alias = read_stored_embedder(conn)
+    try:
+        return get_embedder(alias, quiet=quiet)
+    except ModelLoadError as exc:
+        raise StoreError(str(exc)) from exc
+
+
+def rank_vector(
+    conn: duckdb.DuckDBPyConnection, query_vector: np.ndarray, layer: str, limit: int,
+    meeting_id: str | None = None,
+) -> list[SemanticHit]:
+    hits = []
+    predicate = "" if meeting_id is None else " WHERE meeting_id = ?"
+    parameters = [] if meeting_id is None else [meeting_id]
+    for name, sql in _PROJECTIONS.items():
+        if layer in ("all", name):
+            rows = conn.execute(sql + predicate, parameters).fetchall()
+            for item_id, start, label, text, vector, meeting, parent, speaker, speakers in rows:
+                score = float(np.dot(vector, query_vector))
+                hits.append(
+                    SemanticHit(
+                        name,
+                        item_id,
+                        score,
+                        start,
+                        label,
+                        text,
+                        meeting,
+                        parent,
+                        speaker,
+                        speakers,
+                    )
+                )
+
+    hits.sort(key=lambda hit: (-hit.score, hit.item_id))
+    return hits[:limit]
+
+
 def semantic_search(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
     *, guarded: bool = False,
 ) -> list[SemanticHit]:
-    hits = []
     path = store_dir / STORE_FILE
     if not path.exists():
         raise StoreError("semantic store missing; run mnv ingest first")
-    predicate = "" if meeting_id is None else " WHERE meeting_id = ?"
-    parameters = [] if meeting_id is None else [meeting_id]
     with open_store_reader(store_dir, guarded=guarded) as conn:
-        _, alias = read_stored_embedder(conn)
         try:
-            query_vector = get_embedder(alias).embed([query])[0]
+            query_vector = store_embedder(conn).embed([query])[0]
         except ModelLoadError as exc:
             raise StoreError(str(exc)) from exc
-        for name, sql in _PROJECTIONS.items():
-            if layer in ("all", name):
-                rows = conn.execute(sql + predicate, parameters).fetchall()
-                for item_id, start, label, text, vector, meeting, parent, speaker, speakers in rows:
-                    score = float(np.dot(vector, query_vector))
-                    hits.append(
-                        SemanticHit(
-                            name,
-                            item_id,
-                            score,
-                            start,
-                            label,
-                            text,
-                            meeting,
-                            parent,
-                            speaker,
-                            speakers,
-                        )
-                    )
-
-    hits.sort(key=lambda hit: (-hit.score, hit.item_id))
-    return hits[:limit]
+        return rank_vector(conn, query_vector, layer, limit, meeting_id)
