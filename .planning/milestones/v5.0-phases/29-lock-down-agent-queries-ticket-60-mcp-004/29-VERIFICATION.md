@@ -1,23 +1,12 @@
 ---
 phase: 29-lock-down-agent-queries-ticket-60-mcp-004
-verified: 2026-12-09T16:22:39Z
+verified: 2026-12-09T18:05:20Z
 status: passed
 score: 8/8 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files:
-  - .planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-01-PLAN.md
-  - .planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-01-SUMMARY.md
-  - .planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-02-PLAN.md
-  - .planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-02-SUMMARY.md
-  - pyproject.toml
-  - src/mnv/mcp_embed_worker.py
-  - src/mnv/mcp_query_safety.py
-  - src/mnv/mcp_server.py
-  - tests/test_mcp_query_safety.py
-  - tests/test_mcp_query_safety_core.py
-  - uv.lock
-covered_digest: "v4:sha256:509805b4de09195df53edce33b99695bebd90231df168cabfcb8fef6c90d6687"
+covered_files: [".planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-01-PLAN.md", ".planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-01-SUMMARY.md", ".planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-02-PLAN.md", ".planning/phases/29-lock-down-agent-queries-ticket-60-mcp-004/29-02-SUMMARY.md", "pyproject.toml", "src/mnv/mcp_embed_worker.py", "src/mnv/mcp_query_safety.py", "src/mnv/mcp_server.py", "tests/test_mcp_query_safety.py", "tests/test_mcp_query_safety_core.py", "uv.lock"]
+covered_digest: "v4:sha256:8b842ccec0d28d8eba7294e1825e28de03804cf4b20cc3829da256887c881e08"
 ---
 
 # Phase 29 verification
@@ -46,3 +35,9 @@ Worker verification covers code commit `3c9095236ba41702bfde8533af9f42403287ca5a
 - `uv run pytest -q tests/test_mcp_query_safety.py tests/test_mcp_query_safety_core.py --durations=4` passed 77 tests in 18.97 seconds. The blocked embedding and recovery test took 5.02 seconds.
 - `uv run pytest` passed 622 tests with 2 model tests deselected in 37.26 seconds.
 - `git diff --check 919225ecc62b4f3b5afa51c7ab4cde6573808bc9 HEAD` exited zero.
+
+## Milestone closeout verification
+
+Verified on merged `main` at `1fe57a5e8ed5b793fc520fe99b43bc4978063e84`. Implementation PR #67 is merged. The milestone integration review traced MCP-004 through `tests/test_mcp_query_safety.py` and `tests/test_mcp_query_safety_core.py`. Locked offline sync, Ruff, 726 default tests and four opt-in model tests passed. See the v5.0 milestone audit for the cross-phase evidence.
+
+The phase-level evidence above was recorded on `2026-12-09T16:22:39Z` with fingerprint `v4:sha256:509805b4de09195df53edce33b99695bebd90231df168cabfcb8fef6c90d6687`.

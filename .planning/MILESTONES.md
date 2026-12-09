@@ -1,5 +1,24 @@
 # Milestones
 
+## v5.0 MCP retrieval (Shipped: 2026-12-10)
+
+**Delivered:** Local MCP retrieval and a repeatable evaluation of retrieval quality.
+
+**Phases completed:** 5 phases, 9 plans
+
+**Key accomplishments:**
+
+- Shipped the installed stdio server and validated schema and query calls through the SDK.
+- Integrated and verified the guarded query executor on the shared store.
+- Verified CLI and MCP ranking parity and context expansion.
+- Built a canonical evaluation fixture and reproduced results on both local embedders.
+
+**Closeout:** verified_closeout. All seven requirements passed the [milestone audit](milestones/v5.0-MILESTONE-AUDIT.md). PRs #64, #66, #67, #68, and #65 merged to `main`, and the harness recorded `all-done`.
+
+Known verification overrides: 0 newly acknowledged, 2 carried forward from prior milestones. See STATE.md Deferred Items.
+
+---
+
 ## v4.0 Layered embeddings (Shipped: 2026-12-09)
 
 **Phases completed:** 5 phases, 10 plans
