@@ -6,10 +6,10 @@ current_phase: 27
 current_phase_name: MCP server (ticket 58, MCP-001)
 status: Awaiting fresh independent validation
 stopped_at: Ticket 58 corrective integration handoff
-last_updated: "2026-12-09T16:38:24.566Z"
+last_updated: "2026-12-09T16:47:45.289Z"
 last_activity: 2026-12-10
 last_activity_desc: Integrated query and fetch corrections for ticket 58
-state_head: 0e4a7f0a5f83baab20c6d1686559b6362adf9d17
+state_head: 1a815897864e137b46e00ca92a443dd4ca499706
 progress:
   total_phases: 2
   completed_phases: 0
@@ -25,7 +25,7 @@ progress:
 Phase: 27 (MCP server (ticket 58, MCP-001))
 Plan: 27-01 and 27-02 complete
 Status: Corrective integration awaiting fresh independent validation
-Last activity: 2026-12-10 — Integrated query and fetch corrections for ticket 58.
+Last activity: 2026-12-10 — Verified the supplemental query and semantic search port for ticket 58.
 
 
 ## Accumulated Context
@@ -90,6 +90,7 @@ None.
 | # | Description | Date | Commit | Status | Directory |
 |---|-------------|------|--------|--------|-----------|
 | 261210-0tc | Integrate corrected MCP query executor and fetch ambiguity handling | 2026-12-10 | 0e4a7f0 | Verified | [261210-0tc-integrate-corrected-mcp-query-executor-a](./quick/261210-0tc-integrate-corrected-mcp-query-executor-a/) |
+| 261210-115 | Port remaining MCP dependency regressions for ticket 58 | 2026-12-10 | 1a81589 | Verified | [261210-115-port-missing-mcp-dependency-regressions-](./quick/261210-115-port-missing-mcp-dependency-regressions-/) |
 
 ## Deferred Items
 
