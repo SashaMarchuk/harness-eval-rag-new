@@ -80,7 +80,8 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 **Goal:** Integrate the server and verify the [MCP-001 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-001-local-mcp-server).
 **Requirements**: MCP-001
 **Depends on:** Phase 25
-**Plans:** 0 plans
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 27 to break down)
+- [ ] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
+- [ ] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
