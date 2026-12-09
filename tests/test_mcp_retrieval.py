@@ -26,6 +26,11 @@ SEARCH_ROWS = {
     "meeting": "SELECT meeting_id, NULL, participants, 0, summary, embedding "
     "FROM meetings WHERE meeting_id = ?",
 }
+FETCH_ROWS = {
+    "meeting": "SELECT * EXCLUDE (embedding) FROM meetings WHERE meeting_id = ?",
+    "segment": "SELECT * EXCLUDE (embedding) FROM segments WHERE segment_id = ?",
+    "utterance": "SELECT * EXCLUDE (embedding) FROM utterances WHERE utterance_id = ?",
+}
 
 
 def _first_text(result):
@@ -252,6 +257,162 @@ def test_search_orders_before_rounding(retrieval_store):
             assert [hit["score"] for hit in response["results"]] == pytest.approx(
                 [0.1252, 0.1251, 0.1251, 0.1251], abs=1e-7
             )
+
+    asyncio.run(check())
+
+
+def _stored_item(conn, layer, item_id):
+    cursor = conn.execute(FETCH_ROWS[layer], [item_id])
+    row = cursor.fetchone()
+    assert row is not None, item_id
+    columns = [column[0] for column in cursor.description]
+    return dict(zip(columns, row, strict=True), id=item_id, layer=layer)
+
+
+def test_fetch_plain(retrieval_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+        utterance = _stored_item(conn, "utterance", INCIDENT_UTTERANCE)
+        segment = _stored_item(conn, "segment", utterance["segment_id"])
+        meeting = _stored_item(conn, "meeting", utterance["meeting_id"])
+    assert utterance["speaker"] == "Omar"
+    assert utterance["start_seconds"] == 13
+    assert "batch job" in utterance["text"]
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            result = await _call(client, "fetch", id=INCIDENT_UTTERANCE)
+            assert result == {"item": utterance, "parent": None, "children": []}
+            for item in (utterance, segment, meeting):
+                explicit = await _call(client, "fetch", id=item["id"], expand="none")
+                assert explicit == {"item": item, "parent": None, "children": []}
+
+    asyncio.run(check())
+
+
+def test_fetch_parent_chain(retrieval_store):
+    utterance_id = f"{WEEKLY_MEETING}#u0007"
+    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+        utterance = _stored_item(conn, "utterance", utterance_id)
+        segment = _stored_item(conn, "segment", utterance["segment_id"])
+        meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            first = await _call(client, "fetch", id=utterance_id, expand="parent")
+            assert first == {"item": utterance, "parent": segment, "children": []}
+            parent = first["parent"]
+            assert parent["meeting_id"] == WEEKLY_MEETING
+            assert utterance_id in parent["utterance_ids"]
+            second = await _call(client, "fetch", id=parent["id"], expand="parent")
+            assert second == {"item": segment, "parent": meeting, "children": []}
+            assert second["parent"]["id"] == WEEKLY_MEETING
+
+    asyncio.run(check())
+
+
+async def _fetch_children(client, conn, item, child_layer, ids):
+    expected = [_stored_item(conn, child_layer, child_id) for child_id in ids]
+    result = await _call(client, "fetch", id=item["id"], expand="children")
+    assert result == {"item": item, "parent": None, "children": expected}
+    return result["children"]
+
+
+def test_fetch_meeting_segments(retrieval_store):
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+                meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+                segments = await _fetch_children(
+                    client, conn, meeting, "segment", meeting["segment_ids"]
+                )
+                assert [segment["id"] for segment in segments] == meeting["segment_ids"]
+                assert [uid for segment in segments for uid in segment["utterance_ids"]] == [
+                    f"{WEEKLY_MEETING}#u{number:04}" for number in range(1, 14)
+                ]
+                for segment in segments:
+                    await _fetch_children(
+                        client, conn, segment, "utterance", segment["utterance_ids"]
+                    )
+
+    asyncio.run(check())
+
+
+def test_fetch_edges_and_order(retrieval_store):
+    long_text = "A note about résumé review and deployment 🙂. " * 8
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+        segment_ids = sorted(meeting["segment_ids"], reverse=True)
+        assert len(segment_ids) > 1 and segment_ids != meeting["segment_ids"]
+        segment = _stored_item(conn, "segment", meeting["segment_ids"][0])
+        utterance_ids = sorted(segment["utterance_ids"], reverse=True)
+        assert len(utterance_ids) > 1 and utterance_ids != segment["utterance_ids"]
+        conn.execute(
+            "UPDATE meetings SET segment_ids = ?, summary = ? WHERE meeting_id = ?",
+            [segment_ids, long_text, WEEKLY_MEETING],
+        )
+        conn.execute(
+            "UPDATE segments SET utterance_ids = ?, text = ? WHERE segment_id = ?",
+            [utterance_ids, long_text, segment["id"]],
+        )
+        conn.execute(
+            "UPDATE utterances SET text = ? WHERE utterance_id = ?", [long_text, utterance_ids[0]]
+        )
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+                meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+                segments = await _fetch_children(client, conn, meeting, "segment", segment_ids)
+                reordered = next(child for child in segments if child["id"] == segment["id"])
+                utterances = await _fetch_children(
+                    client, conn, reordered, "utterance", utterance_ids
+                )
+            leaf = utterances[0]
+            assert leaf["text"] == reordered["text"] == meeting["summary"] == long_text
+            root = await _call(client, "fetch", id=WEEKLY_MEETING, expand="parent")
+            assert root == {"item": meeting, "parent": None, "children": []}
+            empty_leaf = await _call(client, "fetch", id=leaf["id"], expand="children")
+            assert empty_leaf == {"item": leaf, "parent": None, "children": []}
+            upward = await _call(client, "fetch", id=leaf["id"], expand="parent")
+            assert upward == {"item": leaf, "parent": reordered, "children": []}
+            upward = await _call(client, "fetch", id=reordered["id"], expand="parent")
+            assert upward == {"item": reordered, "parent": meeting, "children": []}
+
+    asyncio.run(check())
+
+
+def test_fetch_unknown_id(retrieval_store):
+    unknown = "no-such-meeting#u0001"
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            assert unknown in await _error(client, "fetch", "not found", id=unknown)
+
+    asyncio.run(check())
+
+
+def test_retrieval_error_text(retrieval_store):
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            detail = await _error(
+                client, "fetch", "invalid", id=INCIDENT_UTTERANCE, expand="ancestors"
+            )
+            assert "expand" in detail
+            detail = await _error(
+                client, "semantic_search", "invalid", query="status page", limit=0
+            )
+            assert "limit" in detail
+
+    asyncio.run(check())
+
+
+def test_retrieval_store_error_text(tmp_path):
+    async def check():
+        async with mcp.Client(create_server(tmp_path)) as client:
+            detail = await _error(client, "semantic_search", "error", query="status page")
+            assert "run mnv ingest first" in detail
+            detail = await _error(client, "fetch", "error", id=INCIDENT_UTTERANCE)
+            assert STORE_FILE in detail
 
     asyncio.run(check())
 
