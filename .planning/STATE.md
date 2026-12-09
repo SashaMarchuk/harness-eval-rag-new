@@ -2,17 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 26
-current_phase_name: MCP retrieval
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T14:44:16.947Z"
+current_phase: 31
+current_phase_name: Retrieval eval (ticket 62, EVAL-001)
+status: Ready to execute
+stopped_at: Phase 31 planning complete
+last_updated: "2026-12-09T15:32:18.695Z"
 last_activity: 2026-12-09
-state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
+last_activity_desc: Phase 31 planning complete
+state_head: df46bef7d3febc1be1afcf1607f9030726353f75
 progress:
   total_phases: 2
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
 ---
@@ -21,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 26 (MCP retrieval)
-Plan: —
-Status: Awaiting implementation tickets
-Last activity: 2026-12-09
+Phase: 31 (Retrieval eval (ticket 62, EVAL-001)) — READY TO EXECUTE
+Plan: 31-01
+Status: Ready to execute
+Last activity: 2026-12-09 — Phase 31 planning complete
 
 
 ## Accumulated Context
@@ -119,10 +120,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 31 planning complete
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Map the filed tickets to GSD phases before starting the harness run.
+- Execute plan 31-01 for ticket 62.
