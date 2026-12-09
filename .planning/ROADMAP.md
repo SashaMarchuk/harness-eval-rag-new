@@ -2,7 +2,7 @@
 
 ## Overview
 
-No milestone is active. The next milestone starts from a new OpenSpec change. Phases are added per ticket.
+Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-mcp-retrieval/proposal.md). Phase 26 is the milestone placeholder. Map implementation tickets to phases once they are filed.
 
 ## Milestones
 
@@ -11,6 +11,8 @@ No milestone is active. The next milestone starts from a new OpenSpec change. Ph
 - ✅ **v3.0 Search result limit** — Phase 20 (shipped 2026-12-06) — [archive](milestones/v3.0-ROADMAP.md)
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
+
+- 🚧 **v5.0 MCP retrieval** — Phase 26 (active)
 
 ## Phases
 
@@ -48,3 +50,26 @@ No milestone is active. The next milestone starts from a new OpenSpec change. Ph
 - [x] Phase 20: mnv search: --limit N option (ticket 38, SRCH-002) (1/1 plans) — completed 2026-12-06
 
 </details>
+
+### v5.0 MCP retrieval
+
+- [ ] Phase 26: MCP retrieval
+
+## Phase Details
+
+### Phase 26: MCP retrieval
+
+**Goal:** Deliver the [OpenSpec change](../openspec/changes/add-mcp-retrieval/proposal.md).
+**Depends on:** Phase 25
+**Requirements**: MCP-001, MCP-002, MCP-003, MCP-004, MCP-005, MCP-006, EVAL-001
+**Success Criteria** (what must be TRUE):
+  1. Verify the scenarios for MCP-001, MCP-002, MCP-003, MCP-004, MCP-005, MCP-006 in the [mcp spec](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md).
+  2. Verify the scenarios for EVAL-001 in the [retrieval-eval spec](../openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md).
+
+<canonical_refs>
+- openspec/changes/add-mcp-retrieval/proposal.md
+- openspec/changes/add-mcp-retrieval/design.md
+- openspec/changes/add-mcp-retrieval/tasks.md
+- openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
+- openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
+</canonical_refs>
