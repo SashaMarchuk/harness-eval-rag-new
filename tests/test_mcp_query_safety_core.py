@@ -95,6 +95,7 @@ def test_query_lifetime_with_another_reader(store):
         "INSTALL vss",
         "SELECT 1; DROP TABLE utterances",
         "SELECT 1; SELECT 2",
+        "SELECT \ud800",
         "SELECT FROM",
         "  ",
     ],
