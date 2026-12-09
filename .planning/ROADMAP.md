@@ -80,7 +80,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 **Goal:** Deliver [EVAL-001](../openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md).
 **Requirements**: EVAL-001
 **Depends on:** Phase 25
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] [31-01-PLAN.md](phases/31-retrieval-eval-ticket-62-eval-001/31-01-PLAN.md) — Implement the retrieval evaluator, check both backends and capture CLI measurements.
+- [x] [31-01-PLAN.md](phases/31-retrieval-eval-ticket-62-eval-001/31-01-PLAN.md) — Implement the retrieval evaluator, check both backends and capture CLI measurements.
