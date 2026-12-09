@@ -54,6 +54,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 ### v5.0 MCP retrieval
 
 - [ ] Phase 26: MCP retrieval
+- [ ] Phase 28: Let the agent write its own queries (ticket 59)
 
 ## Phase Details
 
@@ -73,3 +74,14 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
 - openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
 </canonical_refs>
+
+### Phase 28: Let the agent write its own queries (ticket 59)
+
+**Goal:** Deliver ticket 59 against the six MCP-002 and MCP-003 scenarios in the [MCP delta spec](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md).
+**Requirements**: MCP-002, MCP-003
+**Depends on:** Phase 25
+**External integration prerequisites:** Ticket #58 supplies the MCP server and ticket #60 supplies the bounded query executor.
+**Plans:** 1 plan
+
+Plans:
+- [x] 28-01-PLAN.md — Publish the live DuckDB schema and verify agent-written SQL through the guarded MCP server.

@@ -2,28 +2,28 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 26
-current_phase_name: MCP retrieval
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T14:44:16.947Z"
+current_phase: 28
+current_phase_name: Let the agent write its own queries
+status: Execution complete
+stopped_at: Phase 28 plan 01 executed
+last_updated: "2026-12-09T15:10:23.599Z"
 last_activity: 2026-12-09
-state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
+state_head: f41b99d
 progress:
-  total_phases: 1
+  total_phases: 2
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_plans: 1
+  completed_plans: 1
+  percent: 100
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 26 (MCP retrieval)
-Plan: —
-Status: Awaiting implementation tickets
+Phase: 28 (Let the agent write its own queries)
+Plan: 28-01
+Status: Execution complete
 Last activity: 2026-12-09
 
 
@@ -64,6 +64,7 @@ Last activity: 2026-12-09
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
 ### Roadmap Evolution
+- Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -81,7 +82,8 @@ Last activity: 2026-12-09
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 
 ### Blockers/Concerns
-None.
+
+- Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
 ## Deferred Items
 
@@ -118,7 +120,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 28 plan 01 executed
 **Resume file:** None
 
 ## Operator Next Steps
