@@ -2,8 +2,8 @@
 
 import json
 from collections.abc import Callable, Sequence
-from contextlib import closing
-from functools import cache
+from contextlib import ExitStack, closing
+from multiprocessing import get_context
 from pathlib import Path
 from threading import Event, Lock, Timer
 from time import monotonic
@@ -78,7 +78,10 @@ def execute_query(
             timer = Timer(max(0, deadline - monotonic()), interrupt)
             timer.start()
             try:
-                return _run_query(connection, sql, embed_text, format_cell, check_deadline)
+                with ExitStack() as resources:
+                    return _run_query(
+                        connection, sql, embed_text, format_cell, check_deadline, deadline, resources
+                    )
             finally:
                 timer.cancel()
                 timer.join()
@@ -90,7 +93,7 @@ def execute_query(
         _QUERY_LOCK.release()
 
 
-def _run_query(connection, sql, embed_text, format_cell, check_deadline):
+def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources):
     check_deadline()
     try:
         statements = connection.extract_statements(sql)
@@ -108,13 +111,19 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
     try:
         connection.sql(statement)
     except duckdb.BinderException as exc:
-        if _CONSTANT_ARGUMENT_ERROR in str(exc):
-            raise QueryError("rejected", "embed(text) requires a constant expression") from exc
-        raise
+        if _CONSTANT_ARGUMENT_ERROR not in str(exc):
+            raise
+        # Bind the same argument and return type with only the foldability check removed.
+        connection.execute(
+            "CREATE OR REPLACE TEMP MACRO embed(x) AS "
+            f"constant_or_null(NULL::{_VECTOR_TYPE}, CAST(x AS VARCHAR))"
+        )
+        connection.sql(statement)  # Ordinary binder errors propagate with DuckDB's diagnostic.
+        raise QueryError("rejected", "embed(text) requires a constant expression") from exc
     check_deadline()
     connection.execute("DROP MACRO embed")
     if embed_text is None:
-        embed_text = _prepare_store_embedder(connection)
+        embed_text = _prepare_store_embedder(connection, deadline, resources)
 
     cache = {}
     violation = None
@@ -162,17 +171,47 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
 
 
-def _prepare_store_embedder(
-    connection: duckdb.DuckDBPyConnection,
-) -> Callable[[str], Sequence[float]]:
+def _embed_worker(pipe, alias, backend_factory):
+    with pipe:
+        try:
+            backend = backend_factory(alias)
+            while True:
+                text = pipe.recv()
+                pipe.send((True, backend.embed([text])[0].tolist()))
+        except EOFError:
+            return
+        except ModelLoadError as exc:
+            pipe.send((False, str(exc)))
+
+
+def _prepare_store_embedder(connection, deadline, resources):
     alias = store_embedder_alias(connection)
+    pipe = None
 
-    @cache
-    def backend():
-        return get_embedder(alias)
-
-    def embed_text(text: str) -> Sequence[float]:
-        return backend().embed([text])[0].tolist()
+    def embed_text(text):
+        nonlocal pipe
+        if pipe is None:
+            # A spawned worker owns model loading and inference, and never inherits DuckDB.
+            context = get_context("spawn")
+            pipe, child = context.Pipe()
+            resources.callback(pipe.close)
+            with child:
+                worker = context.Process(target=_embed_worker, args=(child, alias, get_embedder))
+                worker.start()
+            # ExitStack runs these in reverse order, including on timeout.
+            resources.callback(worker.close)
+            resources.callback(worker.join)
+            resources.callback(worker.kill)
+        try:
+            pipe.send(text)
+            if not pipe.poll(max(0, deadline - monotonic())):
+                raise QueryError("timeout", f"query exceeded {QUERY_TIMEOUT_SECONDS} seconds")
+            success, result = pipe.recv()
+        except (EOFError, OSError) as exc:
+            raise ModelLoadError("Embedding worker disconnected") from exc
+        if not success:
+            raise ModelLoadError(result)
+        return result
 
     return embed_text
 
