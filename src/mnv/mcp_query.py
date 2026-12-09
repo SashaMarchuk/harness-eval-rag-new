@@ -115,12 +115,17 @@ def schema_catalogue(conn: duckdb.DuckDBPyConnection) -> dict[str, object]:
     }
 
 
+def query_embedder_settings(conn: duckdb.DuckDBPyConnection) -> tuple[int, str]:
+    """Read the query vector dimension and backend alias from the store."""
+    _, alias = read_stored_embedder(conn)
+    return _embedding_dimension(conn), alias
+
+
 def make_query_embedder(
     conn: duckdb.DuckDBPyConnection,
 ) -> tuple[int, Callable[[str], list[float]]]:
     """Return the dimension and a lazy embedding callback for a guarded query."""
-    _, alias = read_stored_embedder(conn)
-    dimension = _embedding_dimension(conn)
+    dimension, alias = query_embedder_settings(conn)
     backend = None
 
     def embed(text: str) -> list[float]:
