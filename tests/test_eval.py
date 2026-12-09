@@ -32,7 +32,7 @@ def test_eval_console_with_file_override(tmp_path):
     questions.write_text(json.dumps([BATCH]), encoding="utf-8")
 
     result = subprocess.run(
-        [MNV, "eval", "--file", questions], cwd=tmp_path, capture_output=True, text=True
+        [MNV, "eval", "--file", questions], cwd=tmp_path, check=False, capture_output=True, text=True
     )
 
     assert result.stdout == ALL_HITS, result.stderr
@@ -59,7 +59,7 @@ def test_eval_console_defaults_and_store_override(tmp_path):
 
     def evaluate(*args):
         result = subprocess.run(
-            [MNV, "eval", *args], cwd=tmp_path, capture_output=True, text=True
+            [MNV, "eval", *args], cwd=tmp_path, check=False, capture_output=True, text=True
         )
         assert result.returncode == 0, result.stderr
         assert result.stderr == ""

@@ -1,0 +1,102 @@
+[
+  {
+    "question": "How long is the verification link valid?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0004"
+  },
+  {
+    "question": "Who owns the link lifetime change?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0006"
+  },
+  {
+    "question": "How many accounts were charged twice?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0007"
+  },
+  {
+    "question": "What caused the double charge?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0008"
+  },
+  {
+    "question": "Is there a regression test for the payment webhook?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0010"
+  },
+  {
+    "question": "Which roles are we hiring for in Q4?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0011"
+  },
+  {
+    "question": "What is the open rate of the welcome email?",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0002"
+  },
+  {
+    "question": "How fast is search now?",
+    "meeting_id": "2026-11-10-product-review",
+    "utterance_id": "2026-11-10-product-review#u0002"
+  },
+  {
+    "question": "Why can't we search meeting notes yet?",
+    "meeting_id": "2026-11-10-product-review",
+    "utterance_id": "2026-11-10-product-review#u0004"
+  },
+  {
+    "question": "What did we decide about the discount banner?",
+    "meeting_id": "2026-11-10-product-review",
+    "utterance_id": "2026-11-10-product-review#u0009"
+  },
+  {
+    "question": "How many support tickets did the pricing page cause?",
+    "meeting_id": "2026-11-10-product-review",
+    "utterance_id": "2026-11-10-product-review#u0007"
+  },
+  {
+    "question": "How long was the API down?",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0001"
+  },
+  {
+    "question": "Why did the database run out of connections?",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0002"
+  },
+  {
+    "question": "Why was the alert late?",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0004"
+  },
+  {
+    "question": "How quickly will we update the status page next time?",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0005"
+  },
+  {
+    "question": "Users complained the email confirmation expired too quickly",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0004"
+  },
+  {
+    "question": "customers billed two times for a yearly subscription",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0007"
+  },
+  {
+    "question": "latency of the new search",
+    "meeting_id": "2026-11-10-product-review",
+    "utterance_id": "2026-11-10-product-review#u0002"
+  },
+  {
+    "question": "monitoring watched the wrong metric",
+    "meeting_id": "2026-11-17-incident-retro",
+    "utterance_id": "2026-11-17-incident-retro#u0004"
+  },
+  {
+    "question": "recruiting a designer before the redesign",
+    "meeting_id": "2026-11-03-weekly-sync",
+    "utterance_id": "2026-11-03-weekly-sync#u0012"
+  }
+]
