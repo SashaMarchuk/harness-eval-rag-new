@@ -4,18 +4,18 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 27
 current_phase_name: MCP server (ticket 58, MCP-001)
-status: Plan 27-02 awaits ticket 61 retrieval handlers
-stopped_at: Phase 27 plan 02 integration
-last_updated: "2026-12-09T15:21:33.162865+00:00"
+status: Execution complete, ready for code review
+stopped_at: Phase 27 execution complete
+last_updated: "2026-12-09T15:50:07.622849+00:00"
 last_activity: 2026-12-09
-last_activity_desc: SDK startup, schema and guarded query integrated
-state_head: b3e1fd1036d9cee7547713a9e41f6f95b383b3a7
+last_activity_desc: All four MCP tools integrated and execution gates passed
+state_head: b5b6155c89b49b572af007c65a709a345241b0b4
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 2
-  completed_plans: 1
-  percent: 50
+  completed_plans: 2
+  percent: 100
 ---
 
 # Project State
@@ -23,9 +23,9 @@ progress:
 ## Current Position
 
 Phase: 27 (MCP server (ticket 58, MCP-001))
-Plan: 27-02 (27-01 complete)
-Status: Plan 27-02 awaits ticket 61 retrieval handlers
-Last activity: 2026-12-09 — Schema and guarded query verified through the SDK.
+Plan: 27-01 and 27-02 complete
+Status: Execution complete, ready for code review
+Last activity: 2026-12-09 — All six MCP-001 scenarios passed.
 
 
 ## Accumulated Context
@@ -83,7 +83,7 @@ Last activity: 2026-12-09 — Schema and guarded query verified through the SDK.
 - Phase 27 added: MCP server (ticket 58, MCP-001).
 
 ### Blockers/Concerns
-- Phase 27 requires the production search and fetch handlers from ticket 61. The acceptance tests are committed in tests/test_mcp_server.py.
+- Ticket 61 supplied the search and fetch handlers in b5b6155.
 
 ## Deferred Items
 
@@ -120,10 +120,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 27 execution complete
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Map the filed tickets to GSD phases before starting the harness run.
+- Ticket 58 is ready for code review.

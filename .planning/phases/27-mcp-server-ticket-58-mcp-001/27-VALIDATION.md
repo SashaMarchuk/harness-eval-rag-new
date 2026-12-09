@@ -22,7 +22,7 @@ Use pytest through uv and the existing offline environment in tests/conftest.py.
 
 The assertions and expected values come from [MCP-001](../../../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-001-local-mcp-server). Run each selector with `uv run pytest -q`. Task 27-01.1 creates the integration module and hash fixture before later tasks use them and exercises `test_factory_initializes` plus the existing exact manifest assertion. In task 27-01.2, `tests/test_mcp_server.py::test_stdio_initializes` exercises an explicit populated custom store. `tests/test_mcp_server.py::test_stdio_default_store` starts `mnv mcp` from the temporary directory containing the populated `index/` and requests SDK discovery. These and the missing-store test can run before the handlers arrive. Task 27-02.1 uses the real ticket 61 handlers. Task 27-02.2 adds the ticket 59 handlers and ticket 60’s SQL restrictions. Task 27-02.3 exercises the same-client writer and error boundaries with `test_failed_call_releases_store` and `test_tool_error_prefix`.
 
-After integration run `uv run pytest -q tests/test_mcp_server.py tests/test_console_script.py`, `uv run pytest`, and `uv run ruff check .`. Execution results are pending.
+After integration run `uv run pytest -q tests/test_mcp_server.py tests/test_console_script.py`, `uv run pytest`, and `uv run ruff check .`. All six scenario selectors passed on b5b6155. See [the execution summary](27-02-SUMMARY.md) for the gate results.
 
 ## Planning coverage
 
