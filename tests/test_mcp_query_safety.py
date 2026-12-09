@@ -531,3 +531,15 @@ def test_client_query_compatibility(store, sql, columns, rows):
             _matches_output(result, columns, rows)
 
     asyncio.run(run())
+
+
+def test_registered_query_validates_stored_dimension(retrieval_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as connection:
+        connection.execute("UPDATE store_info SET value = 'broken' WHERE key = 'dimension'")
+
+    async def run():
+        async with Client(create_server(retrieval_store)) as client:
+            text = _error_text(await _call(client, "SELECT 1"), "error")
+            assert "invalid embedding dimension" in text
+
+    asyncio.run(run())
