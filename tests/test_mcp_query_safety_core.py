@@ -1,9 +1,15 @@
 import json
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from hashlib import sha256
 from pathlib import Path
+from textwrap import dedent
+from threading import Event
 
 import pytest
 
+from mnv import mcp_query_safety as safety
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder
 from mnv.mcp_query_safety import QueryError, execute_query
@@ -24,9 +30,12 @@ def _embed_text(text):
 
 
 def _format_cell(value):
-    if isinstance(value, (list, tuple)) and len(value) > 16:
-        if all(isinstance(item, float) for item in value):
-            return f"<vector {len(value)}>"
+    if (
+        isinstance(value, (list, tuple))
+        and len(value) > 16
+        and all(isinstance(item, float) for item in value)
+    ):
+        return f"<vector {len(value)}>"
     return value
 
 
@@ -103,3 +112,178 @@ def test_external_access_denies_disposable_fixture(store, tmp_path, reader):
     assert "fixture-content" not in caught.value.message
     if reader == "glob":
         assert file.name not in caught.value.message
+
+
+@pytest.fixture
+def embed_calls(store, monkeypatch):
+    actual_embed = HashEmbedder.embed
+    calls = []
+
+    def record(embedder, texts):
+        calls.extend(texts)
+        return actual_embed(embedder, texts)
+
+    monkeypatch.setattr(HashEmbedder, "embed", record)
+    return calls
+
+
+def test_embed_binds_constants_only(store, embed_calls):
+    result = _query(store, "SELECT embed('words'), embed('two' || ' words')")
+    assert json.loads(result)["rows"] == [["<vector 256>", "<vector 256>"]]
+    assert embed_calls == ["words", "two words"]
+
+    embed_calls.clear()
+    with pytest.raises(QueryError, match="^rejected:.*constant"):
+        _query(store, "SELECT embed(text) FROM (SELECT text FROM utterances LIMIT 1)")
+    assert embed_calls == []
+
+
+def test_embed_ranks_against_stored_vectors(store):
+    result = _query(
+        store,
+        "SELECT utterance_id FROM utterances ORDER BY array_cosine_similarity("
+        "embedding, embed('batch job opened a connection per row')) DESC LIMIT 1",
+    )
+    assert json.loads(result)["rows"] == [["2026-11-17-incident-retro#u0002"]]
+
+
+def test_embed_budget_and_cache(store, embed_calls):
+    sql = "SELECT embed('repeat'), embed('repeat') FROM range(3)"
+    assert json.loads(_query(store, sql))["row_count"] == 3
+    assert embed_calls == ["repeat"]
+
+    for size in (8, 9, 8):
+        embed_calls.clear()
+        texts = [f"word {i}" for i in range(size)]
+        sql = "SELECT " + ", ".join(f"embed('{text}')" for text in texts)
+        if size == 9:
+            with pytest.raises(QueryError, match="^rejected:.*8 distinct"):
+                _query(store, sql)
+            assert len(set(embed_calls)) == 8
+        else:
+            assert json.loads(_query(store, sql))["rows"] == [["<vector 256>"] * 8]
+            assert embed_calls == texts
+        assert len(embed_calls) == 8
+
+    embed_calls.clear()
+    _query(store, "SELECT embed(repeat('é', 1000))")
+    with pytest.raises(QueryError, match="^rejected:.*1000 characters"):
+        _query(store, "SELECT embed(repeat('é', 1001))")
+    assert embed_calls == ["é" * 1000]
+
+
+def test_embed_callbacks_are_isolated_across_concurrent_requests(store):
+    first_started = Event()
+    second_started = Event()
+    release_first = Event()
+
+    def embed_first(text):
+        first_started.set()
+        assert release_first.wait(3)
+        return _embed_text(text)
+
+    def run_second():
+        second_started.set()
+        return _query(store, "SELECT embed('second')")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(_query, store, "SELECT embed('first')", embed_text=embed_first)
+        try:
+            assert first_started.wait(2)
+            second = pool.submit(run_second)
+            assert second_started.wait(2)
+            with pytest.raises(TimeoutError):
+                second.result(timeout=0.2)
+        finally:
+            release_first.set()
+        assert json.loads(first.result(timeout=2))["rows"] == [["<vector 256>"]]
+        assert json.loads(second.result(timeout=2))["rows"] == [["<vector 256>"]]
+
+
+@pytest.mark.parametrize("case", ["success", "error", "expired"])
+def test_deadline_lifetime(store, monkeypatch, case):
+    events = []
+    connect = safety.duckdb.connect
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            self.actual = connect(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.actual, name)
+
+        def interrupt(self):
+            events.append("interrupt")
+            self.actual.interrupt()
+
+        def close(self):
+            events.append("close")
+            self.actual.close()
+
+    class Timer:
+        def __init__(self, interval, interrupt):
+            assert 4.9 < interval <= 5
+            self.interrupt = interrupt
+
+        def start(self):
+            events.append("start")
+            if case == "expired":
+                self.interrupt()
+
+        def cancel(self):
+            events.append("cancel")
+
+        def join(self):
+            events.append("join")
+
+    monkeypatch.setattr(safety.duckdb, "connect", Connection)
+    monkeypatch.setattr(safety, "Timer", Timer, raising=False)
+    if case == "error":
+        with pytest.raises(QueryError, match="^error:"):
+            _query(store, "SELECT no_such_column FROM utterances")
+    elif case == "expired":
+        with pytest.raises(QueryError, match="^timeout:"):
+            _query(store, "SELECT 1")
+    else:
+        assert json.loads(_query(store, "SELECT 1"))["rows"] == [[1]]
+
+    expected = ["start", "cancel", "join", "close"]
+    if case == "expired":
+        expected.insert(1, "interrupt")
+    assert events == expected
+
+
+def test_deadline_interrupts_real_query_and_closes_connection(store):
+    # Bound the test process even if the production interrupt regresses.
+    script = dedent(
+        """
+        import json
+        import sys
+        from pathlib import Path
+        from time import monotonic
+
+        from mnv.mcp_query_safety import QueryError, execute_query
+
+        def run(sql):
+            return execute_query(
+                Path(sys.argv[1]), sql, embed_text=lambda text: [], format_cell=lambda value: value
+            )
+
+        started = monotonic()
+        try:
+            run("SELECT sum(a.range * b.range) FROM range(10000000) a, range(10000000) b")
+        except QueryError as exc:
+            print(json.dumps([str(exc), monotonic() - started, json.loads(run("SELECT 1"))]))
+        """
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(store)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    message, elapsed, followup = json.loads(result.stdout)
+    assert message.startswith("timeout:")
+    assert 4.9 <= elapsed < 10
+    assert followup["rows"] == [[1]]
