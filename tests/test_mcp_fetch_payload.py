@@ -2,7 +2,7 @@ import duckdb
 import pytest
 
 from mnv.mcp_fetch import fetch_payload
-from mnv.store import STORE_FILE, ingest
+from mnv.store import STORE_FILE, StoreError, ingest
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
@@ -21,7 +21,7 @@ def _stored_item(connection, layer, item_id):
 
 @pytest.fixture
 def quoted_transcript_store(tmp_path):
-    meeting_id = "Omar's ordering"
+    meeting_id = "Omar's ordering#u0042"
     source = tmp_path / f"{meeting_id}.vtt"
     cue_times = [30, 10, 20, 33, 31, 32, 36, 34, 35, 39, 37, 38, 40]
     long_text = "The quarterly review covered priorities for deployment and support. " * 4
@@ -44,9 +44,8 @@ def quoted_transcript_store(tmp_path):
 def reordered_transcript_store(quoted_transcript_store):
     store, meeting_id = quoted_transcript_store
     with duckdb.connect(str(store / STORE_FILE)) as connection:
-        segment_ids = [row[0] for row in connection.execute(
-            "SELECT segment_id FROM segments ORDER BY position"
-        ).fetchall()]
+        segments = connection.execute("SELECT segment_id FROM segments ORDER BY position").fetchall()
+        segment_ids = [row[0] for row in segments]
         stored_segment_ids = segment_ids[::-1]
         assert stored_segment_ids != segment_ids
         assert stored_segment_ids != sorted(segment_ids)
@@ -57,10 +56,11 @@ def reordered_transcript_store(quoted_transcript_store):
         for segment_id in segment_ids:
             segment = _stored_item(connection, "segment", segment_id)
             utterance_ids = segment["utterance_ids"]
-            position_order = [row[0] for row in connection.execute(
+            position_rows = connection.execute(
                 "SELECT utterance_id FROM utterances WHERE segment_id = ? ORDER BY position",
                 [segment_id],
-            ).fetchall()]
+            ).fetchall()
+            position_order = [row[0] for row in position_rows]
             stored_utterance_ids = sorted(utterance_ids, reverse=True)
             assert stored_utterance_ids != position_order
             assert stored_utterance_ids != sorted(utterance_ids)
@@ -164,3 +164,16 @@ def test_fetch_payload_boundary_relations(reordered_transcript_store):
     assert fetch_payload(store, utterance["id"], "parent") == {
         "item": utterance, "parent": segment, "children": []
     }
+
+
+def test_fetch_payload_broken_stored_link(quoted_transcript_store):
+    store, meeting_id = quoted_transcript_store
+    with duckdb.connect(str(store / STORE_FILE)) as connection:
+        connection.execute(
+            "UPDATE meetings SET segment_ids = ? WHERE meeting_id = ?",
+            [["missing-segment"], meeting_id],
+        )
+    with pytest.raises(StoreError, match="missing segment: missing-segment"):
+        fetch_payload(store, meeting_id, "children")
+    with duckdb.connect(str(store / STORE_FILE)):
+        pass

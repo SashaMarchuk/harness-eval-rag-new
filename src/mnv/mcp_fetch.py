@@ -5,7 +5,7 @@ from pathlib import Path
 
 import duckdb
 
-from mnv.store import STORE_FILE
+from mnv.store import STORE_FILE, StoreError
 
 _LOOKUPS = {
     "meeting": """
@@ -23,9 +23,11 @@ _LOOKUPS = {
         FROM utterances WHERE utterance_id = ?
     """,
 }
+_PARENTS = {"utterance": ("segment", "segment_id"), "segment": ("meeting", "meeting_id")}
+_CHILDREN = {"meeting": ("segment", "segment_ids"), "segment": ("utterance", "utterance_ids")}
 
 
-def _read_item(conn, layer, item_id):
+def _read_item(conn: duckdb.DuckDBPyConnection, layer: str, item_id: str) -> dict | None:
     cursor = conn.execute(_LOOKUPS[layer], [item_id])
     row = cursor.fetchone()
     if row is None:
@@ -34,8 +36,15 @@ def _read_item(conn, layer, item_id):
     return dict(zip(columns, row, strict=True), id=item_id, layer=layer)
 
 
+def _read_related_item(conn: duckdb.DuckDBPyConnection, layer: str, item_id: str) -> dict:
+    item = _read_item(conn, layer, item_id)
+    if item is None:
+        raise StoreError(f"stored relationship points to missing {layer}: {item_id}")
+    return item
+
+
 def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, object]:
-    """Return the stored row identified by its native primary key."""
+    """Return the stored row and, optionally, its immediate parent or children."""
     if expand not in ("none", "parent", "children"):
         raise ValueError("invalid: expand must be none, parent or children")
 
@@ -43,5 +52,18 @@ def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, o
         for layer in _LOOKUPS:
             item = _read_item(conn, layer, id)
             if item is not None:
-                return {"item": item, "parent": None, "children": []}
-        raise LookupError(f"not found: {id}")
+                break
+        else:
+            raise LookupError(f"not found: {id}")
+
+        parent = None
+        children = []
+        if expand == "parent" and layer in _PARENTS:
+            parent_layer, parent_key = _PARENTS[layer]
+            parent = _read_related_item(conn, parent_layer, item[parent_key])
+        if expand == "children" and layer in _CHILDREN:
+            child_layer, child_key = _CHILDREN[layer]
+            children = [
+                _read_related_item(conn, child_layer, child_id) for child_id in item[child_key]
+            ]
+        return {"item": item, "parent": parent, "children": children}
