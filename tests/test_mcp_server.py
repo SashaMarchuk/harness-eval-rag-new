@@ -222,12 +222,45 @@ def test_failed_call_releases_store(two_meeting_store: Path):
     ("tool", "arguments", "category"),
     [
         ("run_query", {"sql": "SELECT FROM"}, "rejected"),
+        ("run_query", COUNT_MEETINGS, "timeout"),
         ("semantic_search", {"query": "status page", "limit": 0}, "invalid"),
         ("fetch", {"id": "no-such-meeting#u0001"}, "not found"),
         ("run_query", BINDER_ERROR, "error"),
     ],
-    ids=["rejected", "invalid", "not-found", "query-error"],
+    ids=["rejected", "timeout", "invalid", "not-found", "query-error"],
 )
-def test_tool_error_prefix(populated_store: Path, tool: str, arguments: dict, category: str):
+def test_tool_error_prefix(
+    populated_store: Path, tool: str, arguments: dict, category: str, monkeypatch
+):
+    if category == "timeout":
+        from mnv import mcp_query_safety
+
+        # Use the real deadline with a small read-only query.
+        monkeypatch.setattr(mcp_query_safety, "QUERY_TIMEOUT_SECONDS", 0.000001)
+
     result = asyncio.run(_call_tool(create_server(populated_store), tool, arguments))
     _error_text(result, tool, category)
+
+
+def test_run_query_keeps_guarded_response_budget(populated_store: Path):
+    server = create_server(populated_store)
+    result = asyncio.run(
+        _call_tool(server, "run_query", {"sql": "SELECT repeat('é', 195) AS s FROM range(100)"})
+    )
+    payload = _read_object(result)
+    assert payload["truncated"] is True
+    assert 0 < payload["row_count"] < 100
+    assert len(_first_text(result)) <= 20_000
+
+
+def test_schema_ranking_example_uses_stored_embedder(populated_store: Path):
+    async def check():
+        async with mcp.Client(create_server(populated_store)) as client:
+            catalogue = _read_object(await client.call_tool("describe_schema", {}))
+            ranking_sql = next(
+                example["sql"] for example in catalogue["examples"] if "embed(" in example["sql"]
+            )
+            result = _read_object(await client.call_tool("run_query", {"sql": ranking_sql}))
+            assert result["rows"] == [[INCIDENT_UTTERANCE]]
+
+    asyncio.run(check())
