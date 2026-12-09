@@ -49,12 +49,17 @@ def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, o
         raise ValueError("invalid: expand must be none, parent or children")
 
     with closing(duckdb.connect(str(store_dir / STORE_FILE), read_only=True)) as conn:
+        matches = []
         for layer in _LOOKUPS:
-            item = _read_item(conn, layer, id)
-            if item is not None:
-                break
-        else:
+            row = _read_item(conn, layer, id)
+            if row is not None:
+                matches.append(row)
+        if not matches:
             raise LookupError(f"not found: {id}")
+        if len(matches) > 1:
+            raise ValueError(f"invalid: ambiguous id matches multiple layers: {id}")
+        item = matches[0]
+        layer = item["layer"]
 
         parent = None
         children = []

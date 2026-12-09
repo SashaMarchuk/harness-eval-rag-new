@@ -395,6 +395,20 @@ def test_fetch_edges_and_order(retrieval_store):
     asyncio.run(check())
 
 
+def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
+    source = tmp_path / f"{INCIDENT_UTTERANCE}.txt"
+    source.write_text("[00:00:01] Anna: Another meeting.\n", encoding="utf-8")
+    ingest(source, retrieval_store, "hash")
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            for options in ({}, {"expand": "parent"}, {"expand": "children"}):
+                detail = await _error(client, "fetch", "invalid", id=INCIDENT_UTTERANCE, **options)
+                assert "ambiguous" in detail and INCIDENT_UTTERANCE in detail
+
+    asyncio.run(check())
+
+
 def test_fetch_unknown_id(retrieval_store):
     unknown = "no-such-meeting#u0001"
 
