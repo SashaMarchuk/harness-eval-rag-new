@@ -4,17 +4,17 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 29
 current_phase_name: Lock down agent queries (ticket 60, MCP-004)
-status: executing
-stopped_at: Completed 29-01-PLAN.md
-last_updated: "2026-12-09T15:18:55.740Z"
+status: verifying
+stopped_at: Completed 29-02-PLAN.md
+last_updated: "2026-12-09T15:27:24.373Z"
 last_activity: 2026-12-09
 last_activity_desc: Completed 29-01-PLAN.md
-state_head: 8ddb147dee088618dba3d2a98fd59871e6c8a7b3
+state_head: e95d460d3df6372b0c571fd6f86fdefac60c4836
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 2
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -24,7 +24,7 @@ progress:
 
 Phase: 29 (Lock down agent queries (ticket 60, MCP-004)) — IN PROGRESS
 Plan: 2 of 2
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-09 — Completed 29-01-PLAN.md
 Progress: [░░░░░░░░░░] 0%
 
@@ -67,6 +67,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 29]: Serialize guarded calls because DuckDB shares Python UDF registrations between connections to the same database.
 - [Phase 29]: Disable DuckDB progress output before locking configuration to protect MCP stdio.
 - [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
+- [Phase 29]: Resolve the store's embedder alias on the guarded query connection and load the backend on its first invocation.
+- [Phase 29]: Keep a single run_query registration in the server factory for ticket 59 to reuse.
 
 ### Roadmap Evolution
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -121,11 +123,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 | Phase 29 P01 | 7min | 3 tasks | 2 files |
+| Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 
 ## Session
 
-**Last session:** 2026-12-09T15:18:46.253Z
-**Stopped at:** Completed 29-01-PLAN.md
+**Last session:** 2026-12-09T15:27:24.314Z
+**Stopped at:** Completed 29-02-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

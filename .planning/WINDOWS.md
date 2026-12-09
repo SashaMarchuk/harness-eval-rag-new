@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 0
 waived_count: 0
-fixed_count: 3
-total_count: 3
-last_updated: 2026-12-09T15:19:09.487Z
+fixed_count: 5
+total_count: 5
+last_updated: 2026-12-09T15:26:56.074Z
 ---
 
 # Broken Windows Ledger
@@ -18,6 +18,8 @@ last_updated: 2026-12-09T15:19:09.487Z
 | 1 | 24 | deviation | src/mnv/store.py |  | Existing-store append checks backend identity and vector dimension before inserting. | fixed |  | 2026-12-08T22:35:55.180Z | 2026-12-08T22:36:15.040Z |
 | 2 | 29 | deviation | src/mnv/mcp_query_safety.py |  | Guarded calls serialize their connection lifetime and include lock wait in the deadline. | fixed |  | 2026-12-09T15:19:01.620Z | 2026-12-09T15:19:09.412Z |
 | 3 | 29 | deviation | src/mnv/mcp_query_safety.py |  | The executor disables DuckDB progress output before locking configuration. | fixed |  | 2026-12-09T15:19:01.686Z | 2026-12-09T15:19:09.487Z |
+| 4 | 29 | deviation | src/mnv/semantic.py |  | The shared store embedder lookup drains its one-row metadata result before the guarded read. | fixed |  | 2026-12-09T15:26:40.515Z | 2026-12-09T15:26:55.978Z |
+| 5 | 29 | deviation | tests/test_console_script.py |  | The exact dependency assertion includes the adopted MCP SDK constraint. | fixed |  | 2026-12-09T15:26:40.672Z | 2026-12-09T15:26:56.074Z |
 
 ````json
 [
@@ -58,6 +60,32 @@ last_updated: 2026-12-09T15:19:09.487Z
     "reason": "",
     "recorded_at": "2026-12-09T15:19:01.686Z",
     "resolved_at": "2026-12-09T15:19:09.487Z",
+    "milestone": "v5.0"
+  },
+  {
+    "id": 4,
+    "kind": "deviation",
+    "phase": "29",
+    "file": "src/mnv/semantic.py",
+    "line": null,
+    "description": "The shared store embedder lookup drains its one-row metadata result before the guarded read.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-09T15:26:40.515Z",
+    "resolved_at": "2026-12-09T15:26:55.978Z",
+    "milestone": "v5.0"
+  },
+  {
+    "id": 5,
+    "kind": "deviation",
+    "phase": "29",
+    "file": "tests/test_console_script.py",
+    "line": null,
+    "description": "The exact dependency assertion includes the adopted MCP SDK constraint.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-09T15:26:40.672Z",
+    "resolved_at": "2026-12-09T15:26:56.074Z",
     "milestone": "v5.0"
   }
 ]
