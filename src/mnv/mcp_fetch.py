@@ -5,7 +5,7 @@ from pathlib import Path
 
 import duckdb
 
-from mnv.store import StoreError, open_readonly_store
+from mnv.store import StoreError, open_store_reader
 
 _LOOKUPS = {
     "meeting": """
@@ -43,12 +43,14 @@ def _read_related_item(conn: duckdb.DuckDBPyConnection, layer: str, item_id: str
     return item
 
 
-def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, object]:
+def fetch_payload(
+    store_dir: Path, id: str, expand: str = "none", *, guarded: bool = False
+) -> dict[str, object]:
     """Return the stored row and, optionally, its immediate parent or children."""
     if expand not in ("none", "parent", "children"):
         raise ValueError("invalid: expand must be none, parent or children")
 
-    with closing(open_readonly_store(store_dir)) as conn:
+    with closing(open_store_reader(store_dir, guarded=guarded)) as conn:
         matches = []
         for layer in _LOOKUPS:
             row = _read_item(conn, layer, id)

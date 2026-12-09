@@ -27,10 +27,12 @@ class StoreError(Exception):
     """An ingest error safe to report at the command line."""
 
 
-def open_readonly_store(store_dir: Path) -> duckdb.DuckDBPyConnection:
-    """Use compatible DuckDB settings for overlapping reads of the same store."""
+def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConnection:
+    """Open compatible read-only connections for overlapping store queries."""
     return duckdb.connect(
-        str(store_dir / STORE_FILE), read_only=True, config={"enable_external_access": "false"}
+        str(store_dir / STORE_FILE),
+        read_only=True,
+        config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
     )
 
 

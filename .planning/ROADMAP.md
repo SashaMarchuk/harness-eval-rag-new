@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phases 26, 27 and 30 on this branch (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26–30 (active)
 
 ## Phases
 
@@ -53,9 +53,11 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 ### v5.0 MCP retrieval
 
-- [ ] Phase 26: MCP retrieval
-- [ ] Phase 27: MCP server (ticket 58, MCP-001)
-- [ ] Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)
+- [ ] **Phase 26: MCP retrieval**
+- [ ] **Phase 27: MCP server (ticket 58, MCP-001)**
+- [ ] **Phase 28: Let the agent write its own queries (ticket 59)**
+- [ ] **Phase 29: Lock down agent queries (ticket 60, MCP-004)**
+- [ ] **Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)**
 
 ## Phase Details
 
@@ -85,7 +87,32 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 Plans:
 - [x] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
-- [ ] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
+- [x] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
+
+### Phase 28: Let the agent write its own queries (ticket 59)
+
+**Goal:** Deliver ticket 59 against the six MCP-002 and MCP-003 scenarios in the [MCP delta spec](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md).
+**Requirements**: MCP-002, MCP-003
+**Depends on:** Phase 25
+**External integration prerequisites:** Ticket #58 supplies the MCP server and ticket #60 supplies the bounded query executor.
+**Plans:** 1 plan
+
+Plans:
+- [x] 28-01-PLAN.md — Publish the live DuckDB schema and verify agent-written SQL through the guarded MCP server.
+
+### Phase 29: Lock down agent queries (ticket 60, MCP-004)
+
+**Goal:** Deliver [MCP-004](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-004-query-safety-limits) for the MCP-003 query tool.
+**Requirements**: MCP-004
+**Depends on:** Phase 24 (shipped layer store)
+**Plans:** 2/2 plans executed
+
+Plans:
+**Wave 1**
+- [x] 29-01-PLAN.md — Build and test the guarded DuckDB query executor on an offline store.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 29-02-PLAN.md — Use the MCP-001 server factory and SDK from ticket 58 for public verification. Share the guarded query route with ticket 59 (MCP-003) in either integration order.
 
 ### Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)
 

@@ -56,8 +56,58 @@
   "model_profile_overrides": {
     "codex": {
       "opus": "gpt-6.2-astra",
-      "sonnet": "gpt-6.2-sol",
-      "haiku": "gpt-6-luna"
+      "sonnet": "gpt-6.2-astra",
+      "haiku": "gpt-6.2-astra"
+    }
+  },
+  "model_overrides": {
+    "gsd-executor": "gpt-6.2-sol",
+    "gsd-code-fixer": "gpt-6.2-sol"
+  },
+  "effort": {
+    "default": "medium",
+    "routing_tier_defaults": {
+      "opus": "medium",
+      "sonnet": "medium",
+      "haiku": "medium"
+    },
+    "agent_overrides": {
+      "gsd-planner": "medium",
+      "gsd-roadmapper": "medium",
+      "gsd-executor": "medium",
+      "gsd-phase-researcher": "medium",
+      "gsd-project-researcher": "medium",
+      "gsd-research-synthesizer": "medium",
+      "gsd-debugger": "medium",
+      "gsd-codebase-mapper": "medium",
+      "gsd-verifier": "medium",
+      "gsd-plan-checker": "medium",
+      "gsd-integration-checker": "medium",
+      "gsd-nyquist-auditor": "medium",
+      "gsd-pattern-mapper": "medium",
+      "gsd-ui-researcher": "medium",
+      "gsd-ui-checker": "medium",
+      "gsd-ui-auditor": "medium",
+      "gsd-doc-writer": "medium",
+      "gsd-doc-verifier": "medium",
+      "gsd-dom-verifier": "medium",
+      "gsd-behavior-verifier": "medium",
+      "gsd-advisor-researcher": "medium",
+      "gsd-ai-researcher": "medium",
+      "gsd-assumptions-analyzer": "medium",
+      "gsd-code-fixer": "medium",
+      "gsd-code-reviewer": "medium",
+      "gsd-debug-session-manager": "medium",
+      "gsd-doc-classifier": "medium",
+      "gsd-doc-synthesizer": "medium",
+      "gsd-domain-researcher": "medium",
+      "gsd-eval-auditor": "medium",
+      "gsd-eval-planner": "medium",
+      "gsd-framework-selector": "medium",
+      "gsd-intel-updater": "medium",
+      "gsd-mempalace-curator": "medium",
+      "gsd-security-auditor": "medium",
+      "gsd-user-profiler": "medium"
     }
   }
 }
