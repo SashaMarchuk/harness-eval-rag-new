@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phase 26 (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26 and 31 (active)
 
 ## Phases
 
@@ -54,6 +54,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 ### v5.0 MCP retrieval
 
 - [ ] Phase 26: MCP retrieval
+- [ ] Phase 31: Retrieval eval (ticket 62, EVAL-001)
 
 ## Phase Details
 
@@ -73,3 +74,13 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
 - openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
 </canonical_refs>
+
+### Phase 31: Retrieval eval (ticket 62, EVAL-001)
+
+**Goal:** Deliver [EVAL-001](../openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md).
+**Requirements**: EVAL-001
+**Depends on:** Phase 25
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 31 to break down)
