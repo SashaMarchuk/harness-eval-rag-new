@@ -4,12 +4,12 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 31
 current_phase_name: Retrieval eval (ticket 62, EVAL-001)
-status: Ready for code review
-stopped_at: Phase 31 execution complete
-last_updated: "2026-12-09T15:40:24.022Z"
+status: Ready for pull request
+stopped_at: Phase 31 verified and prepared for shipping
+last_updated: "2026-12-09T16:10:42.928892+00:00"
 last_activity: 2026-12-09
-last_activity_desc: Phase 31 execution complete
-state_head: 217ef306e1f674a5e72ab8f66a18b51594887932
+last_activity_desc: Phase 31 verified and prepared for shipping
+state_head: 4e77eefda250476f31b7c62f41946fb41d5877cc
 progress:
   total_phases: 2
   completed_phases: 0
@@ -22,10 +22,10 @@ progress:
 
 ## Current Position
 
-Phase: 31 (Retrieval eval (ticket 62, EVAL-001)) — EXECUTED
+Phase: 31 (Retrieval eval (ticket 62, EVAL-001)) — VERIFIED
 Plan: 31-01
-Status: Ready for code review
-Last activity: 2026-12-09 — Phase 31 execution complete
+Status: Ready for pull request
+Last activity: 2026-12-09 — Phase 31 verified and prepared for shipping
 
 
 ## Accumulated Context
@@ -120,10 +120,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Phase 31 execution complete
+**Stopped at:** Phase 31 verified and prepared for shipping
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Review the implementation of plan 31-01 for ticket 62.
+- Submit the prepared pull request for ticket 62 through the harness.
