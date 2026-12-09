@@ -1,31 +1,31 @@
 ---
 gsd_state_version: "1.0"
-milestone: v4.0
-status: Awaiting next milestone
-stopped_at: Milestone v4.0 completed and archived
-last_updated: "2026-12-09T11:53:23.868Z"
+milestone: v5.0
+milestone_name: MCP retrieval
+current_phase: 26
+current_phase_name: MCP retrieval
+status: Awaiting implementation tickets
+stopped_at: Milestone v5.0 initialized
+last_updated: "2026-12-09T14:44:16.947Z"
 last_activity: 2026-12-09
-last_activity_desc: Milestone v4.0 completed and archived
-state_head: b889f64871ec110d2f8472af510c9c1678be5636
+state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 10
-  completed_plans: 10
-  percent: 100
-milestone_name: Layered embeddings
-current_phase: 25
-current_phase_name: Search by meaning
+  total_phases: 1
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: Milestone v4.0 complete
+Phase: 26 (MCP retrieval)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-09 — Milestone v4.0 completed and archived
+Status: Awaiting implementation tickets
+Last activity: 2026-12-09
+
 
 ## Accumulated Context
 
@@ -117,11 +117,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-09T11:53:23.852Z
-**Stopped at:** Milestone v4.0 completed and archived
+**Last session:** 2026-12-09
+**Stopped at:** Milestone v5.0 initialized
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Start the next milestone with $gsd-new-milestone
+- Map the filed tickets to GSD phases before starting the harness run.
