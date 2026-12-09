@@ -68,6 +68,20 @@ def test_guarded_store_read(store):
     assert json.loads(settings)["rows"] == [["read_only", False, True]]
 
 
+def test_query_lifetime_with_another_reader(store):
+    config = {"enable_external_access": "false", "lock_configuration": "true"}
+    with safety.duckdb.connect(str(store / STORE_FILE), read_only=True, config=config) as reader:
+        for sql in ("SELECT embed('hello')", "SELECT embed(repeat('é', 1001))", "SELECT 2"):
+            if "1001" in sql:
+                with pytest.raises(QueryError, match="^rejected:"):
+                    _query(store, sql)
+            else:
+                assert json.loads(_query(store, sql))["row_count"] == 1
+            assert reader.execute(
+                "SELECT count(*) FROM duckdb_functions() WHERE function_name = 'embed'"
+            ).fetchone() == (0,)
+
+
 @pytest.mark.parametrize(
     "sql",
     [
@@ -200,14 +214,29 @@ def test_embed_callbacks_are_isolated_across_concurrent_requests(store):
         assert json.loads(second.result(timeout=2))["rows"] == [["<vector 256>"]]
 
 
+def _observe_query_connection(monkeypatch, wrapper):
+    connect = safety.duckdb.connect
+
+    class Database:
+        def __init__(self, *args, **kwargs):
+            self.actual = connect(*args, **kwargs)
+
+        def cursor(self):
+            return wrapper(self.actual.cursor())
+
+        def close(self):
+            self.actual.close()
+
+    monkeypatch.setattr(safety.duckdb, "connect", Database)
+
+
 @pytest.mark.parametrize("case", ["success", "error", "expired"])
 def test_deadline_lifetime(store, monkeypatch, case):
     events = []
-    connect = safety.duckdb.connect
 
     class Connection:
-        def __init__(self, *args, **kwargs):
-            self.actual = connect(*args, **kwargs)
+        def __init__(self, actual):
+            self.actual = actual
 
         def __getattr__(self, name):
             return getattr(self.actual, name)
@@ -236,7 +265,7 @@ def test_deadline_lifetime(store, monkeypatch, case):
         def join(self):
             events.append("join")
 
-    monkeypatch.setattr(safety.duckdb, "connect", Connection)
+    _observe_query_connection(monkeypatch, Connection)
     monkeypatch.setattr(safety, "Timer", Timer, raising=False)
     if case == "error":
         with pytest.raises(QueryError, match="^error:"):
@@ -292,7 +321,6 @@ def test_deadline_interrupts_real_query_and_closes_connection(store):
 @pytest.mark.parametrize("size", [99, 100, 101, 1000])
 def test_fetch_consumption_bound(store, monkeypatch, size):
     fetches = []
-    connect = safety.duckdb.connect
 
     class Cursor:
         def __init__(self, actual):
@@ -310,8 +338,8 @@ def test_fetch_consumption_bound(store, monkeypatch, size):
             return rows
 
     class Connection:
-        def __init__(self, *args, **kwargs):
-            self.actual = connect(*args, **kwargs)
+        def __init__(self, actual):
+            self.actual = actual
 
         def __getattr__(self, name):
             return getattr(self.actual, name)
@@ -322,7 +350,7 @@ def test_fetch_consumption_bound(store, monkeypatch, size):
                 return Cursor(cursor)
             return cursor
 
-    monkeypatch.setattr(safety.duckdb, "connect", Connection)
+    _observe_query_connection(monkeypatch, Connection)
     result = json.loads(_query(store, f"SELECT range FROM range({size}) ORDER BY range DESC"))
     assert fetches == [("fetchmany", 101, min(size, 101))]
     assert result == {

@@ -61,16 +61,13 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        connection = duckdb.connect(
+        database = duckdb.connect(
             str(store_dir / STORE_FILE),
             read_only=True,
-            config={"enable_external_access": "false"},
+            config={"enable_external_access": "false", "lock_configuration": "true"},
         )
-        with closing(connection):
-            # Progress output would write into the MCP stdio transport.
-            connection.execute("SET enable_progress_bar = false")
-            connection.execute("SET lock_configuration = true")
-
+        # A child connection leaves the Python client progress printer off for stdio.
+        with closing(database), closing(database.cursor()) as connection:
             def interrupt():
                 expired.set()
                 connection.interrupt()
@@ -142,8 +139,8 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         return cache[text]
 
     connection.create_function("embed", embed, ["VARCHAR"], _VECTOR_TYPE)
-    check_deadline()
     try:
+        check_deadline()
         cursor = connection.execute(statement)
         check_deadline()
         columns = [item[0] for item in cursor.description]
@@ -152,6 +149,9 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         if violation is not None:
             raise violation from exc
         raise
+    finally:
+        connection.abort()
+        connection.remove_function("embed")
     if violation is not None:
         raise violation
     check_deadline()
