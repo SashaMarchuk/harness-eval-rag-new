@@ -2,13 +2,16 @@ import asyncio
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
+from threading import Event
 from time import monotonic
 
 import pytest
 from mcp import Client
 
+from mnv import mcp_server
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder
 from mnv.mcp_query_safety import QUERY_TIMEOUT_SECONDS
@@ -286,6 +289,26 @@ def test_client_query_timeout(store):
     assert result.returncode == 0, result.stderr
     elapsed = float(result.stdout)
     print(f"MCP query timed out after {elapsed:.3f} seconds")
+
+
+def test_client_timeout_includes_worker_queue(store, monkeypatch):
+    monkeypatch.setattr(mcp_server, "QUERY_TIMEOUT_SECONDS", 0.1)
+    release = Event()
+
+    async def run():
+        async with Client(create_server(store)) as client:
+            loop = asyncio.get_running_loop()
+            loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+            occupied = loop.run_in_executor(None, release.wait, 3)
+            try:
+                _error_text(await _call(client, "SELECT 1"), "timeout")
+                assert not occupied.done()
+            finally:
+                release.set()
+                await occupied
+            _matches_output(await _call(client, "SELECT 1 AS ok"), ["ok"], [[1]])
+
+    asyncio.run(run())
 
 
 @pytest.fixture

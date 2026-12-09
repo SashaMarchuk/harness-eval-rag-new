@@ -47,9 +47,11 @@ def execute_query(
     *,
     format_cell: Callable[[object], object],
     embed_text: Callable[[str], Sequence[float]] | None = None,
+    deadline: float | None = None,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
-    deadline = monotonic() + QUERY_TIMEOUT_SECONDS
+    if deadline is None:
+        deadline = monotonic() + QUERY_TIMEOUT_SECONDS
     expired = Event()
     timeout_message = f"query exceeded {QUERY_TIMEOUT_SECONDS} seconds"
 
@@ -57,7 +59,7 @@ def execute_query(
         if expired.is_set() or monotonic() >= deadline:
             raise QueryError("timeout", timeout_message)
 
-    if not _QUERY_LOCK.acquire(timeout=QUERY_TIMEOUT_SECONDS):
+    if not _QUERY_LOCK.acquire(timeout=max(0, deadline - monotonic())):
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
