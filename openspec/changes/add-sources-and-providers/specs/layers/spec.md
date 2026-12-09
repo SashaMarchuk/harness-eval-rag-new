@@ -24,7 +24,12 @@ A turn SHALL be a maximal run of utterances of one known speaker (an utterance w
 - **THEN** every window has at most 300 tokens and every word is in a window
 
 ### Requirement: LAY-005 Window rows and headers
-Each window SHALL have the id `<meeting_id>#w<NNNN>` (1-based, 4 digits), its first and last utterance ids, the start time of its first utterance, its speakers in order of first appearance, a header `<meeting title> | <date or "no date"> | <speakers joined with ", ">` and its text (utterance texts joined with one space, each prefixed `<speaker>: ` when known). The embedded and keyword-indexed text SHALL be the header, a newline and the text; searches SHALL return the text without the header.
+Each window SHALL have the id `<meeting_id>#w<NNNN>` (1-based, 4 digits), its first and last utterance ids, the start time of its first utterance, its speakers in order of first appearance, a header `<meeting title> | <date or "no date"> | <segment title, only when enrichment set one> | <speakers joined with ", ">` and its text. The embedded and keyword-indexed text SHALL be the header, a newline and the text; searches SHALL return the text without the header.
+
+#### Scenario: Window text
+- **GIVEN** a window over utterances of Anna and of an unknown speaker
+- **WHEN** its text is made
+- **THEN** it is the utterance texts joined with one space, each prefixed `Anna: ` where the speaker is known and with no prefix otherwise
 
 #### Scenario: Stable ids
 - **GIVEN** one meeting ingested with the same configuration into two new stores

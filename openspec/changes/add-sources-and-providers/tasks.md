@@ -3,7 +3,7 @@
 Built through GSD; see `.planning/`. Needs `add-mcp-retrieval` (milestone 5) merged and archived first. One ticket per group below, in this order.
 
 ## 1. Model providers
-- [ ] Dependencies `pyyaml`, `httpx`
+- [ ] Dependencies `pyyaml`, `httpx` (runtime; the dev group already has a test client)
 - [ ] CFG-001 to CFG-009
 - [ ] EMB-001 (modified: `openai` embedder, dimension per embedder)
 - [ ] README: configuration reference; examples for a local OpenAI-compatible server (Ollama or text-embeddings-inference serving a multilingual embedder) and for the `command` provider with `codex exec` and `claude -p`

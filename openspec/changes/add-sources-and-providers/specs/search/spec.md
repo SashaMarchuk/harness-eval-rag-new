@@ -17,7 +17,12 @@ Each store SHALL keep a DuckDB full-text index per item type (window: header and
 - **THEN** the first scores `1/61 + 1/63`, the second `2/62`, and the first ranks higher
 
 ### Requirement: SEM-004 Find command
-`mnv find` SHALL accept `--collection NAME` (repeatable; default all in `--index-dir`, default `index`), `--type utterance|window|segment|meeting` (repeatable; default `window`), `--speaker`, `--from DATE`, `--to DATE`, `--limit N` (1 to 50, default 10) and `--include-duplicates`. Filters SHALL apply before ranking. Each result SHALL show collection, type, id, score (4 decimals), meeting title, date, time as `hh:mm:ss` or `--:--:--`, speakers and the first 200 characters of the text.
+`mnv find` SHALL accept `--collection NAME` (repeatable; default all in `--index-dir`, default `index`), `--type utterance|window|segment|meeting|decision|commitment|quote` (repeatable; default `window`; the last three exist after enrichment), `--speaker`, `--from DATE`, `--to DATE`, `--limit N` (1 to 50, default 10) and `--include-duplicates`. Filters SHALL apply before ranking.
+
+#### Scenario: Result lines
+- **GIVEN** any result of `mnv find`
+- **WHEN** it is printed
+- **THEN** it shows collection, type, id, score with 4 decimals, meeting title, date, time as `hh:mm:ss` (or `--:--:--` when unknown), speakers and the first 200 characters of the text
 
 #### Scenario: One collection
 - **GIVEN** stores for `eng` and `finance`
