@@ -11,11 +11,11 @@ last_activity: 2026-12-09
 last_activity_desc: Phase 30 planning complete
 state_head: 0ee60a66e374d4b05d87b7e9237ad5a544b2f89f
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 0
-  total_plans: 3
-  completed_plans: 0
-  percent: 0
+  total_plans: 5
+  completed_plans: 1
+  percent: 20
 ---
 
 # Project State
@@ -80,10 +80,11 @@ Last activity: 2026-12-09 — Phase 30 planning complete
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
+- Phase 27 added: MCP server (ticket 58, MCP-001).
 - Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
 
 ### Blockers/Concerns
-None.
+- Phase 27 requires the production search and fetch handlers from ticket 61. The acceptance tests are committed in tests/test_mcp_server.py.
 
 ## Deferred Items
 
