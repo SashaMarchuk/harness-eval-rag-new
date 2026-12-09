@@ -84,4 +84,4 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 **Plans:** 1 plan
 
 Plans:
-- [ ] 28-01-PLAN.md — Publish the live DuckDB schema and verify agent-written SQL through the guarded MCP server.
+- [x] 28-01-PLAN.md — Publish the live DuckDB schema and verify agent-written SQL through the guarded MCP server.

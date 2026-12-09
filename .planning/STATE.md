@@ -2,28 +2,28 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 26
-current_phase_name: MCP retrieval
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
+current_phase: 28
+current_phase_name: Let the agent write its own queries
+status: Execution complete
+stopped_at: Phase 28 plan 01 executed
 last_updated: "2026-12-09T15:10:23.599Z"
 last_activity: 2026-12-09
-state_head: de60468fc96ee1db75e1bf2839e7fd7c01b00f31
+state_head: f41b99d
 progress:
   total_phases: 2
   completed_phases: 0
   total_plans: 1
-  completed_plans: 0
-  percent: 0
+  completed_plans: 1
+  percent: 100
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 26 (MCP retrieval)
-Plan: —
-Status: Awaiting implementation tickets
+Phase: 28 (Let the agent write its own queries)
+Plan: 28-01
+Status: Execution complete
 Last activity: 2026-12-09
 
 
@@ -83,7 +83,7 @@ Last activity: 2026-12-09
 
 ### Blockers/Concerns
 
-- Phase 28-01 Task 1 is blocked pending ticket #58 (MCP SDK and server factory) and ticket #60 (guarded query executor with embedding and output limits). The independent query helpers have offline store-level coverage. Public wiring and client verification are pending.
+- Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
 ## Deferred Items
 
@@ -120,7 +120,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 28 plan 01 executed
 **Resume file:** None
 
 ## Operator Next Steps
