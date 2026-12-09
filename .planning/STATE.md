@@ -4,12 +4,12 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 31
 current_phase_name: Retrieval eval (ticket 62, EVAL-001)
-status: Ready for pull request
-stopped_at: Phase 31 verified and prepared for shipping
-last_updated: "2026-12-09T16:10:42.928892+00:00"
-last_activity: 2026-12-09
-last_activity_desc: Phase 31 verified and prepared for shipping
-state_head: 4e77eefda250476f31b7c62f41946fb41d5877cc
+status: Awaiting independent validation
+stopped_at: Ticket 62 correction prepared for independent validation
+last_updated: "2026-12-09T16:19:46.491Z"
+last_activity: 2026-12-10
+last_activity_desc: Ticket 62 correction prepared for independent validation
+state_head: 348aab6ad75a6e7584049b8dc1ec65ae7f7eed55
 progress:
   total_phases: 2
   completed_phases: 0
@@ -24,8 +24,8 @@ progress:
 
 Phase: 31 (Retrieval eval (ticket 62, EVAL-001)) — VERIFIED
 Plan: 31-01
-Status: Ready for pull request
-Last activity: 2026-12-09 — Phase 31 verified and prepared for shipping
+Status: Awaiting independent validation
+Last activity: 2026-12-10 — Ticket 62 correction prepared for independent validation
 
 
 ## Accumulated Context
@@ -117,13 +117,19 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
+
 ## Session
 
-**Last session:** 2026-12-09
-**Stopped at:** Phase 31 verified and prepared for shipping
+**Last session:** 2026-12-10
+**Stopped at:** Ticket 62 correction prepared for independent validation
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Submit the prepared pull request for ticket 62 through the harness.
+- Run independent harness validation on the corrected ticket 62 candidate.
