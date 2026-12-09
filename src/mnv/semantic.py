@@ -44,7 +44,8 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
 
 
 def semantic_search(
-    store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None
+    store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
+    *, guarded: bool = False,
 ) -> list[SemanticHit]:
     hits = []
     path = store_dir / STORE_FILE
@@ -52,7 +53,7 @@ def semantic_search(
         raise StoreError("semantic store missing; run mnv ingest first")
     predicate = "" if meeting_id is None else " WHERE meeting_id = ?"
     parameters = [] if meeting_id is None else [meeting_id]
-    with open_store_reader(store_dir) as conn:
+    with open_store_reader(store_dir, guarded=guarded) as conn:
         _, alias = read_stored_embedder(conn)
         try:
             query_vector = get_embedder(alias).embed([query])[0]

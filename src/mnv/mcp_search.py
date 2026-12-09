@@ -12,6 +12,8 @@ def search_payload(
     layer: str = "all",
     limit: int = 5,
     meeting_id: str | None = None,
+    *,
+    guarded: bool = False,
 ) -> dict[str, list[dict[str, object]]]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError("invalid: query must not be blank")
@@ -21,7 +23,7 @@ def search_payload(
         raise ValueError("invalid: limit must be a whole number from 1 to 20")
 
     results = []
-    for hit in semantic_search(store_dir, query, layer, limit, meeting_id):
+    for hit in semantic_search(store_dir, query, layer, limit, meeting_id, guarded=guarded):
         item = {
             "id": hit.item_id,
             "layer": hit.layer,

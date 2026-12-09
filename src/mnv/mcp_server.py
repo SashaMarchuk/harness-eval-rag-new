@@ -30,7 +30,7 @@ def create_server(store_dir: Path) -> MCPServer:
     def describe_schema() -> dict[str, object]:
         """Describe the meeting store and give example queries."""
         try:
-            connection = open_store_reader(store_dir)
+            connection = open_store_reader(store_dir, guarded=True)
             with closing(connection):
                 catalogue = schema_catalogue(connection)
         except (duckdb.Error, StoreError) as exc:
@@ -73,7 +73,7 @@ def create_server(store_dir: Path) -> MCPServer:
         query: str, layer: str = "all", limit: StrictInt = 5, meeting_id: str | None = None
     ) -> dict[str, list[dict[str, object]]]:
         try:
-            return search_payload(store_dir, query, layer, limit, meeting_id)
+            return search_payload(store_dir, query, layer, limit, meeting_id, guarded=True)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         except (StoreError, duckdb.Error) as exc:
@@ -85,7 +85,7 @@ def create_server(store_dir: Path) -> MCPServer:
     )
     def fetch(id: str, expand: str = "none") -> dict[str, object]:
         try:
-            return fetch_payload(store_dir, id, expand)
+            return fetch_payload(store_dir, id, expand, guarded=True)
         except (ValueError, LookupError) as exc:
             raise ToolError(str(exc)) from exc
         except (StoreError, duckdb.Error) as exc:

@@ -62,7 +62,7 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        database = open_store_reader(store_dir)
+        database = open_store_reader(store_dir, guarded=True)
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(database.cursor()) as connection:
             def interrupt():

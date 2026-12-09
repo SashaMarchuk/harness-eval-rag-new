@@ -43,12 +43,14 @@ def _read_related_item(conn: duckdb.DuckDBPyConnection, layer: str, item_id: str
     return item
 
 
-def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, object]:
+def fetch_payload(
+    store_dir: Path, id: str, expand: str = "none", *, guarded: bool = False
+) -> dict[str, object]:
     """Return the stored row and, optionally, its immediate parent or children."""
     if expand not in ("none", "parent", "children"):
         raise ValueError("invalid: expand must be none, parent or children")
 
-    with closing(open_store_reader(store_dir)) as conn:
+    with closing(open_store_reader(store_dir, guarded=guarded)) as conn:
         for layer in _LOOKUPS:
             item = _read_item(conn, layer, id)
             if item is not None:
