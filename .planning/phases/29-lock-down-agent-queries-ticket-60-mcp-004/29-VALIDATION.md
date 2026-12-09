@@ -21,4 +21,4 @@ Use pytest with the project's offline hash embedder, a temporary ingested store 
 | Time limit | Monotonic elapsed time around the specified query, correct error class and a successful subsequent call |
 | embed is bounded | Column rejection, exact and over-limit lengths and distinct counts, measured per-query memoization |
 
-The canonical cases are in openspec/changes/add-mcp-retrieval/specs/mcp/spec.md. Run the dedicated module with `uv run pytest -q tests/test_mcp_query_safety.py` during execution. Run `uv run pytest` and `uv run ruff check .` at phase completion. All checks are automated. Test execution and sign-off are pending the implementation step.
+The canonical cases are in openspec/changes/add-mcp-retrieval/specs/mcp/spec.md. Run the dedicated module with `uv run pytest -q tests/test_mcp_query_safety.py` during execution. Run `uv run pytest` and `uv run ruff check .` at phase completion. The [phase verification report](29-VERIFICATION.md) records the completed checks and their results.
