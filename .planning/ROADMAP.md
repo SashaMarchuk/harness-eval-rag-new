@@ -80,7 +80,12 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 **Goal:** Deliver the [MCP-005 and MCP-006 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-005-semantic-search-tool).
 **Requirements**: MCP-005, MCP-006
 **Depends on:** Phase 27
-**Plans:** 0 plans
+**Plans:** 3 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 30 to break down)
+**Wave 1**
+- [ ] 30-01-PLAN.md — Reuse CLI ranking for filtered search results.
+- [ ] 30-02-PLAN.md — Open stored items and follow their ordered links.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.
