@@ -8,7 +8,10 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from mnv.mcp_query_safety import QUERY_TIMEOUT_SECONDS, QueryError, execute_query
+from mnv.mcp_query_safety import MAX_OUTPUT_CHARS, QUERY_TIMEOUT_SECONDS, QueryError, execute_query
+
+# The SDK prepends this text to ToolError messages sent to the client.
+_QUERY_ERROR_BUDGET = MAX_OUTPUT_CHARS - len("Error executing tool run_query: ")
 
 
 def create_server(store_dir: Path) -> MCPServer:
@@ -27,7 +30,7 @@ def create_server(store_dir: Path) -> MCPServer:
         except TimeoutError as exc:
             raise ToolError(f"timeout: query exceeded {QUERY_TIMEOUT_SECONDS} seconds") from exc
         except QueryError as exc:
-            raise ToolError(str(exc)) from exc
+            raise ToolError(str(exc)[:_QUERY_ERROR_BUDGET]) from exc
 
     return server
 

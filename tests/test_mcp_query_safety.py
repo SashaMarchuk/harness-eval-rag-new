@@ -135,6 +135,17 @@ def test_query_error_keeps_duckdb_diagnostic(store):
     asyncio.run(run())
 
 
+def test_long_duckdb_diagnostic_fits_client_response(store):
+    async def run():
+        async with Client(create_server(store)) as client:
+            name = "missing_" + "x" * 20_000
+            text = _error_text(await _call(client, f'SELECT "{name}" FROM meetings'), "error")
+        assert "Binder Error" in text and "missing_" in text
+        assert len(text) <= 20_000
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("reader", ["read_csv", "glob"])
 def test_external_read_and_listing_denied(store, tmp_path, reader):
     content_marker = "private-fixture-content"
