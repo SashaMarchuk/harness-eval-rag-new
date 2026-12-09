@@ -177,16 +177,20 @@ def _prepare_store_embedder(
 
 def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
     def serialize(rows):
-        return json.dumps(
-            {
-                "columns": columns,
-                "rows": rows,
-                "row_count": len(rows),
-                "truncated": len(rows) < len(raw_rows),
-            },
-            ensure_ascii=False,
-            default=str,
-        )
+        try:
+            return json.dumps(
+                {
+                    "columns": columns,
+                    "rows": rows,
+                    "row_count": len(rows),
+                    "truncated": len(rows) < len(raw_rows),
+                },
+                ensure_ascii=False,
+                default=str,
+                allow_nan=False,
+            )
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise QueryError("error", f"result cannot be represented as JSON: {exc}") from exc
 
     rows = []
     prefix = serialize(rows)

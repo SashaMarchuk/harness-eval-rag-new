@@ -146,6 +146,16 @@ def test_long_duckdb_diagnostic_fits_client_response(store):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("cell", ["'Infinity'::DOUBLE", "MAP([DATE '2026-01-01'], [1])"])
+def test_non_json_result_has_a_diagnostic(store, cell):
+    async def run():
+        async with Client(create_server(store)) as client:
+            text = _error_text(await _call(client, f"SELECT {cell} AS value"), "error")
+        assert "result cannot be represented as JSON" in text
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("reader", ["read_csv", "glob"])
 def test_external_read_and_listing_denied(store, tmp_path, reader):
     content_marker = "private-fixture-content"
