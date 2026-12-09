@@ -5,7 +5,7 @@ from pathlib import Path
 
 import duckdb
 
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError, open_readonly_store
 
 _LOOKUPS = {
     "meeting": """
@@ -48,7 +48,7 @@ def fetch_payload(store_dir: Path, id: str, expand: str = "none") -> dict[str, o
     if expand not in ("none", "parent", "children"):
         raise ValueError("invalid: expand must be none, parent or children")
 
-    with closing(duckdb.connect(str(store_dir / STORE_FILE), read_only=True)) as conn:
+    with closing(open_readonly_store(store_dir)) as conn:
         matches = []
         for layer in _LOOKUPS:
             row = _read_item(conn, layer, id)

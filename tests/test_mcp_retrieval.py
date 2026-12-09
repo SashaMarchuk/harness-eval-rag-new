@@ -12,7 +12,7 @@ from mcp.types import TextContent
 
 from mnv.embeddings import HashEmbedder
 from mnv.mcp_server import create_server
-from mnv.store import STORE_FILE, ingest
+from mnv.store import STORE_FILE, ingest, open_readonly_store
 
 MNV = Path(sys.executable).with_name("mnv")
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
@@ -75,6 +75,27 @@ def test_search_then_fetch(retrieval_store):
             assert item["id"] == hit["id"]
             assert item["speaker"] == "Omar"
             assert item["start_seconds"] == 13
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "key"),
+    [
+        ("semantic_search", {"query": "billing"}, "results"),
+        ("fetch", {"id": INCIDENT_UTTERANCE}, "item"),
+    ],
+)
+def test_retrieval_with_an_open_query_reader(retrieval_store, tool, arguments, key):
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            with duckdb.connect(
+                str(retrieval_store / STORE_FILE),
+                read_only=True,
+                config={"enable_external_access": "false"},
+            ):
+                result = await _call(client, tool, **arguments)
+                assert result[key]
 
     asyncio.run(check())
 
@@ -192,7 +213,7 @@ def test_search_wire_fields_and_defaults(retrieval_store, tmp_path):
             assert default == explicit
             assert len(default["results"]) == 5
 
-            with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+            with open_readonly_store(retrieval_store) as conn:
                 for layer, sql in SEARCH_ROWS.items():
                     response = await _call(
                         client, "semantic_search", query=query, layer=layer, limit=3
@@ -284,7 +305,7 @@ def _stored_item(conn, layer, item_id):
 
 
 def test_fetch_plain(retrieval_store):
-    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+    with open_readonly_store(retrieval_store) as conn:
         utterance = _stored_item(conn, "utterance", INCIDENT_UTTERANCE)
         segment = _stored_item(conn, "segment", utterance["segment_id"])
         meeting = _stored_item(conn, "meeting", utterance["meeting_id"])
@@ -305,7 +326,7 @@ def test_fetch_plain(retrieval_store):
 
 def test_fetch_parent_chain(retrieval_store):
     utterance_id = f"{WEEKLY_MEETING}#u0007"
-    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+    with open_readonly_store(retrieval_store) as conn:
         utterance = _stored_item(conn, "utterance", utterance_id)
         segment = _stored_item(conn, "segment", utterance["segment_id"])
         meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
@@ -334,7 +355,7 @@ async def _fetch_children(client, conn, item, child_layer, ids):
 def test_fetch_meeting_segments(retrieval_store):
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
-            with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+            with open_readonly_store(retrieval_store) as conn:
                 meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
                 segments = await _fetch_children(
                     client, conn, meeting, "segment", meeting["segment_ids"]
@@ -374,7 +395,7 @@ def test_fetch_edges_and_order(retrieval_store):
 
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
-            with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as conn:
+            with open_readonly_store(retrieval_store) as conn:
                 meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
                 segments = await _fetch_children(client, conn, meeting, "segment", segment_ids)
                 reordered = next(child for child in segments if child["id"] == segment["id"])

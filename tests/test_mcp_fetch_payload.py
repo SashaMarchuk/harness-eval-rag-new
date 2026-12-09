@@ -2,7 +2,7 @@ import duckdb
 import pytest
 
 from mnv.mcp_fetch import fetch_payload
-from mnv.store import STORE_FILE, StoreError, ingest
+from mnv.store import STORE_FILE, StoreError, ingest, open_readonly_store
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
@@ -81,7 +81,7 @@ def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
     }
 
     store, meeting_id = quoted_transcript_store
-    with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+    with open_readonly_store(store) as connection:
         meeting = _stored_item(connection, "meeting", meeting_id)
         segment = _stored_item(connection, "segment", meeting["segment_ids"][0])
         utterance = _stored_item(connection, "utterance", segment["utterance_ids"][0])
@@ -125,7 +125,7 @@ def test_fetch_payload_parent_chain(retrieval_store):
 def test_fetch_payload_stored_child_order(retrieval_store, reordered_transcript_store):
     weekly_ids = []
     for store, meeting_id in [(retrieval_store, WEEKLY_MEETING), reordered_transcript_store]:
-        with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+        with open_readonly_store(store) as connection:
             meeting = _stored_item(connection, "meeting", meeting_id)
             segments = [
                 _stored_item(connection, "segment", segment_id)
@@ -147,7 +147,7 @@ def test_fetch_payload_stored_child_order(retrieval_store, reordered_transcript_
 
 def test_fetch_payload_boundary_relations(reordered_transcript_store):
     store, meeting_id = reordered_transcript_store
-    with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+    with open_readonly_store(store) as connection:
         meeting = _stored_item(connection, "meeting", meeting_id)
         segment = _stored_item(connection, "segment", meeting["segment_ids"][0])
         utterance = _stored_item(connection, "utterance", segment["utterance_ids"][0])

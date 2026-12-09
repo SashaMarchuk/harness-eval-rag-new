@@ -10,7 +10,7 @@ from time import monotonic
 import duckdb
 
 from mnv.embeddings import DIMENSION
-from mnv.store import STORE_FILE
+from mnv.store import open_readonly_store
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -62,11 +62,7 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        connection = duckdb.connect(
-            str(store_dir / STORE_FILE),
-            read_only=True,
-            config={"enable_external_access": "false"},
-        )
+        connection = open_readonly_store(store_dir)
         with closing(connection):
             # Progress output would write into the MCP stdio transport.
             connection.execute("SET enable_progress_bar = false")
