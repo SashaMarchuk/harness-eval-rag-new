@@ -4,12 +4,12 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 27
 current_phase_name: MCP server (ticket 58, MCP-001)
-status: Verified and ready for PR creation
-stopped_at: Phase 27 shipping handoff
-last_updated: "2026-12-09T16:04:28.190252+00:00"
-last_activity: 2026-12-09
-last_activity_desc: Code review, verification and UI check passed
-state_head: d71f4693281efd8e27dd7eabb7254d057343844f
+status: Awaiting fresh independent validation
+stopped_at: Ticket 58 corrective integration handoff
+last_updated: "2026-12-09T16:38:24.566Z"
+last_activity: 2026-12-10
+last_activity_desc: Integrated query and fetch corrections for ticket 58
+state_head: 0e4a7f0a5f83baab20c6d1686559b6362adf9d17
 progress:
   total_phases: 2
   completed_phases: 0
@@ -24,8 +24,8 @@ progress:
 
 Phase: 27 (MCP server (ticket 58, MCP-001))
 Plan: 27-01 and 27-02 complete
-Status: Verified and ready for PR creation
-Last activity: 2026-12-09 — Prepared the PR handoff after verification.
+Status: Corrective integration awaiting fresh independent validation
+Last activity: 2026-12-10 — Integrated query and fetch corrections for ticket 58.
 
 
 ## Accumulated Context
@@ -85,6 +85,12 @@ Last activity: 2026-12-09 — Prepared the PR handoff after verification.
 ### Blockers/Concerns
 None.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261210-0tc | Integrate corrected MCP query executor and fetch ambiguity handling | 2026-12-10 | 0e4a7f0 | Verified | [261210-0tc-integrate-corrected-mcp-query-executor-a](./quick/261210-0tc-integrate-corrected-mcp-query-executor-a/) |
+
 ## Deferred Items
 
 Items acknowledged and deferred at milestone close, most recent first:
@@ -120,7 +126,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Phase 27 shipping handoff
+**Stopped at:** Ticket 58 corrective integration handoff
 **Resume file:** None
 
 ## Operator Next Steps
