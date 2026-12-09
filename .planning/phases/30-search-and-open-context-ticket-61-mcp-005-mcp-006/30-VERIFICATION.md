@@ -11,7 +11,7 @@ covered_digest: "v4:sha256:2a09c555241522a358a2402c7e304448750443f44ede1e9988760
 
 # Phase 30 verification
 
-Initial verification at `9a6ae59`. The acceptance evidence below covers plans 30-01 through 30-03 and the collision regression in `d4c9060`. The phase tracks [MCP-005 and MCP-006](../../../../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-005-semantic-search-tool).
+Initial verification at `9a6ae59`. The acceptance evidence below covers plans 30-01 through 30-03 and the collision regression in `d4c9060`. The phase tracks [MCP-005 and MCP-006](../../../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-005-semantic-search-tool).
 
 | Check | Status | Observed evidence |
 | --- | --- | --- |
