@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import mcp
+import pytest
 from mcp.types import TextContent
 
 from mnv.mcp_server import create_server
@@ -76,5 +77,19 @@ def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
                 detail = _first_text(result)
                 assert detail.startswith("Error executing tool fetch: invalid: ")
                 assert "ambiguous" in detail and INCIDENT_UTTERANCE in detail
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("meeting_id", ["null", "[1]"])
+def test_search_preserves_literal_meeting_id(retrieval_store, tmp_path, meeting_id):
+    source = tmp_path / f"{meeting_id}.txt"
+    source.write_text("[00:00:13] Omar: Billing discussion.\n", encoding="utf-8")
+    ingest(source, retrieval_store, "hash")
+
+    async def check():
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            result = await _call(client, "semantic_search", query="billing", meeting_id=meeting_id)
+            assert {hit["meeting_id"] for hit in result["results"]} == {meeting_id}
 
     asyncio.run(check())
