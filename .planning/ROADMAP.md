@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phase 26 (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26–28 (active)
 
 ## Phases
 
@@ -53,8 +53,9 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 ### v5.0 MCP retrieval
 
-- [ ] Phase 26: MCP retrieval
-- [ ] Phase 28: Let the agent write its own queries (ticket 59)
+- [ ] **Phase 26: MCP retrieval**
+- [ ] **Phase 27: MCP server (ticket 58, MCP-001)**
+- [ ] **Phase 28: Let the agent write its own queries (ticket 59)**
 
 ## Phase Details
 
@@ -74,6 +75,17 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
 - openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
 </canonical_refs>
+
+### Phase 27: MCP server (ticket 58, MCP-001)
+
+**Goal:** Integrate the server and verify the [MCP-001 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-001-local-mcp-server).
+**Requirements**: MCP-001
+**Depends on:** Phase 25
+**Plans:** 2 plans
+
+Plans:
+- [x] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
+- [x] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
 
 ### Phase 28: Let the agent write its own queries (ticket 59)
 

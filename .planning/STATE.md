@@ -2,30 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 28
-current_phase_name: Let the agent write its own queries
-status: Execution complete
-stopped_at: Phase 28 plan 01 executed
-last_updated: "2026-12-09T16:46:51.410Z"
+current_phase: 27
+current_phase_name: MCP server, ticket 58, MCP-001
+status: Reconciled branch awaiting fresh independent validation
+stopped_at: Ticket 58 reconciliation handoff
+last_updated: "2026-12-09T17:00:23.704Z"
 last_activity: 2026-12-10
-last_activity_desc: Integrated ticket 59 review fixes
-state_head: 5b7c6545a254adf1d437d22117601b3c7adfe01f
+last_activity_desc: Reconciled phase 27 with the pinned phase 28 baseline
+state_head: c85f3b075c652693c3c8f858eb8c5ffa36082027
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 0
-  total_plans: 1
-  completed_plans: 1
-  percent: 100
+  total_plans: 3
+  completed_plans: 3
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 28 (Let the agent write its own queries)
-Plan: 28-01
-Status: Execution complete
-Last activity: 2026-12-10 — Integrated ticket 59 review fixes
+Phase: 27 (MCP server, ticket 58, MCP-001)
+Plan: 27-01 and 27-02 complete
+Status: Reconciled branch awaiting fresh independent validation
+Last activity: 2026-12-10 — Reconciled phase 27 with the pinned phase 28 baseline.
 
 
 ## Accumulated Context
@@ -81,10 +81,22 @@ Last activity: 2026-12-10 — Integrated ticket 59 review fixes
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
-
-### Blockers/Concerns
+- Phase 27 added: MCP server (ticket 58, MCP-001).
 
 - Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
+
+### Blockers/Concerns
+None.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261210-0tc | Integrate corrected MCP query executor and fetch ambiguity handling | 2026-12-10 | 0e4a7f0 | Verified | [261210-0tc-integrate-corrected-mcp-query-executor-a](./quick/261210-0tc-integrate-corrected-mcp-query-executor-a/) |
+| 261210-115 | Port remaining MCP dependency regressions for ticket 58 | 2026-12-10 | 1a81589 | Verified | [261210-115-port-missing-mcp-dependency-regressions-](./quick/261210-115-port-missing-mcp-dependency-regressions-/) |
+| 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
+| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
+| 261210-1bi | Reconcile ticket 58 with pinned integration | 2026-12-10 | c85f3b0 | passed | [261210-1bi-reconcile-ticket-58-with-pinned-integrat](./quick/261210-1bi-reconcile-ticket-58-with-pinned-integrat/) |
 
 ## Deferred Items
 
@@ -118,20 +130,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 
-### Quick Tasks Completed
-
-| # | Description | Date | Commit | Status | Directory |
-|---|-------------|------|--------|--------|-----------|
-| 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
-| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
-
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Phase 28 plan 01 executed
+**Stopped at:** Ticket 58 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Map the filed tickets to GSD phases before starting the harness run.
+- A fresh validator checks the reconciled ticket 58 HEAD.
