@@ -12,6 +12,8 @@ import duckdb
 from mnv.embeddings import DIMENSION
 from mnv.store import STORE_FILE
 
+MAX_ROWS = 100
+MAX_OUTPUT_CHARS = 20_000
 QUERY_TIMEOUT_SECONDS = 5
 MAX_EMBED_TEXTS = 8
 MAX_EMBED_CHARS = 1000
@@ -137,15 +139,41 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         cursor = connection.execute(statement)
         check_deadline()
         columns = [item[0] for item in cursor.description]
-        rows = [[format_cell(value) for value in row] for row in cursor.fetchall()]
+        raw_rows = cursor.fetchmany(MAX_ROWS + 1)
     except duckdb.Error as exc:
         if violation is not None:
             raise violation from exc
         raise
     if violation is not None:
         raise violation
-    return json.dumps(
-        {"columns": columns, "rows": rows, "row_count": len(rows), "truncated": False},
-        ensure_ascii=False,
-        default=str,
-    )
+    check_deadline()
+    return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
+
+
+def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
+    def serialize(rows):
+        return json.dumps(
+            {
+                "columns": columns,
+                "rows": rows,
+                "row_count": len(rows),
+                "truncated": len(rows) < len(raw_rows),
+            },
+            ensure_ascii=False,
+            default=str,
+        )
+
+    rows = []
+    prefix = serialize(rows)
+    if len(prefix) > MAX_OUTPUT_CHARS:
+        raise QueryError("error", "column metadata exceeds the response character limit")
+
+    # Stop after the first overflow. Later rows cannot be part of an ordered prefix.
+    for raw_row in raw_rows[:MAX_ROWS]:
+        check_deadline()
+        rows.append([format_cell(value) for value in raw_row])
+        candidate = serialize(rows)
+        if len(candidate) > MAX_OUTPUT_CHARS:
+            break
+        prefix = candidate
+    return prefix
