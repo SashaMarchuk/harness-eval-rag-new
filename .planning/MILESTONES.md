@@ -1,5 +1,19 @@
 # Milestones
 
+## v4.0 Layered embeddings (Shipped: 2026-12-09)
+
+**Phases completed:** 5 phases, 10 plans
+
+**Key accomplishments:**
+- Merged the five implementation PRs for embeddings, transcript layers, ingest, and semantic search.
+- Verified offline default tests, cached-model tests, and the installed CLI on the merged implementation.
+
+**Closeout:** verified_closeout. GSD verified phases 21–25. Harness 1.0.4 ended with all five Codex implementation tickets done; tracker #42 remains open and unlabeled.
+
+Known verification overrides: 0 newly acknowledged, 2 carried forward from prior milestones (see STATE.md Deferred Items).
+
+---
+
 ## v3.0 Search result limit (Shipped: 2026-12-06)
 
 **Phases completed:** 1 phases, 1 plans, 3 tasks

@@ -1,17 +1,17 @@
 ---
 phase: 24-mnv-ingest
-verified: 2026-12-08T22:46:10Z
+verified: 2026-12-09T11:52:25Z
 status: passed
 score: 10/10 checks verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/24-mnv-ingest/24-01-PLAN.md", ".planning/phases/24-mnv-ingest/24-01-SUMMARY.md", ".planning/phases/24-mnv-ingest/24-02-PLAN.md", ".planning/phases/24-mnv-ingest/24-02-SUMMARY.md", "src/mnv/cli.py", "src/mnv/embeddings.py", "src/mnv/store.py", "tests/test_cli_ingest.py", "tests/test_store.py"]
-covered_digest: "v4:sha256:012935105d26bec51595d203984c8f6b38c88739ddbd3fdef52db433ba3059d0"
+covered_files: [".planning/milestones/v4.0-phases/24-mnv-ingest/24-01-PLAN.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-01-SUMMARY.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-02-PLAN.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-02-SUMMARY.md", "src/mnv/cli.py", "src/mnv/embeddings.py", "src/mnv/store.py", "tests/test_cli_ingest.py", "tests/test_store.py"]
+covered_digest: "v4:sha256:79fdebbd1d73db0d59f1cfe7c1007b1833d50252cecf94916fa751a579aedb83"
 ---
 
 # Phase 24 verification
 
-Initial verification of ticket 47 against the [store scenarios](../../../openspec/changes/add-layered-embeddings/specs/store/spec.md) and the [embedding scenarios](../../../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md) owned by ingest.
+Initial verification of ticket 47 against the [store scenarios](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/store/spec.md) and the [embedding scenarios](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/embeddings/spec.md) owned by ingest.
 
 | Check | Result | Observed evidence |
 | --- | --- | --- |
@@ -34,3 +34,9 @@ The GSD artifact check passed all four declarations in each plan. Its path match
 - `uv run ruff check .` passed.
 - Separate named pytest runs passed for edited-meeting replacement, rollback of an edited meeting and the unchanged-file write guard.
 - The changed implementation and tests contained no outstanding debt markers. The phase declares no shell probes or deferred human checks.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `59442fed41055ac2d325a6ed747021c972999a7d` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #53](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/53)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.

@@ -1,17 +1,17 @@
 ---
 phase: 25-search-by-meaning
-verified: 2026-12-08T23:08:00Z
+verified: 2026-12-09T11:52:25Z
 status: passed
 score: 4/4 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/25-search-by-meaning/25-01-PLAN.md", ".planning/phases/25-search-by-meaning/25-01-SUMMARY.md", "src/mnv/cli.py", "src/mnv/semantic.py", "tests/test_cli_semantic.py"]
-covered_digest: "v4:sha256:47f7a121998443f65dbfc52d884725841abbd8e971f88a7c507230cf7da89c8c"
+covered_files: [".planning/milestones/v4.0-phases/25-search-by-meaning/25-01-PLAN.md", ".planning/milestones/v4.0-phases/25-search-by-meaning/25-01-SUMMARY.md", "src/mnv/cli.py", "src/mnv/semantic.py", "tests/test_cli_semantic.py"]
+covered_digest: "v4:sha256:dfba6e3f7cc3a8f60aaeeb5e51288cc9b51f2667d2bc57217b31ebcc808bd701"
 ---
 
 # Phase 25 verification
 
-Initial verification of ticket 48 at commit `a96f433`. Plan 25-01 and the roadmap both point to [SEM-001](../../../openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md). All four plan must-haves and all six OpenSpec scenarios passed.
+Initial verification of ticket 48 at commit `a96f433`. Plan 25-01 and the roadmap both point to [SEM-001](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/semantic-search/spec.md). All four plan must-haves and all six OpenSpec scenarios passed.
 
 ## Scenario evidence
 
@@ -47,3 +47,9 @@ The GSD artifact query passed 3/3. Its key-link query reported “Target not ref
 | `UV_OFFLINE=1 uv run ruff check .` | Exit 0. All checks passed. |
 
 No outstanding acceptance gaps, debt markers in the changed implementation and tests, or human verification items.
+
+## v4.0 closeout revalidation
+
+Harness independently validated commit `3e43c02e4d9ba5a85bf5516ecd196fced8ccdda2` (passed with remarks). The tested commit is an ancestor of the merged implementation at `9d8d5accef98ed7666f62739e09b8508f6bcc8f1`. [PR #54](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/54)
+
+On that merged revision, locked dependency sync and Ruff passed. The offline default test run passed 545 tests. Both cached-model tests passed in the explicit model run. Installed CLI checks covered first ingest, unchanged re-ingest, BM25 index preservation, and semantic search against stores built with both embedders.

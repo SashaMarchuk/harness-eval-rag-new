@@ -4,9 +4,9 @@
   "milestone": "v4.0 — Layered embeddings",
   "phases": [],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 3 of 5 · 20% · verified"
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-08T22:11:46+00:00"
+  "updated_at": "2026-12-09T11:52:32.492Z"
 }
