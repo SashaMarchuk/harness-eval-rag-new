@@ -4,19 +4,17 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import Event
-from time import monotonic, sleep
+from time import monotonic
 
 import duckdb
 import pytest
 from mcp import Client
 
-from mnv import mcp_query_safety, mcp_server
+from mnv import mcp_server
 from mnv.cli import main
-from mnv.embeddings import get_embedder
 from mnv.mcp_query_safety import QUERY_TIMEOUT_SECONDS
 from mnv.mcp_server import create_server
 from mnv.store import STORE_FILE
@@ -356,26 +354,49 @@ def test_client_timeout_includes_worker_queue(store, monkeypatch):
     asyncio.run(run())
 
 
-def _observed_backend(alias, log, slow=False):
-    backend = get_embedder(alias)
-    actual_embed = backend.embed
+def test_client_embed_from_stdin(store):
+    code = (
+        "import asyncio, sys\n"
+        "from pathlib import Path\n"
+        "from mcp import Client\n"
+        "from mnv.mcp_server import create_server\n"
+        "async def run():\n"
+        "    async with Client(create_server(Path(sys.argv[1]))) as client:\n"
+        "        result = await client.call_tool('run_query', "
+        "{'sql': \"SELECT embed('test') AS v\"})\n"
+        "        assert not result.is_error, result.content\n"
+        "        print(result.content[0].text)\n"
+        "asyncio.run(run())\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-", str(store)], input=code, text=True, capture_output=True,
+        check=True, timeout=10,
+    )
+    assert json.loads(result.stdout)["rows"] == [["<vector 256>"]]
 
-    def record(texts):
-        with log.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(os.getpid() if slow else texts) + "\n")
-        if slow:
-            sleep(30)
-        return actual_embed(texts)
 
-    backend.embed = record
-    return backend
+def _observe_hash_worker(tmp_path, monkeypatch, *, slow=False):
+    log = tmp_path / "calls.jsonl"
+    log.touch()
+    # Install the probe in the worker interpreter, around the actual store backend.
+    (tmp_path / "sitecustomize.py").write_text(
+        "import json, os, time\n"
+        "from mnv.embeddings import HashEmbedder\n"
+        "actual = HashEmbedder.embed\n"
+        "def record(self, texts):\n"
+        f"    with open({str(log)!r}, 'a') as stream:\n"
+        f"        print(json.dumps({'os.getpid()' if slow else 'texts'}), file=stream)\n"
+        f"    time.sleep({30 if slow else 0})\n"
+        "    return actual(self, texts)\n"
+        "HashEmbedder.embed = record\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path), prepend=os.pathsep)
+    return log
 
 
 @pytest.fixture
 def embed_calls(store, tmp_path, monkeypatch):
-    log = tmp_path / "calls.jsonl"
-    log.touch()
-    monkeypatch.setattr(mcp_query_safety, "get_embedder", partial(_observed_backend, log=log))
+    log = _observe_hash_worker(tmp_path, monkeypatch)
 
     def read():
         return [text for line in log.read_text().splitlines() for text in json.loads(line)]
@@ -384,10 +405,7 @@ def embed_calls(store, tmp_path, monkeypatch):
 
 
 def test_client_timeout_stops_embedding(store, tmp_path, monkeypatch):
-    log = tmp_path / "worker.pid"
-    monkeypatch.setattr(
-        mcp_query_safety, "get_embedder", partial(_observed_backend, log=log, slow=True)
-    )
+    log = _observe_hash_worker(tmp_path, monkeypatch, slow=True)
 
     async def run():
         async with Client(create_server(store)) as client:

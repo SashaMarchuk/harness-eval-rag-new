@@ -1,16 +1,17 @@
 """Controlled execution of agent-authored DuckDB reads."""
 
 import json
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack, closing
-from multiprocessing import get_context
 from pathlib import Path
 from threading import Event, Lock, Timer
 from time import monotonic
 
 import duckdb
 
-from mnv.embeddings import DIMENSION, ModelLoadError, get_embedder
+from mnv.embeddings import DIMENSION, ModelLoadError
 from mnv.semantic import store_embedder_alias
 from mnv.store import STORE_FILE, StoreError
 
@@ -171,47 +172,41 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
 
 
-def _embed_worker(pipe, alias, backend_factory):
-    with pipe:
-        try:
-            backend = backend_factory(alias)
-            while True:
-                text = pipe.recv()
-                pipe.send((True, backend.embed([text])[0].tolist()))
-        except EOFError:
-            return
-        except ModelLoadError as exc:
-            pipe.send((False, str(exc)))
-
-
 def _prepare_store_embedder(connection, deadline, resources):
     alias = store_embedder_alias(connection)
-    pipe = None
+    worker = None
 
     def embed_text(text):
-        nonlocal pipe
-        if pipe is None:
-            # A spawned worker owns model loading and inference, and never inherits DuckDB.
-            context = get_context("spawn")
-            pipe, child = context.Pipe()
-            resources.callback(pipe.close)
-            with child:
-                worker = context.Process(target=_embed_worker, args=(child, alias, get_embedder))
-                worker.start()
-            # ExitStack runs these in reverse order, including on timeout.
-            resources.callback(worker.close)
-            resources.callback(worker.join)
+        nonlocal worker
+        if worker is None:
+            # Only the alias and admitted texts cross into the worker.
+            worker = resources.enter_context(
+                subprocess.Popen(
+                    [sys.executable, "-m", "mnv.mcp_embed_worker", alias],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                )
+            )
+            # Kill also unblocks a pipe read during model loading or native inference.
+            timer = Timer(max(0, deadline - monotonic()), worker.kill)
+            timer.start()
             resources.callback(worker.kill)
+            resources.callback(timer.join)
+            resources.callback(timer.cancel)
         try:
-            pipe.send(text)
-            if not pipe.poll(max(0, deadline - monotonic())):
-                raise QueryError("timeout", f"query exceeded {QUERY_TIMEOUT_SECONDS} seconds")
-            success, result = pipe.recv()
-        except (EOFError, OSError) as exc:
+            worker.stdin.write(json.dumps(text) + "\n")
+            worker.stdin.flush()
+            reply = worker.stdout.readline()
+        except OSError as exc:
             raise ModelLoadError("Embedding worker disconnected") from exc
-        if not success:
-            raise ModelLoadError(result)
-        return result
+        if not reply:
+            raise ModelLoadError("Embedding worker disconnected")
+        vector = json.loads(reply)
+        if isinstance(vector, str):
+            raise ModelLoadError(vector)
+        return vector
 
     return embed_text
 
