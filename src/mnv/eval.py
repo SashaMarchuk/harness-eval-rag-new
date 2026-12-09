@@ -4,10 +4,8 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-import duckdb
-
 from mnv.semantic import SemanticHit, rank_vector, store_embedder
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import STORE_FILE, StoreError, open_store_reader
 
 
 class EvalError(Exception):
@@ -58,7 +56,7 @@ def evaluate(path: Path, store_dir: Path) -> EvalRates:
     database = store_dir / STORE_FILE
     if not database.exists():
         raise StoreError("eval store missing; run mnv ingest first")
-    with duckdb.connect(str(database), read_only=True) as conn:
+    with open_store_reader(store_dir, guarded=False) as conn:
         parents = dict(conn.execute("SELECT utterance_id, segment_id FROM utterances").fetchall())
 
         backend = store_embedder(conn, quiet=True)

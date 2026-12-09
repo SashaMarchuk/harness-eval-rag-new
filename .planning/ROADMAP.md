@@ -12,7 +12,7 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 
-- 🚧 **v5.0 MCP retrieval** — Phases 26 and 31 (active)
+- 🚧 **v5.0 MCP retrieval** — Phases 26–31 (active)
 
 ## Phases
 
@@ -53,8 +53,12 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 
 ### v5.0 MCP retrieval
 
-- [ ] Phase 26: MCP retrieval
-- [ ] Phase 31: Retrieval eval (ticket 62, EVAL-001)
+- [ ] **Phase 26: MCP retrieval**
+- [ ] **Phase 27: MCP server (ticket 58, MCP-001)**
+- [ ] **Phase 28: Let the agent write its own queries (ticket 59)**
+- [ ] **Phase 29: Lock down agent queries (ticket 60, MCP-004)**
+- [ ] **Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)**
+- [ ] **Phase 31: Retrieval eval (ticket 62, EVAL-001)**
 
 ## Phase Details
 
@@ -74,6 +78,57 @@ Milestone v5.0 follows the [add-mcp-retrieval proposal](../openspec/changes/add-
 - openspec/changes/add-mcp-retrieval/specs/mcp/spec.md
 - openspec/changes/add-mcp-retrieval/specs/retrieval-eval/spec.md
 </canonical_refs>
+
+### Phase 27: MCP server (ticket 58, MCP-001)
+
+**Goal:** Integrate the server and verify the [MCP-001 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-001-local-mcp-server).
+**Requirements**: MCP-001
+**Depends on:** Phase 25
+**Plans:** 2 plans
+
+Plans:
+- [x] [27-01-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-01-PLAN.md) — SDK factory, installed stdio command and store preflight
+- [x] [27-02-PLAN.md](phases/27-mcp-server-ticket-58-mcp-001/27-02-PLAN.md) — Production tool adapters, client documentation and MCP-001 integration tests
+
+### Phase 28: Let the agent write its own queries (ticket 59)
+
+**Goal:** Deliver ticket 59 against the six MCP-002 and MCP-003 scenarios in the [MCP delta spec](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md).
+**Requirements**: MCP-002, MCP-003
+**Depends on:** Phase 25
+**External integration prerequisites:** Ticket #58 supplies the MCP server and ticket #60 supplies the bounded query executor.
+**Plans:** 1 plan
+
+Plans:
+- [x] 28-01-PLAN.md — Publish the live DuckDB schema and verify agent-written SQL through the guarded MCP server.
+
+### Phase 29: Lock down agent queries (ticket 60, MCP-004)
+
+**Goal:** Deliver [MCP-004](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-004-query-safety-limits) for the MCP-003 query tool.
+**Requirements**: MCP-004
+**Depends on:** Phase 24 (shipped layer store)
+**Plans:** 2/2 plans executed
+
+Plans:
+**Wave 1**
+- [x] 29-01-PLAN.md — Build and test the guarded DuckDB query executor on an offline store.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 29-02-PLAN.md — Use the MCP-001 server factory and SDK from ticket 58 for public verification. Share the guarded query route with ticket 59 (MCP-003) in either integration order.
+
+### Phase 30: Search and open context (ticket 61, MCP-005, MCP-006)
+
+**Goal:** Deliver the [MCP-005 and MCP-006 scenarios](../openspec/changes/add-mcp-retrieval/specs/mcp/spec.md#requirement-mcp-005-semantic-search-tool).
+**Requirements**: MCP-005, MCP-006
+**Depends on:** Phase 27
+**Plans:** 3 plans
+
+Plans:
+**Wave 1**
+- [x] 30-01-PLAN.md — Reuse CLI ranking for filtered search results.
+- [x] 30-02-PLAN.md — Open stored items and follow their ordered links.
+
+**Wave 2**
+- [x] 30-03-PLAN.md — Register both tools on the shared factory and verify the SDK scenarios.
 
 ### Phase 31: Retrieval eval (ticket 62, EVAL-001)
 

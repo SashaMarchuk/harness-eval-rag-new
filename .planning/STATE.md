@@ -4,28 +4,28 @@ milestone: v5.0
 milestone_name: MCP retrieval
 current_phase: 31
 current_phase_name: Retrieval eval (ticket 62, EVAL-001)
-status: Awaiting independent validation
-stopped_at: Ticket 62 correction prepared for independent validation
-last_updated: "2026-12-09T16:19:46.491Z"
+status: Reconciled branch awaiting fresh independent validation
+stopped_at: Ticket 62 reconciliation handoff
+last_updated: "2026-12-09T17:27:44.898920+00:00"
 last_activity: 2026-12-10
-last_activity_desc: Ticket 62 correction prepared for independent validation
-state_head: 348aab6ad75a6e7584049b8dc1ec65ae7f7eed55
+last_activity_desc: Reconciled phase 31 with the reviewed phase 27–30 baseline
+state_head: 408f9acec848e7c68e4bf27bb483c6156528c5e2
 progress:
-  total_phases: 2
+  total_phases: 6
   completed_phases: 0
-  total_plans: 1
-  completed_plans: 1
-  percent: 100
+  total_plans: 9
+  completed_plans: 9
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 31 (Retrieval eval (ticket 62, EVAL-001)) — VERIFIED
-Plan: 31-01
-Status: Awaiting independent validation
-Last activity: 2026-12-10 — Ticket 62 correction prepared for independent validation
+Phase: 31 (Retrieval eval, ticket 62, EVAL-001)
+Plan: 31-01 complete
+Status: Reconciled branch awaiting fresh independent validation
+Last activity: 2026-12-10 — Reconciled phase 31 with the reviewed phase 27–30 baseline.
 
 
 ## Accumulated Context
@@ -64,7 +64,14 @@ Last activity: 2026-12-10 — Ticket 62 correction prepared for independent vali
 - [Phase 24]: Read canonical backend metadata from the selected class before constructing a backend.
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
+- [Phase 29]: Serialize guarded calls because DuckDB shares Python UDF registrations between connections to the same database.
+- [Phase 29]: Disable DuckDB progress output before locking configuration to protect MCP stdio.
+- [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
+- [Phase 29]: Resolve the store's embedder alias on the guarded query connection and load the backend on its first invocation.
+- [Phase 29]: Keep a single run_query registration in the server factory for ticket 59 to reuse.
+
 ### Roadmap Evolution
+- Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -80,10 +87,33 @@ Last activity: 2026-12-10 — Ticket 62 correction prepared for independent vali
 - Phase 18 added: Move page rendering out of api.py into web.py (ticket 28)
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
+- Phase 27 added: MCP server (ticket 58, MCP-001).
+
+- Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
+
+- Phase 29 added: Lock down agent queries (ticket 60, MCP-004)
+
+- Phase 30 added: Search and open context (ticket 61, MCP-005, MCP-006). Ticket 58 supplies the MCP server in phase 27.
+- Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
+
 - Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
 
 ### Blockers/Concerns
 None.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261210-0tc | Integrate corrected MCP query executor and fetch ambiguity handling | 2026-12-10 | 0e4a7f0 | Verified | [261210-0tc-integrate-corrected-mcp-query-executor-a](./quick/261210-0tc-integrate-corrected-mcp-query-executor-a/) |
+| 261210-115 | Port remaining MCP dependency regressions for ticket 58 | 2026-12-10 | 1a81589 | Verified | [261210-115-port-missing-mcp-dependency-regressions-](./quick/261210-115-port-missing-mcp-dependency-regressions-/) |
+| 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
+| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
+| 261210-1bi | Reconcile ticket 58 with pinned integration | 2026-12-10 | c85f3b0 | passed | [261210-1bi-reconcile-ticket-58-with-pinned-integrat](./quick/261210-1bi-reconcile-ticket-58-with-pinned-integrat/) |
+| 261210-0e1 | Repair ticket 60 query handling | 2026-12-10 | 3c90952 | passed | [261210-0e1-repair-ticket-60-query-handling](./quick/261210-0e1-repair-ticket-60-query-handling/) |
+| 261210-1j6 | Reconcile ticket 60 with pinned integration | 2026-12-10 | ec881e9 | Verified | [261210-1j6-reconcile-ticket-60-phase-29](./quick/261210-1j6-reconcile-ticket-60-phase-29/) |
+| 261210-1ph | Reconcile ticket 61 phase 30 with pinned integration | 2026-12-10 | 408f9ac | Verified | [261210-1ph-reconcile-ticket-61-phase-30](./quick/261210-1ph-reconcile-ticket-61-phase-30/) |
+| 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
 
 ## Deferred Items
 
@@ -116,20 +146,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 19 P01 | 8 min | 3 tasks | 5 files |
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
-
-### Quick Tasks Completed
-
-| # | Description | Date | Commit | Status | Directory |
-|---|-------------|------|--------|--------|-----------|
-| 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
+| Phase 29 P01 | 7min | 3 tasks | 2 files |
+| Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 
 ## Session
 
 **Last session:** 2026-12-10
-**Stopped at:** Ticket 62 correction prepared for independent validation
+**Stopped at:** Ticket 62 reconciliation handoff
 **Resume file:** None
 
 ## Operator Next Steps
 
 
-- Run independent harness validation on the corrected ticket 62 candidate.
+- A fresh validator checks the reconciled ticket 62 HEAD.

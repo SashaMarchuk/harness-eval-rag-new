@@ -157,7 +157,7 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
         assert Path(conn.execute("PRAGMA database_list").fetchone()[2]) == tmp_path / STORE_FILE
         assert limit == {"utterance": 5, "segment": 3, "meeting": 1}[layer]
         return [
-            SemanticHit(layer, item_id, 0.0, 0, "", "")
+            SemanticHit(layer, item_id, 0.0, 0, "", "", "m", None, None, None)
             for item_id in rankings[question][layer][:limit]
         ]
 
