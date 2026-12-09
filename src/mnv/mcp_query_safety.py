@@ -98,8 +98,10 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
     check_deadline()
     try:
         statements = connection.extract_statements(sql)
-    except duckdb.ParserException as exc:
+    except duckdb.Error as exc:
         raise QueryError("rejected", str(exc)) from exc
+    except TypeError as exc:
+        raise QueryError("rejected", "SQL must be valid UTF-8 text") from exc
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise QueryError("rejected", "expected exactly one SELECT statement")
     statement = statements[0]

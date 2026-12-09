@@ -54,6 +54,26 @@ def _error_text(result, marker):
     return text
 
 
+@pytest.mark.parametrize("sql", ["SELECT ?, $named"], ids=["mixed-parameters"])
+def test_rejected_statement_preserves_sha256(store, sql):
+    async def run():
+        async with Client(create_server(store)) as client:
+            _error_text(await _call_checking_store(client, store, sql), "rejected")
+
+    asyncio.run(run())
+
+
+def test_long_duckdb_diagnostic_fits_client_response(store):
+    async def run():
+        async with Client(create_server(store)) as client:
+            name = "missing_" + "x" * 20_000
+            text = _error_text(await _call(client, f'SELECT "{name}" FROM meetings'), "error")
+        assert "Binder Error" in text and "missing_" in text
+        assert len(text) <= 20_000
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("projection", ["{}", "embed('valid'), {}", "embed({})"])
 def test_constant_binder_diagnostic(store, projection):
     expression = "constant_or_null(text, TRUE)"
