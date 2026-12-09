@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -8,12 +9,12 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 
+import duckdb
 import pytest
 from mcp import Client
 
 from mnv import mcp_query_safety
 from mnv.cli import main
-from mnv.embeddings import HashEmbedder
 from mnv.mcp_query_safety import QUERY_TIMEOUT_SECONDS
 from mnv.mcp_server import create_server
 from mnv.store import STORE_FILE
@@ -133,6 +134,25 @@ def test_query_error_keeps_duckdb_diagnostic(store):
             assert 'Binder Error: Referenced column "no_such_column" not found' in _error_text(
                 result, "error"
             )
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("projection", ["{}", "embed('valid'), {}", "embed({})"])
+def test_constant_binder_diagnostic(store, projection):
+    expression = "constant_or_null(text, TRUE)"
+    sql = f"SELECT {expression} FROM utterances"
+    with (
+        duckdb.connect(str(store / STORE_FILE), read_only=True) as connection,
+        pytest.raises(duckdb.BinderException) as caught,
+    ):
+        connection.sql(sql)
+    sql = f"SELECT {projection.format(expression)} FROM utterances"
+
+    async def run():
+        async with Client(create_server(store)) as client:
+            text = _error_text(await _call(client, sql), "error")
+            assert text == f"{ERROR_PREFIX}error: {caught.value}"
 
     asyncio.run(run())
 
@@ -334,17 +354,72 @@ def test_client_timeout_includes_worker_queue(store, monkeypatch):
     asyncio.run(run())
 
 
+def test_client_embed_from_stdin(store):
+    code = (
+        "import asyncio, sys\n"
+        "from pathlib import Path\n"
+        "from mcp import Client\n"
+        "from mnv.mcp_server import create_server\n"
+        "async def run():\n"
+        "    async with Client(create_server(Path(sys.argv[1]))) as client:\n"
+        "        result = await client.call_tool('run_query', "
+        "{'sql': \"SELECT embed('test') AS v\"})\n"
+        "        assert not result.is_error, result.content\n"
+        "        print(result.content[0].text)\n"
+        "asyncio.run(run())\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-", str(store)], input=code, text=True, capture_output=True,
+        check=True, timeout=10,
+    )
+    assert json.loads(result.stdout)["rows"] == [["<vector 256>"]]
+
+
+def _observe_hash_worker(tmp_path, monkeypatch, *, slow=False):
+    log = tmp_path / "calls.jsonl"
+    log.touch()
+    # Install the probe in the worker interpreter, around the actual store backend.
+    (tmp_path / "sitecustomize.py").write_text(
+        "import json, os, time\n"
+        "from mnv.embeddings import HashEmbedder\n"
+        "actual = HashEmbedder.embed\n"
+        "def record(self, texts):\n"
+        f"    with open({str(log)!r}, 'a') as stream:\n"
+        f"        print(json.dumps({'os.getpid()' if slow else 'texts'}), file=stream)\n"
+        f"    time.sleep({30 if slow else 0})\n"
+        "    return actual(self, texts)\n"
+        "HashEmbedder.embed = record\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path), prepend=os.pathsep)
+    return log
+
+
 @pytest.fixture
-def embed_calls(store, monkeypatch):
-    calls = []
-    actual_embed = HashEmbedder.embed
+def embed_calls(store, tmp_path, monkeypatch):
+    log = _observe_hash_worker(tmp_path, monkeypatch)
 
-    def record(embedder, texts):
-        calls.extend(texts)
-        return actual_embed(embedder, texts)
+    def read():
+        return [text for line in log.read_text().splitlines() for text in json.loads(line)]
 
-    monkeypatch.setattr(HashEmbedder, "embed", record)
-    return calls
+    return read, lambda: log.write_text("")
+
+
+def test_client_timeout_stops_embedding(store, tmp_path, monkeypatch):
+    log = _observe_hash_worker(tmp_path, monkeypatch, slow=True)
+
+    async def run():
+        async with Client(create_server(store)) as client:
+            started = monotonic()
+            _error_text(await _call(client, "SELECT embed('slow')"), "timeout")
+            assert 5 <= monotonic() - started < 10
+            pid = int(log.read_text())
+            started = monotonic()
+            _matches_output(await _call(client, "SELECT 1 AS ok"), ["ok"], [[1]])
+            assert monotonic() - started < 1
+            with pytest.raises(ProcessLookupError):
+                os.kill(pid, 0)
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(
@@ -356,45 +431,48 @@ def embed_calls(store, monkeypatch):
     ids=["utterance-column", "single-row-column"],
 )
 def test_client_embed_rejects_columns(store, embed_calls, sql):
+    calls, _ = embed_calls
     async def run():
         async with Client(create_server(store)) as client:
             rejected = await _call_checking_store(client, store, sql)
             assert "requires a constant expression" in _error_text(rejected, "rejected")
-            assert embed_calls == []
+            assert calls() == []
             _matches_output(await _call(client, "SELECT 1 AS ok"), ["ok"], [[1]])
 
     asyncio.run(run())
 
 
 def test_client_embed_budget(store, embed_calls):
+    calls, clear = embed_calls
     async def run():
         async with Client(create_server(store)) as client:
             texts = [f"word {i}" for i in range(9)]
             expressions = [f"embed('{text}') AS v{i}" for i, text in enumerate(texts)]
             accepted = await _call(client, "SELECT " + ", ".join(expressions[:8]))
             _matches_output(accepted, [f"v{i}" for i in range(8)], [["<vector 256>"] * 8])
-            assert embed_calls == texts[:8]
+            assert calls() == texts[:8]
 
-            embed_calls.clear()
+            clear()
             sql = "SELECT " + ", ".join(expressions)
             rejected = await _call_checking_store(client, store, sql)
             assert "at most 8 distinct texts" in _error_text(rejected, "rejected")
-            assert len(embed_calls) == len(set(embed_calls)) == 8
+            assert len(calls()) == len(set(calls())) == 8
 
-            embed_calls.clear()
+            clear()
             accepted = await _call(client, "SELECT embed(repeat('é', 1000)) AS v")
             _matches_output(accepted, ["v"], [["<vector 256>"]])
             rejected = await _call_checking_store(
                 client, store, "SELECT embed(repeat('é', 1001)) AS v"
             )
             assert "at most 1000 characters" in _error_text(rejected, "rejected")
-            assert embed_calls == ["é" * 1000]
+            assert calls() == ["é" * 1000]
             _matches_output(await _call(client, "SELECT 1 AS ok"), ["ok"], [[1]])
 
     asyncio.run(run())
 
 
 def test_client_embed_memoization(store, embed_calls, monkeypatch):
+    calls, _ = embed_calls
     # The store selects the backend even when the process default differs.
     monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
     sql = "SELECT embed('repeat') AS v, embed('repeat') AS w FROM range(3)"
@@ -403,9 +481,9 @@ def test_client_embed_memoization(store, embed_calls, monkeypatch):
         async with Client(create_server(store)) as client:
             expected_rows = [["<vector 256>", "<vector 256>"]] * 3
             _matches_output(await _call(client, sql), ["v", "w"], expected_rows)
-            assert embed_calls == ["repeat"]
+            assert calls() == ["repeat"]
             _matches_output(await _call(client, sql), ["v", "w"], expected_rows)
-            assert embed_calls == ["repeat", "repeat"]
+            assert calls() == ["repeat", "repeat"]
 
     asyncio.run(run())
 

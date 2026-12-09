@@ -1,8 +1,10 @@
 """Controlled execution of agent-authored DuckDB reads."""
 
 import json
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from threading import Event, Lock, Timer
 from time import monotonic
@@ -10,7 +12,8 @@ from time import monotonic
 import duckdb
 
 from mnv.embeddings import DIMENSION, ModelLoadError
-from mnv.mcp_query import make_query_embedder
+from mnv.mcp_query import embedding_dimension
+from mnv.semantic import read_stored_embedder
 from mnv.store import StoreError, open_store_reader
 
 MAX_ROWS = 100
@@ -73,7 +76,10 @@ def execute_query(
             timer = Timer(max(0, deadline - monotonic()), interrupt)
             timer.start()
             try:
-                return _run_query(connection, sql, embed_text, format_cell, check_deadline)
+                with ExitStack() as resources:
+                    return _run_query(
+                        connection, sql, embed_text, format_cell, check_deadline, deadline, resources
+                    )
             finally:
                 timer.cancel()
                 timer.join()
@@ -85,7 +91,7 @@ def execute_query(
         _QUERY_LOCK.release()
 
 
-def _run_query(connection, sql, embed_text, format_cell, check_deadline):
+def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources):
     check_deadline()
     try:
         statements = connection.extract_statements(sql)
@@ -103,14 +109,22 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
     try:
         connection.sql(statement)
     except duckdb.BinderException as exc:
-        if _CONSTANT_ARGUMENT_ERROR in str(exc):
-            raise QueryError("rejected", "embed(text) requires a constant expression") from exc
-        raise
+        if _CONSTANT_ARGUMENT_ERROR not in str(exc):
+            raise
+        # Bind the same argument and return type with only the foldability check removed.
+        connection.execute(
+            "CREATE OR REPLACE TEMP MACRO embed(x) AS "
+            f"constant_or_null(NULL::{_VECTOR_TYPE}, CAST(x AS VARCHAR))"
+        )
+        connection.sql(statement)  # Ordinary binder errors propagate with DuckDB's diagnostic.
+        raise QueryError("rejected", "embed(text) requires a constant expression") from exc
     check_deadline()
     connection.execute("DROP MACRO embed")
     dimension = DIMENSION
     if embed_text is None:
-        dimension, embed_text = make_query_embedder(connection)
+        _, alias = read_stored_embedder(connection)
+        dimension = embedding_dimension(connection)
+        embed_text = _prepare_store_embedder(alias, deadline, resources)
 
     cache = {}
     violation = None
@@ -156,6 +170,44 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         raise violation
     check_deadline()
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
+
+
+def _prepare_store_embedder(alias, deadline, resources):
+    worker = None
+
+    def embed_text(text):
+        nonlocal worker
+        if worker is None:
+            # Only the alias and admitted texts cross into the worker.
+            worker = resources.enter_context(
+                subprocess.Popen(
+                    [sys.executable, "-m", "mnv.mcp_embed_worker", alias],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                )
+            )
+            # Kill also unblocks a pipe read during model loading or native inference.
+            timer = Timer(max(0, deadline - monotonic()), worker.kill)
+            timer.start()
+            resources.callback(worker.kill)
+            resources.callback(timer.join)
+            resources.callback(timer.cancel)
+        try:
+            worker.stdin.write(json.dumps(text) + "\n")
+            worker.stdin.flush()
+            reply = worker.stdout.readline()
+        except OSError as exc:
+            raise ModelLoadError("Embedding worker disconnected") from exc
+        if not reply:
+            raise ModelLoadError("Embedding worker disconnected")
+        vector = json.loads(reply)
+        if isinstance(vector, str):
+            raise ModelLoadError(vector)
+        return vector
+
+    return embed_text
 
 
 def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):
