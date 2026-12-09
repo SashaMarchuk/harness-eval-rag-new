@@ -2,29 +2,30 @@
 gsd_state_version: "1.0"
 milestone: v5.0
 milestone_name: MCP retrieval
-current_phase: 26
-current_phase_name: MCP retrieval
-status: Awaiting implementation tickets
-stopped_at: Milestone v5.0 initialized
-last_updated: "2026-12-09T14:44:16.947Z"
-last_activity: 2026-12-09
-state_head: 11d227fbc5ab5e83cf677b376569c282d1d55f74
+current_phase: 28
+current_phase_name: Let the agent write its own queries
+status: Execution complete
+stopped_at: Phase 28 plan 01 executed
+last_updated: "2026-12-09T16:46:51.410Z"
+last_activity: 2026-12-10
+last_activity_desc: Integrated ticket 59 review fixes
+state_head: 5b7c6545a254adf1d437d22117601b3c7adfe01f
 progress:
-  total_phases: 1
+  total_phases: 2
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_plans: 1
+  completed_plans: 1
+  percent: 100
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 26 (MCP retrieval)
-Plan: —
-Status: Awaiting implementation tickets
-Last activity: 2026-12-09
+Phase: 28 (Let the agent write its own queries)
+Plan: 28-01
+Status: Execution complete
+Last activity: 2026-12-10 — Integrated ticket 59 review fixes
 
 
 ## Accumulated Context
@@ -64,6 +65,7 @@ Last activity: 2026-12-09
 - [Phase 24]: Keep the existing vector-dimension guard and batch transaction around every replacement.
 
 ### Roadmap Evolution
+- Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
 - Phase 7 added: Read .vtt transcripts (ticket 3, ING-002)
@@ -81,7 +83,8 @@ Last activity: 2026-12-09
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 
 ### Blockers/Concerns
-None.
+
+- Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
 ## Deferred Items
 
@@ -115,10 +118,17 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P01 | 5 min | 2 tasks | 4 files |
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261210-0p1 | Integrate ticket 59 review fixes | 2026-12-10 | e63c93e | passed | [261210-0p1-integrate-ticket-59-review-fixes](./quick/261210-0p1-integrate-ticket-59-review-fixes/) |
+| 261210-117 | Preserve literal meeting IDs for ticket 59 | 2026-12-10 | 5b7c654 | passed | [261210-117-preserve-literal-meeting-ids-for-ticket-](./quick/261210-117-preserve-literal-meeting-ids-for-ticket-/) |
+
 ## Session
 
 **Last session:** 2026-12-09
-**Stopped at:** Milestone v5.0 initialized
+**Stopped at:** Phase 28 plan 01 executed
 **Resume file:** None
 
 ## Operator Next Steps

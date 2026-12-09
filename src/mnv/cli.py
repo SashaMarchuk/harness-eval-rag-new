@@ -57,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
+    mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
+    mcp_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -74,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_search(args)
     if args.command == "ingest":
         return _run_ingest(args)
+    if args.command == "mcp":
+        return _run_mcp(args)
     if args.command == "serve":
         if not args.host:
             serve_parser.error("--host must not be empty")
@@ -94,6 +98,19 @@ def _run_ingest(args: argparse.Namespace) -> int:
         return 1
 
     print(*lines, sep="\n")
+    return 0
+
+
+def _run_mcp(args: argparse.Namespace) -> int:
+    from mnv.store import STORE_FILE
+
+    if not (args.store / STORE_FILE).is_file():
+        print("mnv: error: layer store is missing. Please run mnv ingest first.", file=sys.stderr)
+        return 1
+
+    from mnv.mcp_server import create_server
+
+    create_server(args.store).run(transport="stdio")
     return 0
 
 
