@@ -3,14 +3,16 @@
 import json
 from collections.abc import Callable, Sequence
 from contextlib import closing
+from functools import cache
 from pathlib import Path
 from threading import Event, Lock, Timer
 from time import monotonic
 
 import duckdb
 
-from mnv.embeddings import DIMENSION
-from mnv.store import STORE_FILE
+from mnv.embeddings import DIMENSION, ModelLoadError, get_embedder
+from mnv.semantic import store_embedder_alias
+from mnv.store import STORE_FILE, StoreError
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -43,8 +45,8 @@ def execute_query(
     store_dir: Path,
     sql: str,
     *,
-    embed_text: Callable[[str], Sequence[float]],
     format_cell: Callable[[object], object],
+    embed_text: Callable[[str], Sequence[float]] | None = None,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
     deadline = monotonic() + QUERY_TIMEOUT_SECONDS
@@ -82,7 +84,7 @@ def execute_query(
                 timer.cancel()
                 timer.join()
                 check_deadline()
-    except duckdb.Error as exc:
+    except (duckdb.Error, StoreError) as exc:
         check_deadline()
         raise QueryError("error", str(exc)) from exc
     finally:
@@ -110,6 +112,8 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         raise
     check_deadline()
     connection.execute("DROP MACRO embed")
+    if embed_text is None:
+        embed_text = _prepare_store_embedder(connection)
 
     cache = {}
     violation = None
@@ -130,7 +134,11 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
                     "rejected", f"embed(text) accepts at most {MAX_EMBED_TEXTS} distinct texts"
                 )
                 raise violation
-            cache[text] = embed_text(text)
+            try:
+                cache[text] = embed_text(text)
+            except ModelLoadError as exc:
+                violation = QueryError("error", str(exc))
+                raise violation from exc
         return cache[text]
 
     connection.create_function("embed", embed, ["VARCHAR"], _VECTOR_TYPE)
@@ -148,6 +156,21 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline):
         raise violation
     check_deadline()
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
+
+
+def _prepare_store_embedder(
+    connection: duckdb.DuckDBPyConnection,
+) -> Callable[[str], Sequence[float]]:
+    alias = store_embedder_alias(connection)
+
+    @cache
+    def backend():
+        return get_embedder(alias)
+
+    def embed_text(text: str) -> Sequence[float]:
+        return backend().embed([text])[0].tolist()
+
+    return embed_text
 
 
 def _serialize_prefix(columns, raw_rows, format_cell, check_deadline):

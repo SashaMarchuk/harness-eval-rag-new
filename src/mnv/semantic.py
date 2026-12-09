@@ -28,17 +28,22 @@ class SemanticHit:
     text: str
 
 
+def store_embedder_alias(conn: duckdb.DuckDBPyConnection) -> str:
+    """Return the configured backend alias without loading a model."""
+    rows = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchall()
+    if not rows or rows[0][0] not in _BACKENDS:
+        raise StoreError("unknown embedder in store")
+    return _BACKENDS[rows[0][0]]
+
+
 def semantic_search(store_dir: Path, query: str, layer: str, limit: int) -> list[SemanticHit]:
     hits = []
     path = store_dir / STORE_FILE
     if not path.exists():
         raise StoreError("semantic store missing; run mnv ingest first")
     with duckdb.connect(str(path), read_only=True) as conn:
-        row = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone()
-        if not row or row[0] not in _BACKENDS:
-            raise StoreError("unknown embedder in store")
         try:
-            query_vector = get_embedder(_BACKENDS[row[0]]).embed([query])[0]
+            query_vector = get_embedder(store_embedder_alias(conn)).embed([query])[0]
         except ModelLoadError as exc:
             raise StoreError(str(exc)) from exc
         for name, sql in _PROJECTIONS.items():
