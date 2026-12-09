@@ -1,0 +1,179 @@
+import duckdb
+import pytest
+
+from mnv.mcp_fetch import fetch_payload
+from mnv.store import STORE_FILE, StoreError, ingest
+
+INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
+WEEKLY_MEETING = "2026-11-03-weekly-sync"
+ROW_QUERIES = {
+    "meeting": "SELECT * EXCLUDE (embedding) FROM meetings WHERE meeting_id = ?",
+    "segment": "SELECT * EXCLUDE (embedding) FROM segments WHERE segment_id = ?",
+    "utterance": "SELECT * EXCLUDE (embedding) FROM utterances WHERE utterance_id = ?",
+}
+
+
+def _stored_item(connection, layer, item_id):
+    cursor = connection.execute(ROW_QUERIES[layer], [item_id])
+    columns = [column[0] for column in cursor.description]
+    return dict(zip(columns, cursor.fetchone(), strict=True), id=item_id, layer=layer)
+
+
+@pytest.fixture
+def quoted_transcript_store(tmp_path):
+    meeting_id = "Omar's ordering#u0042"
+    source = tmp_path / f"{meeting_id}.vtt"
+    cue_times = [30, 10, 20, 33, 31, 32, 36, 34, 35, 39, 37, 38, 40]
+    long_text = "The quarterly review covered priorities for deployment and support. " * 4
+    cues = [
+        f"00:00:{start:02}.000 --> 00:00:{start:02}.500\n<v Omar>{long_text}Turn {n}"
+        for n, start in enumerate(cue_times, start=1)
+    ]
+    source.write_text("WEBVTT\n\n" + "\n\n".join(cues), encoding="utf-8")
+    store = tmp_path / "quoted-store"
+    ingest(source, store, embedder_name="hash")
+    with duckdb.connect(str(store / STORE_FILE)) as connection:
+        suffix = "\nSecond line."
+        connection.execute("UPDATE meetings SET summary = summary || ?", [suffix])
+        connection.execute("UPDATE segments SET text = text || ?", [suffix])
+        connection.execute("UPDATE utterances SET text = text || ?", [suffix])
+    return store, meeting_id
+
+
+@pytest.fixture
+def reordered_transcript_store(quoted_transcript_store):
+    store, meeting_id = quoted_transcript_store
+    with duckdb.connect(str(store / STORE_FILE)) as connection:
+        segments = connection.execute("SELECT segment_id FROM segments ORDER BY position").fetchall()
+        segment_ids = [row[0] for row in segments]
+        stored_segment_ids = segment_ids[::-1]
+        assert stored_segment_ids != segment_ids
+        assert stored_segment_ids != sorted(segment_ids)
+        connection.execute(
+            "UPDATE meetings SET segment_ids = ? WHERE meeting_id = ?",
+            [stored_segment_ids, meeting_id],
+        )
+        for segment_id in segment_ids:
+            segment = _stored_item(connection, "segment", segment_id)
+            utterance_ids = segment["utterance_ids"]
+            position_rows = connection.execute(
+                "SELECT utterance_id FROM utterances WHERE segment_id = ? ORDER BY position",
+                [segment_id],
+            ).fetchall()
+            position_order = [row[0] for row in position_rows]
+            stored_utterance_ids = sorted(utterance_ids, reverse=True)
+            assert stored_utterance_ids != position_order
+            assert stored_utterance_ids != sorted(utterance_ids)
+            connection.execute(
+                "UPDATE segments SET utterance_ids = ? WHERE segment_id = ?",
+                [stored_utterance_ids, segment_id],
+            )
+    return store, meeting_id
+
+
+def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as connection:
+        omar = _stored_item(connection, "utterance", INCIDENT_UTTERANCE)
+    assert omar["speaker"] == "Omar"
+    assert omar["start_seconds"] == 13
+    assert fetch_payload(retrieval_store, INCIDENT_UTTERANCE) == {
+        "item": omar, "parent": None, "children": []
+    }
+
+    store, meeting_id = quoted_transcript_store
+    with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+        meeting = _stored_item(connection, "meeting", meeting_id)
+        segment = _stored_item(connection, "segment", meeting["segment_ids"][0])
+        utterance = _stored_item(connection, "utterance", segment["utterance_ids"][0])
+    assert meeting["date"] is None
+    for item, text_field in [(meeting, "summary"), (segment, "text"), (utterance, "text")]:
+        assert len(item[text_field]) > 160
+        assert "\n" in item[text_field]
+        assert fetch_payload(store, item["id"]) == {"item": item, "parent": None, "children": []}
+
+
+def test_fetch_payload_errors(retrieval_store, tmp_path):
+    with pytest.raises(LookupError, match=r"^not found: .*no-such-meeting#u0001"):
+        fetch_payload(retrieval_store, "no-such-meeting#u0001")
+    with duckdb.connect(str(retrieval_store / STORE_FILE)):
+        pass
+
+    fetch_payload(retrieval_store, INCIDENT_UTTERANCE)
+    with duckdb.connect(str(retrieval_store / STORE_FILE)):
+        pass
+
+    with pytest.raises(ValueError, match=r"^invalid: "):
+        fetch_payload(tmp_path / "missing-store", INCIDENT_UTTERANCE, "ancestors")
+    with pytest.raises(duckdb.Error):
+        fetch_payload(tmp_path / "missing-store", INCIDENT_UTTERANCE)
+
+
+def test_fetch_payload_parent_chain(retrieval_store):
+    utterance_id = f"{WEEKLY_MEETING}#u0007"
+    with duckdb.connect(str(retrieval_store / STORE_FILE), read_only=True) as connection:
+        utterance = _stored_item(connection, "utterance", utterance_id)
+        segment = _stored_item(connection, "segment", utterance["segment_id"])
+        meeting = _stored_item(connection, "meeting", WEEKLY_MEETING)
+
+    first = fetch_payload(retrieval_store, utterance_id, "parent")
+    assert first == {"item": utterance, "parent": segment, "children": []}
+    assert utterance_id in first["parent"]["utterance_ids"]
+    second = fetch_payload(retrieval_store, first["parent"]["id"], "parent")
+    assert second == {"item": segment, "parent": meeting, "children": []}
+
+
+def test_fetch_payload_stored_child_order(retrieval_store, reordered_transcript_store):
+    weekly_ids = []
+    for store, meeting_id in [(retrieval_store, WEEKLY_MEETING), reordered_transcript_store]:
+        with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+            meeting = _stored_item(connection, "meeting", meeting_id)
+            segments = [
+                _stored_item(connection, "segment", segment_id)
+                for segment_id in meeting["segment_ids"]
+            ]
+            result = fetch_payload(store, meeting_id, "children")
+            assert result == {"item": meeting, "parent": None, "children": segments}
+            for segment in result["children"]:
+                utterances = [
+                    _stored_item(connection, "utterance", utterance_id)
+                    for utterance_id in segment["utterance_ids"]
+                ]
+                result = fetch_payload(store, segment["id"], "children")
+                assert result == {"item": segment, "parent": None, "children": utterances}
+                if meeting_id == WEEKLY_MEETING:
+                    weekly_ids.extend(utterance["id"] for utterance in result["children"])
+    assert weekly_ids == [f"{WEEKLY_MEETING}#u{n:04}" for n in range(1, 14)]
+
+
+def test_fetch_payload_boundary_relations(reordered_transcript_store):
+    store, meeting_id = reordered_transcript_store
+    with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:
+        meeting = _stored_item(connection, "meeting", meeting_id)
+        segment = _stored_item(connection, "segment", meeting["segment_ids"][0])
+        utterance = _stored_item(connection, "utterance", segment["utterance_ids"][0])
+
+    assert fetch_payload(store, meeting_id, "parent") == {
+        "item": meeting, "parent": None, "children": []
+    }
+    assert fetch_payload(store, utterance["id"], "children") == {
+        "item": utterance, "parent": None, "children": []
+    }
+    assert fetch_payload(store, segment["id"], "parent") == {
+        "item": segment, "parent": meeting, "children": []
+    }
+    assert fetch_payload(store, utterance["id"], "parent") == {
+        "item": utterance, "parent": segment, "children": []
+    }
+
+
+def test_fetch_payload_broken_stored_link(quoted_transcript_store):
+    store, meeting_id = quoted_transcript_store
+    with duckdb.connect(str(store / STORE_FILE)) as connection:
+        connection.execute(
+            "UPDATE meetings SET segment_ids = ? WHERE meeting_id = ?",
+            [["missing-segment"], meeting_id],
+        )
+    with pytest.raises(StoreError, match="missing segment: missing-segment"):
+        fetch_payload(store, meeting_id, "children")
+    with duckdb.connect(str(store / STORE_FILE)):
+        pass

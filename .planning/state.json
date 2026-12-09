@@ -2,11 +2,32 @@
   "contract": "1.0.0",
   "flavor": "core",
   "milestone": "v5.0 — MCP retrieval",
-  "phases": [],
+  "phases": [
+    {
+      "number": "26",
+      "name": "MCP retrieval",
+      "status": "pending"
+    },
+    {
+      "number": "27",
+      "name": "MCP server (ticket 58, MCP-001)",
+      "status": "in_progress"
+    },
+    {
+      "number": "28",
+      "name": "Let the agent write its own queries (ticket 59)",
+      "status": "pending"
+    },
+    {
+      "number": "29",
+      "name": "Lock down agent queries (ticket 60, MCP-004)",
+      "status": "in_progress"
+    }
+  ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 2 of 2 · 0% · ready to verify"
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-09T15:27:22.846Z"
+  "updated_at": "2026-12-09T17:06:51.502358+00:00"
 }

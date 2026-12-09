@@ -13,7 +13,7 @@ import duckdb
 import pytest
 from mcp import Client
 
-from mnv import mcp_server
+from mnv import mcp_query_safety
 from mnv.cli import main
 from mnv.mcp_query_safety import QUERY_TIMEOUT_SECONDS
 from mnv.mcp_server import create_server
@@ -335,7 +335,7 @@ def test_client_query_timeout(store):
 
 
 def test_client_timeout_includes_worker_queue(store, monkeypatch):
-    monkeypatch.setattr(mcp_server, "QUERY_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(mcp_query_safety, "QUERY_TIMEOUT_SECONDS", 0.1)
     release = Event()
 
     async def run():
@@ -529,5 +529,17 @@ def test_client_query_compatibility(store, sql, columns, rows):
             assert vector == "<vector 256>"
         else:
             _matches_output(result, columns, rows)
+
+    asyncio.run(run())
+
+
+def test_registered_query_validates_stored_dimension(retrieval_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as connection:
+        connection.execute("UPDATE store_info SET value = 'broken' WHERE key = 'dimension'")
+
+    async def run():
+        async with Client(create_server(retrieval_store)) as client:
+            text = _error_text(await _call(client, "SELECT 1"), "error")
+            assert "invalid embedding dimension" in text
 
     asyncio.run(run())

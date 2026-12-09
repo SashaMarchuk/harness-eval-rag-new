@@ -12,8 +12,9 @@ from time import monotonic
 import duckdb
 
 from mnv.embeddings import DIMENSION, ModelLoadError
-from mnv.semantic import store_embedder_alias
-from mnv.store import STORE_FILE, StoreError
+from mnv.mcp_query import embedding_dimension
+from mnv.semantic import read_stored_embedder
+from mnv.store import StoreError, open_store_reader
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -64,11 +65,7 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        database = duckdb.connect(
-            str(store_dir / STORE_FILE),
-            read_only=True,
-            config={"enable_external_access": "false", "lock_configuration": "true"},
-        )
+        database = open_store_reader(store_dir, guarded=True)
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(database.cursor()) as connection:
             def interrupt():
@@ -123,8 +120,11 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
         raise QueryError("rejected", "embed(text) requires a constant expression") from exc
     check_deadline()
     connection.execute("DROP MACRO embed")
+    dimension = DIMENSION
     if embed_text is None:
-        embed_text = _prepare_store_embedder(connection, deadline, resources)
+        _, alias = read_stored_embedder(connection)
+        dimension = embedding_dimension(connection)
+        embed_text = _prepare_store_embedder(alias, deadline, resources)
 
     cache = {}
     violation = None
@@ -147,12 +147,12 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
                 raise violation
             try:
                 cache[text] = embed_text(text)
-            except ModelLoadError as exc:
+            except (ModelLoadError, StoreError) as exc:
                 violation = QueryError("error", str(exc))
                 raise violation from exc
         return cache[text]
 
-    connection.create_function("embed", embed, ["VARCHAR"], _VECTOR_TYPE)
+    connection.create_function("embed", embed, ["VARCHAR"], f"FLOAT[{dimension}]")
     try:
         check_deadline()
         cursor = connection.execute(statement)
@@ -172,8 +172,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
 
 
-def _prepare_store_embedder(connection, deadline, resources):
-    alias = store_embedder_alias(connection)
+def _prepare_store_embedder(alias, deadline, resources):
     worker = None
 
     def embed_text(text):
