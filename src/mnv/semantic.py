@@ -11,9 +11,11 @@ from mnv.store import STORE_FILE, StoreError
 
 _PROJECTIONS = {
     "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
-    "embedding FROM segments",
-    "meeting": "SELECT meeting_id, 0, title, summary, embedding FROM meetings",
-    "utterance": "SELECT utterance_id, start_seconds, speaker, text, embedding FROM utterances",
+    "embedding, meeting_id, meeting_id, NULL, speakers FROM segments",
+    "meeting": "SELECT meeting_id, 0, title, summary, embedding, meeting_id, NULL, NULL, "
+    "participants FROM meetings",
+    "utterance": "SELECT utterance_id, start_seconds, speaker, text, embedding, meeting_id, "
+    "segment_id, speaker, NULL FROM utterances",
 }
 _BACKENDS = {HashEmbedder.name: "hash", Model2VecEmbedder.name: "model2vec"}
 
@@ -26,6 +28,10 @@ class SemanticHit:
     start_seconds: int
     label: str
     text: str
+    meeting_id: str
+    parent_id: str | None
+    speaker: str | None
+    speakers: list[str] | None
 
 
 def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
@@ -50,9 +56,23 @@ def semantic_search(store_dir: Path, query: str, layer: str, limit: int) -> list
             raise StoreError(str(exc)) from exc
         for name, sql in _PROJECTIONS.items():
             if layer in ("all", name):
-                for item_id, start, label, text, vector in conn.execute(sql).fetchall():
+                rows = conn.execute(sql).fetchall()
+                for item_id, start, label, text, vector, meeting, parent, speaker, speakers in rows:
                     score = float(np.dot(vector, query_vector))
-                    hits.append(SemanticHit(name, item_id, score, start, label, text))
+                    hits.append(
+                        SemanticHit(
+                            name,
+                            item_id,
+                            score,
+                            start,
+                            label,
+                            text,
+                            meeting,
+                            parent,
+                            speaker,
+                            speakers,
+                        )
+                    )
 
     hits.sort(key=lambda hit: (-hit.score, hit.item_id))
     return hits[:limit]
