@@ -1,32 +1,31 @@
 ---
 gsd_state_version: "1.0"
 milestone: v4.0
-milestone_name: Layered embeddings
-current_phase: 24
-current_phase_name: mnv ingest
-status: verified
-stopped_at: Phase 24 verified and ready for shipping
-last_updated: "2026-12-08T22:49:48Z"
+status: Awaiting next milestone
+stopped_at: Milestone v4.0 completed and archived
+last_updated: "2026-12-09T11:53:23.868Z"
 last_activity: 2026-12-09
-last_activity_desc: Reviewed ticket 47 for shipping
-state_head: 428c39a5af5103d0863b19ee0c679f1c99647119
+last_activity_desc: Milestone v4.0 completed and archived
+state_head: b889f64871ec110d2f8472af510c9c1678be5636
 progress:
   total_phases: 5
-  completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
-  percent: 60
+  completed_phases: 5
+  total_plans: 10
+  completed_plans: 10
+  percent: 100
+milestone_name: Layered embeddings
+current_phase: 25
+current_phase_name: Search by meaning
 ---
 
 # Project State
 
 ## Current Position
 
-Phase: 24 (mnv ingest)
-Plan: 2 of 2
-Status: Verified and ready for shipping
-Last activity: 2026-12-09 — Reviewed ticket 47 for shipping
-
+Phase: Milestone v4.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-09 — Milestone v4.0 completed and archived
 
 ## Accumulated Context
 
@@ -118,10 +117,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-08T22:49:48Z
-**Stopped at:** Phase 24 verified and ready for shipping
+**Last session:** 2026-12-09T11:53:23.852Z
+**Stopped at:** Milestone v4.0 completed and archived
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Open the ticket 47 pull request through the harness.
+
+- Start the next milestone with $gsd-new-milestone

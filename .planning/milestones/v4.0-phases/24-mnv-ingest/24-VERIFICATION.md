@@ -5,13 +5,13 @@ status: passed
 score: 10/10 checks verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/24-mnv-ingest/24-01-PLAN.md", ".planning/phases/24-mnv-ingest/24-01-SUMMARY.md", ".planning/phases/24-mnv-ingest/24-02-PLAN.md", ".planning/phases/24-mnv-ingest/24-02-SUMMARY.md", "src/mnv/cli.py", "src/mnv/embeddings.py", "src/mnv/store.py", "tests/test_cli_ingest.py", "tests/test_store.py"]
-covered_digest: "v4:sha256:e03ae5c31335f8572a39515bd1242b42e26835b1b7f008a7685487675651b0bb"
+covered_files: [".planning/milestones/v4.0-phases/24-mnv-ingest/24-01-PLAN.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-01-SUMMARY.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-02-PLAN.md", ".planning/milestones/v4.0-phases/24-mnv-ingest/24-02-SUMMARY.md", "src/mnv/cli.py", "src/mnv/embeddings.py", "src/mnv/store.py", "tests/test_cli_ingest.py", "tests/test_store.py"]
+covered_digest: "v4:sha256:79fdebbd1d73db0d59f1cfe7c1007b1833d50252cecf94916fa751a579aedb83"
 ---
 
 # Phase 24 verification
 
-Initial verification of ticket 47 against the [store scenarios](../../../openspec/changes/add-layered-embeddings/specs/store/spec.md) and the [embedding scenarios](../../../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md) owned by ingest.
+Initial verification of ticket 47 against the [store scenarios](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/store/spec.md) and the [embedding scenarios](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/embeddings/spec.md) owned by ingest.
 
 | Check | Result | Observed evidence |
 | --- | --- | --- |

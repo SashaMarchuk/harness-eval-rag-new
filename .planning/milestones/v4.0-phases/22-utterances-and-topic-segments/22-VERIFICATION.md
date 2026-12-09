@@ -3,8 +3,8 @@ phase: 22-utterances-and-topic-segments
 verified: 2026-12-09T11:52:25Z
 status: passed
 score: 4/4 must-haves verified
-covered_files: [".planning/phases/22-utterances-and-topic-segments/22-01-PLAN.md", ".planning/phases/22-utterances-and-topic-segments/22-01-SUMMARY.md", ".planning/phases/22-utterances-and-topic-segments/22-02-PLAN.md", ".planning/phases/22-utterances-and-topic-segments/22-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_layers.py", "tests/test_layers_model.py"]
-covered_digest: "v4:sha256:923b531b4f85b6525e80c2399256864174fa28b1ce85f8ad84a54169dcdb17b3"
+covered_files: [".planning/milestones/v4.0-phases/22-utterances-and-topic-segments/22-01-PLAN.md", ".planning/milestones/v4.0-phases/22-utterances-and-topic-segments/22-01-SUMMARY.md", ".planning/milestones/v4.0-phases/22-utterances-and-topic-segments/22-02-PLAN.md", ".planning/milestones/v4.0-phases/22-utterances-and-topic-segments/22-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_layers.py", "tests/test_layers_model.py"]
+covered_digest: "v4:sha256:54a15b488b1288890c769ff029376cb75951c6076e312d7e009d350cc61bcde0"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -21,7 +21,7 @@ re_verification:
 
 ## Acceptance evidence
 
-The scenario names below refer to the [layers delta](../../../openspec/changes/add-layered-embeddings/specs/layers/spec.md).
+The scenario names below refer to the [layers delta](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/layers/spec.md).
 
 | Scenario | Verdict | Observed evidence |
 |---|---|---|

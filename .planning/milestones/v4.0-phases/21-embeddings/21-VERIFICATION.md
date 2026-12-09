@@ -5,8 +5,8 @@ status: passed
 score: 6/6 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".github/workflows/ci.yml", ".planning/phases/21-embeddings/21-01-PLAN.md", ".planning/phases/21-embeddings/21-01-SUMMARY.md", ".planning/phases/21-embeddings/21-02-PLAN.md", ".planning/phases/21-embeddings/21-02-SUMMARY.md", ".planning/phases/21-embeddings/21-03-PLAN.md", ".planning/phases/21-embeddings/21-03-SUMMARY.md", "AGENTS.md", "README.md", "openspec/changes/add-layered-embeddings/proposal.md", "openspec/changes/add-layered-embeddings/specs/embeddings/spec.md", "openspec/config.yaml", "pyproject.toml", "src/mnv/cli.py", "src/mnv/embeddings.py", "tests/conftest.py", "tests/test_cli_ingest.py", "tests/test_cli_semantic.py", "tests/test_console_script.py", "tests/test_embeddings.py", "tests/test_embeddings_model.py", "uv.lock"]
-covered_digest: "v4:sha256:13c8220210b3d1ae66178cdb1aca7e3a2f59ecc9db39cf0efdf31af145014591"
+covered_files: [".github/workflows/ci.yml", ".planning/milestones/v4.0-phases/21-embeddings/21-01-PLAN.md", ".planning/milestones/v4.0-phases/21-embeddings/21-01-SUMMARY.md", ".planning/milestones/v4.0-phases/21-embeddings/21-02-PLAN.md", ".planning/milestones/v4.0-phases/21-embeddings/21-02-SUMMARY.md", ".planning/milestones/v4.0-phases/21-embeddings/21-03-PLAN.md", ".planning/milestones/v4.0-phases/21-embeddings/21-03-SUMMARY.md", "AGENTS.md", "README.md", "openspec/changes/archive/2026-12-09-add-layered-embeddings/proposal.md", "openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/embeddings/spec.md", "openspec/config.yaml", "pyproject.toml", "src/mnv/cli.py", "src/mnv/embeddings.py", "tests/conftest.py", "tests/test_cli_ingest.py", "tests/test_cli_semantic.py", "tests/test_console_script.py", "tests/test_embeddings.py", "tests/test_embeddings_model.py", "uv.lock"]
+covered_digest: "v4:sha256:e3bdbd5c49171577e3ee8edd84193e54a6a129ed0ba61adba586593c361a62f7"
 deferred:
   - truth: Ingest option parsing, exit status, stderr and store creation
     addressed_in: "Phase 24 (ticket 47)"
@@ -18,7 +18,7 @@ deferred:
 
 # Phase 21 verification
 
-All four acceptance criteria for ticket 44 passed at commit `6e868c5`. The checks below cover both phase plans and the phase-owned scenarios in the [embeddings delta](../../../openspec/changes/add-layered-embeddings/specs/embeddings/spec.md).
+All four acceptance criteria for ticket 44 passed at commit `6e868c5`. The checks below cover both phase plans and the phase-owned scenarios in the [embeddings delta](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/embeddings/spec.md).
 
 | Plan check | Result | Evidence |
 | --- | --- | --- |

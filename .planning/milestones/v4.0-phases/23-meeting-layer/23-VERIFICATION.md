@@ -5,8 +5,8 @@ status: passed
 score: 4/4 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/23-meeting-layer/23-01-PLAN.md", ".planning/phases/23-meeting-layer/23-01-SUMMARY.md", ".planning/phases/23-meeting-layer/23-02-PLAN.md", ".planning/phases/23-meeting-layer/23-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_meeting_layer.py"]
-covered_digest: "v4:sha256:baf0b1c9acb1b4286f5fbcf5fbc0b6b61ab9533cbbd388c0bf0f0cc195dddc5d"
+covered_files: [".planning/milestones/v4.0-phases/23-meeting-layer/23-01-PLAN.md", ".planning/milestones/v4.0-phases/23-meeting-layer/23-01-SUMMARY.md", ".planning/milestones/v4.0-phases/23-meeting-layer/23-02-PLAN.md", ".planning/milestones/v4.0-phases/23-meeting-layer/23-02-SUMMARY.md", "src/mnv/layers.py", "tests/test_meeting_layer.py"]
+covered_digest: "v4:sha256:47f6901eba77fc43afab46d18a4b273791959fb4180dd3555b8cb0ae8d28fa3b"
 ---
 
 # Phase 23 meeting layer verification

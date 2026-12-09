@@ -5,13 +5,13 @@ status: passed
 score: 4/4 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-covered_files: [".planning/phases/25-search-by-meaning/25-01-PLAN.md", ".planning/phases/25-search-by-meaning/25-01-SUMMARY.md", "src/mnv/cli.py", "src/mnv/semantic.py", "tests/test_cli_semantic.py"]
-covered_digest: "v4:sha256:47f7a121998443f65dbfc52d884725841abbd8e971f88a7c507230cf7da89c8c"
+covered_files: [".planning/milestones/v4.0-phases/25-search-by-meaning/25-01-PLAN.md", ".planning/milestones/v4.0-phases/25-search-by-meaning/25-01-SUMMARY.md", "src/mnv/cli.py", "src/mnv/semantic.py", "tests/test_cli_semantic.py"]
+covered_digest: "v4:sha256:dfba6e3f7cc3a8f60aaeeb5e51288cc9b51f2667d2bc57217b31ebcc808bd701"
 ---
 
 # Phase 25 verification
 
-Initial verification of ticket 48 at commit `a96f433`. Plan 25-01 and the roadmap both point to [SEM-001](../../../openspec/changes/add-layered-embeddings/specs/semantic-search/spec.md). All four plan must-haves and all six OpenSpec scenarios passed.
+Initial verification of ticket 48 at commit `a96f433`. Plan 25-01 and the roadmap both point to [SEM-001](../../../../openspec/changes/archive/2026-12-09-add-layered-embeddings/specs/semantic-search/spec.md). All four plan must-haves and all six OpenSpec scenarios passed.
 
 ## Scenario evidence
 
