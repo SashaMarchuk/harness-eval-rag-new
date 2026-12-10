@@ -122,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
-    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec"))
+    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
@@ -236,7 +236,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError("missing required key models.embed.type")
         if embedder == "off":
             raise ConfigError("ingest requires the embed role, which is off")
-    lines = ingest(args.path, args.store, embedder)
+    lines = ingest(args.path, args.store, embedder, role=config.models["embed"])
     _print_output(secrets, *lines)
     return 0
 
