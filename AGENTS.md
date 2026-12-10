@@ -13,6 +13,7 @@ Local search over meeting transcripts (Python, BM25, later a small FastAPI page)
 - Keep it small and deterministic: no API keys and no paid services. Embeddings come from a local open-source model (model2vec `minishlab/potion-base-8M` at a pinned revision), downloaded once from Hugging Face on first real use. Tests and CI use the deterministic `hash` embedder and never download a model or call the network, except tests marked `model`, which do not run by default.
 - Every change comes with tests. Never skip or weaken a test.
 - Do only what the ticket asks. Put extra ideas in a new ticket.
+- Never write a local user folder (`/Users/<name>/...`, `/home/<name>/...`) into a tracked file, plans included: write `~/...` instead. `tests/test_no_local_paths.py` checks every tracked file.
 - PRs and code comments in English.
 - A PR that changes a page the user sees (HTML, CSS, JS, templates, static files or the module that serves them) must have a screenshot of the changed page in its description, or a short video for an interaction (PRC-001). An image committed on the PR branch and linked from the description counts. CI fails the PR otherwise (.github/workflows/pr-media.yml).
 
