@@ -577,3 +577,24 @@ def test_successful_ingest_protects_destination_summary_without_changing_store(t
     assert repeated.returncode == 0
     assert repeated.stderr == ""
     assert repeated.stdout.splitlines() == ["2026-11-10-product-review: unchanged", expected]
+
+
+def test_successful_ingest_redacts_credential_ending_at_output_boundary(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
+    )
+    secret = "saved: ordinary-store/layers.duckdb\n"
+
+    result = run_mnv(
+        tmp_path, "ingest", str(PRODUCT_REVIEW), "--store", "ordinary-store",
+        env={"TEST_KEY": secret},
+    )
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        "2026-11-10-product-review: 9 utterances, 2 segments",
+        "<redacted>",
+    ]
+    assert secret not in result.stdout
+    assert (tmp_path / "ordinary-store" / "layers.duckdb").is_file()

@@ -3,7 +3,7 @@
 import math
 import os
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import combinations
@@ -214,11 +214,14 @@ def _escape_diagnostic(text: str) -> str:
     return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
 
 
-def redaction_marker(secrets: Collection[str]) -> str:
+def redaction_markers(secrets: Collection[str]) -> Iterator[str]:
     for marker in ("<redacted>", "<hidden>", "***"):
         if not contains_credential(marker, secrets):
-            return marker
-    return ""
+            yield marker
+
+
+def redaction_marker(secrets: Collection[str]) -> str:
+    return next(redaction_markers(secrets), "")
 
 
 def redact_diagnostic(text: str, secrets: Collection[str]) -> str:

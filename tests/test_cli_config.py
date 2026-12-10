@@ -599,3 +599,27 @@ def test_config_check_uses_marker_that_does_not_echo_credential(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: unknown key <hidden>"]
+
+
+def test_success_summary_marker_cannot_create_another_credential(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, base_url: local, "
+        "model: sample, api_key_env: TEST_KEY}, judge: {type: openai, base_url: local, "
+        "model: sample, api_key_env: OTHER_KEY}}",
+        encoding="utf-8",
+    )
+    first = "hash\nsummarize"
+    second = "<redacted>: off\nanswer: openai (env: TEST_KEY)"
+
+    result = _check(tmp_path, env={"TEST_KEY": first, "OTHER_KEY": second})
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        "embed: <hidden>: off",
+        "answer: openai (env: TEST_KEY)",
+        "judge: openai (env: OTHER_KEY)",
+        "classify: off",
+    ]
+    assert first not in result.stdout
+    assert second not in result.stdout
