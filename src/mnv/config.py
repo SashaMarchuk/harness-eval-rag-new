@@ -130,7 +130,11 @@ class RoleConfig:
 @dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
-    embedder_env_is_credential: bool
+    credential_names: frozenset[str]
+
+    @property
+    def embedder_env_is_credential(self) -> bool:
+        return "MNV_EMBEDDER" in self.credential_names
 
     def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
         return [
@@ -179,15 +183,29 @@ def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
     return document
 
 
+def credential_values(names: frozenset[str], environ: Mapping[str, str]) -> set[str]:
+    return {environ[name] for name in names if environ.get(name)}
+
+
+def redact_diagnostic_name(name: str, secrets: set[str]) -> str:
+    return "<redacted>" if any(secret in name for secret in secrets) else name
+
+
 def _key_path(parent: str, key: Any) -> str:
-    name = key if isinstance(key, str) and key.isprintable() else "<invalid key>"
+    if type(key) in (int, float):
+        name = str(key)
+    elif isinstance(key, str) and key.isprintable():
+        name = key
+    else:
+        name = "<invalid key>"
     return f"{parent}.{name}" if parent else name
 
 
-def _file_models(document: dict) -> dict:
+def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name != "models":
-            raise ConfigError(f"unknown key {_key_path('', name)}")
+            key = redact_diagnostic_name(_key_path("", name), secrets)
+            raise ConfigError(f"unknown key {key}")
     if "models" not in document:
         return {"embed": {"type": ROLE_DEFAULTS["embed"]}}
     models = document["models"]
@@ -197,7 +215,7 @@ def _file_models(document: dict) -> dict:
     for role, declaration in models.items():
         path = _key_path("models", role)
         if role not in ROLE_DEFAULTS:
-            raise ConfigError(f"unknown key {path}")
+            raise ConfigError(f"unknown key {redact_diagnostic_name(path, secrets)}")
         if not isinstance(declaration, dict):
             continue
         provider = declaration.get("type")
@@ -206,7 +224,8 @@ def _file_models(document: dict) -> dict:
         )
         for name in declaration:
             if name != "type" and name not in fields:
-                raise ConfigError(f"unknown key {_key_path(path, name)}")
+                key = redact_diagnostic_name(_key_path(path, name), secrets)
+                raise ConfigError(f"unknown key {key}")
     return models.copy()
 
 
@@ -239,7 +258,11 @@ def _credential_variables(models: dict, environ: Mapping[str, str]) -> set[str]:
     return names
 
 
-def _apply_overrides(models: dict, environ: Mapping[str, str], credentials: set[str]) -> None:
+def _apply_overrides(
+    models: dict, environ: Mapping[str, str], credentials: frozenset[str], secrets: set[str]
+) -> None:
+    # Environment override paths are case-normalized before they are displayed.
+    normalized_secrets = {secret.lower() for secret in secrets}
     for name in sorted(environ):
         if (
             not name.startswith("MNV_")
@@ -249,6 +272,7 @@ def _apply_overrides(models: dict, environ: Mapping[str, str], credentials: set[
             continue
         parts = name[4:].lower().split("__")
         path = ".".join(_key_path("", part) for part in parts)
+        path = redact_diagnostic_name(path, normalized_secrets)
         if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
             raise ConfigError(f"unknown key {path}")
 
@@ -274,7 +298,7 @@ def _apply_overrides(models: dict, environ: Mapping[str, str], credentials: set[
         models[role] = options
 
 
-def _build_role(role: str, declaration: Any) -> RoleConfig:
+def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
     path = f"models.{role}"
     if declaration == "off":
         return RoleConfig("off")
@@ -296,7 +320,8 @@ def _build_role(role: str, declaration: Any) -> RoleConfig:
         if name == "type":
             continue
         if name not in fields:
-            raise ConfigError(f"unknown key {_key_path(path, name)}")
+            key = redact_diagnostic_name(_key_path(path, name), secrets)
+            raise ConfigError(f"unknown key {key}")
         if not fields[name].accepts(value):
             raise ConfigError(f"{path}.{name} has an invalid value")
         options[name] = value
@@ -314,8 +339,12 @@ def load_config(
         if selected is None
         else _read_config(Path(selected))
     )
-    models = _file_models(document)
-    credentials = _credential_variables(models, environ)
-    _apply_overrides(models, environ, credentials)
-    roles = {role: _build_role(role, models.get(role, "off")) for role in ROLE_DEFAULTS}
-    return Config(roles, embedder_env_is_credential="MNV_EMBEDDER" in credentials)
+    declared_models = document.get("models")
+    credentials = frozenset(
+        _credential_variables(declared_models if isinstance(declared_models, dict) else {}, environ)
+    )
+    secrets = credential_values(credentials, environ)
+    models = _file_models(document, secrets)
+    _apply_overrides(models, environ, credentials, secrets)
+    roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
+    return Config(roles, credentials)

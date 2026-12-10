@@ -100,25 +100,31 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run_config_check(args: argparse.Namespace) -> int:
-    from mnv.config import ConfigError, load_config
+    from mnv.config import ConfigError, credential_values, load_config, redact_diagnostic_name
 
     try:
         config = load_config(args.config)
+        secrets = credential_values(config.credential_names, os.environ)
+        for role, declaration in config.models.items():
+            variables = ", ".join(
+                redact_diagnostic_name(name, secrets) for name in declaration.env_names
+            )
+            suffix = f" (env: {variables})" if variables else ""
+            provider = declaration.provider or "unconfigured"
+            print(f"{role}: {provider}{suffix}")
+
         missing = config.missing_environment(os.environ)
         if not missing:
             config.validate_complete()
+            return 0
     except ConfigError as exc:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1
 
-    for role, declaration in config.models.items():
-        variables = ", ".join(declaration.env_names)
-        suffix = f" (env: {variables})" if variables else ""
-        provider = declaration.provider or "unconfigured"
-        print(f"{role}: {provider}{suffix}")
     for role, name in missing:
+        name = redact_diagnostic_name(name, secrets)
         print(f"mnv: error: models.{role} requires environment variable {name}", file=sys.stderr)
-    return int(bool(missing))
+    return 1
 
 
 def _run_ingest(args: argparse.Namespace) -> int:

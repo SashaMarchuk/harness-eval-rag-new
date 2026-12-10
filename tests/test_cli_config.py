@@ -132,7 +132,7 @@ def test_config_check_diagnostic_uses_path_without_value(tmp_path):
             "models: {answer: {api_key_env: TEST_KEY}}",
             {"TEST_KEY": SECRET},
             "missing required key models.answer.type",
-            None,
+            "answer: unconfigured (env: TEST_KEY)",
             id="present-partial",
         ),
         pytest.param(
@@ -281,4 +281,54 @@ models:
         "mnv: error: models.answer requires environment variable ANSWER_ENV",
         "mnv: error: models.classify requires environment variable CLASSIFY_ENV",
     ]
+    assert SECRET not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("source", ["file", "override", "numeric", "override-key"])
+def test_config_check_redacts_credentials_from_unknown_key_diagnostics(tmp_path, source):
+    env = {"TEST_KEY": SECRET}
+    if source == "file":
+        config = ANSWER + f', api_key_env: TEST_KEY, "prefix-{SECRET}": harmless}}}}'
+    elif source == "override":
+        config = ANSWER + f', "{SECRET}": harmless}}}}'
+        env["MNV_MODELS__ANSWER__API_KEY_ENV"] = "TEST_KEY"
+    elif source == "numeric":
+        config = ANSWER + ", api_key_env: TEST_KEY, 123456: harmless}}"
+        env["TEST_KEY"] = "123456"
+    else:
+        config = ANSWER + ", api_key_env: TEST_KEY}}"
+        env.update(TEST_KEY="SYNTHETIC_CREDENTIAL", MNV_MODELS__ANSWER__SYNTHETIC_CREDENTIAL="ignored")
+    (tmp_path / "mnv.yaml").write_text(config, encoding="utf-8")
+
+    result = _check(tmp_path, env=env)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert env["TEST_KEY"].lower() not in result.stderr.lower()
+
+
+@pytest.mark.parametrize("key", ["123", "-1", "1.5"])
+def test_config_check_identifies_unknown_numeric_key(tmp_path, key):
+    (tmp_path / "mnv.yaml").write_text(
+        f'models: {{answer: {{{key}: "{SECRET}"}}}}', encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+
+
+def test_config_check_reports_names_for_incomplete_role_with_present_secret(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": SECRET})
+
+    assert result.returncode == 1
+    assert "answer: unconfigured (env: TEST_KEY)" in result.stdout.splitlines()
+    assert result.stderr.splitlines() == ["mnv: error: missing required key models.answer.type"]
     assert SECRET not in result.stdout + result.stderr
