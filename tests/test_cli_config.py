@@ -346,8 +346,9 @@ def test_config_check_reports_names_for_incomplete_role_with_present_secret(tmp_
     assert SECRET not in result.stdout + result.stderr
 
 
-def test_config_check_handles_oversized_numeric_key(tmp_path):
-    key = "0x" + "f" * 4000
+@pytest.mark.parametrize("digit", ["a", "b"])
+def test_config_check_handles_oversized_numeric_key(tmp_path, digit):
+    key = "0x" + digit * 4000
     (tmp_path / "mnv.yaml").write_text(
         f"models:\n  answer:\n    ? {key}\n    : harmless\n", encoding="utf-8"
     )
@@ -357,7 +358,7 @@ def test_config_check_handles_oversized_numeric_key(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == [
-        "mnv: error: unknown key models.answer.<oversized numeric key>"
+        f"mnv: error: unknown key models.answer.{key}"
     ]
 
 
@@ -409,3 +410,37 @@ def test_global_config_is_validated_before_dispatch(tmp_path, monkeypatch, capsy
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.splitlines() == ["mnv: error: unknown key models.summarize.timout_s"]
+
+
+@pytest.mark.parametrize(("owner", "collision"), [("judge", "answer"), ("answer", "judge")])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("secret", ["[opaque-synthetic-credential", "SYNTHETIC_CREDENTIAL"])
+def test_config_check_treats_effective_credential_as_opaque(tmp_path, owner, collision, reverse, secret):
+    (tmp_path / "mnv.yaml").write_text(
+        f"models: {{{owner}: {{type: openai, model: sample, base_url: local}}}}",
+        encoding="utf-8",
+    )
+    name = f"MNV_MODELS__{collision.upper()}__API_KEY_ENV"
+    references = [(f"MNV_MODELS__{owner.upper()}__API_KEY_ENV", f'"{name}"'), (name, secret)]
+    result = _check(tmp_path, env=dict(reversed(references) if reverse else references))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert f"{owner}: openai (env: {name})" in result.stdout.splitlines()
+    assert f"{collision}: off" in result.stdout.splitlines()
+    assert secret not in result.stdout
+
+
+def test_config_check_redacts_oversized_numeric_credential(tmp_path):
+    secret = "1" + "0" * 4500
+    key = hex(10**4500)
+    (tmp_path / "mnv.yaml").write_text(
+        f"models:\n  answer:\n    api_key_env: TEST_KEY\n    ? {key}\n    : harmless\n",
+        encoding="utf-8",
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": secret, "PYTHONINTMAXSTRDIGITS": "4300"})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]

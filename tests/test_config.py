@@ -111,3 +111,25 @@ def test_provider_defaults_and_completeness_after_override(tmp_path):
         "timeout_s": 600,
         "max_concurrency": 1,
     }
+
+
+@pytest.mark.parametrize("replacement", ["reference", "role"])
+def test_superseded_credential_reference_releases_scalar_override(tmp_path, replacement):
+    path = tmp_path / "mnv.yaml"
+    path.write_text(
+        "models: {answer: {type: openai, base_url: local, model: example, "
+        "timeout_s: 60, api_key_env: MNV_MODELS__JUDGE__TIMEOUT_S}, "
+        "judge: {type: openai, base_url: local, model: example}}",
+        encoding="utf-8",
+    )
+    environ = {"MNV_MODELS__JUDGE__TIMEOUT_S": "30"}
+    if replacement == "reference":
+        environ.update(MNV_MODELS__ANSWER__API_KEY_ENV="'NEW_KEY'", NEW_KEY="synthetic-credential")
+    else:
+        environ["MNV_MODELS__ANSWER"] = "off"
+
+    config = load_config(path, environ=environ)
+
+    assert config.credential_names == ({"NEW_KEY"} if replacement == "reference" else set())
+    assert config.models["judge"].options["timeout_s"] == 30
+    assert type(config.models["judge"].options["timeout_s"]) is int

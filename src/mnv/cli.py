@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run_config_check(config: Config) -> int:
     try:
-        secrets = credential_values(config.credential_names, os.environ)
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
         for role, declaration in config.models.items():
             variables = ", ".join(
                 redact_diagnostic_name(name, secrets) for name in declaration.env_names

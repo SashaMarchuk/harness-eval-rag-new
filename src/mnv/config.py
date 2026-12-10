@@ -147,10 +147,11 @@ class RoleConfig:
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
+    diagnostic_credential_names: frozenset[str]
 
     @property
     def embedder_env_is_credential(self) -> bool:
-        return "MNV_EMBEDDER" in self.credential_names
+        return "MNV_EMBEDDER" in self.diagnostic_credential_names
 
     def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
         return [
@@ -218,7 +219,9 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
                 else str(key.value)
             )
         except ValueError:
-            name = "<oversized numeric key>"
+            # Preserve the source spelling without rendering an unbounded decimal integer.
+            if any(re.fullmatch(r"-?[0-9]+", secret) for secret in secrets):
+                return "<redacted>"
         else:
             # A spelling such as hexadecimal or base64 may encode a credential.
             if any(secret in value for secret in secrets):
@@ -258,46 +261,87 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     return models.copy()
 
 
-def _credential_variables(models: dict, environ: Mapping[str, str]) -> set[str]:
-    """Identify credential variables before considering the MNV_ override namespace."""
-    fields = {
-        (role, key): field
-        for role in ROLE_DEFAULTS
-        for key, field in _role_fields(role).items()
-        if key.endswith("_env")
-    }
+def _declared_credentials(models: dict) -> frozenset[str]:
     names = set()
-    for (role, key), description in fields.items():
+    for role in ROLE_DEFAULTS:
         declaration = models.get(role)
-        if isinstance(declaration, dict) and description.accepts(declaration.get(key)):
-            names.add(declaration[key])
-
-    override_fields = {
-        f"mnv_models__{role}__{key}": (f"models.{role}.{key}", description)
-        for (role, key), description in fields.items()
-    }
-    for name in sorted(environ):
-        override = override_fields.get(name.lower()) if name.startswith("MNV_") else None
-        if override is None or name in names:
+        if not isinstance(declaration, dict):
             continue
-        path, description = override
-        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
-        if description.accepts(value):
-            names.add(value)
-    return names
+        provider = declaration.get("type")
+        fields = (
+            provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
+        )
+        for key, description in fields.items():
+            if key.endswith("_env") and description.accepts(declaration.get(key)):
+                names.add(declaration[key])
+    return frozenset(names)
+
+
+def _set_override(models: dict, role: str, key: str | None, value: Any) -> None:
+    if key is None:
+        models[role] = value
+        return
+    declaration = models.get(role)
+    options = declaration.copy() if isinstance(declaration, dict) else {}
+    options[key] = value
+    models[role] = options
+
+
+def _reference_scalar(raw: str) -> str | None:
+    """Probe a possible reference without constructing a YAML value or reporting errors."""
+    try:
+        node = yaml.compose(raw, Loader=_ConfigLoader)
+    except (yaml.YAMLError, RecursionError):
+        return None
+    if isinstance(node, yaml.ScalarNode) and node.tag == _ConfigLoader.DEFAULT_SCALAR_TAG:
+        return node.value
+    return None
+
+
+def _effective_credentials(
+    models: dict, overrides: list[str], environ: Mapping[str, str], file_names: frozenset[str]
+) -> frozenset[str]:
+    metadata = {}
+    for name in overrides:
+        parts = name[4:].lower().split("__")
+        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
+            continue
+        role = parts[1]
+        key = parts[2] if len(parts) == 3 else None
+        if key in (None, "type") or (key.endswith("_env") and key in _role_fields(role)):
+            metadata[name] = (role, key)
+
+    # Replay the credential-bearing metadata together. A reference can claim
+    # another candidate, or supersede a file reference and release its old name.
+    names = file_names
+    seen = set()
+    candidates = {}
+    while names not in seen:
+        seen.add(names)
+        preview = models.copy()
+        for name, (role, key) in metadata.items():
+            if name in names:
+                continue
+            if name not in candidates:
+                candidates[name] = _reference_scalar(environ[name])
+            value = candidates[name]
+            if value is not None:
+                _set_override(preview, role, key, value)
+        effective = _declared_credentials(preview)
+        if effective == names:
+            return effective
+        names = effective
+    raise ConfigError("ambiguous credential references in environment overrides")
 
 
 def _apply_overrides(
-    models: dict, environ: Mapping[str, str], credentials: frozenset[str], secrets: set[str]
+    models: dict, overrides: list[str], environ: Mapping[str, str],
+    credentials: frozenset[str], secrets: set[str],
 ) -> None:
     # Environment override paths are case-normalized before they are displayed.
     normalized_secrets = {secret.lower() for secret in secrets}
-    for name in sorted(environ):
-        if (
-            not name.startswith("MNV_")
-            or name in ("MNV_CONFIG", "MNV_EMBEDDER")
-            or name in credentials
-        ):
+    for name in overrides:
+        if name in credentials:
             continue
         normalized_name = name.lower()
         parts = normalized_name[4:].split("__")
@@ -321,14 +365,7 @@ def _apply_overrides(
         value = _parse_yaml(environ[name], f"YAML scalar for {path}")
         if type(value) not in (str, int, float, bool, type(None)):
             raise ConfigError(f"{path} must be a YAML scalar")
-        if key is None:
-            models[role] = value
-            continue
-
-        declaration = models.get(role)
-        options = declaration.copy() if isinstance(declaration, dict) else {}
-        options[key] = value
-        models[role] = options
+        _set_override(models, role, key, value)
 
 
 def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
@@ -373,11 +410,17 @@ def load_config(
         else _read_config(Path(selected))
     )
     declared_models = document.get("models")
-    credentials = frozenset(
-        _credential_variables(declared_models if isinstance(declared_models, dict) else {}, environ)
-    )
-    secrets = credential_values(credentials, environ)
+    file_models = declared_models if isinstance(declared_models, dict) else {}
+    overrides = [
+        name for name in sorted(environ)
+        if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
+    ]
+    file_names = _declared_credentials(file_models)
+    credentials = _effective_credentials(file_models, overrides, environ, file_names)
+    # Superseded file references still protect diagnostics and the legacy embedder selector.
+    diagnostic_names = credentials | file_names
+    secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
-    _apply_overrides(models, environ, credentials, secrets)
+    _apply_overrides(models, overrides, environ, credentials, secrets)
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
-    return Config(roles, credentials)
+    return Config(roles, credentials, diagnostic_names)
