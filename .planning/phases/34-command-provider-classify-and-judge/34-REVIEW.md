@@ -1,9 +1,10 @@
 ---
 phase: 34
 depth: standard
-status: issues_found
+status: clean
 findings_fixed: 4
-findings_open: 1
+findings_declined: 2
+findings_open: 0
 ---
 
 # Phase 34 code review
@@ -88,7 +89,7 @@ confirmed membership. Cleanup now retains that worker for termination and
 exit confirmation. The focused regression returned an empty list before
 the fix and retained the worker after it.
 
-**WR-06 · Open · A detached worker can outlive its slot.** In
+**WR-06 · Open at `e45b57b` · A detached worker can outlive its slot.** In
 `src/mnv/command_cleanup.py`, `stop_command` takes one ancestry snapshot at
 timeout. For workers already reparented outside the launcher's process group,
 `_invocation_workers` relies on the worker retaining a readable invocation
@@ -107,3 +108,26 @@ or inaccessible process as a worker would also withhold healthy slots.
 
 Post-fix macOS gates passed. The default offline suite passed 1,097 tests,
 the cache-only model suite passed four, and Ruff and git diff checks passed.
+
+## Re-review of `fb4cbed`
+
+**WR-06 · Declined for ticket 75.** In comment 72 the owner accepted the
+case where a worker detaches, is reparented and loses its invocation marker.
+The README now tells launcher authors how to preserve the marker when they
+construct a child environment. It explains that if ownership is lost, work
+may continue after the slot is reused. Ticket 88 tracks broader containment.
+The documentation test checks the launcher instructions and ownership limit.
+
+The changes since the last review are confined to the README and its test.
+The inherited-marker regression uses a database lock held by the reparented
+worker to check termination before the queued request proceeds. A separate
+test checks that an unrelated orphan survives. The 1 ms timeout case reuses
+the same slot for two subsequent calls. Both reply sources exercise successful
+correction and item continuation after a second decoding failure.
+
+WR-01, WR-02, WR-04 and WR-05 are fixed. WR-03 was withdrawn following the
+owner's scope clarification. No findings remain open.
+
+Local gates passed on macOS: 1,098 default tests, four cached-model tests,
+Ruff and the diff whitespace check. A separate focused run passed 24 command
+and documentation cases.
