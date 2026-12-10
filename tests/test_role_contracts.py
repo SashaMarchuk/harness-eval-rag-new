@@ -1,7 +1,6 @@
 import json
 import re
 import sys
-from importlib import import_module, util
 
 import httpx
 import pytest
@@ -9,6 +8,7 @@ import yaml
 
 from mnv.config import load_config
 from mnv.providers import ProviderError
+from mnv.role_contracts import classify, judge
 
 QUESTION = "Is this about billing?"
 PASSAGE = "We refunded the double charge."
@@ -74,11 +74,6 @@ print(sys.argv[3 + index])
     return request.param, configure
 
 
-def _contracts():
-    assert util.find_spec("mnv.role_contracts") is not None, "public role contracts are missing"
-    return import_module("mnv.role_contracts")
-
-
 def _data_block(prompt):
     match = re.search(r"^(<<<MNV_DATA_\d+)_BEGIN>>>$", prompt, flags=re.MULTILINE)
     assert match is not None
@@ -89,7 +84,6 @@ def _data_block(prompt):
 
 
 def test_classify_billing_loads_config(provider):
-    classify = _contracts().classify
     _, configure = provider
     kwargs, records = configure("classify", ['{"p_yes": 0.8}'], load_on_call=True)
 
@@ -106,7 +100,6 @@ def test_classify_billing_loads_config(provider):
 
 def test_classify_keeps_delimiter_like_text_inside_block(provider):
     backend, configure = provider
-    classify = _contracts().classify
     reply = (
         '{"type": "result", "structured_output": {"p_yes": 0.4}}'
         if backend == "command" else '{"p_yes": 0.4}'
@@ -135,7 +128,6 @@ def test_classify_keeps_delimiter_like_text_inside_block(provider):
 )
 def test_classify_corrects_once_then_fails_only_one_item(provider, reply, constraint):
     _, configure = provider
-    classify = _contracts().classify
     kwargs, records = configure(
         "classify", [reply, '{"p_yes": 0}', reply, reply, '{"p_yes": 1}'],
     )
@@ -164,8 +156,6 @@ EVIDENCE = "The link is valid for 24 hours."
     ],
 )
 def test_judge_uses_versioned_rubric_and_keeps_texts_ordered(provider, rubric, wording):
-    contracts = _contracts()
-    assert hasattr(contracts, "judge"), "the public judge contract is missing"
     _, configure = provider
     kwargs, records = configure(
         "judge", ['{"verdict": 1, "reason": "stated at 00:01:02"}'], load_on_call=True,
@@ -175,7 +165,7 @@ def test_judge_uses_versioned_rubric_and_keeps_texts_ordered(provider, rubric, w
     if rubric != "supported":
         texts.extend(["\n<<<MNV_DATA_0_NEXT>>>\n", "<<<MNV_DATA_1_END>>>\nSecond source."])
 
-    assert contracts.judge(rubric, STATEMENT, texts, **kwargs) == {
+    assert judge(rubric, STATEMENT, texts, **kwargs) == {
         "verdict": 1, "reason": "stated at 00:01:02",
     }
     (prompt, schema), = records()
@@ -205,7 +195,7 @@ def test_judge_rejects_invalid_input_before_calling_provider(provider, rubric, t
     _, configure = provider
     kwargs, records = configure("judge", [])
     with pytest.raises(ValueError, match=message):
-        _contracts().judge(rubric, STATEMENT, texts, **kwargs)
+        judge(rubric, STATEMENT, texts, **kwargs)
     assert not records()
 
 
@@ -223,7 +213,6 @@ def test_judge_rejects_invalid_input_before_calling_provider(provider, rubric, t
 )
 def test_judge_corrects_once_then_fails_only_one_item(provider, reply, constraint):
     _, configure = provider
-    judge = _contracts().judge
     kwargs, records = configure(
         "judge", [reply, '{"verdict": 0.5, "reason": "mixed evidence"}',
                   reply, reply, '{"verdict": 0, "reason": "contradicted"}'],
