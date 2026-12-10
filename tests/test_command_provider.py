@@ -499,6 +499,24 @@ def test_command_concurrency_across_callers(tmp_path, monkeypatch, blocked_comma
     assert observed_timeouts == [600] * len(callers)
 
 
+def test_timed_out_invocation_preserves_other_active_slot(tmp_path, blocked_commands):
+    configure, call = blocked_commands
+    normal = configure(timeout_s=8, max_concurrency=2)
+    short = configure(timeout_s=1, max_concurrency=2)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        survivor = executor.submit(call, normal, "survivor")
+        try:
+            assert _await_started(tmp_path, 1, timeout=5)
+            with pytest.raises(ProviderError, match="^answer command: timed out$"):
+                call(short, "holder")
+            queued = executor.submit(call, normal, "next")
+            assert _await_started(tmp_path, 3, timeout=3)
+            assert not survivor.done()
+        finally:
+            (tmp_path / "release").touch()
+        assert survivor.result(timeout=3) == queued.result(timeout=3) == {"summary": "Released"}
+
+
 def test_command_slot_wait_is_bounded(tmp_path, blocked_commands):
     configure, call = blocked_commands
     holder = configure(timeout_s=8)
@@ -553,10 +571,11 @@ def test_cleanup_confirms_reaped_launcher_at_deadline(monkeypatch):
     monkeypatch.setattr(command_cleanup.psutil, "Process", Mock(return_value=root))
     monkeypatch.setattr(command_cleanup, "_windows_tree", Mock(return_value=True))
     monkeypatch.setattr(command_cleanup, "_kill_group", Mock())
+    monkeypatch.setattr(command_cleanup.psutil, "pids", Mock(return_value=[]))
     clock = Mock(side_effect=[0, 2, 2])
     monkeypatch.setattr(command_cleanup, "time", SimpleNamespace(monotonic=clock))
 
-    assert command_cleanup.stop_command(process)
+    assert command_cleanup.stop_command(process, "test-invocation")
     process.wait.assert_called_once_with(timeout=0)
 
 
@@ -585,6 +604,8 @@ print('{"summary": "ready"}')
 
 @pytest.mark.parametrize("mode", [
     "ordinary", "separate",
+    pytest.param("reparented-session", marks=pytest.mark.skipif(os.name != "posix",
+                                                                reason="POSIX sessions")),
     pytest.param("reparented-group", marks=pytest.mark.skipif(os.name != "posix",
                                                               reason="POSIX process groups")),
 ])
@@ -609,10 +630,13 @@ if sys.argv[-1] == "child":
     while not (directory / 'stop').exists() and time.monotonic() < deadline:
         time.sleep(0.01)
 elif sys.argv[-1] == 'intermediate':
-    subprocess.Popen([sys.executable, __file__, str(directory), 'child'])
+    subprocess.Popen([sys.executable, __file__, str(directory), 'child'],
+                     start_new_session=sys.argv[2] == 'reparented-session')
 elif 'first request' in sys.stdin.read():
-    if sys.argv[2] == 'reparented-group':
-        subprocess.run([sys.executable, __file__, str(directory), 'intermediate'], check=True)
+    if sys.argv[2].startswith('reparented-'):
+        subprocess.run([sys.executable, __file__, str(directory), sys.argv[2], 'intermediate'], check=True)
+        # Signal that the launcher has reaped the intermediary.
+        (directory / 'orphan.started').touch()
         time.sleep(10)
         sys.exit()
     separate = sys.argv[2] == 'separate'
@@ -640,7 +664,7 @@ else:
         first = executor.submit(chat_role_json, holder, "answer",
                                 [{"role": "user", "content": "first request"}], SCHEMA)
         try:
-            assert _await_started(tmp_path, 1, timeout=5)
+            assert _await_started(tmp_path, 2 if mode.startswith("reparented-") else 1, timeout=5)
             queued = executor.submit(chat_role_json, waiter, "answer", MESSAGES, SCHEMA)
             assert not wait([queued], timeout=0.1).done
             with pytest.raises(ProviderError, match="^answer command: timed out$"):
@@ -682,6 +706,7 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
         child.is_running.side_effect = command_cleanup.psutil.AccessDenied(child.pid)
     if failure == "transient":
         child.is_running.side_effect = [command_cleanup.psutil.AccessDenied(child.pid), False]
+    monkeypatch.setattr(command_cleanup.psutil, "pids", Mock(return_value=[]))
     launch = Mock(return_value=process)
     monkeypatch.setattr(subprocess, "Popen", launch)
     monkeypatch.setattr(subprocess, "run", run)

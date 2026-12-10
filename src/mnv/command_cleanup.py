@@ -8,6 +8,7 @@ from pathlib import Path
 
 import psutil
 
+INVOCATION_ENV = "MNV_COMMAND_INVOCATION_ID"
 _CLEANUP_TIMEOUT_S = 2.0
 _WINDOWS_TREE_TIMEOUT_S = 1.0
 
@@ -41,12 +42,24 @@ def _still_working(proc: psutil.Process) -> bool:
         return False
 
 
-def stop_command(process: subprocess.Popen) -> bool:
-    """Stop the launcher and workers identifiable at cleanup time.
+def _invocation_workers(invocation: str, deadline: float) -> list[psutil.Process]:
+    """Find surviving workers that retained this launch's environment marker."""
+    workers = []
+    for pid in psutil.pids():
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+        try:
+            proc = psutil.Process(pid)
+            if proc.environ().get(INVOCATION_ENV) == invocation and _still_working(proc):
+                workers.append(proc)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            # Uninspectable processes provide no evidence of membership.
+            continue
+    return workers
 
-    A separate-session worker reparented before discovery can no longer be
-    attributed to this launcher. Its termination cannot be confirmed here.
-    """
+
+def stop_command(process: subprocess.Popen, invocation: str) -> bool:
+    """Reap the launcher and stop its identifiable workers before slot reuse."""
     deadline = time.monotonic() + _CLEANUP_TIMEOUT_S
     confirmed = True
     descendants = []
@@ -82,7 +95,14 @@ def stop_command(process: subprocess.Popen) -> bool:
         while confirmed:
             try:
                 if not any(_still_working(child) for child in descendants):
-                    return True
+                    descendants = _invocation_workers(invocation, deadline)
+                    if not descendants:
+                        return True
+                    for child in descendants:
+                        try:
+                            child.kill()
+                        except psutil.NoSuchProcess:
+                            pass
             except (psutil.Error, OSError):
                 # A recorded worker may exit during inspection.
                 pass

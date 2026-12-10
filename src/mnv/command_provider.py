@@ -9,9 +9,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore, Lock
 from typing import Any
+from uuid import uuid4
 from weakref import WeakValueDictionary
 
-from mnv.command_cleanup import stop_command
+from mnv.command_cleanup import INVOCATION_ENV, stop_command
 from mnv.config import (
     RoleConfig,
     credential_values,
@@ -72,15 +73,17 @@ class CommandProvider:
             raise self.error("timed out waiting for a command slot")
         reusable = True
         try:
+            invocation = uuid4().hex
             process = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env={**os.environ, INVOCATION_ENV: invocation},
                 start_new_session=os.name == "posix",
             )
             try:
                 stdout, stderr = process.communicate(prompt, timeout=self._timeout)
             except BaseException:
                 reusable = False
-                reusable = stop_command(process)
+                reusable = stop_command(process, invocation)
                 raise
             finally:
                 # Windows communicate reader threads own the output pipes and close
