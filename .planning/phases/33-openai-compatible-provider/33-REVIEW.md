@@ -40,3 +40,11 @@ Reviewed the reply decoder, validator, role callback, return path and provider-i
 The offline transport recorded two requests when the probability check rejected `1.0000000000000001`. With an exclusive minimum of one, a single request returned that exact decimal. Both `1e309` and its plain integer encoding returned the expected integer after one request each. The transport uses HTTPX MockTransport under the repository's socket guard.
 
 All 36 structured-reply tests passed. No new findings in this correction. WR-01 through WR-03 are closed.
+
+## CFG-004 corrective round at 8cc5fbe
+
+Reviewed the parent-side reservation in `mcp_query_safety.py`, the semaphore registry in `providers.py`, and the public MCP regression and its offline fixture. The SQL path acquires the same role semaphore as the semantic search client before starting its embedding worker. The acquisition is bounded by the remaining query deadline. The exit stack holds the reservation until the worker has been reaped, including when an error interrupts the query.
+
+The focused regression passed. Both tools returned the expected transcript on one MCP server. The fake recorded four nonoverlapping request intervals across two processes, including two dimension probes. HTTPX MockTransport supplied every response with the fixture's socket guard active in both processes.
+
+No new findings. All previous findings remain resolved.
