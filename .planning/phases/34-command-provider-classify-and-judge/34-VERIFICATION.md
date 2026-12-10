@@ -1,11 +1,11 @@
 ---
 phase: 34-command-provider-classify-and-judge
-verified: 2026-12-10T20:29:08Z
+verified: 2026-12-10T21:04:07Z
 status: passed
-score: 10/10 named scenarios, 4/4 UTF-8 cases and 4/4 timeout cleanup cases verified
+score: 10/10 named scenarios and 4/4 UTF-8 cases verified
 re_verification:
   previous_status: passed
-  previous_score: 10/10 named scenarios and 4/4 UTF-8 repair checks verified
+  previous_score: 10/10 named scenarios, 4/4 UTF-8 cases and 4/4 timeout cleanup cases verified
   gaps_closed: []
   gaps_remaining: []
   regressions: []
@@ -19,6 +19,8 @@ covered_files: [
     ".planning/phases/34-command-provider-classify-and-judge/34-04-PLAN.md",
     ".planning/phases/34-command-provider-classify-and-judge/34-04-SUMMARY.md",
     "README.md",
+    "pyproject.toml",
+    "src/mnv/command_cleanup.py",
     "src/mnv/command_provider.py",
     "src/mnv/config.py",
     "src/mnv/provider_json.py",
@@ -27,9 +29,11 @@ covered_files: [
     "tests/test_cli_config.py",
     "tests/test_command_provider.py",
     "tests/test_config_docs.py",
-    "tests/test_role_contracts.py"
+    "tests/test_console_script.py",
+    "tests/test_role_contracts.py",
+    "uv.lock"
   ]
-covered_digest: "v4:sha256:af1ced3a3b621daf40e63e764c2de69db30b0a88934af9bcc1cdf99dd4c92d98"
+covered_digest: "v4:sha256:8583059372ffcd1b52a1b6faadcdd9efef60f1dea808ddb4dec3a74ed896331c"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
@@ -37,7 +41,7 @@ human_verification: []
 
 # Phase 34 verification
 
-Re-verified review commit `4b5b7e3`, including UTF-8 repair `4904297` and timeout cleanup changes `fc5cb51` and `c41f1b0`. The acceptance table covers all three roadmap criteria. [Group 3 checklist](../../../openspec/changes/add-providers-and-readers/tasks.md) · [Provider scenarios](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md)
+Re-verified review commit `cb8f0b2` with timeout cleanup implementation `a5610bd` and the UTF-8 repair. The acceptance table covers all three roadmap criteria. [Group 3 checklist](../../../openspec/changes/add-providers-and-readers/tasks.md) · [Provider scenarios](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md)
 
 ## UTF-8 repair
 
@@ -50,13 +54,13 @@ The offline fake command ran through the configured `answer` role and recorded i
 | stdout | Invalid UTF-8 | Two invocations raised an item-level provider error. The third invocation contained only the next item's prompt and returned valid JSON. |
 | Designated file | Invalid UTF-8 | The second invalid file exhausted the single correction. A third invocation with the next item's fresh prompt succeeded. |
 
-The focused run selected `test_command_corrects_invalid_utf8`, `test_timeout_stops_launcher_work_before_queued_command` and `test_windows_cleanup_falls_back_to_launcher_kill` from `tests/test_command_provider.py`. All eight cases passed in 2.29 s.
+The focused run `uv run --offline pytest -q tests/test_command_provider.py -k 'invalid_utf8 or failure_reports_safe_stderr_tail or timeout'` passed all 19 selected cases in 16.80 s.
 
 ## Timeout cleanup
 
-The POSIX test ran a launcher whose child held an exclusive SQLite lock. A second request queued on the same role's single slot. The first request raised `answer command: timed out`, and the queued request acquired the lock with zero database wait. This checks that the child stopped working before the second command used the slot.
+The POSIX test ran a launcher whose worker held an exclusive SQLite lock. The first request raised `answer command: timed out`, and the queued request on the same single slot acquired the lock with zero database wait. This passed for an inherited group, a separate session and a reparented worker still in the launcher's group. A separate test confirmed that an unrelated orphan session survived cleanup and the next request acquired the slot.
 
-Three simulated Windows failures covered a missing system directory setting, a missing cleanup executable and a cleanup utility timeout. Each preserved the original timeout and attempted one direct launcher kill. On Windows, descendant termination depends on successful tree cleanup by the operating system utility.
+Nine simulated Windows cases checked direct launcher termination, bounded waits and preservation of the original timeout. Confirmed cleanup and recovery from a transient inspection error allowed the next request to run. Unconfirmed cleanup kept the slot unavailable.
 
 ## Acceptance evidence
 
@@ -77,11 +81,11 @@ Three simulated Windows failures covered a missing system directory setting, a m
 
 | Current checkout command | Result |
 | --- | --- |
-| `uv run --offline --frozen pytest -q` | 1,083 passed, 4 model cases deselected (95.74 s). |
-| `uv run --offline --frozen pytest -q -m model` | 4 cached-model cases passed, 1,083 deselected (2.40 s). |
-| `uv run --offline --frozen ruff check .` | All checks passed. |
+| `uv run --offline pytest -q` | 1,092 passed, 4 model cases deselected (116.55 s). |
+| `uv run --offline pytest -q -m model` | 4 cached-model cases passed, 1,092 deselected (3.03 s). |
+| `uv run --offline ruff check .` | All checks passed. |
 
-The original verification at `6502902` ran 182 provider, contract, configuration and documentation cases. The current full-suite run includes those same tests. They exercise the production configuration loader, prompt construction and validation using local Python subprocesses and an in-memory HTTP transport.
+The provider, contract, configuration and documentation tests exercise the production configuration loader, prompt construction and validation using local Python subprocesses and an in-memory HTTP transport. The additional single-test run `uv run --offline pytest -q tests/test_command_provider.py::test_unrelated_orphan_session_does_not_consume_slot` passed in 2.09 s.
 
 | Plans | Additional evidence |
 | --- | --- |
@@ -98,4 +102,4 @@ No CONTEXT.md - nothing to check.
 
 ## Advisory
 
-The host ran the subprocess tests on macOS. Windows fallback coverage used subprocess doubles. A native Windows process tree was outside this run's evidence.
+The host ran the subprocess tests on macOS. Windows coverage used subprocess doubles. A worker that starts a separate session and is reparented before inspection can escape discovery, as documented in `command_cleanup.stop_command`. Neither limitation affected the UTF-8 or exit-code checks.
