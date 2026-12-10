@@ -213,3 +213,18 @@ def test_config_check_secret_sinks(
         assert result.returncode == 0, result.stderr
         assert result.stderr == ""
         assert role_line in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("scalar", ["!!int ''", "!!float ''", "!!timestamp invalid"])
+@pytest.mark.parametrize("source", ["file", "environment"])
+def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
+    if source == "file":
+        (tmp_path / "mnv.yaml").write_text(f"models: {{answer: {{timeout_s: {scalar}}}}}")
+        result = _check(tmp_path, env={})
+        context = "configuration YAML"
+    else:
+        result = _check(tmp_path, env={"MNV_MODELS__ANSWER__TIMEOUT_S": scalar})
+        context = "YAML scalar for models.answer.timeout_s"
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [f"mnv: error: invalid {context}"]

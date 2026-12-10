@@ -152,7 +152,7 @@ class Config:
 def _parse_yaml(text: str, context: str) -> Any:
     try:
         return yaml.load(text, Loader=_ConfigLoader)
-    except (yaml.YAMLError, ValueError, KeyError, OverflowError, RecursionError) as exc:
+    except (yaml.YAMLError, ValueError, LookupError, AttributeError, OverflowError, RecursionError) as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         raise ConfigError(f"invalid {context}{location}") from None
