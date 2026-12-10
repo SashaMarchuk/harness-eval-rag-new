@@ -86,6 +86,6 @@ All five changed files and this summary exist. All four task commits are ancesto
 
 ## Corrective execution on PR #84
 
-The separate-session SQLite regression reproduced the validator's macOS result before the fix. With the fix, the queued request acquires the lock for both launcher variants on macOS and Linux. A separate orphan regression verifies that a fresh provider instance times out waiting for the slot if ancestry is lost and work may still be running.
+Timeout cleanup signals the launcher's private POSIX process group and checks the identities of descendants found under the launcher, including workers that started a separate session. Windows uses taskkill and the same bounded checks on recorded workers. A cleanup failure holds the affected slot. A worker that left the group and was reparented before discovery can fall outside this scope.
 
-Cleanup uses psutil to identify descendants across sessions. If termination fails or the process table cannot rule out surviving work within the cleanup deadline, the affected permit stays occupied for the provider process lifetime. Unrelated activity with ambiguous ancestry can also cause this conservative result. Windows tests simulate taskkill, launcher waits, surviving descendants and creator lookup. Native Windows execution remains unverified.
+The SQLite regression checks the lock through a queued provider request. A separate regression starts an unrelated session after the launcher and confirms that the queued request succeeds while that session remains alive.

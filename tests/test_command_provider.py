@@ -541,8 +541,12 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     assert len(fake.requests) == 1
 
 
-@pytest.mark.parametrize("separate_session", [False, True])
-def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network, separate_session):
+@pytest.mark.parametrize("mode", [
+    "ordinary", "separate",
+    pytest.param("reparented-group", marks=pytest.mark.skipif(os.name != "posix",
+                                                              reason="POSIX process groups")),
+])
+def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network, mode):
     script = tmp_path / "launcher.py"
     script.write_text(
         """
@@ -562,7 +566,13 @@ if sys.argv[-1] == "child":
     deadline = time.monotonic() + 10
     while not (directory / 'stop').exists() and time.monotonic() < deadline:
         time.sleep(0.01)
+elif sys.argv[-1] == 'intermediate':
+    subprocess.Popen([sys.executable, __file__, str(directory), 'child'])
 elif 'first request' in sys.stdin.read():
+    if sys.argv[2] == 'reparented-group':
+        subprocess.run([sys.executable, __file__, str(directory), 'intermediate'], check=True)
+        time.sleep(10)
+        sys.exit()
     separate = sys.argv[2] == 'separate'
     options = {'start_new_session': separate} if sys.platform != 'win32' else {
         'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP if separate else 0,
@@ -580,7 +590,7 @@ else:
         encoding="utf-8",
     )
     options = {"type": "command", "argv": [sys.executable, str(script), str(tmp_path),
-                                           "separate" if separate_session else "ordinary"],
+                                           mode],
                "max_concurrency": 1}
     holder = _load_models(tmp_path, answer={**options, "timeout_s": 2})
     waiter = _load_models(tmp_path, answer={**options, "timeout_s": 8})
@@ -626,10 +636,10 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
     child.is_running.return_value = failure == "live_child"
     root.children.return_value = [child]
     monkeypatch.setattr(command_cleanup.psutil, "Process", Mock(return_value=root))
-    inspect = Mock(return_value=failure == "unconfirmed")
+    if failure == "unconfirmed":
+        child.is_running.side_effect = command_cleanup.psutil.AccessDenied(child.pid)
     if failure == "transient":
-        inspect.side_effect = [command_cleanup.psutil.NoSuchProcess(321), False]
-    monkeypatch.setattr(command_cleanup, "_unaccounted_work", inspect)
+        child.is_running.side_effect = [command_cleanup.psutil.AccessDenied(child.pid), False]
     launch = Mock(return_value=process)
     monkeypatch.setattr(subprocess, "Popen", launch)
     monkeypatch.setattr(subprocess, "run", run)
@@ -660,58 +670,46 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
         launch.assert_called_once()
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX orphan session")
-def test_orphaned_session_keeps_timed_out_slot(tmp_path, offline_network):
-    # The intermediate process exits before cleanup can enumerate its child.
-    script = tmp_path / "orphan.py"
-    script.write_text(
-        """
-import subprocess
-import sys
-import time
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
+def test_unrelated_orphan_session_does_not_consume_slot(tmp_path, offline_network):
+    import psutil
+
+    # Create the unrelated session *after* the command starts, then let its parent exit.
+    unrelated = [
+        sys.executable, "-c",
+        ("import sys, time; from pathlib import Path; "
+        "Path(sys.argv[1]).touch(); time.sleep(30)"), str(tmp_path / "unrelated.started"),
+    ]
+    command = """
+import json, sys, time
 from pathlib import Path
-
-directory = Path(sys.argv[1])
-if sys.argv[-1] == 'child':
-    deadline = time.monotonic() + 12
-    while not (directory / 'stop').exists() and time.monotonic() < deadline:
-        time.sleep(0.02)
-elif sys.argv[-1] == 'intermediate':
-    subprocess.Popen([sys.executable, __file__, str(directory), 'child'], start_new_session=True)
-else:
-    with (directory / 'launches').open('a') as marker:
-        print('started', file=marker)
-    subprocess.run([sys.executable, __file__, str(directory), 'intermediate'], check=True)
-    time.sleep(10)
-""", encoding="utf-8")
-    config = _load_models(tmp_path, answer={
-        "type": "command", "argv": [sys.executable, str(script), str(tmp_path)], "timeout_s": 1,
-    })
-    start = time.monotonic()
-    try:
-        with pytest.raises(ProviderError, match="^answer command: timed out$"):
-            chat_role_json(config, "answer", MESSAGES, SCHEMA)
-        with pytest.raises(ProviderError, match="timed out waiting for a command slot"):
-            chat_role_json(config, "answer", MESSAGES, SCHEMA)
-        assert (tmp_path / "launches").read_text().splitlines() == ["started"]
-        assert time.monotonic() - start < 6
-    finally:
-        (tmp_path / "stop").touch()
-
-
-@pytest.mark.parametrize("orphan", [True, False])
-def test_windows_checks_creator_of_surviving_process(monkeypatch, orphan):
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    from mnv import command_cleanup
-
-    older = Mock()
-    older.create_time.return_value = 1
-    worker = Mock()
-    worker.create_time.return_value = 3
-    worker.parent.return_value = None if orphan else older
-    monkeypatch.setattr(command_cleanup, "os", SimpleNamespace(name="nt"))
-    monkeypatch.setattr(command_cleanup.psutil, "pids", lambda: [100])
-    monkeypatch.setattr(command_cleanup.psutil, "Process", lambda pid: worker)
-    assert command_cleanup._unaccounted_work(started=2, deadline=time.monotonic() + 1) is orphan
+if 'holder' in sys.stdin.read():
+    Path(sys.argv[1]).touch()
+    time.sleep(30)
+print(json.dumps({'summary': 'released'}))
+"""
+    options = {"type": "command", "argv": [
+        sys.executable, "-c", command, str(tmp_path / "holder.started"),
+    ]}
+    holder = _load_models(tmp_path, answer={**options, "timeout_s": 2})
+    waiter = _load_models(tmp_path, answer={**options, "timeout_s": 6})
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(chat_role_json, holder, "answer",
+                                [{"role": "user", "content": "holder"}], SCHEMA)
+        assert _await_started(tmp_path, 1, timeout=5)
+        pid = subprocess.check_output([
+            sys.executable, "-c",
+            ("import subprocess, sys; print(subprocess.Popen(sys.argv[1:], "
+            "start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid)"),
+            *unrelated,
+        ], timeout=3)
+        worker = psutil.Process(int(pid))
+        try:
+            assert _await_started(tmp_path, 2, timeout=2)
+            queued = executor.submit(chat_role_json, waiter, "answer", MESSAGES, SCHEMA)
+            with pytest.raises(ProviderError, match="^answer command: timed out$"):
+                first.result(timeout=5)
+            assert queued.result(timeout=5) == {"summary": "released"}
+            assert worker.is_running() and worker.status() != psutil.STATUS_ZOMBIE
+        finally:
+            worker.kill()
