@@ -1,6 +1,8 @@
 import json
+import os
 import sys
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
@@ -258,6 +260,113 @@ def test_command_launch_failure_bypasses_correction(tmp_path, monkeypatch):
         chat_role_json(config, "answer", MESSAGES, SCHEMA)
     assert "private executable name" not in str(failure.value)
     assert len(calls) == 1
+
+
+def test_command_failure_reports_safe_stderr_tail(tmp_path, monkeypatch, caplog, offline_network):
+    credential_parts = ("synthetic-key-head", "synthetic-key-tail")
+    monkeypatch.setenv("TEST_ANSWER_KEY", "\n".join(credential_parts))
+    script = tmp_path / "command.py"
+    script.write_text(
+        """
+import os
+import sys
+from pathlib import Path
+
+marker = Path(sys.argv[1])
+if marker.exists():
+    print('{"summary": "Recovered"}')
+else:
+    marker.touch()
+    print('private stdout')
+    print('old stderr', file=sys.stderr)
+    print(os.environ['TEST_ANSWER_KEY'], file=sys.stderr)
+    for i in range(18):
+        print(f'diagnostic {i}', file=sys.stderr)
+    print('boom', file=sys.stderr)
+    sys.exit(3)
+""",
+        encoding="utf-8",
+    )
+    config = _load_models(
+        tmp_path,
+        summarize={"type": "command", "argv": [sys.executable, str(script), "first-attempt"]},
+        answer={
+            "type": "openai", "base_url": "http://model.example.test/v1", "model": "chat",
+            "api_key_env": "TEST_ANSWER_KEY",
+        },
+    )
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(ProviderError) as failure:
+        chat_role_json(config, "summarize", MESSAGES, SCHEMA)
+
+    header, *tail = str(failure.value).splitlines()
+    assert "exited with code 3" in header
+    assert tail[-19:] == [*(f"diagnostic {i}" for i in range(18)), "boom"]
+    assert len(tail) <= 20
+    for value in (*credential_parts, "private stdout", "old stderr", "first-attempt",
+                  *(message["content"] for message in MESSAGES)):
+        assert value not in str(failure.value)
+        assert value not in caplog.text
+    assert chat_role_json(config, "summarize", MESSAGES, SCHEMA) == {"summary": "Recovered"}
+
+
+@pytest.mark.parametrize(("action", "diagnostic"), [
+    ("timeout", "timed out"),
+    ("absent", "could not execute command or read its output"),
+    ("directory", "could not execute command or read its output"),
+    ("invalid-utf8", "must be UTF-8"),
+])
+def test_command_output_failure_cleanup(tmp_path, offline_network, action, diagnostic):
+    script = tmp_path / "command.py"
+    attempts = tmp_path / "attempts.txt"
+    pid_file = tmp_path / "pid.txt"
+    script.write_text(
+        """
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+action, attempts, pid_file, schema, output = sys.argv[1:]
+attempts, schema, output = map(Path, (attempts, schema, output))
+assert schema.is_file()
+previous = attempts.exists()
+with attempts.open('a', encoding='utf-8') as handle:
+    print(output.parent, file=handle)
+print('{"summary": "Wrong source"}')
+if previous:
+    output.write_text(json.dumps({'summary': 'Recovered'}), encoding='utf-8')
+elif action == 'timeout':
+    output.write_text('{}', encoding='utf-8')
+    Path(pid_file).write_text(str(os.getpid()), encoding='utf-8')
+    time.sleep(60)
+elif action == 'directory':
+    output.mkdir()
+elif action == 'invalid-utf8':
+    output.write_bytes(bytes([255]))
+""",
+        encoding="utf-8",
+    )
+    config = _load_models(tmp_path, answer={
+        "type": "command", "timeout_s": 1,
+        "argv": [sys.executable, str(script), action, str(attempts), str(pid_file),
+                 "{schema_file}", "{out_file}"],
+    })
+
+    with pytest.raises(ProviderError, match=diagnostic):
+        chat_role_json(config, "answer", MESSAGES, SCHEMA)
+    first, = map(Path, attempts.read_text(encoding="utf-8").splitlines())
+    assert not first.exists()
+    if action == "timeout":
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
+
+    assert chat_role_json(config, "answer", MESSAGES, SCHEMA) == {"summary": "Recovered"}
+    first, second = map(Path, attempts.read_text(encoding="utf-8").splitlines())
+    assert first != second
+    assert not second.exists()
 
 
 def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
