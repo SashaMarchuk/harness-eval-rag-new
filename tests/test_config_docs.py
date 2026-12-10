@@ -1,9 +1,15 @@
+from functools import partial
 from pathlib import Path
 
+import httpx
 import yaml
 
+from mnv import openai_embeddings
 from mnv.config import ROLE_DEFAULTS, _providers, load_config, provider_fields
 from mnv.embeddings import MODEL_ID, REVISION
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.provider_json import chat_json
+from mnv.providers import OpenAIProvider
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,3 +77,82 @@ def test_openspec_context_covers_offline_models():
         "read cached weights only",
     ):
         assert guidance in context
+
+
+def _load_readme_example(title, directory, environ):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.partition(f"\n### {title}\n")[2].split("\n##", 1)[0]
+    block, end, _ = section.partition("\n```yaml\n")[2].partition("\n```")
+    assert block and end, f"README needs a fenced YAML example for {title}"
+    path = directory / "mnv.yaml"
+    path.write_text(block + "\n", encoding="utf-8")
+    config = load_config(path, environ=environ)
+    config.validate_complete()
+    assert config.missing_environment(environ) == []
+    return config
+
+
+def _exercise_provider_example(
+    config, openai_transport, monkeypatch, *, base_url, chat_model, embed_model, authorization,
+    format_type,
+):
+    text = "Команда погодила наступні кроки."
+    messages = [{"role": "user", "content": f"Summarize: {text}"}]
+    schema = {
+        "type": "object",
+        "properties": {"summary": {"type": "string"}},
+        "required": ["summary"],
+        "additionalProperties": False,
+    }
+    vector = {"data": [{"index": 0, "embedding": [3.0, 4.0]}]}
+    replies = iter((
+        {"choices": [{"message": {"content": text}}]},
+        {"choices": [{"message": {"content": '{"summary":"Done"}'}}]},
+        vector,
+        vector,
+    ))
+
+    def respond(request):
+        assert str(request.url) in {f"{base_url}/chat/completions", f"{base_url}/embeddings"}
+        authorization_matches = request.headers.get("Authorization") == authorization
+        assert authorization_matches, "unexpected Authorization header"
+        return httpx.Response(200, json=next(replies))
+
+    fake = openai_transport(respond, respond, respond, respond)
+    provider = partial(OpenAIProvider, transport=fake.transport)
+    monkeypatch.setattr(openai_embeddings, "OpenAIProvider", provider)
+    with provider("summarize", config.models["summarize"]) as chat:
+        assert chat.chat(messages) == text
+        assert chat_json(chat, messages, schema) == {"summary": "Done"}
+    embedder = OpenAIEmbedder(config.models["embed"])
+    try:
+        assert embedder.embed([text]).shape == (1, 2)
+    finally:
+        embedder.close()
+
+    plain, structured, probe, embedding = fake.requests
+    assert [call["path"] for call in fake.requests] == [
+        "/v1/chat/completions", "/v1/chat/completions", "/v1/embeddings", "/v1/embeddings",
+    ]
+    assert [call["body"]["model"] for call in fake.requests] == [
+        chat_model, chat_model, embed_model, embed_model,
+    ]
+    assert plain["body"]["messages"] == messages
+    assert "response_format" not in plain["body"]
+    if format_type is None:
+        assert "response_format" not in structured["body"]
+        assert "matching this schema" in structured["body"]["messages"][-1]["content"]
+    else:
+        assert structured["body"]["response_format"]["type"] == format_type
+    assert probe["body"]["input"] == ["dimension probe"]
+    assert embedding["body"]["input"] == [text]
+    assert embedding["body"]["encoding_format"] == "float"
+
+
+def test_local_ollama_readme_example(tmp_path, openai_transport, monkeypatch):
+    config = _load_readme_example("Local Ollama", tmp_path, environ={})
+    _exercise_provider_example(
+        config, openai_transport, monkeypatch,
+        base_url="http://127.0.0.1:11434/v1", chat_model="qwen2.5:3b", embed_model="bge-m3",
+        authorization=None, format_type=None,
+    )
