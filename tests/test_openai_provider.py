@@ -1,4 +1,3 @@
-import importlib.util
 import inspect
 import socket
 import subprocess
@@ -9,6 +8,7 @@ import pytest
 import yaml
 
 from mnv.config import load_config
+from mnv.providers import OpenAIProvider, ProviderError
 
 MESSAGES = [{"role": "user", "content": "Summarize the meeting."}]
 
@@ -29,10 +29,6 @@ def _reply(content="Done"):
 def test_chat_uses_configured_path_model_and_optional_auth(
     tmp_path, openai_transport, monkeypatch, hosted
 ):
-    # Keep the RED test collectable before any provider module exists.
-    assert importlib.util.find_spec("mnv.providers"), "configured chat has no HTTP provider"
-    from mnv.providers import OpenAIProvider
-
     if hosted:
         role = _configured_role(
             tmp_path,
@@ -63,6 +59,32 @@ def test_chat_uses_configured_path_model_and_optional_auth(
     assert request["method"] == "POST"
     assert request["body"] == {"model": expected_model, "messages": MESSAGES}
     assert request["authorized"] is hosted
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("base_url", "relative"), ("base_url", "https://user:password@server.test"), ("model", "")],
+)
+def test_chat_rejects_bad_configuration_before_http(openai_transport, field, value):
+    from mnv.config import RoleConfig
+
+    role = RoleConfig("openai", {"base_url": "https://server.test/v1", "model": "test"})
+    role.options[field] = value
+    fake = openai_transport()
+    with pytest.raises(ProviderError, match=f"invalid {field}"):
+        OpenAIProvider("summarize", role, transport=fake.transport)
+    assert fake.requests == []
+
+
+def test_chat_context_closes_transport(tmp_path, openai_transport, monkeypatch):
+    fake = openai_transport(_reply())
+    closed = []
+    monkeypatch.setattr(fake.transport, "close", lambda: closed.append(True))
+    with OpenAIProvider(
+        "summarize", _configured_role(tmp_path), transport=fake.transport
+    ) as provider:
+        assert provider.chat(MESSAGES) == "Done"
+    assert closed == [True]
 
 
 def _probe_blocked_network():

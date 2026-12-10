@@ -11,7 +11,6 @@ from threading import Lock
 import httpx
 import pytest
 
-
 _network_blocked = False
 
 
