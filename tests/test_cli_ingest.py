@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 from mnv.cli import main
@@ -361,6 +362,79 @@ def test_configured_ingest_selection(tmp_path, monkeypatch, configured, environm
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert "sample#u0001" in result.stdout
+
+
+@pytest.mark.parametrize(("environment", "option", "credential", "remote"), [
+    (None, None, False, True),
+    ("openai", None, False, True),
+    ("hash", "openai", False, True),
+    ("synthetic-ingest-key", None, True, True),
+    ("hash", None, False, False),
+    ("openai", "hash", False, False),
+])
+def test_ingest_configured_openai_store(
+    tmp_path, monkeypatch, capsys, openai_transport, environment, option, credential, remote
+):
+    monkeypatch.delenv("MNV_EMBEDDER")
+    if environment is not None:
+        monkeypatch.setenv("MNV_EMBEDDER", environment)
+    source = tmp_path / "sample.txt"
+    source.write_text("# Recap\n[00:00:01] Ada: Billing fixed tickets\n", encoding="utf-8")
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: synthetic:small\n"
+        "    document_prefix: 'doc: '\n    max_input_chars: 24\n"
+        + ("    api_key_env: MNV_EMBEDDER\n" if credential else ""),
+        encoding="utf-8",
+    )
+
+    def response():
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0, 3, 4]}]})
+
+    fake = openai_transport(*(response() for _ in range(4 if remote else 0)))
+    client = httpx.Client
+
+    def mock_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", mock_client)
+    store_dir = tmp_path / "index"
+    args = ["--config", str(config), "ingest", str(source), "--store", str(store_dir)]
+    if option is not None:
+        args.extend(["--embedder", option])
+
+    assert main(args) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert "synthetic-ingest-key" not in captured.out
+    expected_output = ["sample: 1 utterances, 1 segments"]
+    if remote:
+        expected_output.append("truncated inputs: 3")
+    assert captured.out.splitlines() == [*expected_output, f"saved: {store_dir / 'layers.duckdb'}"]
+
+    expected_width = 3 if remote else 256
+    expected_name = "openai:synthetic:small:3" if remote else HashEmbedder.name
+    with duckdb.connect(str(store_dir / "layers.duckdb"), read_only=True) as conn:
+        assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
+            "embedder": expected_name, "dimension": str(expected_width), "format_version": "1",
+        }
+        for table in ("utterances", "segments", "meetings"):
+            (width, vector) = conn.execute(f"SELECT typeof(embedding), embedding FROM {table}").fetchone()
+            assert width == f"FLOAT[{expected_width}]"
+            if remote:
+                assert vector == pytest.approx((0, 0.6, 0.8))
+
+    if remote:
+        assert [request["body"]["input"] for request in fake.requests] == [
+            ["dimension probe"], ["doc: Billing fixed"], ["doc: Billing fixed"], ["doc: Recap. Billing"],
+        ]
+        assert all(request["path"] == "/v1/embeddings" for request in fake.requests)
+        assert all(request["body"]["model"] == "synthetic:small" for request in fake.requests)
+        assert all(request["authorized"] is credential for request in fake.requests)
+    else:
+        assert fake.requests == []
 
 
 @pytest.mark.parametrize("models", ["{embed: off}", "{}"], ids=["off", "omitted"])

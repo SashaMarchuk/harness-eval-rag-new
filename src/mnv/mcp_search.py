@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from mnv.config import RoleConfig
 from mnv.search import format_time
 from mnv.semantic import semantic_search
 
@@ -14,6 +15,7 @@ def search_payload(
     meeting_id: str | None = None,
     *,
     guarded: bool = False,
+    role: RoleConfig | None = None,
 ) -> dict[str, list[dict[str, object]]]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError("invalid: query must not be blank")
@@ -23,7 +25,7 @@ def search_payload(
         raise ValueError("invalid: limit must be a whole number from 1 to 20")
 
     results = []
-    for hit in semantic_search(store_dir, query, layer, limit, meeting_id, guarded=guarded):
+    for hit in semantic_search(store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role):
         item = {
             "id": hit.item_id,
             "layer": hit.layer,

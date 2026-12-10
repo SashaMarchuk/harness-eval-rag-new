@@ -11,6 +11,7 @@ import numpy as np
 
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.ingest import Transcript
+from mnv.openai_embeddings import OpenAIEmbedder
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,8 @@ def _boundaries(scores: np.ndarray) -> list[int]:
 
 
 def build_layers(
-    meeting_id: str, transcript: Transcript, embedder: HashEmbedder | Model2VecEmbedder
+    meeting_id: str, transcript: Transcript,
+    embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> tuple[list[UtteranceItem], list[SegmentItem]]:
     """Return chronological records, keeping utterance positions in source order."""
     kept = (u for u in transcript.utterances if u.text.strip())
@@ -154,7 +156,8 @@ def _extractive_summary(items: list[UtteranceItem]) -> str:
 
 
 def build_meeting_layers(
-    meeting_id: str, transcript: Transcript, embedder: HashEmbedder | Model2VecEmbedder
+    meeting_id: str, transcript: Transcript,
+    embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> tuple[list[UtteranceItem], list[SegmentItem], MeetingItem]:
     """Build all three linked layers for a single transcript."""
     items, segments = build_layers(meeting_id, transcript, embedder)

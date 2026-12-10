@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import duckdb
+import httpx
 import pytest
 
 from mnv.cli import main
@@ -42,6 +43,86 @@ def test_eval_console_with_file_override(tmp_path):
     assert result.stdout == ALL_HITS, result.stderr
     assert result.returncode == 0
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize("case", ["success", "metadata", "provider"])
+def test_remote_eval_reuses_checked_query_backend(
+    tmp_path, monkeypatch, capsys, openai_transport, case,
+):
+    data = tmp_path / "data"
+    data.mkdir()
+    for topic in ("billing", "status"):
+        (data / f"{topic}.txt").write_text(f"[00:00:01] Ada: a {topic} update\n", encoding="utf-8")
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    query_prefix: 'query: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    questions = tmp_path / "questions.json"
+    questions.write_text(json.dumps([
+        {"question": f"{topic} details {number}", "meeting_id": expected,
+         "utterance_id": f"{expected}#u0001"}
+        for number, (topic, expected) in enumerate([
+            ("billing", "billing"), ("status", "status"), ("status", "billing"),
+        ], 1)
+    ]), encoding="utf-8")
+
+    def respond(request):
+        inputs = json.loads(request.content)["input"]
+        return httpx.Response(200, json={"data": [
+            {"index": index, "embedding": [1, 0, 0] if "billing" in text else [0, 1, 0]}
+            for index, text in enumerate(inputs)
+        ]})
+
+    responses = [respond] * 7
+    if case == "success":
+        responses += [respond] * 4
+    elif case == "provider":
+        responses += [respond, respond, httpx.Response(401, content="upstream details to omit")]
+    fake = openai_transport(*responses)
+    client = httpx.Client
+    closed = []
+    monkeypatch.setattr(fake.transport, "close", lambda: closed.append(True))
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    store = tmp_path / "index"
+    config_args = ["--config", str(config)]
+    assert main([*config_args, "ingest", str(data), "--store", str(store), "--embedder", "openai"]) == 0
+    capsys.readouterr()
+    assert closed == [True]
+    if case == "metadata":
+        with duckdb.connect(str(store / STORE_FILE)) as conn:
+            conn.execute("UPDATE store_info SET value = '4' WHERE key = 'dimension'")
+
+    result = main([*config_args, "eval", "--file", str(questions), "--store", str(store)])
+    captured = capsys.readouterr()
+    expected_inputs = [
+        ["dimension probe"], ["query: billing details 1"],
+        ["query: status details 2"], ["query: status details 3"],
+    ]
+    if case == "success":
+        assert result == 0, captured.err
+        assert captured.err == ""
+        assert captured.out == "utterance_hit@5: 1.00\nsegment_hit@3: 1.00\nmeeting_hit@1: 0.67\n"
+    else:
+        assert result == 1
+        assert captured.out == ""
+        (diagnostic,) = captured.err.splitlines()
+        assert diagnostic.startswith("mnv: error:")
+        if case == "metadata":
+            assert "inconsistent dimension metadata" in diagnostic
+            expected_inputs = []
+        else:
+            assert diagnostic == "mnv: error: embed embeddings: HTTP 401"
+            expected_inputs = expected_inputs[:3]
+    assert [request["body"]["input"] for request in fake.requests[7:]] == expected_inputs
+    assert len(closed) == (2 if expected_inputs else 1)
 
 
 def test_eval_console_defaults_and_store_override(tmp_path):
@@ -150,7 +231,7 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
     }
 
     backend = Mock()
-    backend.embed.side_effect = lambda texts: texts
+    backend.embed_query.side_effect = lambda question: question
     loader = Mock(return_value=backend)
 
     def search(conn, question, layer, limit):
@@ -165,7 +246,7 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
     monkeypatch.setattr(retrieval_eval, "rank_vector", search)
     assert retrieval_eval.evaluate(questions, tmp_path) == (2 / 4, 1 / 4, 3 / 4)
     loader.assert_called_once_with("hash", quiet=True)
-    assert [call.args[0] for call in backend.embed.call_args_list] == [[q] for q in rankings]
+    assert [call.args[0] for call in backend.embed_query.call_args_list] == list(rankings)
 
 
 @pytest.mark.parametrize(

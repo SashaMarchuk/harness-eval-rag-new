@@ -1,5 +1,6 @@
 """Factory for the local meeting retrieval MCP server."""
 
+import os
 from asyncio import timeout, to_thread
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import PlainValidator, StrictInt, TypeAdapter
 
 from mnv import mcp_query_safety as safety
+from mnv.config import Config, credential_values, redact_diagnostic
 from mnv.mcp_fetch import fetch_payload
 from mnv.mcp_query import format_cell, schema_catalogue
 from mnv.mcp_search import search_payload
@@ -29,10 +31,17 @@ _MeetingId = Annotated[
 ]
 
 
-def create_server(store_dir: Path) -> MCPServer:
+def create_server(store_dir: Path, *, config: Config | None = None) -> MCPServer:
     """Create the server for a store directory before starting its transport."""
     server = MCPServer("mnv")
     read_only = ToolAnnotations(read_only_hint=True)
+    role = config.models["embed"] if config is not None else None
+
+    def redact(message: str) -> str:
+        if config is None:
+            return message
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
+        return redact_diagnostic(message, secrets)
 
     @server.tool(annotations=read_only)
     def describe_schema() -> dict[str, object]:
@@ -66,12 +75,13 @@ def create_server(store_dir: Path) -> MCPServer:
         try:
             async with timeout(seconds):
                 return await to_thread(
-                    safety.execute_query, store_dir, sql, format_cell=format_cell, deadline=deadline
+                    safety.execute_query, store_dir, sql,
+                    format_cell=format_cell, deadline=deadline, role=role,
                 )
         except TimeoutError as exc:
             raise ToolError(f"timeout: query exceeded {seconds} seconds") from exc
         except safety.QueryError as exc:
-            raise ToolError(str(exc)[:_QUERY_ERROR_BUDGET]) from exc
+            raise ToolError(redact(str(exc))[:_QUERY_ERROR_BUDGET]) from None
 
     @server.tool(
         annotations=read_only,
@@ -81,11 +91,11 @@ def create_server(store_dir: Path) -> MCPServer:
         query: str, layer: str = "all", limit: StrictInt = 5, meeting_id: _MeetingId = None
     ) -> dict[str, list[dict[str, object]]]:
         try:
-            return search_payload(store_dir, query, layer, limit, meeting_id, guarded=True)
+            return search_payload(store_dir, query, layer, limit, meeting_id, guarded=True, role=role)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         except (StoreError, duckdb.Error) as exc:
-            raise ToolError(f"error: {exc}") from exc
+            raise ToolError(f"error: {redact(str(exc))}") from None
 
     @server.tool(
         annotations=read_only,

@@ -2,34 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 32
-current_phase_name: Configuration and roles
-status: Phase 32 repair complete, awaiting independent validation
-stopped_at: Phase 32 validator findings repaired
-last_updated: "2026-12-10T14:15:21Z"
+current_phase: 33
+current_phase_name: OpenAI-compatible provider
+status: Phase 33 verified, ready for pull request
+stopped_at: Completed phase 33 review, verification and UI check
+last_updated: "2026-12-10T18:38:02Z"
 last_activity: 2026-12-10
-last_activity_desc: Completed Phase 32 plan 32-10 for ticket #73.
-state_head: 32da82c0e15af127a9842867ac1cc69fa7deb4e6
+last_activity_desc: Prepared ticket 74 for pull request
+state_head: 449fc2ad5f9ff91efd1e3e62c691a88c91f5ecd8
 progress:
   total_phases: 5
-  completed_phases: 0
-  total_plans: 10
-  completed_plans: 10
-  percent: 0
+  completed_phases: 1
+  total_plans: 17
+  completed_plans: 17
+  percent: 20
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 32 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 33 of v6.0.
 
 ## Current Position
 
-Phase: 32 (Configuration and roles)
-Plan: 32-10
-Status: Phase 32 repair complete, awaiting independent validation
-Last activity: 2026-12-10 — Completed Phase 32 plan 32-10 for ticket #73.
+Phase: 33 (OpenAI-compatible provider) — VERIFIED
+Plan: 33-07 (7 of 7 complete)
+Status: Phase 33 verified, ready for pull request
+Last activity: 2026-12-10 — Prepared ticket #74 for pull request.
 
 ## Accumulated Context
 
@@ -156,10 +156,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T14:15:21Z
-Stopped at: Phase 32 validator findings repaired
-Resume file: .planning/phases/32-configuration-and-roles/32-10-SUMMARY.md
+Last session: 2026-12-10T18:38:02Z
+Stopped at: Completed phase 33 review, verification and UI check
+Resume file: .planning/phases/33-openai-compatible-provider/33-VERIFICATION.md
 
 ## Operator Next Steps
+
+- Ticket #74 is ready for independent validation and PR creation by the engine. Verification at `bf29fec` confirmed that concurrent MCP searches shared one embed slot across four requests, including both dimension probes. The default suite passed 988 tests, the cached-model suite passed four, and Ruff passed.
 
 - Requeue ticket #73 for independent validation of the reviewed correction in draft PR #79. The dependency files match the owner's approval at `d94716d`. The owner controls the merge.

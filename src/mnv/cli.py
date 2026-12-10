@@ -122,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
-    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec"))
+    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
@@ -188,15 +188,15 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
-        return _run_semantic(args, secrets)
+        return _run_semantic(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
-        return _run_eval(args, secrets)
+        return _run_eval(args, config, secrets)
     if args.command == "mcp":
-        return _run_mcp(args)
+        return _run_mcp(args, config)
     if args.command == "serve":
         return _run_serve(args, secrets)
     return _run_index(args, secrets)
@@ -236,12 +236,12 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError("missing required key models.embed.type")
         if embedder == "off":
             raise ConfigError("ingest requires the embed role, which is off")
-    lines = ingest(args.path, args.store, embedder)
+    lines = ingest(args.path, args.store, embedder, role=config.models["embed"])
     _print_output(secrets, *lines)
     return 0
 
 
-def _run_mcp(args: argparse.Namespace) -> int:
+def _run_mcp(args: argparse.Namespace, config: Config) -> int:
     from mnv.store import STORE_FILE
 
     if not (args.store / STORE_FILE).is_file():
@@ -249,7 +249,7 @@ def _run_mcp(args: argparse.Namespace) -> int:
 
     from mnv.mcp_server import create_server
 
-    create_server(args.store).run(transport="stdio")
+    create_server(args.store, config=config).run(transport="stdio")
     return 0
 
 
@@ -275,11 +275,11 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
     return 0
 
 
-def _run_semantic(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit)
+    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
 
     def field(value: str) -> str:
         return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
@@ -301,10 +301,10 @@ def _run_semantic(args: argparse.Namespace, secrets: set[str]) -> int:
     return 0
 
 
-def _run_eval(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
-    rates = evaluate(args.file, args.store)
+    rates = evaluate(args.file, args.store, role=config.models["embed"])
 
     _print_output(
         secrets,

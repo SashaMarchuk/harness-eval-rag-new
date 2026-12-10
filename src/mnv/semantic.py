@@ -1,13 +1,24 @@
 """Rank stored transcript layers against a query embedding."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
 import numpy as np
 
+from mnv.config import RoleConfig
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
-from mnv.store import STORE_FILE, StoreError, open_store_reader
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.providers import ProviderError
+from mnv.store import (
+    STORE_FILE,
+    StoreError,
+    open_store_reader,
+    openai_store_dimension,
+    parse_openai_identity,
+)
 
 _PROJECTIONS = {
     "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
@@ -35,22 +46,63 @@ class SemanticHit:
 
 
 def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
-    """Return the store's canonical embedder name and its local backend alias."""
+    """Return the store's canonical embedder name and backend alias."""
     rows = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchall()
     name = rows[0][0] if rows else None
-    if name not in _BACKENDS:
-        raise StoreError("unknown embedder in store")
-    return name, _BACKENDS[name]
+    if isinstance(name, str):
+        if name in _BACKENDS:
+            return name, _BACKENDS[name]
+        if parse_openai_identity(name) is not None:
+            return name, "openai"
+    raise StoreError("unknown embedder in store")
+
+
+def load_openai_store_embedder(
+    name: str, dimension: str | None, role: RoleConfig | None, *, quiet: bool = False,
+) -> OpenAIEmbedder:
+    """Validate stored metadata and probe compatibility before accepting query text."""
+    width = openai_store_dimension(name, dimension, role)
+    try:
+        backend = get_embedder("openai", role=role, quiet=quiet)
+    except ProviderError as exc:
+        raise StoreError(str(exc)) from exc
+    assert isinstance(backend, OpenAIEmbedder)
+    if backend.dimension == width and backend.name == name:
+        return backend
+    backend.close()
+    if backend.dimension != width:
+        raise StoreError(
+            f"store uses dimension {width}, but provider returned dimension {backend.dimension}"
+        )
+    raise StoreError(f"store uses {name}, but provider returned {backend.name}")
 
 
 def store_embedder(
-    conn: duckdb.DuckDBPyConnection, *, quiet: bool = False
-) -> HashEmbedder | Model2VecEmbedder:
-    _, alias = read_stored_embedder(conn)
+    conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
+) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
+    name, alias = read_stored_embedder(conn)
+    if alias == "openai":
+        row = conn.execute("SELECT value FROM store_info WHERE key = 'dimension'").fetchone()
+        return load_openai_store_embedder(name, row[0] if row else None, role, quiet=quiet)
     try:
         return get_embedder(alias, quiet=quiet)
     except ModelLoadError as exc:
         raise StoreError(str(exc)) from exc
+
+
+@contextmanager
+def open_store_embedder(
+    conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
+) -> Iterator[HashEmbedder | Model2VecEmbedder | OpenAIEmbedder]:
+    """Close any owned remote provider and report safe store errors to callers."""
+    backend = store_embedder(conn, quiet=quiet, role=role)
+    try:
+        yield backend
+    except (ModelLoadError, ProviderError) as exc:
+        raise StoreError(str(exc)) from exc
+    finally:
+        if isinstance(backend, OpenAIEmbedder):
+            backend.close()
 
 
 def rank_vector(
@@ -86,14 +138,12 @@ def rank_vector(
 
 def semantic_search(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
-    *, guarded: bool = False,
+    *, guarded: bool = False, role: RoleConfig | None = None,
 ) -> list[SemanticHit]:
     path = store_dir / STORE_FILE
     if not path.exists():
         raise StoreError("semantic store missing; run mnv ingest first")
     with open_store_reader(store_dir, guarded=guarded) as conn:
-        try:
-            query_vector = store_embedder(conn).embed([query])[0]
-        except ModelLoadError as exc:
-            raise StoreError(str(exc)) from exc
+        with open_store_embedder(conn, role=role) as backend:
+            query_vector = backend.embed_query(query)
         return rank_vector(conn, query_vector, layer, limit, meeting_id)
