@@ -1,12 +1,12 @@
 import json
 from copy import deepcopy
-from importlib.util import find_spec
 
 import httpx
 import pytest
 
 from mnv import providers
 from mnv.config import RoleConfig
+from mnv.provider_json import chat_json
 
 MESSAGES = [{"role": "user", "content": "Summarize this discussion."}]
 SCHEMA = {
@@ -30,9 +30,6 @@ def _client(fake, *, role="summarize", base_url="http://127.0.0.1:11434/v1",
 
 
 def _call(client, messages=MESSAGES, schema=SCHEMA, **kwargs):
-    assert find_spec("mnv.provider_json") is not None, "the configured chat role needs a structured call"
-    from mnv.provider_json import chat_json
-
     return chat_json(client, messages, schema, **kwargs)
 
 

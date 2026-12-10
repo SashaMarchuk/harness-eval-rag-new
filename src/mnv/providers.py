@@ -123,7 +123,7 @@ class OpenAIProvider:
     def error(
         self, operation: str, detail: str, *, status_code: int | None = None
     ) -> ProviderError:
-        """Build a safe operation error from caller-controlled diagnostic text."""
+        """Build a safe operation error from trusted diagnostic text."""
         secret = os.environ.get(self._key_name) if isinstance(self._key_name, str) else None
         message = f"{self.role} {operation}: {detail}"
         if secret:
