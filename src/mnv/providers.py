@@ -2,8 +2,12 @@
 
 import logging
 import os
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
+from datetime import UTC
+from email.utils import parsedate_to_datetime
+from threading import BoundedSemaphore
 from typing import Any
 
 import httpx
@@ -48,11 +52,32 @@ def _parse_url(value: str) -> httpx.URL | None:
     return None
 
 
+def _retry_delay(header: str, backoff: int, now: Callable[[], float]) -> int | float:
+    header = header.strip()
+    if header.isascii() and header.isdigit():
+        seconds = header.lstrip("0")
+        # More than two significant digits always exceeds the cap.
+        return 60 if len(seconds) > 2 else min(60, int(seconds or "0"))
+    try:
+        date = parsedate_to_datetime(header)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=UTC)
+        return max(0, min(60, date.timestamp() - now()))
+    except (ValueError, OverflowError, OSError):
+        return backoff
+
+
 class OpenAIProvider:
     """Own one HTTP client for the lifetime of a configured role."""
 
     def __init__(
-        self, role: str, config: RoleConfig, *, transport: httpx.BaseTransport | None = None
+        self,
+        role: str,
+        config: RoleConfig,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        wall_time: Callable[[], float] = time.time,
     ):
         self.role = role
         self._key_name = config.options.get("api_key_env")
@@ -68,6 +93,12 @@ class OpenAIProvider:
         url = _parse_url(options["base_url"])
         if url is None:
             raise self._error("configuration", "invalid base_url")
+        self._sleep = sleep
+        self._wall_time = wall_time
+        self._max_retries = options.get("max_retries", fields["max_retries"].default)
+        self._slots = BoundedSemaphore(
+            options.get("max_concurrency", fields["max_concurrency"].default)
+        )
         self._client = httpx.Client(
             base_url=url,
             timeout=options.get("timeout_s", fields["timeout_s"].default),
@@ -105,22 +136,43 @@ class OpenAIProvider:
                 raise self._error(operation, f"missing environment variable {self._key_name}")
             headers["Authorization"] = f"Bearer {key}"
 
+        body = {**payload, "model": self.model}
+        retries = 0
+        while True:
+            response, timed_out = self._send(operation, body, headers)
+            if response is None:
+                status = None
+                detail = "request timed out" if timed_out else "request failed"
+                retryable = timed_out
+            else:
+                status = response.status_code
+                if response.is_success:
+                    return self._decode(operation, response)
+                detail = f"HTTP {status}"
+                retryable = status == 429 or 500 <= status < 600
+
+            if not retryable or retries == self._max_retries:
+                raise self._error(operation, detail, status_code=status)
+
+            retry_after = response.headers.get("Retry-After", "") if response is not None else ""
+            self._sleep(_retry_delay(retry_after, 2 ** retries, self._wall_time))
+            retries += 1
+
+    def _send(
+        self, operation: str, body: dict[str, Any], headers: dict[str, str]
+    ) -> tuple[httpx.Response | None, bool]:
         token = _provider_request.set(True)
         try:
-            response = self._client.post(
-                operation, json={**payload, "model": self.model}, headers=headers
-            )
+            with self._slots:
+                return self._client.post(operation, json=body, headers=headers), False
+        except httpx.TimeoutException:
+            return None, True
         except (httpx.HTTPError, UnicodeError):
-            response = None
+            return None, False
         finally:
             _provider_request.reset(token)
-        if response is None:
-            raise self._error(operation, "request failed")
-        if not response.is_success:
-            raise self._error(
-                operation, f"HTTP {response.status_code}", status_code=response.status_code
-            )
 
+    def _decode(self, operation: str, response: httpx.Response) -> dict[str, Any]:
         try:
             data = response.json()
         except (ValueError, RecursionError):

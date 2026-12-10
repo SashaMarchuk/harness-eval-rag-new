@@ -2,7 +2,6 @@ import inspect
 import socket
 import subprocess
 import sys
-import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import formatdate
@@ -16,6 +15,7 @@ from mnv.config import RoleConfig, load_config
 from mnv.providers import OpenAIProvider, ProviderError
 
 MESSAGES = [{"role": "user", "content": "Summarize the meeting."}]
+SEVEN_SECOND_TIMEOUT = {"connect": 7, "read": 7, "write": 7, "pool": 7}
 
 
 def _configured_role(tmp_path, **options):
@@ -139,7 +139,7 @@ def test_chat_honors_retry_after_and_httpx_timeout(tmp_path, openai_transport):
         assert result == "Done"
     first, second = fake.requests
     assert second["time"] - first["time"] >= 1
-    assert first["timeout"] == second["timeout"] == dict(connect=7, read=7, write=7, pool=7)
+    assert first["timeout"] == second["timeout"] == SEVEN_SECOND_TIMEOUT
 
 
 def test_retry_budget_and_malformed_header_backoff(tmp_path, openai_transport):
@@ -151,9 +151,11 @@ def test_retry_budget_and_malformed_header_backoff(tmp_path, openai_transport):
     )
     waits = []
     role = _configured_role(tmp_path, max_retries=3)
-    with OpenAIProvider("summarize", role, transport=fake.transport, sleep=waits.append) as provider:
-        with pytest.raises(ProviderError, match="summarize chat/completions: HTTP 503") as caught:
-            provider.chat(MESSAGES)
+    with (
+        OpenAIProvider("summarize", role, transport=fake.transport, sleep=waits.append) as provider,
+        pytest.raises(ProviderError, match="summarize chat/completions: HTTP 503") as caught,
+    ):
+        provider.chat(MESSAGES)
     assert caught.value.status_code == 503
     assert waits == [1, 2, 4]
     assert len(fake.requests) == 4
@@ -196,7 +198,7 @@ def test_read_timeout_is_retried(tmp_path, openai_transport):
         assert provider.chat(MESSAGES) == "Done"
     assert waits == [1]
     assert len(fake.requests) == 2
-    assert all(req["timeout"] == dict(connect=7, read=7, write=7, pool=7) for req in fake.requests)
+    assert all(req["timeout"] == SEVEN_SECOND_TIMEOUT for req in fake.requests)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "503"])
@@ -209,9 +211,11 @@ def test_zero_retries(tmp_path, openai_transport, failure):
     fake = openai_transport(fail)
     waits = []
     role = _configured_role(tmp_path, max_retries=0)
-    with OpenAIProvider("summarize", role, transport=fake.transport, sleep=waits.append) as provider:
-        with pytest.raises(ProviderError, match="timed out|HTTP 503"):
-            provider.chat(MESSAGES)
+    with (
+        OpenAIProvider("summarize", role, transport=fake.transport, sleep=waits.append) as provider,
+        pytest.raises(ProviderError, match="timed out|HTTP 503"),
+    ):
+        provider.chat(MESSAGES)
     assert len(fake.requests) == 1
     assert waits == []
 
@@ -234,9 +238,11 @@ def test_http_401_removes_upstream_secret_from_diagnostics(
     fake = openai_transport(unauthorized)
     role = _configured_role(tmp_path, api_key_env="CHAT_KEY")
     caplog.set_level("DEBUG")
-    with OpenAIProvider("summarize", role, transport=fake.transport) as provider:
-        with pytest.raises(ProviderError, match="summarize chat/completions: HTTP 401") as caught:
-            provider.chat(MESSAGES)
+    with (
+        OpenAIProvider("summarize", role, transport=fake.transport) as provider,
+        pytest.raises(ProviderError, match="summarize chat/completions: HTTP 401") as caught,
+    ):
+        provider.chat(MESSAGES)
 
     error = caught.value
     out, err = capsys.readouterr()
@@ -255,9 +261,11 @@ def test_missing_credential_avoids_http(tmp_path, openai_transport, monkeypatch)
     monkeypatch.delenv("CHAT_KEY", raising=False)
     fake = openai_transport()
     role = _configured_role(tmp_path, api_key_env="CHAT_KEY")
-    with OpenAIProvider("summarize", role, transport=fake.transport) as provider:
-        with pytest.raises(ProviderError, match="summarize chat/completions: .*CHAT_KEY"):
-            provider.chat(MESSAGES)
+    with (
+        OpenAIProvider("summarize", role, transport=fake.transport) as provider,
+        pytest.raises(ProviderError, match="summarize chat/completions: .*CHAT_KEY"),
+    ):
+        provider.chat(MESSAGES)
     assert fake.requests == []
 
 
@@ -274,9 +282,11 @@ def test_transport_error_drops_unsafe_exception_context(
     fake = openai_transport(fail)
     role = _configured_role(tmp_path, api_key_env="CHAT_KEY")
     caplog.set_level("DEBUG")
-    with OpenAIProvider("summarize", role, transport=fake.transport) as provider:
-        with pytest.raises(ProviderError, match="request failed") as caught:
-            provider.chat(MESSAGES)
+    with (
+        OpenAIProvider("summarize", role, transport=fake.transport) as provider,
+        pytest.raises(ProviderError, match="request failed") as caught,
+    ):
+        provider.chat(MESSAGES)
     assert len(fake.requests) == 1
     assert caught.value.__context__ is None
     assert caught.value.__cause__ is None
