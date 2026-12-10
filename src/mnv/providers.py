@@ -82,17 +82,18 @@ class OpenAIProvider:
         self.role = role
         self._key_name = config.options.get("api_key_env")
         if config.provider != "openai":
-            raise self._error("configuration", "expected an openai role")
+            raise self.error("configuration", "expected an openai role")
 
         options = config.options
         fields = provider_fields(role, "openai")
         for name, field in fields.items():
             if (name in options or field.required) and not field.accepts(options.get(name)):
-                raise self._error("configuration", f"invalid {name}")
+                raise self.error("configuration", f"invalid {name}")
         self.model = options["model"]
         url = _parse_url(options["base_url"])
         if url is None:
-            raise self._error("configuration", "invalid base_url")
+            raise self.error("configuration", "invalid base_url")
+        self.json_mode = options.get("json_mode", "auto")
         self._sleep = sleep
         self._wall_time = wall_time
         self._max_retries = options.get("max_retries", fields["max_retries"].default)
@@ -115,9 +116,14 @@ class OpenAIProvider:
     def close(self) -> None:
         self._client.close()
 
-    def _error(
+    @property
+    def base_url(self) -> str:
+        return str(self._client.base_url)
+
+    def error(
         self, operation: str, detail: str, *, status_code: int | None = None
     ) -> ProviderError:
+        """Build a safe operation error from caller-controlled diagnostic text."""
         secret = os.environ.get(self._key_name) if isinstance(self._key_name, str) else None
         message = f"{self.role} {operation}: {detail}"
         if secret:
@@ -127,13 +133,13 @@ class OpenAIProvider:
     def post(self, operation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Send JSON through the configured base URL and return an object."""
         if operation not in {"chat/completions", "embeddings"}:
-            raise self._error("request", "unsupported operation")
+            raise self.error("request", "unsupported operation")
 
         headers = {}
         if self._key_name is not None:
             key = os.environ.get(self._key_name)
             if not key:
-                raise self._error(operation, f"missing environment variable {self._key_name}")
+                raise self.error(operation, f"missing environment variable {self._key_name}")
             headers["Authorization"] = f"Bearer {key}"
 
         body = {**payload, "model": self.model}
@@ -152,7 +158,7 @@ class OpenAIProvider:
                 retryable = status == 429 or 500 <= status < 600
 
             if not retryable or retries == self._max_retries:
-                raise self._error(operation, detail, status_code=status)
+                raise self.error(operation, detail, status_code=status)
 
             retry_after = response.headers.get("Retry-After", "") if response is not None else ""
             self._sleep(_retry_delay(retry_after, 2 ** retries, self._wall_time))
@@ -178,7 +184,7 @@ class OpenAIProvider:
         except (ValueError, RecursionError):
             data = None
         if not isinstance(data, dict):
-            raise self._error(operation, "invalid response")
+            raise self.error(operation, "invalid response")
         return data
 
     def chat(
@@ -194,5 +200,5 @@ class OpenAIProvider:
         except (KeyError, IndexError, TypeError):
             content = None
         if not isinstance(content, str):
-            raise self._error("chat/completions", "invalid assistant response")
+            raise self.error("chat/completions", "invalid assistant response")
         return content
