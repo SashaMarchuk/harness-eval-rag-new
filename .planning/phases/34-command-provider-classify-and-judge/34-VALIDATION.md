@@ -1,9 +1,9 @@
 ---
 phase: "34"
 slug: command-provider-classify-and-judge
-status: draft
+status: executed
 nyquist_compliant: true
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-11"
 ---
 
@@ -29,3 +29,7 @@ Canonical scenario names refer to [the providers delta](../../../openspec/change
 ## Source audit
 
 The roadmap goal and OpenSpec task group 3 map to the eight tasks above. 34-01 and 34-02 own command execution, validation and resource handling from the research responsibility map. 34-03 owns role prompts and results. 34-04 owns the two documented integrations. The phase has no CONTEXT.md decisions or deferred items. The plans reuse the Phase 33 HTTP fixture, format cache, diagnostics and offline validator. They introduce no package installation.
+
+## Execution evidence
+
+Wave 1 passed 1,016 default tests and Ruff. After wave 2, `uv run pytest` passed 1,075 tests with four model tests deselected. The separate cache-only run, `uv run pytest -m model`, passed all four. `uv run ruff check .` passed. Each plan summary records its focused tests and commits.

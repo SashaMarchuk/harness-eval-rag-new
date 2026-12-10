@@ -4,9 +4,9 @@
   "milestone": "v6.0 \u2014 Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-execute-phase 34",
-    "label": "Execute phase 34",
-    "reason": "Four plans passed plan verification for ticket 75"
+    "command": "$gsd-code-review 34",
+    "label": "Review phase 34",
+    "reason": "All four plans executed and repository gates passed"
   },
-  "updated_at": "2026-12-10T19:11:58.280Z"
+  "updated_at": "2026-12-10T19:34:42Z"
 }
