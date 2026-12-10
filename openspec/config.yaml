@@ -1,4 +1,6 @@
 schema: spec-driven
 context: |
-  Meeting Notes Vectorization: local, deterministic search over meeting transcripts (Python, BM25), plus layered embeddings in a local DuckDB store. No API keys or paid services. The default local open-source model2vec model is pinned and cached from Hugging Face on first real use. Ordinary tests and CI use hash offline. Real model tests are marked model and run only by explicit selection.
+  Meeting Notes Vectorization: local, deterministic search over meeting transcripts (Python, BM25), plus layered embeddings in a local DuckDB store.
+  Model providers are optional. The core runs offline with local embedders. The default local open-source model2vec model is pinned and cached from Hugging Face on first real use.
+  Tests and CI never call a network model or download model weights. The default suite uses the deterministic hash embedder. Tests marked model run only by explicit selection and read cached weights only.
   Implementation goes only through GSD; OpenSpec `apply` means build through GSD. Stop after propose for the owner's approval.
