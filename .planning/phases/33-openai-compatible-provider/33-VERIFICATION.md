@@ -1,6 +1,6 @@
 ---
 phase: 33-openai-compatible-provider
-verified: "2026-12-10T18:01:02Z"
+verified: "2026-12-10T18:26:33Z"
 status: passed
 score: 4/4 roadmap criteria verified
 behavior_unverified: 0
@@ -8,16 +8,35 @@ overrides_applied: 0
 re_verification:
   previous_status: passed
   previous_score: 4/4
-  gaps_closed: [role-check precision, caller-visible precision, equivalent finite integer encodings]
+  gaps_closed: [shared embed role concurrency across MCP tools]
   gaps_remaining: []
   regressions: []
 covered_files: [".planning/phases/33-openai-compatible-provider/33-01-PLAN.md",".planning/phases/33-openai-compatible-provider/33-01-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-02-PLAN.md",".planning/phases/33-openai-compatible-provider/33-02-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-03-PLAN.md",".planning/phases/33-openai-compatible-provider/33-03-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-04-PLAN.md",".planning/phases/33-openai-compatible-provider/33-04-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-05-PLAN.md",".planning/phases/33-openai-compatible-provider/33-05-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-06-PLAN.md",".planning/phases/33-openai-compatible-provider/33-06-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-07-PLAN.md",".planning/phases/33-openai-compatible-provider/33-07-SUMMARY.md","README.md","pyproject.toml","src/mnv/cli.py","src/mnv/embeddings.py","src/mnv/eval.py","src/mnv/layers.py","src/mnv/mcp_embed_worker.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/openai_embeddings.py","src/mnv/provider_json.py","src/mnv/providers.py","src/mnv/semantic.py","src/mnv/store.py","tests/conftest.py","tests/test_cli_ingest.py","tests/test_cli_semantic.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_eval.py","tests/test_mcp_query.py","tests/test_mcp_retrieval.py","tests/test_openai_embeddings.py","tests/test_openai_json.py","tests/test_openai_provider.py","tests/test_store.py","uv.lock"]
-covered_digest: "v4:sha256:53e328f8ac5b7fbaa3141f3869a8960ce102baa9d0198de14e775c14cd58476a"
+covered_digest: "v4:sha256:5d21fe55c5f20e061d4230e3bfa924a5012f098a8317194ebd6a54fdb2e26360"
 ---
 
 # Phase 33 verification
 
-All four roadmap criteria passed at `c93f895`. The independent validator's CFG-006 findings prompted this verification of implementation commit `10259e0`.
+All four roadmap criteria passed at `7a9d7b5`. This round verified the CFG-004 changes in `8cc5fbe`.
+
+## CFG-004 shared concurrency on one MCP server
+
+| Acceptance check | Observed evidence |
+| --- | --- |
+| Concurrent public tools complete | One stdio MCP client launched `run_query`, then called `semantic_search` while the SQL worker was handling its dimension probe. Both returned the expected utterance ID `synthetic#u0001`. |
+| One active request across both tools, including probes | With `max_concurrency=1`, the fake recorded four request intervals from two process IDs, including two dimension probes. Every interval ended before the next one began. A second run measured a peak of one active request, with probe durations of 504 ms and 502 ms. |
+| Query-worker isolation | The SQL path acquires the same parent-process role semaphore used by the semantic provider before launching its serial embedding child. ExitStack cleanup reaps the child before releasing its slot. A separate timeout test confirmed that the stalled worker PID disappeared and subsequent SQL and embedding calls succeeded. |
+| Offline execution | `remote_mcp_store` installs the fake HTTP transport and an audit hook that denies network access for the server and worker. The MCP client communicates over stdio. |
+
+### Current verification commands
+
+| Command | Result |
+| --- | --- |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q tests/test_mcp_query.py::test_public_search_tools_share_embed_slots` | 1 passed in 2.58 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q tests/test_mcp_query.py::test_remote_guarded_query_kills_stalled_provider_worker` | 1 passed in 2.91 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q` | 988 passed, 4 deselected in 159.17 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q -m model -rs` | 4 passed, 988 deselected |
+| `uv run --offline --frozen ruff check .` | All checks passed |
 
 ## CFG-006 caller-visible results
 
@@ -51,7 +70,7 @@ Canonical scenarios are in the [provider spec](../../../openspec/changes/add-pro
 | CFG-006 | 02, 07 | Verified. Local and hosted examples returned the expected JSON. Tests checked HTTP 400 format fallback, reuse of the successful mode and one correction per invalid item. The wire value `1.0000000000000001` with maximum 1 caused two requests and the second prompt identified the maximum error. The value `0.07` with `multipleOf: 0.01` succeeded in one request. |
 | EMB-001 | 03–07 | Verified. Fake-backed factory tests checked the provider name, probed dimension, empty inputs and normalized rows. Small and large scales, including negative exponents beyond float64 range, preserved direction. The paired wire-encoding test above closes the previous gap. Existing ingest, store, query and model tests also passed. |
 
-## Commands
+## Previous corrective-round commands
 
 | Command | Result |
 | --- | --- |
