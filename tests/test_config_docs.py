@@ -199,6 +199,17 @@ def test_claude_command_readme_example(tmp_path):
     assert "Install the Claude CLI" in _readme_example_section("Claude CLI")
 
 
+def test_command_launcher_readme_documents_timeout_ownership():
+    section = _readme_example_section("Timeout cleanup for command launchers")
+    for phrase in (
+        "pass `MNV_COMMAND_INVOCATION_ID` unchanged to every worker",
+        "replaces the child environment", "allowlist",
+        "detaches into a separate session", "reparented", "loses the marker",
+        "timeout cleanup can no longer identify it",
+    ):
+        assert phrase in section
+
+
 def test_readme_meeting_text_privacy_covers_every_role():
     section = _readme_example_section("Where meeting text goes")
     assert "receives the meeting text it processes" in section

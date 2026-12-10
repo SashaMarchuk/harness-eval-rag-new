@@ -126,6 +126,12 @@ models:
     output_field: structured_output
 ```
 
+### Timeout cleanup for command launchers
+
+Launchers must pass `MNV_COMMAND_INVOCATION_ID` unchanged to every worker. If your launcher replaces the child environment or builds it from an allowlist, copy this variable and its value into the child environment.
+
+If a worker detaches into a separate session, is reparented, and loses the marker, timeout cleanup can no longer identify it. That worker can keep running after the next request takes the concurrency slot.
+
 ### Where meeting text goes
 
 The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
