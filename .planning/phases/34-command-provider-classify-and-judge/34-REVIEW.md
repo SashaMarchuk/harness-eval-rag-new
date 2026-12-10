@@ -2,7 +2,7 @@
 phase: 34
 depth: standard
 status: clean
-findings_fixed: 1
+findings_fixed: 2
 findings_open: 0
 ---
 
@@ -21,3 +21,11 @@ The fake-command regression covers LF and CRLF output, checks the exit code and 
 Reviewed execution commit `4904297` from the command invocation through shared JSON validation. Both stdout and the designated output file reach the same strict UTF-8 decoder after a successful exit. A decoding failure uses the existing two-attempt loop and adds the decoding diagnostic to the original item's prompt. Each new call starts with its own attempt count. Nonzero exits, timeouts and file-read errors propagate before reply validation.
 
 The four offline fake-command cases cover both sources with a valid or invalid second reply. They check the invocation count, the correction prompt, temporary-directory cleanup and, after two invalid replies, the next item's unmodified prompt and successful result. No findings remain open.
+
+## Launcher timeout review
+
+Reviewed execution commit `fc5cb51` and its fake-command concurrency test against CFG-007. The POSIX test starts a launcher and a child holding a database lock. A queued request acquires that lock after the first request times out.
+
+**WR-02 · Fixed in `c41f1b0` · Windows timeout cleanup could hang.** A missing system directory setting or an unavailable tree cleanup utility bypassed the direct call to kill the launcher. The subprocess context manager could then wait for that launcher indefinitely. Tree cleanup now has a timeout and the provider always attempts to kill the launcher before propagating the original timeout.
+
+Re-review covered both exception paths and the three simulated Windows cleanup failures. The fallback terminates the launcher directly. Descendant cleanup on Windows depends on the operating system utility succeeding. Native Windows execution was not available on the macOS review host.
