@@ -108,14 +108,10 @@ else:
 def test_wrapped_reply_preserves_exact_numbers(recording_command):
     configure, records = recording_command
     config = configure(
-        "classify", ['{"result": {"structured": {"p_yes": 0.4}}}'] * 2,
+        "classify", ['{"result": {"structured": {"p_yes": 0.4}}}'],
         output_field="result.structured",
     )
-    try:
-        result = chat_role_json(config, "classify", MESSAGES, PROBABILITY)
-    except ProviderError as error:
-        result = str(error)
-    assert result == {"p_yes": Decimal("0.4")}
+    assert chat_role_json(config, "classify", MESSAGES, PROBABILITY) == {"p_yes": Decimal("0.4")}
     assert len(records()) == 1
 
 
@@ -174,7 +170,7 @@ def test_literal_tokens_and_fresh_files_during_correction(recording_command):
 @pytest.mark.parametrize("adapter", ["command", "openai"])
 @pytest.mark.parametrize(("bad_reply", "detail"), [
     ("{bad", "invalid JSON"),
-    ('{"p_yes": 1.0000000000000000000000001}', "constraint (maximum) failed"),
+    ('{"p_yes": 1.0000000000000000000000001}', "JSON Schema constraint (maximum) failed"),
     ('{"p_yes": 0.1}', "role check failed"),
     ('{"p_yes": NaN}', "invalid JSON"),
 ])
@@ -185,11 +181,7 @@ def test_bounded_correction_and_next_item(
     good = '{"p_yes": 0.4}'
     replies = [bad_reply, good, bad_reply, bad_reply, good]
     if adapter == "command":
-        replies = [
-            '{"nested": {"value": ' + reply + '}}' if reply not in ("{bad", '{"p_yes": NaN}')
-            else reply
-            for reply in replies
-        ]
+        replies = ['{"nested": {"value": ' + reply + '}}' for reply in replies]
         config = configure("classify", replies, output_field="nested.value")
         transport = None
     else:

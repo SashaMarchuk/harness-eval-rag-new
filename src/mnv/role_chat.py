@@ -33,5 +33,8 @@ def chat_role_json(
             return chat_json(client, messages, schema, check=check)
     if declaration.provider == "command":
         client = CommandProvider(role, declaration)
-        return validated_json_reply(client.request, client.error, messages, schema, check=check)
+        return validated_json_reply(
+            client.request, client.error, messages, schema,
+            check=check, output_field=declaration.options.get("output_field"),
+        )
     raise ProviderError(f"{role} chat role needs an openai or command provider")

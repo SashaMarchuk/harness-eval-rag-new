@@ -91,11 +91,17 @@ def _exact_number(value: str) -> Decimal | int:
 
 def _validate(
     content: str, validator: Validator, check: Callable[[Any], bool] | None,
+    output_path: Sequence[str],
 ) -> tuple[Any, str | None]:
     try:
         result = json.loads(content, parse_constant=_reject_constant, parse_float=_exact_number)
     except (ValueError, InvalidOperation, RecursionError):
         return None, "invalid JSON"
+
+    for key in output_path:
+        if not isinstance(result, dict) or key not in result:
+            return None, "missing or invalid output field"
+        result = result[key]
 
     try:
         # multipleOf uses a remainder. Avoid rounding it to the ambient Decimal precision.
@@ -123,9 +129,11 @@ def validated_json_reply(
     schema: Mapping[str, Any],
     *,
     check: Callable[[Any], bool] | None = None,
+    output_field: str | None = None,
 ) -> Any:
     """Return the value that passed schema validation and the optional role check.
 
+    A dotted output field selects an object member before validation.
     Fractional JSON numbers are Decimals so the caller receives their wire precision.
     A role check returns False to request correction.
     """
@@ -142,12 +150,13 @@ def validated_json_reply(
     exact_schema = json.loads(json.dumps(schema), parse_float=_exact_number)
     validator = validator_class(exact_schema, registry=Registry())
 
+    output_path = output_field.split(".") if output_field is not None else ()
     request_messages = messages
     for attempt in range(2):
         content = request(request_messages, schema)
         unresolved = False
         try:
-            result, detail = _validate(content, validator, check)
+            result, detail = _validate(content, validator, check, output_path)
         except Unresolvable:
             unresolved = True
         if unresolved:
