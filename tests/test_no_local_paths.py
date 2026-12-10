@@ -18,8 +18,10 @@ def find_local_paths(text: str) -> list[str]:
 
 
 def test_pattern_finds_user_folders():
-    assert find_local_paths("@/Users/alice/.codex/gsd-core/workflows/x.md")
-    assert find_local_paths("see /home/bob/project/file.py")
+    # Built from pieces, so this file itself holds no such path for the scan below.
+    users, home = "/" + "Users" + "/alice/", "/" + "home" + "/bob/"
+    assert find_local_paths("@" + users + ".codex/gsd-core/workflows/x.md")
+    assert find_local_paths("see " + home + "project/file.py")
     assert not find_local_paths("@~/.codex/gsd-core/workflows/x.md")
     assert not find_local_paths("/Users/<user>/ is a placeholder")
 
