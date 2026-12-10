@@ -32,3 +32,11 @@ Reviewed the embedding response decoder, row index validation, normalization and
 Both encodings returned identical float32 rows with direction `[0.6, -0.8]` and unit length. A separate run set `PYTHONINTMAXSTRDIGITS=640` at startup and confirmed the default JSON decoder rejected a 641-digit integer before and after the provider test in the same process. The provider uses a per-response parser hook and never changes the interpreter limit.
 
 No new findings. WR-01 through WR-03 remain resolved.
+
+## CFG-006 corrective round at 10259e0
+
+Reviewed the reply decoder, validator, role callback, return path and provider-interface regressions. The schema and role check receive the same decoded object that the caller receives. The decoder retains fractional values as Decimal and converts integral exponent tokens within the digit limit to integers.
+
+The offline transport recorded two requests when the probability check rejected `1.0000000000000001`. With an exclusive minimum of one, a single request returned that exact decimal. Both `1e309` and its plain integer encoding returned the expected integer after one request each. The transport uses HTTPX MockTransport under the repository's socket guard.
+
+All 36 structured-reply tests passed. No new findings in this correction. WR-01 through WR-03 are closed.
