@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 32
 current_phase_name: Configuration and roles
-status: Blocked on 32-03 task 2
-stopped_at: 32-03 task 2 OpenSpec owner checkpoint
-last_updated: "2026-12-10T12:09:17.664Z"
+status: Execution complete, ready for code review
+stopped_at: Phase 32 execution complete
+last_updated: "2026-12-10T12:13:13Z"
 last_activity: 2026-12-10
-last_activity_desc: Completed plans 32-01 and 32-02 and reached the 32-03 owner checkpoint.
-state_head: 13d54e510d331036d4ceb04a8927ad72e44aedca
+last_activity_desc: Completed all three Phase 32 plans.
+state_head: fd794201be4e87229757614ec3d8a30e833bb52a
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -28,8 +28,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 32 (Configuration and roles)
 Plan: 32-03
-Status: Blocked on 32-03 task 2
-Last activity: 2026-12-10 — Completed plans 32-01 and 32-02 and reached the 32-03 owner checkpoint.
+Status: Execution complete, ready for code review
+Last activity: 2026-12-10 — Completed all three Phase 32 plans.
 
 ## Accumulated Context
 
@@ -103,7 +103,7 @@ Last activity: 2026-12-10 — Completed plans 32-01 and 32-02 and reached the 32
 
 ### Blockers/Concerns
 
-- 32-03 task 2 awaits the OpenSpec owner context update on this branch.
+- The owner checkpoint closed with commit `e1bf095` and its context test in `fd79420`.
 
 ### Quick Tasks Completed
 
@@ -156,10 +156,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T12:09:06.665Z
-Stopped at: 32-03 task 2 OpenSpec owner checkpoint
-Resume file: .planning/phases/32-configuration-and-roles/32-03-CHECKPOINT.md
+Last session: 2026-12-10T12:13:13Z
+Stopped at: Phase 32 execution complete
+Resume file: .planning/phases/32-configuration-and-roles/32-03-SUMMARY.md
 
 ## Operator Next Steps
 
-- Start the harness after operator approval. Begin with Phase 32 (ticket #73).
+- Ticket #73 is ready for the harness code-review step.
