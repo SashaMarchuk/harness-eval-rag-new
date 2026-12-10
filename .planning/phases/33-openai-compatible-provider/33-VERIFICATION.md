@@ -1,17 +1,53 @@
 ---
 phase: 33-openai-compatible-provider
-verified: "2026-12-10T16:30:29Z"
-status: passed
-score: 4/4 roadmap criteria verified
+verified: "2026-12-10T16:56:41Z"
+status: gaps_found
+score: 3/4 roadmap criteria verified
+re_verification:
+  previous_status: passed
+  previous_score: 4/4
+  gaps_closed: [shared role concurrency, numeric schema checks]
+  gaps_remaining: [large finite integer embeddings]
+  regressions: []
+gaps:
+  - truth: EMB-001 large finite embedding direction
+    status: failed
+    reason: Identical finite components yield different outcomes depending on JSON number notation.
+    artifacts:
+      - path: src/mnv/providers.py
+        issue: Integer tokens in embedding responses use the default JSON integer conversion.
+    missing:
+      - Accept the large finite integer encoding covered by the failing probe below and test it with the offline fake.
 behavior_unverified: 0
 overrides_applied: 0
 covered_files: [".planning/phases/33-openai-compatible-provider/33-01-PLAN.md",".planning/phases/33-openai-compatible-provider/33-01-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-02-PLAN.md",".planning/phases/33-openai-compatible-provider/33-02-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-03-PLAN.md",".planning/phases/33-openai-compatible-provider/33-03-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-04-PLAN.md",".planning/phases/33-openai-compatible-provider/33-04-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-05-PLAN.md",".planning/phases/33-openai-compatible-provider/33-05-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-06-PLAN.md",".planning/phases/33-openai-compatible-provider/33-06-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-07-PLAN.md",".planning/phases/33-openai-compatible-provider/33-07-SUMMARY.md","README.md","pyproject.toml","src/mnv/cli.py","src/mnv/embeddings.py","src/mnv/eval.py","src/mnv/layers.py","src/mnv/mcp_embed_worker.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/openai_embeddings.py","src/mnv/provider_json.py","src/mnv/providers.py","src/mnv/semantic.py","src/mnv/store.py","tests/conftest.py","tests/test_cli_ingest.py","tests/test_cli_semantic.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_eval.py","tests/test_mcp_query.py","tests/test_mcp_retrieval.py","tests/test_openai_embeddings.py","tests/test_openai_json.py","tests/test_openai_provider.py","tests/test_store.py","uv.lock"]
-covered_digest: "v4:sha256:e2d26e0fa62b8a2278d970b528c33dfe1b83e4df4395dd65350a62071763ce24"
+covered_digest: "v4:sha256:c2ed63b167a5601508442aafe644e656e0b986d802b45de12b4075cae75434aa"
 ---
 
 # Phase 33 verification
 
-Verified OpenSpec task group 2 on the ticket branch at `4467c86`. This is the initial verification. Both ticket acceptance checks passed.
+Re-verified OpenSpec task group 2 at `805b5bf`. Three roadmap criteria passed. A guarded fake-provider probe reproduced a remaining EMB-001 failure.
+
+## Corrective round
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| CFG-004 simultaneous searches | Verified | `test_simultaneous_searches_share_role_limit` aligned two independently created clients at the dimension probe. Both searches returned hits. Across two probes and two query requests, the fake measured one active request at peak. Each client holds the same role semaphore around its HTTP send. |
+| CFG-006 maximum | Verified | The raw reply `1.0000000000000001` caused a second request naming the failed maximum. The corrected value 1 was returned. |
+| CFG-006 multipleOf | Verified | The fake returned `0.07` on the first request. The result passed `multipleOf: 0.01` with exactly one request. The validator received decimal values for both the reply and the divisor. |
+| EMB-001 small components | Verified | Negative wire exponents −324 and −400 retained direction [0.6, −0.8]. The separately parameterized scale tests checked float32 output against an independently computed unit vector. |
+| EMB-001 large components | Failed | Ordinary large components and scientific notation passed. Two 4,301-digit integer components representing the same vector as the passing scientific-notation control failed during response decoding. |
+
+### Failing offline probe
+
+Using `uv run --offline --frozen python`, the probe enabled the socket guard from `tests/conftest.py`, injected its `ScriptedOpenAI` transport into the production HTTP client, and collected results from `get_embedder("openai", role=role).embed_query("billing")`. Each fresh client received a successful dimension probe [1, 0]. The second response had one row at index 0, with the following two components inserted as raw JSON numbers.
+
+| Python expression for wire components | Expected float32 result | Observed |
+| --- | --- | --- |
+| `"3e4300,-4e4300"` | [0.6, −0.8] | [0.6, −0.8] |
+| `"3" + "0"*4300 + ",-4" + "0"*4300` | [0.6, −0.8] | `ProviderError: embed embeddings: invalid response` |
+
+The equality check exited 1. Both encodings carry the same finite numbers. In `OpenAIProvider._decode`, the embedding decoder uses Decimal for fractional and exponent tokens. Plain integer tokens reach Python's default JSON integer parser, whose default digit limit is 4,300. The failure precedes normalization. The 13 checked-in vector scale, exponent and dominant-component examples all passed.
 
 ## Acceptance evidence
 
@@ -29,7 +65,7 @@ Canonical source files are under `openspec/changes/add-providers-and-readers/spe
 | CFG-004 | 01, 07 | Verified | Configured chat requests returned the fake service's reply. Tests exercised a 401 with diagnostic redaction, 429 with Retry-After, timeout, 5xx, retry exhaustion and the concurrency bound. |
 | CFG-005 | 03, 04, 07 | Verified | The fake recorded a dimension probe and batches of 32, 32 and 6. Tests checked the submitted prefixes, optional dimensions, truncation count, request order and normalized output. Ingest exposed the cut count. |
 | CFG-006 | 02, 07 | Verified | Structured replies passed schema and role checks. A 400 selected the next format and subsequent clients reused it. Invalid items received one correction, and later items succeeded after an exhausted correction. |
-| EMB-001 | 03–07 | Verified | The factory produced unit float32 vectors at the probed width and zero rows for blanks. CLI selection, invalid option handling, the pinned local loader and deterministic hash behavior passed. Remote ingest, retrieval and evaluation used the configured model and stored dimension. |
+| EMB-001 | 03–07 | Failed | The tested model selection, zero rows, dimension handling and retrieval paths passed. The failing offline probe above isolates a wire decoding gap for large finite inputs. |
 
 ## Artifacts, wiring and data flow
 
@@ -47,10 +83,17 @@ GSD artifact checks passed for all seven plans. Its key-link matcher recognized 
 
 ## Commands and results
 
-All commands ran from the worktree root.
+Corrective verification commands ran from the worktree root.
+
+- Focused `uv run --offline --frozen pytest -q` invocation selected the five new concurrency, numeric and vector regression functions plus `test_chat_network_is_blocked_in_test_and_child`. All 19 cases passed.
+- `uv run --offline --frozen pytest -q` — 980 passed, 4 deselected in 115.53 seconds.
+- `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q -m model -rs` — 4 passed, 980 deselected.
+- `uv run --offline --frozen ruff check .` — all checks passed.
+
+The initial verification at `4467c86` also recorded these runs:
 
 - `uv run --offline --frozen pytest -q tests/test_openai_provider.py tests/test_openai_embeddings.py tests/test_openai_json.py tests/test_embeddings.py tests/test_config_docs.py` — 87 passed.
 - `uv run --offline --frozen pytest -q tests/test_cli_ingest.py tests/test_store.py tests/test_eval.py tests/test_mcp_query.py tests/test_cli_semantic.py tests/test_mcp_retrieval.py tests/test_console_script.py -k "openai or remote or stored_width or stored_dimension or unknown_embedder"` — 26 passed, 135 deselected.
 - `uv run --offline --frozen pytest -q tests/test_cli_ingest.py -k "installed_ingest_selects_embedder_offline or configured_ingest_selection"` — 8 passed, 49 deselected.
 
-The phase plans contain no standalone shell probes or deferred human checks. The changed source and test files had no unresolved debt markers. No acceptance gaps or manual verification items were found.
+The phase plans contain no standalone shell probes or deferred human checks. The corrective source and test files had no unresolved debt markers. The phase has no CONTEXT.md decisions to check. The failing EMB-001 probe supplies direct evidence and requires no human verification.
