@@ -239,7 +239,7 @@ def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
     [
         ("time.out_s", "time.out_s"),
         ("time out_s", "time out_s"),
-        (r"time\nout_s", "<invalid key>"),
+        (r"time\nout_s", r"time\nout_s"),
         (r"time\e[31m", "<invalid key>"),
     ],
 )
@@ -482,3 +482,73 @@ def test_config_check_reports_oversized_key_with_unrelated_numeric_credential(tm
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "diagnostic"),
+    [
+        (["config", "check", SECRET], "mnv: error: <redacted>"),
+        (["search", "billing", f"--help={SECRET}"], "mnv search: error: <redacted>"),
+        (["semantic", "billing", "--layer", SECRET], "mnv semantic: error: <redacted>"),
+        (["serve", "--port", SECRET], "mnv serve: error: <redacted>"),
+        (["mcp", f"--help={SECRET}"], "mnv mcp: error: <redacted>"),
+        ([f"--help={SECRET}", "--config", "selected.yaml", "config", "check"], "mnv: error: <redacted>"),
+    ],
+)
+def test_cli_rejects_credential_in_usage_errors_across_commands(tmp_path, arguments, diagnostic):
+    config = "models: {answer: {api_key_env: TEST_KEY}}"
+    (tmp_path / "mnv.yaml").write_text("{}", encoding="utf-8")
+    (tmp_path / "selected.yaml").write_text(config, encoding="utf-8")
+    options = [] if "--config" in arguments else ["--config", "selected.yaml"]
+
+    result = subprocess.run(
+        [str(Path(sys.executable).with_name("mnv")), *options, *arguments],
+        cwd=tmp_path, env={"TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.splitlines()[-1] == diagnostic
+    assert SECRET not in result.stderr
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["index", SECRET],
+        ["eval", "--file", f"{SECRET}.json"],
+        ["semantic", "billing", "--store", SECRET],
+        ["ingest", f"{SECRET}.txt"],
+    ],
+)
+def test_cli_redacts_credential_in_command_errors(tmp_path, arguments):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
+    )
+    if arguments[0] == "semantic":
+        store = tmp_path / SECRET
+        store.mkdir()
+        (store / "layers.duckdb").write_bytes(b"not a DuckDB store")
+    result = subprocess.run(
+        [str(Path(sys.executable).with_name("mnv")), *arguments],
+        cwd=tmp_path, env={"TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: <redacted>"]
+
+
+@pytest.mark.parametrize(
+    ("key", "secret"),
+    [(r"foo\nbar", "foo\nbar"), (r"foo\\nbar", "foo\nbar")],
+)
+def test_config_check_redacts_multiline_credential_key(tmp_path, key, secret):
+    (tmp_path / "mnv.yaml").write_text(
+        f'models: {{answer: {{api_key_env: TEST_KEY, "{key}": harmless}}}}', encoding="utf-8"
+    )
+    result = _check(tmp_path, env={"TEST_KEY": secret})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]

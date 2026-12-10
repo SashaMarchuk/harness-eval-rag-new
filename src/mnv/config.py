@@ -210,8 +210,20 @@ def contains_credential(text: str, secrets: Collection[str]) -> bool:
     return any(secret in text for secret in secrets)
 
 
+def _escape_diagnostic(text: str) -> str:
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
+
+
 def redact_diagnostic(text: str, secrets: Collection[str]) -> str:
-    return "<redacted>" if contains_credential(text, secrets) else text
+    if contains_credential(text, secrets):
+        return "<redacted>"
+    # Argument parsers and exception messages may show repr() of a value.
+    for secret in secrets:
+        escaped = _escape_diagnostic(secret.replace("\\", "\\\\"))
+        forms = (escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"'))
+        if any(form in text for form in forms):
+            return "<redacted>"
+    return text
 
 
 def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
@@ -238,10 +250,15 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
             # A spelling such as hexadecimal or base64 may encode a credential.
             if contains_credential(value, secrets):
                 return "<redacted>"
-    if not isinstance(name, str) or not name.isprintable():
-        name = "<invalid key>"
-    path = f"{parent}.{name}" if parent else name
-    return redact_diagnostic(path, secrets)
+    if isinstance(name, str):
+        raw_path = f"{parent}.{name}" if parent else name
+        if redact_diagnostic(raw_path, secrets) == "<redacted>":
+            return "<redacted>"
+        if name and all(char.isprintable() or char.splitlines() == [""] for char in name):
+            spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
+            return redact_diagnostic(f"{parent}.{spelling}" if parent else spelling, secrets)
+    return f"{parent}.<invalid key>" if parent else "<invalid key>"
+
 
 
 def _file_models(document: dict, secrets: set[str]) -> dict:

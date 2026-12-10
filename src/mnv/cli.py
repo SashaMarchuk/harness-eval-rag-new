@@ -13,24 +13,25 @@ import re
 import sys
 from pathlib import Path
 
+import duckdb
 import uvicorn
 
 from mnv.api import MAX_K, create_app
 from mnv.config import (
     Config,
     ConfigError,
-    contains_credential,
     credential_values,
     load_config,
     redact_diagnostic,
 )
+from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.store import StoreError
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
 # and at most 9 of them, so int() never gets a huge string.
 _LIMIT_RE = re.compile(r"[0-9]{1,9}")
-_INGEST_EMBEDDERS = ("hash", "model2vec")
 
 
 def _parse_limit(raw: str) -> int:
@@ -40,10 +41,45 @@ def _parse_limit(raw: str) -> int:
     return int(raw)
 
 
+
+class _UsageError(Exception):
+    def __init__(self, parser: argparse.ArgumentParser, message: str) -> None:
+        super().__init__(message)
+        self.parser = parser
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise _UsageError(self, message)
+
+
+def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
+    # A parser can fail on a root option before it reaches a later --config.
+    tokens = iter(arguments)
+    selected = parsed
+    for token in tokens:
+        if token in ("-", "--") or not token.startswith("-"):
+            break
+        option, equals, value = token.partition("=")
+        if option.startswith("--") and len(option) > 2 and "--config".startswith(option):
+            value = value if equals else next(tokens, "")
+            if value and (equals or not value.startswith("-") or value == "-"):
+                selected = Path(value)
+    return selected
+
+
+def _diagnostic(message: str, secrets: set[str]) -> str:
+    safe = redact_diagnostic(message, secrets)
+    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
+
+
+def _command_error(message: str, secrets: set[str]) -> int:
+    print(f"mnv: error: {_diagnostic(message, secrets)}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="mnv", description="Local search over meeting transcripts", exit_on_error=False
-    )
+    parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
     subparsers = parser.add_subparsers(dest="command", required=True)
     config_parser = subparsers.add_parser("config", help="inspect configuration")
@@ -51,12 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     config_commands.add_parser("check", help="check the configuration")
     index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
     index_parser.add_argument("folder", type=Path)
-    ingest_parser = subparsers.add_parser(
-        "ingest", help="save transcript layers in DuckDB", exit_on_error=False
-    )
+    ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
-    ingest_parser.add_argument("--embedder", metavar="{" + ",".join(_INGEST_EMBEDDERS) + "}")
+    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
@@ -88,52 +122,45 @@ def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
-        args, extra = parser.parse_known_args(arguments, namespace=args)
-    except argparse.ArgumentError as exc:
-        if getattr(args, "command", None) != "ingest":
-            parser.error(str(exc))
+        parser.parse_args(arguments, namespace=args)
+        if args.command == "semantic" and not args.query.strip():
+            semantic_parser.error("query must not be blank")
+        if args.command == "serve":
+            if not args.host:
+                serve_parser.error("--host must not be empty")
+            if not 0 <= args.port <= 65535:
+                serve_parser.error("--port must be between 0 and 65535")
+    except _UsageError as exc:
         try:
-            config = load_config(args.config)
+            config = load_config(_usage_config(arguments, getattr(args, "config", None)))
         except ConfigError:
-            ingest_parser.error("invalid arguments")
-        secrets = credential_values(config.diagnostic_credential_names, os.environ)
-        raw_credential = any(contains_credential(arg, secrets) for arg in arguments)
-        message = "<redacted>" if raw_credential else _ingest_diagnostic(str(exc), secrets)
-        ingest_parser.error(message)
-
-    unexpected = f"unrecognized arguments: {' '.join(extra)}" if extra else ""
-    if unexpected and args.command != "ingest":
-        parser.error(unexpected)
-
-    if args.command == "semantic" and not args.query.strip():
-        semantic_parser.error("query must not be blank")
-    if args.command == "serve":
-        if not args.host:
-            serve_parser.error("--host must not be empty")
-        if not 0 <= args.port <= 65535:
-            serve_parser.error("--port must be between 0 and 65535")
+            message = "invalid arguments"
+        else:
+            secrets = credential_values(config.diagnostic_credential_names, os.environ)
+            message = _diagnostic(str(exc), secrets)
+        argparse.ArgumentParser.error(exc.parser, message)
 
     try:
         config = load_config(args.config)
     except ConfigError as exc:
-        print(f"mnv: error: {exc}", file=sys.stderr)
-        return 1
+        return _command_error(str(exc), set())
 
+    secrets = credential_values(config.diagnostic_credential_names, os.environ)
+    try:
+        return _dispatch(args, config, secrets)
+    except (ConfigError, IndexBuildError, SearchError, StoreError, EvalError, duckdb.Error, OSError) as exc:
+        return _command_error(str(exc), secrets)
+
+
+def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if args.command == "config":
-        return _run_config_check(config)
+        return _run_config_check(config, secrets)
     if args.command == "semantic":
         return _run_semantic(args)
     if args.command == "search":
         return _run_search(args)
     if args.command == "ingest":
-        secrets = credential_values(config.diagnostic_credential_names, os.environ)
-        if unexpected:
-            parser.error(_ingest_diagnostic(unexpected, secrets))
-        if args.embedder is not None and args.embedder not in _INGEST_EMBEDDERS:
-            choices = ", ".join(_INGEST_EMBEDDERS)
-            message = f"argument --embedder: invalid choice: {args.embedder!r} (choose from {choices})"
-            ingest_parser.error(_ingest_diagnostic(message, secrets, args.embedder))
-        return _run_ingest(args, config, secrets)
+        return _run_ingest(args, config)
     if args.command == "eval":
         return _run_eval(args)
     if args.command == "mcp":
@@ -143,58 +170,39 @@ def main(argv: list[str] | None = None) -> int:
     return _run_index(args)
 
 
-def _run_config_check(config: Config) -> int:
-    try:
-        secrets = credential_values(config.diagnostic_credential_names, os.environ)
-        for role, declaration in config.models.items():
-            variables = ", ".join(
-                redact_diagnostic(name, secrets) for name in declaration.env_names
-            )
-            suffix = f" (env: {variables})" if variables else ""
-            provider = declaration.provider or "unconfigured"
-            print(f"{role}: {provider}{suffix}")
+def _run_config_check(config: Config, secrets: set[str]) -> int:
+    for role, declaration in config.models.items():
+        variables = ", ".join(
+            redact_diagnostic(name, secrets) for name in declaration.env_names
+        )
+        suffix = f" (env: {variables})" if variables else ""
+        provider = declaration.provider or "unconfigured"
+        print(f"{role}: {provider}{suffix}")
 
-        missing = config.missing_environment(os.environ)
-        if not missing:
-            config.validate_complete()
-            return 0
-    except ConfigError as exc:
-        print(f"mnv: error: {exc}", file=sys.stderr)
-        return 1
+    missing = config.missing_environment(os.environ)
+    if not missing:
+        config.validate_complete()
+        return 0
 
     for role, name in missing:
         name = redact_diagnostic(name, secrets)
-        print(f"mnv: error: models.{role} requires environment variable {name}", file=sys.stderr)
+        _command_error(f"models.{role} requires environment variable {name}", secrets)
     return 1
 
 
-def _ingest_diagnostic(message: str, secrets: set[str], selector: str | None = None) -> str:
-    # The embedder error displays repr(selector), which can escape a credential.
-    if selector is not None and contains_credential(selector, secrets):
-        message = message.replace(repr(selector), "<redacted>")
-    sanitized = redact_diagnostic(message, secrets)
-    return redact_diagnostic(" ".join(sanitized.splitlines()), secrets)
+def _run_ingest(args: argparse.Namespace, config: Config) -> int:
+    from mnv.store import ingest
 
-
-def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.store import StoreError, ingest
-
-    try:
-        embedder = args.embedder
-        if embedder is None and not config.embedder_env_is_credential:
-            embedder = os.environ.get("MNV_EMBEDDER")
+    embedder = args.embedder
+    if embedder is None and not config.embedder_env_is_credential:
+        embedder = os.environ.get("MNV_EMBEDDER")
+    if embedder is None:
+        embedder = config.models["embed"].provider
         if embedder is None:
-            embedder = config.models["embed"].provider
-            if embedder is None:
-                raise ConfigError("missing required key models.embed.type")
-            if embedder == "off":
-                raise ConfigError("ingest requires the embed role, which is off")
-        lines = ingest(args.path, args.store, embedder)
-    except (ConfigError, StoreError) as exc:
-        message = _ingest_diagnostic(str(exc), secrets, embedder)
-        print(f"mnv: error: {message}", file=sys.stderr)
-        return 1
-
+            raise ConfigError("missing required key models.embed.type")
+        if embedder == "off":
+            raise ConfigError("ingest requires the embed role, which is off")
+    lines = ingest(args.path, args.store, embedder)
     print(*lines, sep="\n")
     return 0
 
@@ -203,8 +211,7 @@ def _run_mcp(args: argparse.Namespace) -> int:
     from mnv.store import STORE_FILE
 
     if not (args.store / STORE_FILE).is_file():
-        print("mnv: error: layer store is missing. Please run mnv ingest first.", file=sys.stderr)
-        return 1
+        raise StoreError("layer store is missing. Please run mnv ingest first.")
 
     from mnv.mcp_server import create_server
 
@@ -213,11 +220,7 @@ def _run_mcp(args: argparse.Namespace) -> int:
 
 
 def _run_index(args) -> int:
-    try:
-        index = index_folder(args.folder, DEFAULT_INDEX_DIR)
-    except IndexBuildError as exc:
-        print(f"mnv: error: {exc}", file=sys.stderr)
-        return 1
+    index = index_folder(args.folder, DEFAULT_INDEX_DIR)
 
     print(f"meetings: {index['num_meetings']}")
     print(f"chunks: {index['num_chunks']}")
@@ -226,11 +229,7 @@ def _run_index(args) -> int:
 
 
 def _run_search(args) -> int:
-    try:
-        hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
-    except SearchError as exc:
-        print(f"mnv: error: {exc}", file=sys.stderr)
-        return 1
+    hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
 
     if not hits:
         print(NO_MATCH_MESSAGE)
@@ -241,17 +240,10 @@ def _run_search(args) -> int:
 
 
 def _run_semantic(args: argparse.Namespace) -> int:
-    import duckdb
-
     from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
-    from mnv.store import StoreError
 
-    try:
-        hits = semantic_search(args.store, args.query, args.layer, args.limit)
-    except (StoreError, duckdb.Error) as exc:
-        print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
-        return 1
+    hits = semantic_search(args.store, args.query, args.layer, args.limit)
 
     def field(value: str) -> str:
         return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
@@ -271,16 +263,9 @@ def _run_semantic(args: argparse.Namespace) -> int:
 
 
 def _run_eval(args: argparse.Namespace) -> int:
-    import duckdb
+    from mnv.eval import evaluate
 
-    from mnv.eval import EvalError, evaluate
-    from mnv.store import StoreError
-
-    try:
-        rates = evaluate(args.file, args.store)
-    except (EvalError, StoreError, duckdb.Error) as exc:
-        print("mnv: error:", " ".join(str(exc).splitlines()), file=sys.stderr)
-        return 1
+    rates = evaluate(args.file, args.store)
 
     print(f"utterance_hit@5: {rates.utterance:.2f}")
     print(f"segment_hit@3: {rates.segment:.2f}")
