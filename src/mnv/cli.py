@@ -8,6 +8,7 @@ openspec/specs/.
 """
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -103,13 +104,16 @@ def _run_config_check(args: argparse.Namespace) -> int:
 
     try:
         config = load_config(args.config)
+        config.validate_environment(os.environ)
         config.validate_complete()
     except ConfigError as exc:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1
 
     for role, declaration in config.models.items():
-        print(f"{role}: {declaration.provider}")
+        variables = ", ".join(declaration.env_names)
+        suffix = f" (env: {variables})" if variables else ""
+        print(f"{role}: {declaration.provider}{suffix}")
     return 0
 
 

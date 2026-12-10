@@ -132,6 +132,12 @@ class RoleConfig:
 class Config:
     models: dict[str, RoleConfig]
 
+    def validate_environment(self, environ: Mapping[str, str]) -> None:
+        for role, declaration in self.models.items():
+            for name in declaration.env_names:
+                if name not in environ:
+                    raise ConfigError(f"models.{role} requires environment variable {name}")
+
     def validate_complete(self) -> None:
         """Require the provider and its mandatory options before use."""
         for role, declaration in self.models.items():
@@ -202,9 +208,43 @@ def _file_models(document: dict) -> dict:
     return models.copy()
 
 
-def _apply_overrides(models: dict, environ: Mapping[str, str]) -> None:
+def _credential_variables(models: dict, environ: Mapping[str, str]) -> set[str]:
+    """Identify credential variables before considering the MNV_ override namespace."""
+    fields = {
+        (role, key): field
+        for role in ROLE_DEFAULTS
+        for key, field in _role_fields(role).items()
+        if key.endswith("_env")
+    }
+    names = set()
+    for (role, key), description in fields.items():
+        declaration = models.get(role)
+        if isinstance(declaration, dict) and description.accepts(declaration.get(key)):
+            names.add(declaration[key])
+
+    override_fields = {
+        f"mnv_models__{role}__{key}": (f"models.{role}.{key}", description)
+        for (role, key), description in fields.items()
+    }
     for name in sorted(environ):
-        if not name.startswith("MNV_") or name in ("MNV_CONFIG", "MNV_EMBEDDER"):
+        override = override_fields.get(name.lower()) if name.startswith("MNV_") else None
+        if override is None or name in names:
+            continue
+        path, description = override
+        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
+        if description.accepts(value):
+            names.add(value)
+    return names
+
+
+def _apply_overrides(models: dict, environ: Mapping[str, str]) -> None:
+    credentials = _credential_variables(models, environ)
+    for name in sorted(environ):
+        if (
+            not name.startswith("MNV_")
+            or name in ("MNV_CONFIG", "MNV_EMBEDDER")
+            or name in credentials
+        ):
             continue
         parts = name[4:].lower().split("__")
         path = ".".join(_key_path("", part) for part in parts)
