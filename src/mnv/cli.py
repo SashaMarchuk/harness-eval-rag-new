@@ -11,10 +11,13 @@ import argparse
 import os
 import re
 import sys
+from copy import deepcopy
+from logging import LogRecord
 from pathlib import Path
 
 import duckdb
 import uvicorn
+from uvicorn.logging import DefaultFormatter
 
 from mnv.api import MAX_K, create_app
 from mnv.config import (
@@ -166,7 +169,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "mcp":
         return _run_mcp(args)
     if args.command == "serve":
-        return _run_serve(args)
+        return _run_serve(args, secrets)
     return _run_index(args)
 
 
@@ -273,6 +276,24 @@ def _run_eval(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_serve(args) -> int:
-    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port, workers=1)
+class _ServerDiagnosticFormatter(DefaultFormatter):
+    def __init__(self, secrets: set[str], **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.secrets = secrets
+
+    def format(self, record: LogRecord) -> str:
+        message = _diagnostic(super().format(record), self.secrets)
+        return f"{record.levelname}: <redacted>" if message == "<redacted>" else message
+
+
+def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
+    options = {}
+    if secrets:
+        # Uvicorn reports bind and startup failures to stderr itself.
+        log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
+        log_config["formatters"]["default"].update(
+            {"()": _ServerDiagnosticFormatter, "secrets": secrets}
+        )
+        options["log_config"] = log_config
+    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port, workers=1, **options)
     return 0
