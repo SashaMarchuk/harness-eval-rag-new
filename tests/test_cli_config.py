@@ -332,3 +332,18 @@ def test_config_check_reports_names_for_incomplete_role_with_present_secret(tmp_
     assert "answer: unconfigured (env: TEST_KEY)" in result.stdout.splitlines()
     assert result.stderr.splitlines() == ["mnv: error: missing required key models.answer.type"]
     assert SECRET not in result.stdout + result.stderr
+
+
+def test_config_check_handles_oversized_numeric_key(tmp_path):
+    key = "0x" + "f" * 4000
+    (tmp_path / "mnv.yaml").write_text(
+        f"models:\n  answer:\n    ? {key}\n    : harmless\n", encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={"PYTHONINTMAXSTRDIGITS": "4300"})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [
+        "mnv: error: unknown key models.answer.<oversized numeric key>"
+    ]

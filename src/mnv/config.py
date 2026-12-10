@@ -193,7 +193,10 @@ def redact_diagnostic_name(name: str, secrets: set[str]) -> str:
 
 def _key_path(parent: str, key: Any) -> str:
     if type(key) in (int, float):
-        name = str(key)
+        try:
+            name = str(key)
+        except ValueError:
+            name = "<oversized numeric key>"
     elif isinstance(key, str) and key.isprintable():
         name = key
     else:
