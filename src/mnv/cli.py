@@ -118,11 +118,24 @@ def _run_config_check(args: argparse.Namespace) -> int:
 
 
 def _run_ingest(args: argparse.Namespace) -> int:
+    from mnv.config import ConfigError, load_config
     from mnv.store import StoreError, ingest
 
     try:
-        lines = ingest(args.path, args.store, args.embedder)
-    except StoreError as exc:
+        config = load_config(args.config)
+        embedder = args.embedder
+        if embedder is None and not any(
+            "MNV_EMBEDDER" in declaration.env_names for declaration in config.models.values()
+        ):
+            embedder = os.environ.get("MNV_EMBEDDER")
+        if embedder is None:
+            embedder = config.models["embed"].provider
+            if embedder is None:
+                raise ConfigError("missing required key models.embed.type")
+            if embedder == "off":
+                raise ConfigError("ingest requires the embed role, which is off")
+        lines = ingest(args.path, args.store, embedder)
+    except (ConfigError, StoreError) as exc:
         message = " ".join(str(exc).splitlines())
         print(f"mnv: error: {message}", file=sys.stderr)
         return 1
