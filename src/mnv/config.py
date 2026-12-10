@@ -131,6 +131,7 @@ class RoleConfig:
 @dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
+    embedder_env_is_credential: bool
 
     def validate_environment(self, environ: Mapping[str, str]) -> None:
         for role, declaration in self.models.items():
@@ -237,8 +238,7 @@ def _credential_variables(models: dict, environ: Mapping[str, str]) -> set[str]:
     return names
 
 
-def _apply_overrides(models: dict, environ: Mapping[str, str]) -> None:
-    credentials = _credential_variables(models, environ)
+def _apply_overrides(models: dict, environ: Mapping[str, str], credentials: set[str]) -> None:
     for name in sorted(environ):
         if (
             not name.startswith("MNV_")
@@ -314,5 +314,7 @@ def load_config(
         else _read_config(Path(selected))
     )
     models = _file_models(document)
-    _apply_overrides(models, environ)
-    return Config({role: _build_role(role, models.get(role, "off")) for role in ROLE_DEFAULTS})
+    credentials = _credential_variables(models, environ)
+    _apply_overrides(models, environ, credentials)
+    roles = {role: _build_role(role, models.get(role, "off")) for role in ROLE_DEFAULTS}
+    return Config(roles, embedder_env_is_credential="MNV_EMBEDDER" in credentials)

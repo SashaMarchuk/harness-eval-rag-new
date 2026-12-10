@@ -124,9 +124,7 @@ def _run_ingest(args: argparse.Namespace) -> int:
     try:
         config = load_config(args.config)
         embedder = args.embedder
-        if embedder is None and not any(
-            "MNV_EMBEDDER" in declaration.env_names for declaration in config.models.values()
-        ):
+        if embedder is None and not config.embedder_env_is_credential:
             embedder = os.environ.get("MNV_EMBEDDER")
         if embedder is None:
             embedder = config.models["embed"].provider

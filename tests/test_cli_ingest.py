@@ -394,7 +394,12 @@ def test_ingest_keeps_invalid_environment_name_diagnostic(tmp_path, monkeypatch)
     assert not (tmp_path / "index" / "layers.duckdb").exists()
 
 
-def test_ingest_does_not_treat_a_declared_credential_as_an_embedder_alias(tmp_path, monkeypatch):
+@pytest.mark.parametrize("disable_role", [False, True], ids=["active", "overridden"])
+def test_ingest_does_not_treat_a_declared_credential_as_an_embedder_alias(
+    tmp_path, monkeypatch, disable_role
+):
+    if disable_role:
+        monkeypatch.setenv("MNV_MODELS__ANSWER", "off")
     secret = "synthetic-ingest-credential"
     monkeypatch.setenv("MNV_EMBEDDER", secret)
     (tmp_path / "mnv.yaml").write_text(
