@@ -184,3 +184,24 @@ def test_codex_command_readme_example(tmp_path):
         "max_concurrency": 1,
     }
     assert "Install the Codex CLI" in _readme_example_section("Codex CLI")
+
+
+def test_claude_command_readme_example(tmp_path):
+    config = _load_readme_example("Claude CLI", tmp_path, environ={})
+    role = config.models["classify"]
+    assert role.provider == "command"
+    assert role.options == {
+        "argv": ["claude", "-p", "--output-format", "json", "--json-schema", "{schema}"],
+        "timeout_s": 600,
+        "max_concurrency": 1,
+        "output_field": "structured_output",
+    }
+    assert "Install the Claude CLI" in _readme_example_section("Claude CLI")
+
+
+def test_readme_meeting_text_privacy_covers_every_role():
+    section = _readme_example_section("Where meeting text goes")
+    assert "receives the meeting text it processes" in section
+    for role in ROLE_DEFAULTS:
+        assert f"`{role}`" in section
+    assert "point every enabled role that uses a server at a local server" in section
