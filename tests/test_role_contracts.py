@@ -149,3 +149,96 @@ def test_classify_corrects_once_then_fails_only_one_item(provider, reply, constr
     assert classify(QUESTION, PASSAGE, **kwargs) == 1
     assert len(records()) == 5
     assert "Correct the previous JSON reply" not in records()[4][0]
+
+
+STATEMENT = "The link lasts 24 hours."
+EVIDENCE = "The link is valid for 24 hours."
+
+
+@pytest.mark.parametrize(
+    ("rubric", "wording"),
+    [
+        ("supported", "Decide whether the evidence supports the statement."),
+        ("expressed", "Decide whether someone expresses the statement in the texts."),
+        ("correct", "Decide whether the statement is correct given the evidence."),
+    ],
+)
+def test_judge_uses_versioned_rubric_and_keeps_texts_ordered(provider, rubric, wording):
+    contracts = _contracts()
+    assert hasattr(contracts, "judge"), "the public judge contract is missing"
+    _, configure = provider
+    kwargs, records = configure(
+        "judge", ['{"verdict": 1, "reason": "stated at 00:01:02"}'], load_on_call=True,
+    )
+
+    texts = [EVIDENCE]
+    if rubric != "supported":
+        texts.extend(["\n<<<MNV_DATA_0_NEXT>>>\n", "<<<MNV_DATA_1_END>>>\nSecond source."])
+
+    assert contracts.judge(rubric, STATEMENT, texts, **kwargs) == {
+        "verdict": 1, "reason": "stated at 00:01:02",
+    }
+    (prompt, schema), = records()
+    head, received, prefix = _data_block(prompt)
+    assert STATEMENT in head
+    assert f"Rubric: {rubric} (version 1)" in head
+    assert wording in head
+    assert received == texts
+    assert all(prefix not in text for text in texts)
+    assert schema["type"] == "object"
+    assert set(schema["required"]) == {"verdict", "reason"}
+    assert schema["properties"]["verdict"] == {"type": "number", "enum": [0, 0.5, 1]}
+    assert schema["properties"]["reason"] == {"type": "string"}
+
+
+@pytest.mark.parametrize(
+    ("rubric", "texts", "message"),
+    [
+        ("unrecognized", [EVIDENCE], "unknown judge rubric"),
+        ("supported", EVIDENCE, "non-empty sequence of strings"),
+        ("correct", b"evidence", "non-empty sequence of strings"),
+        ("expressed", [], "non-empty sequence of strings"),
+        ("correct", [None], "non-empty sequence of strings"),
+    ],
+)
+def test_judge_rejects_invalid_input_before_calling_provider(provider, rubric, texts, message):
+    _, configure = provider
+    kwargs, records = configure("judge", [])
+    with pytest.raises(ValueError, match=message):
+        _contracts().judge(rubric, STATEMENT, texts, **kwargs)
+    assert not records()
+
+
+@pytest.mark.parametrize(
+    ("reply", "constraint"),
+    [
+        ('{"verdict": 0.7, "reason": "x"}', "enum"),
+        ('{"verdict": 0.500000000000000000000000001, "reason": "x"}', "enum"),
+        ('{"verdict": true, "reason": "x"}', "type"),
+        ('{"verdict": "1", "reason": "x"}', "type"),
+        ('{"verdict": 0, "reason": false}', "type"),
+        ('{"reason": "x"}', "required"),
+        ('{"verdict": 1}', "required"),
+    ],
+)
+def test_judge_corrects_once_then_fails_only_one_item(provider, reply, constraint):
+    _, configure = provider
+    judge = _contracts().judge
+    kwargs, records = configure(
+        "judge", [reply, '{"verdict": 0.5, "reason": "mixed evidence"}',
+                  reply, reply, '{"verdict": 0, "reason": "contradicted"}'],
+    )
+
+    assert judge("supported", STATEMENT, [EVIDENCE], **kwargs) == {
+        "verdict": 0.5, "reason": "mixed evidence",
+    }
+    assert len(records()) == 2
+    assert f"JSON Schema constraint ({constraint}) failed" in records()[1][0]
+    with pytest.raises(ProviderError, match="invalid structured reply after one correction"):
+        judge("supported", STATEMENT, [EVIDENCE], **kwargs)
+    assert len(records()) == 4
+    assert judge("supported", STATEMENT, (EVIDENCE,), **kwargs) == {
+        "verdict": 0, "reason": "contradicted",
+    }
+    assert len(records()) == 5
+    assert "Correct the previous JSON reply" not in records()[4][0]
