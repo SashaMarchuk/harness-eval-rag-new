@@ -347,3 +347,53 @@ def test_config_check_handles_oversized_numeric_key(tmp_path):
     assert result.stderr.splitlines() == [
         "mnv: error: unknown key models.answer.<oversized numeric key>"
     ]
+
+
+@pytest.mark.parametrize("key", ["true", "FALSE", "yes", "null", "~", "2026-12-10"])
+def test_config_check_preserves_printable_yaml_scalar_key(tmp_path, key):
+    (tmp_path / "mnv.yaml").write_text(
+        f'models: {{answer: {{{key}: "{SECRET}"}}}}', encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+
+
+def test_config_check_redacts_typed_yaml_key_when_it_is_a_credential(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        ANSWER + ", api_key_env: TEST_KEY, 2026-12-10: harmless}}", encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": "2026-12-10"})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+
+
+@pytest.mark.parametrize(
+    ("handler", "args"),
+    [
+        ("_run_search", ["search", "billing"]),
+        ("_run_semantic", ["semantic", "billing"]),
+        ("_run_eval", ["eval"]),
+        ("_run_mcp", ["mcp"]),
+        ("_run_serve", ["serve"]),
+    ],
+)
+def test_global_config_is_validated_before_dispatch(tmp_path, monkeypatch, capsys, handler, args):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "invalid.yaml").write_text(
+        "models: {summarize: {timout_s: 5}}", encoding="utf-8"
+    )
+
+    with patch(f"mnv.cli.{handler}", return_value=0) as run:
+        assert main(["--config", "invalid.yaml", *args]) == 1
+
+    run.assert_not_called()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == ["mnv: error: unknown key models.summarize.timout_s"]

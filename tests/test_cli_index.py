@@ -314,3 +314,55 @@ def test_index_path_blocked_by_a_file_is_a_clear_error(tmp_path, monkeypatch, ca
     assert captured.err.startswith("mnv: error:")
     assert captured.out == ""
     assert (work / "index").read_text(encoding="utf-8") == "not a folder\n"
+
+
+def test_index_validates_config_precedence_before_overwriting_storage(tmp_path):
+    data = copy_data(tmp_path)
+    cli = str(Path(sys.executable).with_name("mnv"))
+
+    def run_index(*options, env=None):
+        return subprocess.run(
+            [cli, *options, "index", str(data)],
+            cwd=tmp_path,
+            env={} if env is None else env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    invalid = {
+        "selected.yaml": "explicit_typo",
+        "environment.yaml": "environment_typo",
+        "mnv.yaml": "default_typo",
+    }
+    for filename, key in invalid.items():
+        (tmp_path / filename).write_text(f"models: {{summarize: {{{key}: 5}}}}", encoding="utf-8")
+    (tmp_path / "valid.yaml").write_text(
+        "models: {embed: {type: openai, api_key_env: ABSENT_KEY}, "
+        "answer: {type: command, argv: [./must-not-run]}}",
+        encoding="utf-8",
+    )
+    script = tmp_path / "must-not-run"
+    script.write_text("#!/bin/sh\ntouch provider-ran\n", encoding="utf-8")
+    script.chmod(0o700)
+    env = {"MNV_CONFIG": "environment.yaml"}
+
+    initial = run_index("--config", "valid.yaml", env=env)
+    assert initial.returncode == 0, initial.stderr
+    assert initial.stderr == ""
+    assert not (tmp_path / "provider-ran").exists()
+    index_dir = tmp_path / "index"
+    before = {path.name: path.read_bytes() for path in index_dir.iterdir()}
+    (data / "extra.txt").write_text("[00:00:01] Ava: New transcript\n", encoding="utf-8")
+
+    for result, key in (
+        (run_index("--config", "selected.yaml", env=env), "explicit_typo"),
+        (run_index(env=env), "environment_typo"),
+        (run_index(), "default_typo"),
+    ):
+        assert result.returncode == 1
+        assert result.stdout == ""
+        assert result.stderr.splitlines() == [f"mnv: error: unknown key models.summarize.{key}"]
+
+    assert {path.name: path.read_bytes() for path in index_dir.iterdir()} == before
+    assert not (tmp_path / "provider-ran").exists()

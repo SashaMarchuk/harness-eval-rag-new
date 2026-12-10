@@ -24,6 +24,14 @@ class ConfigError(Exception):
     """A configuration error safe to report at the command line."""
 
 
+@dataclass(frozen=True)
+class _YamlScalarKey:
+    """Keep a non-string key's YAML spelling for configuration diagnostics."""
+
+    spelling: str
+    value: Any
+
+
 class _ConfigLoader(yaml.SafeLoader):
     def resolve(self, kind, value, implicit):
         # PyYAML's YAML 1.1 resolver normally treats plain "off" as false.
@@ -38,7 +46,15 @@ class _ConfigLoader(yaml.SafeLoader):
             raise ConfigError(
                 f"duplicate configuration key at line {mark.line + 1}, column {mark.column + 1}"
             )
-        return mapping
+        # Validate YAML duplicates using the original keys before retaining spellings.
+        result = {}
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            diagnostic_key = key
+            if isinstance(key_node, yaml.ScalarNode) and not isinstance(key, str):
+                diagnostic_key = _YamlScalarKey(key_node.value, key)
+            result[diagnostic_key] = mapping[key]
+        return result
 
 
 @dataclass(frozen=True)
@@ -192,14 +208,15 @@ def redact_diagnostic_name(name: str, secrets: set[str]) -> str:
 
 
 def _key_path(parent: str, key: Any) -> str:
-    if type(key) in (int, float):
-        try:
-            name = str(key)
-        except ValueError:
-            name = "<oversized numeric key>"
-    elif isinstance(key, str) and key.isprintable():
-        name = key
-    else:
+    name = key
+    if isinstance(key, _YamlScalarKey):
+        name = key.spelling
+        if type(key.value) is int:
+            try:
+                str(key.value)
+            except ValueError:
+                name = "<oversized numeric key>"
+    if not isinstance(name, str) or not name.isprintable():
         name = "<invalid key>"
     return f"{parent}.{name}" if parent else name
 

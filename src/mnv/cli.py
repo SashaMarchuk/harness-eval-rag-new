@@ -16,6 +16,7 @@ from pathlib import Path
 import uvicorn
 
 from mnv.api import MAX_K, create_app
+from mnv.config import Config, ConfigError, credential_values, load_config, redact_diagnostic_name
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 
@@ -76,34 +77,39 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.command == "config":
-        return _run_config_check(args)
-    if args.command == "semantic":
-        if not args.query.strip():
-            semantic_parser.error("query must not be blank")
-        return _run_semantic(args)
-    if args.command == "search":
-        return _run_search(args)
-    if args.command == "ingest":
-        return _run_ingest(args)
-    if args.command == "eval":
-        return _run_eval(args)
-    if args.command == "mcp":
-        return _run_mcp(args)
+    if args.command == "semantic" and not args.query.strip():
+        semantic_parser.error("query must not be blank")
     if args.command == "serve":
         if not args.host:
             serve_parser.error("--host must not be empty")
         if not 0 <= args.port <= 65535:
             serve_parser.error("--port must be between 0 and 65535")
+
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(f"mnv: error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.command == "config":
+        return _run_config_check(config)
+    if args.command == "semantic":
+        return _run_semantic(args)
+    if args.command == "search":
+        return _run_search(args)
+    if args.command == "ingest":
+        return _run_ingest(args, config)
+    if args.command == "eval":
+        return _run_eval(args)
+    if args.command == "mcp":
+        return _run_mcp(args)
+    if args.command == "serve":
         return _run_serve(args)
     return _run_index(args)
 
 
-def _run_config_check(args: argparse.Namespace) -> int:
-    from mnv.config import ConfigError, credential_values, load_config, redact_diagnostic_name
-
+def _run_config_check(config: Config) -> int:
     try:
-        config = load_config(args.config)
         secrets = credential_values(config.credential_names, os.environ)
         for role, declaration in config.models.items():
             variables = ", ".join(
@@ -127,12 +133,10 @@ def _run_config_check(args: argparse.Namespace) -> int:
     return 1
 
 
-def _run_ingest(args: argparse.Namespace) -> int:
-    from mnv.config import ConfigError, load_config
+def _run_ingest(args: argparse.Namespace, config: Config) -> int:
     from mnv.store import StoreError, ingest
 
     try:
-        config = load_config(args.config)
         embedder = args.embedder
         if embedder is None and not config.embedder_env_is_credential:
             embedder = os.environ.get("MNV_EMBEDDER")
