@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 32
 current_phase_name: Configuration and roles
-status: executing
-stopped_at: Milestone v6.0 initialized
-last_updated: "2026-12-10T11:52:38.812Z"
+status: Blocked on 32-03 task 2
+stopped_at: 32-03 task 2 OpenSpec owner checkpoint
+last_updated: "2026-12-10T12:09:17.664Z"
 last_activity: 2026-12-10
-last_activity_desc: Milestone v6.0 initialized
-state_head: 3fc1f7152529abc53682937de9a9d2cf9496bfba
+last_activity_desc: Completed plans 32-01 and 32-02 and reached the 32-03 owner checkpoint.
+state_head: 13d54e510d331036d4ceb04a8927ad72e44aedca
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 3
-  completed_plans: 0
+  completed_plans: 2
   percent: 0
 ---
 
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 32 (Configuration and roles) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
-Last activity: 2026-12-10 — Milestone v6.0 initialized
+Phase: 32 (Configuration and roles)
+Plan: 32-03
+Status: Blocked on 32-03 task 2
+Last activity: 2026-12-10 — Completed plans 32-01 and 32-02 and reached the 32-03 owner checkpoint.
 
 ## Accumulated Context
 
@@ -102,7 +102,8 @@ Last activity: 2026-12-10 — Milestone v6.0 initialized
 - Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
 
 ### Blockers/Concerns
-None.
+
+- 32-03 task 2 awaits the OpenSpec owner context update on this branch.
 
 ### Quick Tasks Completed
 
@@ -155,9 +156,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T11:31:26.732Z
-Stopped at: Milestone v6.0 initialized
-Resume file: None
+Last session: 2026-12-10T12:09:06.665Z
+Stopped at: 32-03 task 2 OpenSpec owner checkpoint
+Resume file: .planning/phases/32-configuration-and-roles/32-03-CHECKPOINT.md
 
 ## Operator Next Steps
 
