@@ -1,6 +1,6 @@
 ---
 phase: 32-configuration-and-roles
-reviewed: 2026-12-10T12:16:04Z
+reviewed: 2026-12-10T12:17:31Z
 depth: standard
 files_reviewed: 12
 files_reviewed_list:
@@ -17,20 +17,14 @@ files_reviewed_list:
   - tests/test_config_docs.py
   - tests/test_console_script.py
 findings:
-  critical: 1
-  warning: 1
+  critical: 0
+  warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01 · Ingest can disclose a credential after a role override
-
-In `src/mnv/cli.py`, ingest checks only the merged roles before using the legacy embedder selector. If a file declares `MNV_EMBEDDER` as a credential and an environment override disables that role, the backend can echo the credential in its unknown-embedder diagnostic. Retain the loader's reservation of this variable through ingest selection.
-
-### WR-01 · Malformed tagged scalars can escape the CLI error handler
-
-In `src/mnv/config.py`, the YAML error boundary misses the built-in index and attribute exceptions PyYAML raises for malformed explicit numeric and timestamp tags. Translate these errors into the existing sanitized diagnostic for both files and scalar overrides.
+The follow-up review found no open issues. Ingest preserves the credential reservation when applying role overrides. Malformed tagged scalars in files and environment overrides reach the CLI's sanitized error handler. All eight targeted regression cases passed.
