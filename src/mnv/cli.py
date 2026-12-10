@@ -196,7 +196,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "eval":
         return _run_eval(args, config, secrets)
     if args.command == "mcp":
-        return _run_mcp(args)
+        return _run_mcp(args, config)
     if args.command == "serve":
         return _run_serve(args, secrets)
     return _run_index(args, secrets)
@@ -241,7 +241,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     return 0
 
 
-def _run_mcp(args: argparse.Namespace) -> int:
+def _run_mcp(args: argparse.Namespace, config: Config) -> int:
     from mnv.store import STORE_FILE
 
     if not (args.store / STORE_FILE).is_file():
@@ -249,7 +249,7 @@ def _run_mcp(args: argparse.Namespace) -> int:
 
     from mnv.mcp_server import create_server
 
-    create_server(args.store).run(transport="stdio")
+    create_server(args.store, config=config).run(transport="stdio")
     return 0
 
 
