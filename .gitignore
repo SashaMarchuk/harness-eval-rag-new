@@ -6,3 +6,6 @@ __pycache__/
 /index/
 .DS_Store
 .harness/runs/
+.harness/local.json
+.harness/usage/
+.claude/

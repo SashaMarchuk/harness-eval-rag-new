@@ -1,4 +1,4 @@
-# Mini MN Vectorization
+# Meeting Notes Vectorization
 
 A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time.
 

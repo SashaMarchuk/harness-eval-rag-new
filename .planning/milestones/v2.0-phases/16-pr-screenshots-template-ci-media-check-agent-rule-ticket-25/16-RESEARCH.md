@@ -61,7 +61,7 @@ Read the PR body and the base/head SHAs from the event file (`GITHUB_EVENT_PATH`
 - PRs and code comments in English.
 - Requirement text lives only in `openspec/`. Never restate, reword or invent requirements elsewhere. GSD never edits `openspec/`. (Reconciliation: owner decisions 2c and 4 ask for a CLAUDE.md rule, a template section and a CI message in PRC-001 wording. These are operational prompts that cite the ID "PRC-001"; they are not a second source of the requirement. Keep them short, always cite the ID, never copy the spec's SHALL sentences, and never link a change path that moves on archive.)
 - Planning: `/gsd-plan-phase` must list `openspec/changes/add-web-ui/proposal.md`, `design.md` (does not exist here, only proposal.md, specs/ and tasks.md) and the delta specs in `<canonical_refs>`.
-- Harness: `.harness/config.sashko.json` `autonomy.always_human_paths` contains `.github/**` and `**/pyproject.toml` [VERIFIED: .harness/config.sashko.json:14-31, quote: `"always_human_paths": [` ... `".github/**",` ... `"**/pyproject.toml",`]. So putting the script under `.github/scripts/` keeps every change to the path list human-reviewed, and the plan should not touch `pyproject.toml`.
+- Harness: `.harness/config.claude.json` `autonomy.always_human_paths` contains `.github/**` and `**/pyproject.toml` [VERIFIED: .harness/config.claude.json:14-31, quote: `"always_human_paths": [` ... `".github/**",` ... `"**/pyproject.toml",`]. So putting the script under `.github/scripts/` keeps every change to the path list human-reviewed, and the plan should not touch `pyproject.toml`.
 
 ## Standard Stack
 
@@ -626,7 +626,7 @@ Not a rename/refactor/migration phase. Omitted.
 ## Sources
 
 ### Primary (HIGH confidence)
-- Repository files read this session: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `pyproject.toml`, `CLAUDE.md`, `.planning/STATE.md`, `.planning/REQUIREMENTS.md`, `.planning/ROADMAP.md`, `.planning/config.json`, `.planning/PROJECT.md`, `.harness/config.sashko.json`, `openspec/changes/add-web-ui/proposal.md`, `specs/contributing/spec.md`, `specs/web/spec.md`, `specs/api/spec.md`, `openspec/specs/ci/spec.md`, `src/mnv` listing, `tests/` listing
+- Repository files read this session: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `pyproject.toml`, `CLAUDE.md`, `.planning/STATE.md`, `.planning/REQUIREMENTS.md`, `.planning/ROADMAP.md`, `.planning/config.json`, `.planning/PROJECT.md`, `.harness/config.claude.json`, `openspec/changes/add-web-ui/proposal.md`, `specs/contributing/spec.md`, `specs/web/spec.md`, `specs/api/spec.md`, `openspec/specs/ci/spec.md`, `src/mnv` listing, `tests/` listing
 - Local experiments this session (scratch directory, not in the repo): fnmatch vs custom glob results, bounded vs unbounded regex timings, 23-case media prototype, `git diff --no-renames -z`, ruff linting of `.github/scripts`
 
 ### Secondary (MEDIUM confidence)

@@ -1,1 +1,1 @@
-"""Mini MN Vectorization: local search over meeting transcripts."""
+"""Meeting Notes Vectorization: local search over meeting transcripts."""

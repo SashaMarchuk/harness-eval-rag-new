@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "_comment": "Codex-only profile (home#186): every role and every flow step runs on Codex; no Claude Code needed. GSD model choice for Codex is in .planning/config.json (model_profile_overrides.codex).",
+  "_comment": "Codex-only profile: every role and every flow step runs on Codex; no Claude Code needed. GSD model choice for Codex is in .planning/config.json (model_profile_overrides.codex).",
   "runtime": {
     "main": "codex"
   },

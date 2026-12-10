@@ -31,7 +31,7 @@ Out of scope: searching the index (SRCH-001, ticket #6), reading `.vtt` files (I
 - **D-08:** BM25 settings: Okapi BM25, k1=1.5, b=0.75; tokenizer lowercases and splits on non-alphanumeric characters. These are ticket-thread decisions (comments 6 and 7), not OpenSpec requirements.
 
 ### Command entry point
-- **D-09:** `mnv` is a console command with an `index` subcommand. A console command needs a `[project.scripts]` entry in `pyproject.toml`. `pyproject.toml` is on `autonomy.always_human_paths` in `.harness/config.sashko.json`. Use only the standard library (CLAUDE.md: no network, no new dependencies needed).
+- **D-09:** `mnv` is a console command with an `index` subcommand. A console command needs a `[project.scripts]` entry in `pyproject.toml`. `pyproject.toml` is on `autonomy.always_human_paths` in `.harness/config.claude.json`. Use only the standard library (CLAUDE.md: no network, no new dependencies needed).
 
 ### Claude's Discretion
 - On-disk file format and file names inside `index/` (must satisfy D-07).
