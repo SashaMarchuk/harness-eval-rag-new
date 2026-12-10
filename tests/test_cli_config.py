@@ -466,3 +466,19 @@ def test_config_check_resolves_chained_credential_claims(tmp_path):
     assert f"judge: openai (env: {classify})" in result.stdout.splitlines()
     assert f"classify: openai (env: {answer})" in result.stdout.splitlines()
     assert secret not in result.stdout
+
+
+@pytest.mark.parametrize("secret", ["-314159", "123456789"])
+@pytest.mark.parametrize("digit", ["a", "b"])
+def test_config_check_reports_oversized_key_with_unrelated_numeric_credential(tmp_path, secret, digit):
+    key = "0x" + digit * 4000
+    (tmp_path / "mnv.yaml").write_text(
+        f"models:\n  answer:\n    api_key_env: TEST_KEY\n    ? {key}\n    : harmless\n",
+        encoding="utf-8",
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": secret, "PYTHONINTMAXSTRDIGITS": "4300"})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]

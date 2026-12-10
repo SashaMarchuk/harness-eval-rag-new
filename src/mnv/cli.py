@@ -16,13 +16,21 @@ from pathlib import Path
 import uvicorn
 
 from mnv.api import MAX_K, create_app
-from mnv.config import Config, ConfigError, credential_values, load_config, redact_diagnostic_name
+from mnv.config import (
+    Config,
+    ConfigError,
+    contains_credential,
+    credential_values,
+    load_config,
+    redact_diagnostic,
+)
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
 # and at most 9 of them, so int() never gets a huge string.
 _LIMIT_RE = re.compile(r"[0-9]{1,9}")
+_INGEST_EMBEDDERS = ("hash", "model2vec")
 
 
 def _parse_limit(raw: str) -> int:
@@ -46,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
-    ingest_parser.add_argument("--embedder", choices=("hash", "model2vec"))
+    ingest_parser.add_argument("--embedder", metavar="{" + ",".join(_INGEST_EMBEDDERS) + "}")
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
@@ -75,7 +83,10 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    unexpected = f"unrecognized arguments: {' '.join(extra)}" if extra else ""
+    if unexpected and args.command != "ingest":
+        parser.error(unexpected)
 
     if args.command == "semantic" and not args.query.strip():
         semantic_parser.error("query must not be blank")
@@ -98,7 +109,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "search":
         return _run_search(args)
     if args.command == "ingest":
-        return _run_ingest(args, config)
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
+        if unexpected:
+            parser.error(_ingest_diagnostic(unexpected, secrets))
+        if args.embedder is not None and args.embedder not in _INGEST_EMBEDDERS:
+            choices = ", ".join(_INGEST_EMBEDDERS)
+            message = f"argument --embedder: invalid choice: {args.embedder!r} (choose from {choices})"
+            ingest_parser.error(_ingest_diagnostic(message, secrets, args.embedder))
+        return _run_ingest(args, config, secrets)
     if args.command == "eval":
         return _run_eval(args)
     if args.command == "mcp":
@@ -113,7 +131,7 @@ def _run_config_check(config: Config) -> int:
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         for role, declaration in config.models.items():
             variables = ", ".join(
-                redact_diagnostic_name(name, secrets) for name in declaration.env_names
+                redact_diagnostic(name, secrets) for name in declaration.env_names
             )
             suffix = f" (env: {variables})" if variables else ""
             provider = declaration.provider or "unconfigured"
@@ -128,12 +146,20 @@ def _run_config_check(config: Config) -> int:
         return 1
 
     for role, name in missing:
-        name = redact_diagnostic_name(name, secrets)
+        name = redact_diagnostic(name, secrets)
         print(f"mnv: error: models.{role} requires environment variable {name}", file=sys.stderr)
     return 1
 
 
-def _run_ingest(args: argparse.Namespace, config: Config) -> int:
+def _ingest_diagnostic(message: str, secrets: set[str], selector: str | None = None) -> str:
+    # The embedder error displays repr(selector), which can escape a credential.
+    if selector is not None and contains_credential(selector, secrets):
+        message = message.replace(repr(selector), "<redacted>")
+    sanitized = redact_diagnostic(message, secrets)
+    return redact_diagnostic(" ".join(sanitized.splitlines()), secrets)
+
+
+def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.store import StoreError, ingest
 
     try:
@@ -148,7 +174,7 @@ def _run_ingest(args: argparse.Namespace, config: Config) -> int:
                 raise ConfigError("ingest requires the embed role, which is off")
         lines = ingest(args.path, args.store, embedder)
     except (ConfigError, StoreError) as exc:
-        message = " ".join(str(exc).splitlines())
+        message = _ingest_diagnostic(str(exc), secrets, embedder)
         print(f"mnv: error: {message}", file=sys.stderr)
         return 1
 

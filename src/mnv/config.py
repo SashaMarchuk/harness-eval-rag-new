@@ -5,6 +5,7 @@ import os
 import re
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -205,8 +206,12 @@ def credential_values(names: frozenset[str], environ: Mapping[str, str]) -> set[
     return {environ[name] for name in names if environ.get(name)}
 
 
-def redact_diagnostic_name(name: str, secrets: Collection[str]) -> str:
-    return "<redacted>" if any(secret in name for secret in secrets) else name
+def contains_credential(text: str, secrets: Collection[str]) -> bool:
+    return any(secret in text for secret in secrets)
+
+
+def redact_diagnostic(text: str, secrets: Collection[str]) -> str:
+    return "<redacted>" if contains_credential(text, secrets) else text
 
 
 def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
@@ -220,17 +225,23 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
                 else str(key.value)
             )
         except ValueError:
-            # Preserve the source spelling without rendering an unbounded decimal integer.
-            if any(re.fullmatch(r"-?[0-9]+", secret) for secret in secrets):
+            # Compare the exact decimal spelling only when it could expose a secret.
+            # Decimal accepts large integers without the int-to-string digit limit.
+            numeric_secrets = {
+                secret for secret in secrets
+                if re.fullmatch(r"-?[0-9]+", secret)
+                and (key.value < 0 or not secret.startswith("-"))
+            }
+            if numeric_secrets and contains_credential(str(Decimal(key.value)), numeric_secrets):
                 return "<redacted>"
         else:
             # A spelling such as hexadecimal or base64 may encode a credential.
-            if any(secret in value for secret in secrets):
+            if contains_credential(value, secrets):
                 return "<redacted>"
     if not isinstance(name, str) or not name.isprintable():
         name = "<invalid key>"
     path = f"{parent}.{name}" if parent else name
-    return redact_diagnostic_name(path, secrets)
+    return redact_diagnostic(path, secrets)
 
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
@@ -386,7 +397,7 @@ def _apply_overrides(
             path = "<redacted>"
         else:
             path = ".".join(_key_path("", part) for part in parts)
-            path = redact_diagnostic_name(path, normalized_secrets)
+            path = redact_diagnostic(path, normalized_secrets)
         if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
             raise ConfigError(f"unknown key {path}")
 

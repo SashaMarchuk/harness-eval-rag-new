@@ -454,3 +454,62 @@ def test_ingest_keeps_superseded_environment_credential_opaque(tmp_path, monkeyp
         pytest.fail("the CLI disclosed the synthetic credential", pytrace=False)
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize("secret", ["synthetic-selector-credential", "synthetic\n'credential\t"])
+@pytest.mark.parametrize("selector", ["environment", "option"])
+def test_ingest_redacts_credential_in_invalid_embedder(tmp_path, secret, selector):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, model: sample, "
+        "base_url: local, api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+    env = {"TEST_KEY": secret}
+    options = []
+    if selector == "environment":
+        env["MNV_EMBEDDER"] = "unknown-" + secret
+    else:
+        options = ["--embedder", secret]
+
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), *options, env=env)
+
+    assert result.returncode == (1 if selector == "environment" else 2)
+    assert result.stdout == ""
+    diagnostics = [line for line in result.stderr.splitlines() if "error:" in line]
+    assert len(diagnostics) == 1
+    assert "<redacted>" in diagnostics[0]
+    assert "synthetic" not in result.stderr
+    assert not (tmp_path / "index" / "layers.duckdb").exists()
+
+
+def test_ingest_redacts_credential_in_store_error(tmp_path):
+    secret = "synthetic-path-credential"
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, model: sample, "
+        "base_url: local, api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+
+    result = run_mnv(tmp_path, "ingest", f"{secret}.txt", env={"TEST_KEY": secret})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: <redacted>"]
+    assert secret not in result.stderr
+
+
+def test_ingest_redacts_credential_in_unrecognized_argument(tmp_path):
+    secret = "synthetic-extra-argument-credential"
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+
+    result = run_mnv(
+        tmp_path, "ingest", str(PRODUCT_REVIEW), f"--unexpected={secret}", env={"TEST_KEY": secret}
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.splitlines()[-1] == "mnv: error: <redacted>"
+    assert secret not in result.stderr
