@@ -5,10 +5,12 @@ from hashlib import sha256
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 from mnv import store
 from mnv.cli import main
+from mnv.config import RoleConfig
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.ingest import read_transcript
 from mnv.layers import build_meeting_layers
@@ -272,3 +274,172 @@ def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
     (diagnostic,) = captured.err.splitlines()
     assert "z-invalid.txt: no nonblank utterances" in diagnostic
     assert _stored_rows(destination) == before
+
+
+def _embedding_response(vector=None):
+    return httpx.Response(200, json={"data": [
+        {"index": 0, "embedding": [3, 0, 0] if vector is None else vector},
+    ]})
+
+
+@pytest.fixture
+def remote_ingest(tmp_path, monkeypatch, openai_transport):
+    client = httpx.Client
+    role = RoleConfig("openai", {
+        "base_url": "https://embed.example.test/v1",
+        "model": "synthetic:small",
+        "document_prefix": "doc: ",
+    })
+    source = tmp_path / "alpha.txt"
+    source.write_text("[00:00:01] Ada: first version\n", encoding="utf-8")
+
+    def use_transport(*responses):
+        fake = openai_transport(*responses)
+
+        def create_client(**kwargs):
+            kwargs["transport"] = fake.transport
+            return client(**kwargs)
+
+        monkeypatch.setattr(httpx, "Client", create_client)
+        return fake
+
+    return role, source, use_transport
+
+
+def test_openai_unchanged_store_has_no_provider_requests(tmp_path, remote_ingest):
+    role, source, use_transport = remote_ingest
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+    before = _stored_rows(destination)
+    fake = use_transport(_embedding_response())
+
+    assert store.ingest(source, destination, "openai", role=role) == [
+        "alpha: unchanged",
+        "truncated inputs: 0",
+        f"saved: {destination / store.STORE_FILE}",
+    ]
+    assert fake.requests == []
+    assert _stored_rows(destination) == before
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_openai_store_rejects_a_different_model_before_http(tmp_path, remote_ingest, changed):
+    role, source, use_transport = remote_ingest
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+    before = _stored_rows(destination)
+    if changed:
+        source.write_text("[00:00:01] Ada: second version\n", encoding="utf-8")
+    fake = use_transport(_embedding_response())
+    other = RoleConfig("openai", {**role.options, "model": "synthetic:large"})
+
+    with pytest.raises(store.StoreError, match="store uses openai:synthetic:small:3") as error:
+        store.ingest(source, destination, "openai", role=other)
+    assert "openai:synthetic:large" in str(error.value)
+    assert fake.requests == []
+    assert _stored_rows(destination) == before
+
+
+def test_openai_changed_source_probes_before_rejecting_new_width(tmp_path, remote_ingest):
+    role, source, use_transport = remote_ingest
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+    before = _stored_rows(destination)
+    source.write_text("[00:00:01] Ada: second version\n", encoding="utf-8")
+    fake = use_transport(_embedding_response([1, 0, 0, 0]))
+
+    with pytest.raises(store.StoreError, match="dimension 3.*dimension 4"):
+        store.ingest(source, destination, "openai", role=role)
+    assert [request["body"]["input"] for request in fake.requests] == [["dimension probe"]]
+    assert _stored_rows(destination) == before
+
+
+def test_openai_requested_dimension_conflict_never_reaches_provider(tmp_path, remote_ingest):
+    role, source, use_transport = remote_ingest
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+    before = _stored_rows(destination)
+    fake = use_transport(_embedding_response([1, 0, 0, 0]))
+    resized = RoleConfig("openai", {**role.options, "dimensions": 4})
+
+    with pytest.raises(store.StoreError, match="dimension 3.*dimension 4"):
+        store.ingest(source, destination, "openai", role=resized)
+    assert fake.requests == []
+    assert _stored_rows(destination) == before
+
+
+@pytest.mark.parametrize("populated", [False, True], ids=["new", "existing"])
+def test_openai_later_provider_failure_preserves_publication(tmp_path, remote_ingest, populated):
+    role, source, use_transport = remote_ingest
+    destination = tmp_path / "index"
+    if populated:
+        use_transport(*(_embedding_response() for _ in range(4)))
+        store.ingest(source, destination, "openai", role=role)
+        before = _stored_rows(destination)
+    source.write_text("[00:00:01] Ada: second version\n", encoding="utf-8")
+    (tmp_path / "zeta.txt").write_text("[00:00:01] Ada: later meeting\n", encoding="utf-8")
+    fake = use_transport(
+        _embedding_response(),
+        *(_embedding_response([0, 3, 0]) for _ in range(3)),
+        httpx.Response(401, content="arbitrary provider response"),
+    )
+
+    with pytest.raises(store.StoreError, match="^embed embeddings: HTTP 401$"):
+        store.ingest(tmp_path, destination, "openai", role=role)
+
+    assert [request["body"]["input"] for request in fake.requests] == [
+        ["dimension probe"], ["doc: second version"], ["doc: second version"],
+        ["doc: alpha. second version"], ["doc: later meeting"],
+    ]
+    if populated:
+        assert _stored_rows(destination) == before
+    else:
+        assert list(destination.iterdir()) == []
+
+
+def test_simultaneous_searches_share_role_limit(tmp_path, remote_ingest, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+
+    from mnv.providers import OpenAIProvider
+    from mnv.semantic import semantic_search
+
+    role, source, use_transport = remote_ingest
+    role.options["max_concurrency"] = 1
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+
+    # Align the two independent clients immediately before their probe requests.
+    probes = Barrier(2)
+    send = OpenAIProvider._send
+
+    def synchronized_send(self, operation, body, headers):
+        if body["input"] == ["dimension probe"]:
+            probes.wait(timeout=5)
+        return send(self, operation, body, headers)
+
+    monkeypatch.setattr(OpenAIProvider, "_send", synchronized_send)
+    other_request = Event()
+
+    def first_probe(request):
+        other_request.wait(timeout=0.25)
+        return _embedding_response()
+
+    def reply(request):
+        other_request.set()
+        return _embedding_response()
+
+    fake = use_transport(first_probe, reply, reply, reply)
+    with ThreadPoolExecutor(2) as pool:
+        searches = [pool.submit(semantic_search, destination, term, "all", 1, role=role)
+                    for term in ("billing", "budget")]
+        assert all(search.result() for search in searches)
+    assert fake.peak == 1
+    assert sorted(request["body"]["input"][0] for request in fake.requests) == [
+        "billing", "budget", "dimension probe", "dimension probe",
+    ]

@@ -1,11 +1,16 @@
+import asyncio
 import json
+import os
+from itertools import pairwise
 from pathlib import Path
+from time import monotonic
 
 import duckdb
 import mcp
 import pytest
 
-from mnv import mcp_query
+from mnv import mcp_query, mcp_query_safety
+from mnv.config import load_config
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.mcp_server import create_server
 from mnv.store import STORE_FILE, StoreError, ingest
@@ -157,10 +162,119 @@ async def client(store, anyio_backend):
 
 async def _call(client, name, **arguments):
     result = await client.call_tool(name, arguments)
-    assert not result.is_error, result.content
+    assert not result.is_error, [content.text for content in result.content]
     payload = json.loads(result.content[0].text)
     assert isinstance(payload, dict)
     return payload
+
+
+def _remote_stdio(settings):
+    return mcp.StdioServerParameters(
+        command=str(settings.command), cwd=settings.work, env=dict(os.environ),
+        args=["--config", str(settings.config), "mcp", "--store", str(settings.store)],
+    )
+
+
+async def _remote_query_error(client, sql, detail):
+    result = await client.call_tool("run_query", {"sql": sql})
+    assert result.is_error, result.content
+    message = result.content[0].text
+    assert detail in message
+    assert os.environ["TEST_MCP_API_KEY"] not in message
+
+
+@pytest.mark.anyio
+async def test_remote_guarded_query_uses_store_dimension(anyio_backend, remote_mcp_store):
+    settings = remote_mcp_store
+    async with mcp.Client(_remote_stdio(settings)) as client:
+        schema = await _call(client, "describe_schema")
+        assert schema["functions"][0]["signature"] == "embed(text VARCHAR) -> FLOAT[1024]"
+        assert (await _call(client, "run_query", sql="SELECT count(*) FROM utterances"))["rows"] == [
+            [1],
+        ]
+        await _remote_query_error(
+            client, "SELECT embed(text) FROM utterances", "requires a constant expression"
+        )
+        assert settings.requests() == []
+
+        result = await _call(
+            client, "run_query",
+            sql="SELECT utterance_id, typeof(embed('billing')) AS width, "
+                "array_cosine_similarity(embedding, embed('billing')) AS score FROM utterances",
+        )
+        assert result["rows"] == [["synthetic#u0001", "FLOAT[1024]", 1.0]]
+
+    requests = settings.requests()
+    assert [request["input"] for request in requests] == [["dimension probe"], ["query: billing"]]
+    assert len({request["pid"] for request in requests}) == 1
+    assert all(request["authorized"] for request in requests)
+    assert all(request["path"] == "/v1/embeddings" and request["model"] == "trial:tag"
+               for request in requests)
+
+
+@pytest.mark.anyio
+async def test_public_search_tools_share_embed_slots(remote_mcp_store, monkeypatch):
+    settings = remote_mcp_store
+    timings = settings.work / "timings.jsonl"
+    monkeypatch.setenv("TEST_MCP_REQUEST_TIMINGS", str(timings))
+    monkeypatch.setenv("MNV_MODELS__EMBED__MAX_CONCURRENCY", "1")
+
+    async with mcp.Client(_remote_stdio(settings)) as client, asyncio.TaskGroup() as tasks:
+        sql = tasks.create_task(_call(client, "run_query", sql=RANKING_SQL))
+        async with asyncio.timeout(5):
+            while not settings.requests():
+                await asyncio.sleep(0.01)
+        search = await _call(client, "semantic_search", query="billing", layer="utterance")
+
+    assert sql.result()["rows"] == [["synthetic#u0001"]]
+    assert [hit["id"] for hit in search["results"]] == ["synthetic#u0001"]
+    requests = settings.requests()
+    assert len(requests) == 4
+    assert sum(entry["input"] == ["dimension probe"] for entry in requests) == 2
+    assert len({entry["pid"] for entry in requests}) == 2
+    intervals = sorted(json.loads(line) for line in timings.read_text().splitlines())
+    assert len(intervals) == len(requests)
+    for (_, end), (start, _) in pairwise(intervals):
+        assert end <= start
+
+
+@pytest.mark.anyio
+async def test_remote_guarded_query_checks_model_before_worker(anyio_backend, remote_mcp_store):
+    settings = remote_mcp_store
+    text = settings.config.read_text(encoding="utf-8").replace("trial:tag", "trial:other")
+    settings.config.write_text(text, encoding="utf-8")
+    async with mcp.Client(_remote_stdio(settings)) as client:
+        assert (await _call(client, "run_query", sql="SELECT 1 AS ok"))["rows"] == [[1]]
+        await _remote_query_error(client, "SELECT embed('billing')", "store uses openai:trial:tag:1024")
+        assert settings.requests() == []
+
+
+@pytest.mark.anyio
+async def test_remote_guarded_query_kills_stalled_provider_worker(
+    anyio_backend, remote_mcp_store, monkeypatch,
+):
+    settings = remote_mcp_store
+    config = load_config(settings.config)
+    monkeypatch.setattr(mcp_query_safety, "QUERY_TIMEOUT_SECONDS", 2)
+    async with mcp.Client(create_server(settings.store, config=config)) as client:
+        started = monotonic()
+        await _remote_query_error(client, "SELECT embed('stall test')", "timeout: query exceeded")
+        assert 1.9 <= monotonic() - started < 10
+        probe, request = settings.requests()
+        assert probe["input"] == ["dimension probe"]
+        assert request["input"] == ["query: stall test"]
+        assert request["pid"] == probe["pid"]
+
+        assert (await _call(client, "run_query", sql="SELECT 1 AS ok"))["rows"] == [[1]]
+        with pytest.raises(ProcessLookupError):
+            os.kill(request["pid"], 0)
+        await _remote_query_error(client, "SELECT embed('upstream failure')", "embed embeddings: HTTP 401")
+        recovered = await _call(client, "run_query", sql="SELECT embed('recover') AS vector")
+        assert recovered["rows"] == [["<vector 1024>"]]
+
+    assert [entry["input"] for entry in settings.requests()[2:]] == [
+        ["dimension probe"], ["query: upstream failure"], ["dimension probe"], ["query: recover"],
+    ]
 
 
 @pytest.mark.anyio

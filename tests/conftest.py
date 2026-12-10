@@ -1,6 +1,174 @@
+import inspect
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from collections import deque
 from pathlib import Path
+from threading import Lock
+from types import SimpleNamespace
 
+import httpx
 import pytest
+
+_network_blocked = False
+
+
+def _deny_network(event, args):
+    if not _network_blocked or not event.startswith("socket."):
+        return
+    if event == "socket.__new__":
+        family = args[1]
+    elif event in {"socket.bind", "socket.connect", "socket.sendto", "socket.sendmsg"}:
+        family = args[0].family
+    else:
+        raise PermissionError("network disabled in provider tests")
+    if family in (socket.AF_INET, socket.AF_INET6):
+        raise PermissionError("network disabled in provider tests")
+
+
+sys.addaudithook(_deny_network)
+
+
+@pytest.fixture
+def offline_network(tmp_path, monkeypatch):
+    """Apply the same IP and DNS guard to this test and its Python subprocesses."""
+    monkeypatch.setattr(sys.modules[__name__], "_network_blocked", True)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+    bootstrap = tmp_path / "offline-python"
+    bootstrap.mkdir()
+    (bootstrap / "sitecustomize.py").write_text(
+        "import socket\nimport sys\n_network_blocked = True\n"
+        + inspect.getsource(_deny_network)
+        + "\nsys.addaudithook(_deny_network)\n",
+        encoding="utf-8",
+    )
+    previous = os.environ.get("PYTHONPATH")
+    paths = [str(bootstrap), previous] if previous else [str(bootstrap)]
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(paths))
+    return bootstrap
+
+
+class ScriptedOpenAI:
+    def __init__(self, responses):
+        self.requests = []
+        self.peak = 0
+        self._active = 0
+        self._responses = deque(responses)
+        self._lock = Lock()
+        self.transport = httpx.MockTransport(self._handle)
+
+    def _handle(self, request):
+        with self._lock:
+            self.requests.append({
+                "path": request.url.path,
+                "method": request.method,
+                "body": json.loads(request.content),
+                "authorized": "Authorization" in request.headers,
+                "time": time.monotonic(),
+                "timeout": request.extensions.get("timeout"),
+            })
+            assert self._responses, "unexpected provider request"
+            reply = self._responses.popleft()
+            self._active += 1
+            self.peak = max(self.peak, self._active)
+        try:
+            return reply(request) if callable(reply) else reply
+        finally:
+            with self._lock:
+                self._active -= 1
+
+
+@pytest.fixture
+def openai_transport(offline_network):
+    def scripted(*responses):
+        return ScriptedOpenAI(responses)
+
+    return scripted
+
+
+@pytest.fixture
+def remote_mcp_store(tmp_path, monkeypatch, offline_network):
+    """Use the same offline provider in the CLI server and its embedding worker."""
+    log = tmp_path / "provider.jsonl"
+    log.touch()
+    monkeypatch.setenv("TEST_MCP_PROVIDER_LOG", str(log))
+    monkeypatch.setenv("TEST_MCP_API_KEY", "synthetic-mcp-provider-key")
+    bootstrap = offline_network / "sitecustomize.py"
+    with bootstrap.open("a", encoding="utf-8") as stream:
+        stream.write("""
+import json
+import os
+import time
+import httpx
+
+_real_client = httpx.Client
+
+def _embedding_reply(request):
+    body = json.loads(request.content)
+    marker = os.environ["TEST_MCP_API_KEY"]
+    with open(os.environ["TEST_MCP_PROVIDER_LOG"], "a", encoding="utf-8") as stream:
+        print(json.dumps({
+            "pid": os.getpid(),
+            "path": request.url.path,
+            "model": body["model"],
+            "input": body["input"],
+            "authorized": request.headers.get("Authorization") == f"Bearer {marker}",
+        }), file=stream)
+    if "TEST_MCP_REQUEST_TIMINGS" in os.environ and body["input"] == ["dimension probe"]:
+        time.sleep(0.5)
+    if body["input"] == ["query: stall test"]:
+        time.sleep(30)
+    if body["input"] == ["query: upstream failure"]:
+        return httpx.Response(401, content=marker)
+    return httpx.Response(200, json={"data": [
+        {"index": index, "embedding": [1.0] + [0.0] * 1023}
+        for index, _ in enumerate(body["input"])
+    ]})
+
+def _timed_reply(request):
+    started = time.monotonic_ns()
+    try:
+        return _embedding_reply(request)
+    finally:
+        with open(os.environ["TEST_MCP_REQUEST_TIMINGS"], "a", encoding="utf-8") as stream:
+            print(json.dumps([started, time.monotonic_ns()]), file=stream)
+
+def _client(*args, **kwargs):
+    handler = _timed_reply if "TEST_MCP_REQUEST_TIMINGS" in os.environ else _embedding_reply
+    kwargs["transport"] = httpx.MockTransport(handler)
+    return _real_client(*args, **kwargs)
+
+httpx.Client = _client
+""")
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: trial:tag\n"
+        "    api_key_env: TEST_MCP_API_KEY\n"
+        "    query_prefix: 'query: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+    source = work / "synthetic.txt"
+    source.write_text("[00:00:04] Ada: synthetic billing note\n", encoding="utf-8")
+    store = work / "index"
+    command = Path(sys.executable).with_name("mnv")
+    result = subprocess.run(
+        [command, "--config", config, "ingest", source, "--store", store, "--embedder", "openai"],
+        cwd=work, capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    log.write_text("", encoding="utf-8")
+
+    def requests():
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    return SimpleNamespace(command=command, config=config, work=work, store=store, requests=requests)
 
 
 @pytest.fixture(autouse=True)

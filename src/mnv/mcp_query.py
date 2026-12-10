@@ -1,11 +1,14 @@
 """Schema, embedding and display helpers for the layer store."""
 
 from collections.abc import Callable
+from contextlib import closing
 
 import duckdb
 
+from mnv.config import RoleConfig
 from mnv.embeddings import ModelLoadError, get_embedder
-from mnv.semantic import read_stored_embedder
+from mnv.providers import ProviderError
+from mnv.semantic import load_openai_store_embedder, read_stored_embedder
 from mnv.store import StoreError
 
 _COLUMN_DESCRIPTIONS = {
@@ -75,7 +78,7 @@ def embedding_dimension(conn: duckdb.DuckDBPyConnection) -> int:
             dimension = int(rows[0][0])
         except ValueError as exc:
             raise StoreError("invalid embedding dimension in store") from exc
-        if dimension > 0:
+        if dimension > 0 and str(dimension) == rows[0][0]:
             return dimension
     raise StoreError("invalid embedding dimension in store")
 
@@ -116,20 +119,23 @@ def schema_catalogue(conn: duckdb.DuckDBPyConnection) -> dict[str, object]:
 
 
 def make_query_embedder(
-    conn: duckdb.DuckDBPyConnection,
+    conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None = None,
 ) -> tuple[int, Callable[[str], list[float]]]:
     """Return the dimension and a lazy embedding callback for a guarded query."""
-    _, alias = read_stored_embedder(conn)
+    name, alias = read_stored_embedder(conn)
     dimension = embedding_dimension(conn)
     backend = None
 
     def embed(text: str) -> list[float]:
         nonlocal backend
         try:
+            if alias == "openai":
+                with closing(load_openai_store_embedder(name, str(dimension), role)) as remote:
+                    return remote.embed_query(text).tolist()
             if backend is None:
                 backend = get_embedder(alias)
-            return backend.embed([text])[0].tolist()
-        except ModelLoadError as exc:
+            return backend.embed_query(text).tolist()
+        except (ModelLoadError, ProviderError) as exc:
             raise StoreError(str(exc)) from exc
 
     return dimension, embed

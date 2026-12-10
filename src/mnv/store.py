@@ -1,13 +1,14 @@
 """Persist linked transcript layers in a local DuckDB database."""
 
 import os
-from contextlib import closing
+from contextlib import ExitStack, closing
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
 
+from mnv.config import RoleConfig, provider_fields
 from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
@@ -18,6 +19,8 @@ from mnv.embeddings import (
 from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import parse_txt, parse_vtt
 from mnv.layers import build_meeting_layers
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.providers import ProviderError
 
 STORE_FILE = "layers.duckdb"
 FORMAT_VERSION = "1"
@@ -25,6 +28,45 @@ FORMAT_VERSION = "1"
 
 class StoreError(Exception):
     """An ingest error safe to report at the command line."""
+
+
+def parse_openai_identity(name: str) -> tuple[str, int] | None:
+    """Read the model and dimension from a canonical remote store identity."""
+    if not name.startswith("openai:"):
+        return None
+    model, separator, width = name.removeprefix("openai:").rpartition(":")
+    if not model or not separator or not width.isascii() or not width.isdecimal():
+        return None
+    try:
+        dimension = int(width)
+    except ValueError:
+        return None
+    if dimension <= 0 or str(dimension) != width:
+        return None
+    return model, dimension
+
+
+def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | None) -> int:
+    """Check stored metadata against the configured role without contacting the provider."""
+    if role is None or role.provider != "openai":
+        raise StoreError("store requires an openai embed role")
+    fields = provider_fields("embed", "openai")
+    for field in ("model", "base_url"):
+        if not fields[field].accepts(role.options.get(field)):
+            raise StoreError(f"embed configuration: invalid {field}")
+    model = role.options["model"]
+    stored = parse_openai_identity(name)
+    if stored is None or stored[0] != model:
+        raise StoreError(f"store uses {name}, but selected openai:{model}")
+    stored_width = stored[1]
+    if str(stored_width) != dimension:
+        raise StoreError(f"inconsistent dimension metadata for {name}")
+    requested_width = role.options.get("dimensions")
+    if requested_width is not None and requested_width != stored_width:
+        raise StoreError(
+            f"store uses dimension {stored_width}, but configuration requests dimension {requested_width}"
+        )
+    return stored_width
 
 
 def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConnection:
@@ -88,7 +130,7 @@ def _insert_transcript(
     source: Path,
     raw: bytes,
     digest: str,
-    embedder: HashEmbedder | Model2VecEmbedder,
+    embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> str:
     parse = parse_txt if source.suffix == ".txt" else parse_vtt
     try:
@@ -181,32 +223,43 @@ def _write_store(
     sources: list[Path],
     embedder_name: str | None,
     *,
+    role: RoleConfig | None,
     initialize: bool,
 ) -> list[str]:
     try:
-        alias, backend = select_embedder(embedder_name)
+        alias, backend = select_embedder(embedder_name, role=role)
     except ValueError as exc:
         raise StoreError(str(exc)) from exc
+    remote_role = role if backend is OpenAIEmbedder else None
     # Closing the connection rolls back any unfinished transaction.
-    with closing(duckdb.connect(str(database))) as conn:
+    with ExitStack() as resources:
+        embedder = None
+        stored_width = None
+        conn = resources.enter_context(closing(duckdb.connect(str(database))))
         conn.begin()
         if initialize:
-            _create_schema(conn, backend.name, backend.dimension)
+            if remote_role is not None:
+                embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
+            identity = embedder if embedder is not None else backend
+            _create_schema(conn, identity.name, identity.dimension)
         else:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             stored_name = metadata.get("embedder", "unknown")
-            if stored_name != backend.name:
+            if remote_role is not None:
+                stored_width = openai_store_dimension(
+                    stored_name, metadata.get("dimension"), remote_role
+                )
+            elif stored_name != backend.name:
                 raise StoreError(
                     f"store uses {stored_name}, but selected {backend.name}. "
                     "delete the store to rebuild"
                 )
             if metadata.get("format_version") != FORMAT_VERSION:
                 raise StoreError("unsupported layer store format version")
-            if metadata.get("dimension") != str(backend.dimension):
+            if remote_role is None and metadata.get("dimension") != str(backend.dimension):
                 raise StoreError(f"cannot add layers for {backend.name} to this store")
 
         lines = []
-        embedder = None
         for source in sources:
             meeting_id = source.stem
             try:
@@ -221,27 +274,40 @@ def _write_store(
                 lines.append(f"{meeting_id}: unchanged")
                 continue
             if embedder is None:
-                embedder = get_embedder(alias)
+                if remote_role is None:
+                    embedder = get_embedder(alias)
+                else:
+                    embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
+                    if embedder.dimension != stored_width:
+                        raise StoreError(
+                            f"store uses dimension {stored_width}, "
+                            f"but provider returned dimension {embedder.dimension}"
+                        )
             if previous is not None:
                 conn.execute("DELETE FROM utterances WHERE meeting_id = ?", [meeting_id])
                 conn.execute("DELETE FROM segments WHERE meeting_id = ?", [meeting_id])
                 conn.execute("DELETE FROM meetings WHERE meeting_id = ?", [meeting_id])
             lines.append(_insert_transcript(conn, source, raw, digest, embedder))
         conn.commit()
+        if remote_role is not None:
+            cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
+            lines.append(f"truncated inputs: {cuts}")
     return lines
 
 
-def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> list[str]:
+def ingest(
+    path: Path, store_dir: Path, embedder_name: str | None = None, *, role: RoleConfig | None = None,
+) -> list[str]:
     sources = _find_sources(path)
     destination = store_dir / STORE_FILE
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            lines = _write_store(destination, sources, embedder_name, initialize=False)
+            lines = _write_store(destination, sources, embedder_name, role=role, initialize=False)
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
-                lines = _write_store(staged, sources, embedder_name, initialize=True)
+                lines = _write_store(staged, sources, embedder_name, role=role, initialize=True)
                 # A hard link publishes without overwriting a competing import.
                 try:
                     os.link(staged, destination)
@@ -249,7 +315,7 @@ def ingest(path: Path, store_dir: Path, embedder_name: str | None = None) -> lis
                     raise StoreError(
                         f"cannot publish {destination}: destination already exists"
                     ) from exc
-    except ModelLoadError as exc:
+    except (ModelLoadError, ProviderError) as exc:
         raise StoreError(str(exc)) from exc
     except OSError as exc:
         raise StoreError(f"cannot save {destination}: {exc.strerror}") from exc

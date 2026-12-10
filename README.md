@@ -41,6 +41,66 @@ Required fields must be supplied for the applicable provider. Optional fields ar
 | `models.<role>.max_concurrency` | Chat | `command` | `1` |
 | `models.<role>.output_field` | Chat | `command` | Optional |
 
+## OpenAI-compatible provider examples
+
+### Local Ollama
+
+Start Ollama with `ollama serve` if it is not already running, then download the models once. [Ollama setup and API](https://docs.ollama.com/api/openai-compatibility)
+
+```sh
+ollama pull bge-m3
+ollama pull qwen2.5:3b
+```
+
+Save the following as `ollama.yaml`. The multilingual BGE-M3 model serves embeddings for transcript chunks and search queries. The Qwen model serves ordinary chat and requests for structured replies through the `summarize` role. [BGE-M3](https://ollama.com/library/bge-m3) [Qwen2.5 3B](https://ollama.com/library/qwen2.5:3b)
+
+```yaml
+models:
+  embed:
+    type: openai
+    base_url: http://127.0.0.1:11434/v1
+    model: bge-m3
+  summarize:
+    type: openai
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen2.5:3b
+    json_mode: prompt
+```
+
+Use the base URL ending in `/v1`. The client appends `/embeddings` or `/chat/completions`. This local server needs no key. For a server that requires one, set the role's `api_key_env` to the name of an environment variable containing that key.
+
+Check the file with `uv run mnv --config ollama.yaml config check`. To build an index with this embedding configuration, run `uv run mnv --config ollama.yaml ingest data --store ollama-index`.
+
+### Hosted OpenAI
+
+Save the following as `openai.yaml`. The `embed` role sends transcript chunks and search queries to `text-embedding-3-small`. The `summarize` role sends ordinary chat and structured requests to `gpt-5.4-mini`. OpenAI receives the text submitted to either role. [Embedding model](https://developers.openai.com/api/docs/models/text-embedding-3-small) [Chat model](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+```yaml
+models:
+  embed:
+    type: openai
+    base_url: https://api.openai.com/v1
+    model: text-embedding-3-small
+    api_key_env: OPENAI_API_KEY
+  summarize:
+    type: openai
+    base_url: https://api.openai.com/v1
+    model: gpt-5.4-mini
+    api_key_env: OPENAI_API_KEY
+    json_mode: auto
+```
+
+Export `OPENAI_API_KEY` in the environment where you run `mnv`. The YAML file holds the variable name. In Bash, you can enter the key at a hidden prompt and then check the configuration. [API authentication](https://developers.openai.com/api/reference/overview#authentication)
+
+```bash
+read -r -s -p 'OpenAI API key: ' OPENAI_API_KEY
+printf '\n'
+export OPENAI_API_KEY
+uv run mnv --config openai.yaml config check
+```
+
+To build an index with this configuration, run `uv run mnv --config openai.yaml ingest data --store openai-index`.
+
 ## Connect a local MCP client
 
 Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:

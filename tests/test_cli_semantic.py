@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 from mnv.cli import main
@@ -127,6 +128,93 @@ def test_pinned_backend_resolution(store, monkeypatch):
     monkeypatch.setattr(semantic, "get_embedder", fake_backend)
     assert main(["semantic", "billing"]) == 0
     assert requested == ["model2vec"]
+
+
+@pytest.mark.parametrize(("case", "diagnostic"), [
+    pytest.param("success", None, id="success"),
+    pytest.param("missing-role", "requires an openai embed role", id="missing-role"),
+    pytest.param("model", "store uses openai:remote:small:3", id="model"),
+    pytest.param("metadata", "inconsistent dimension metadata", id="metadata"),
+    pytest.param("probe", "dimension 3, but provider returned dimension 4", id="probe"),
+    pytest.param("provider", "embed embeddings: HTTP 401", id="provider"),
+])
+def test_remote_semantic_uses_stored_identity_and_query_prefix(
+    tmp_path, monkeypatch, capsys, openai_transport, case, diagnostic,
+):
+    cwd = tmp_path / "working"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("MNV_EMBEDDER", "hash")
+    secret = "synthetic-semantic-credential"
+    monkeypatch.setenv("TEST_SEMANTIC_KEY", secret)
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    api_key_env: TEST_SEMANTIC_KEY\n"
+        "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    source = cwd / "synthetic.txt"
+    source.write_text("[00:00:04] Ada: raised a billing issue\n", encoding="utf-8")
+
+    def response(width=3):
+        return httpx.Response(200, json={"data": [
+            {"index": 0, "embedding": [2] + [0] * (width - 1)},
+        ]})
+
+    query_responses = []
+    if case in {"success", "probe", "provider"}:
+        query_responses.append(response(4 if case == "probe" else 3))
+    if case == "success":
+        query_responses.append(response())
+    if case == "provider":
+        query_responses.append(httpx.Response(401, content=secret))
+    fake = openai_transport(*(response() for _ in range(4)), *query_responses)
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    config_args = ["--config", str(config)]
+    assert main([*config_args, "ingest", source.name, "--embedder", "openai"]) == 0
+    capsys.readouterr()
+    if case == "model":
+        text = config.read_text(encoding="utf-8").replace("remote:small", "remote:large")
+        config.write_text(text, encoding="utf-8")
+    if case == "metadata":
+        with duckdb.connect(str(cwd / "index" / STORE_FILE)) as conn:
+            conn.execute("UPDATE store_info SET value = '4' WHERE key = 'dimension'")
+    if case == "missing-role":
+        config_args = []
+
+    result = main([*config_args, "semantic", "find billing", "--layer", "utterance"])
+    captured = capsys.readouterr()
+    if diagnostic is None:
+        assert result == 0, captured.err
+        assert captured.err == ""
+        assert captured.out.splitlines() == [
+            "1\tutterance\tsynthetic#u0001\t1.000\t00:00:04\tAda\traised a billing issue",
+        ]
+    else:
+        assert result == 1
+        assert captured.out == ""
+        (error,) = captured.err.splitlines()
+        assert error.startswith("mnv: error:")
+        assert diagnostic in error
+    assert secret not in captured.err and secret not in captured.out
+
+    requests = fake.requests[4:]
+    expected_inputs = []
+    if query_responses:
+        expected_inputs.append(["dimension probe"])
+    if len(query_responses) == 2:
+        expected_inputs.append(["question: find billing"])
+    assert [request["body"]["input"] for request in requests] == expected_inputs
+    assert all(request["authorized"] for request in requests)
+    assert all(request["body"]["model"] == "remote:small" for request in requests)
 
 
 @pytest.mark.parametrize(
