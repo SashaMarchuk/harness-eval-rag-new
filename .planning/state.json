@@ -4,9 +4,9 @@
   "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-discuss-phase 32",
-    "label": "Discuss Phase 32",
-    "reason": "Milestone v6.0 is ready to plan"
+    "command": "$gsd-progress --next",
+    "label": "Check Phase 32 independent validation",
+    "reason": "Phase 32 plan 32-10 reviewed and ready for fresh validation of ticket #73"
   },
-  "updated_at": "2026-12-10T11:31:26.732Z"
+  "updated_at": "2026-12-10T14:15:21Z"
 }

@@ -10,7 +10,8 @@ Local search over meeting transcripts (Python, BM25, later a small FastAPI page)
 - Lint: `uv run ruff check .`
 
 ## Rules
-- Keep it small and deterministic: no API keys and no paid services. Embeddings come from a local open-source model (model2vec `minishlab/potion-base-8M` at a pinned revision), downloaded once from Hugging Face on first real use. Tests and CI use the deterministic `hash` embedder and never download a model or call the network, except tests marked `model`, which do not run by default.
+- Model providers are optional and the core runs offline with local embedders. The default local embedder uses model2vec with `minishlab/potion-base-8M` at revision `bf8b056651a2c21b8d2565580b8569da283cab23`. Production downloads the pinned weights from Hugging Face on first real use and then reuses the cache.
+- Tests and CI never call a network model or download model weights. The default test suite uses the deterministic `hash` embedder. `uv run pytest -m model` explicitly selects the real-model tests, which read cached weights only.
 - Every change comes with tests. Never skip or weaken a test.
 - Do only what the ticket asks. Put extra ideas in a new ticket.
 - Never write a local user folder (`/Users/<name>/...`, `/home/<name>/...`) into a tracked file, plans included: write `~/...` instead. `tests/test_no_local_paths.py` checks every tracked file.

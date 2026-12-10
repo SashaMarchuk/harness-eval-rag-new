@@ -625,6 +625,7 @@ dependencies = [
     { name = "model2vec" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyyaml" },
     { name = "uvicorn" },
 ]
 
@@ -642,6 +643,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "model2vec", specifier = "==0.12.1" },
     { name = "numpy", specifier = ">=2.4.6" },
+    { name = "pyyaml", specifier = "==6.0.4" },
     { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 

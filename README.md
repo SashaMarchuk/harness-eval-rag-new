@@ -8,6 +8,39 @@ BM25 indexing and search work offline. The default embedding backend, model2vec,
 
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
+## Configuration
+
+Run `uv run mnv --config FILE config check` to inspect a file. With no `--config`, `mnv` looks at `MNV_CONFIG`, then `mnv.yaml` in the current directory, then the built-in defaults. Override scalar values with `MNV_` followed by the uppercase path joined with `__`. For example, `MNV_MODELS__EMBED__TYPE=hash` selects `hash` for the configured embed role. Override values are parsed as YAML scalars. Set lists such as `argv` in the file.
+
+For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
+
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means the four roles other than `embed`. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
+
+Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
+
+| Key | Roles | Provider | Default or presence |
+| --- | --- | --- | --- |
+| `models` | — | Any | Built-in roles |
+| `models.<role>` | Embed | Any | `model2vec` |
+| `models.<role>` | Chat | Any | `off` |
+| `models.<role>.type` | All | Any | Required |
+| `models.<role>.base_url` | All | `openai` | Required |
+| `models.<role>.model` | All | `openai` | Required |
+| `models.<role>.api_key_env` | All | `openai` | Optional |
+| `models.<role>.timeout_s` | All | `openai` | `60` |
+| `models.<role>.max_concurrency` | All | `openai` | `4` |
+| `models.<role>.max_retries` | All | `openai` | `3` |
+| `models.<role>.batch_size` | Embed | `openai` | `32` |
+| `models.<role>.dimensions` | Embed | `openai` | Optional |
+| `models.<role>.query_prefix` | Embed | `openai` | Optional |
+| `models.<role>.document_prefix` | Embed | `openai` | Optional |
+| `models.<role>.max_input_chars` | Embed | `openai` | `4000` |
+| `models.<role>.json_mode` | Chat | `openai` | `auto` |
+| `models.<role>.argv` | Chat | `command` | Required |
+| `models.<role>.timeout_s` | Chat | `command` | `600` |
+| `models.<role>.max_concurrency` | Chat | `command` | `1` |
+| `models.<role>.output_field` | Chat | `command` | Optional |
+
 ## Connect a local MCP client
 
 Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:

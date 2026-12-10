@@ -1,0 +1,501 @@
+"""Read model role declarations for configuration inspection."""
+
+import math
+import os
+import re
+from collections.abc import Callable, Collection, Iterator, Mapping
+from dataclasses import dataclass, field
+from decimal import Decimal
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROLE_DEFAULTS = {
+    "embed": "model2vec",
+    "summarize": "off",
+    "answer": "off",
+    "judge": "off",
+    "classify": "off",
+}
+_ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+
+
+class ConfigError(Exception):
+    """A configuration error safe to report at the command line."""
+
+
+@dataclass(frozen=True)
+class _YamlScalarKey:
+    """Keep a non-string key's YAML spelling for configuration diagnostics."""
+
+    spelling: str
+    value: Any
+
+
+class _ConfigLoader(yaml.SafeLoader):
+    def resolve(self, kind, value, implicit):
+        # PyYAML's YAML 1.1 resolver normally treats plain "off" as false.
+        if kind is yaml.ScalarNode and value == "off" and implicit[0]:
+            return self.DEFAULT_SCALAR_TAG
+        return super().resolve(kind, value, implicit)
+
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            mark = node.start_mark
+            raise ConfigError(
+                f"duplicate configuration key at line {mark.line + 1}, column {mark.column + 1}"
+            )
+        # Validate YAML duplicates using the original keys before retaining spellings.
+        result = {}
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            diagnostic_key = key
+            if isinstance(key_node, yaml.ScalarNode) and not isinstance(key, str):
+                diagnostic_key = _YamlScalarKey(key_node.value, key)
+            result[diagnostic_key] = mapping[key]
+        return result
+
+
+@dataclass(frozen=True)
+class Field:
+    accepts: Callable[[Any], bool]
+    default: str | int | None = None
+    required: bool = False
+    scalar: bool = True
+
+
+def _nonempty(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _positive_int(value: Any) -> bool:
+    return type(value) is int and value > 0
+
+
+def _positive_number(value: Any) -> bool:
+    if type(value) is int:
+        return value > 0
+    return type(value) is float and math.isfinite(value) and value > 0
+
+
+def _argv(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and _nonempty(value[0])
+        and all(isinstance(arg, str) for arg in value)
+    )
+
+
+_OPENAI_FIELDS = {
+    "base_url": Field(_nonempty, required=True),
+    "model": Field(_nonempty, required=True),
+    "api_key_env": Field(lambda value: isinstance(value, str) and bool(_ENV_NAME.fullmatch(value))),
+    "timeout_s": Field(_positive_number, default=60),
+    "max_concurrency": Field(_positive_int, default=4),
+    "max_retries": Field(lambda value: type(value) is int and value >= 0, default=3),
+}
+_OPENAI_EMBED_FIELDS = {
+    "batch_size": Field(_positive_int, default=32),
+    "dimensions": Field(_positive_int),
+    "query_prefix": Field(lambda value: isinstance(value, str)),
+    "document_prefix": Field(lambda value: isinstance(value, str)),
+    "max_input_chars": Field(_positive_int, default=4000),
+}
+_OPENAI_CHAT_FIELDS = {"json_mode": Field(lambda value: value in ("auto", "prompt"), default="auto")}
+_COMMAND_FIELDS = {
+    "argv": Field(_argv, required=True, scalar=False),
+    "timeout_s": Field(_positive_number, default=600),
+    "max_concurrency": Field(_positive_int, default=1),
+    "output_field": Field(_nonempty),
+}
+
+
+def provider_fields(role: str, provider: str) -> dict[str, Field]:
+    """Return the option schema for a supported provider and role."""
+    if provider == "openai":
+        specific = _OPENAI_EMBED_FIELDS if role == "embed" else _OPENAI_CHAT_FIELDS
+        return _OPENAI_FIELDS | specific
+    if provider == "command" and role != "embed":
+        return _COMMAND_FIELDS.copy()
+    return {}
+
+
+def _providers(role: str) -> tuple[str, ...]:
+    return ("model2vec", "hash", "openai", "off") if role == "embed" else ("openai", "command", "off")
+
+
+def _role_fields(role: str) -> dict[str, Field]:
+    fields = {}
+    for provider in _providers(role):
+        fields.update(provider_fields(role, provider))
+    return fields
+
+
+@dataclass(frozen=True)
+class RoleConfig:
+    provider: str | None
+    options: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def env_names(self) -> tuple[str, ...]:
+        return tuple(value for key, value in self.options.items() if key.endswith("_env"))
+
+
+@dataclass(frozen=True)
+class Config:
+    models: dict[str, RoleConfig]
+    credential_names: frozenset[str]
+    diagnostic_credential_names: frozenset[str]
+
+    @property
+    def embedder_env_is_credential(self) -> bool:
+        return "MNV_EMBEDDER" in self.diagnostic_credential_names
+
+    def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
+        return [
+            (role, name)
+            for role, declaration in self.models.items()
+            for name in declaration.env_names
+            if name not in environ
+        ]
+
+    def validate_complete(self) -> None:
+        """Require the provider and its mandatory options before use."""
+        for role, declaration in self.models.items():
+            if declaration.provider is None:
+                raise ConfigError(f"missing required key models.{role}.type")
+            for name, description in provider_fields(role, declaration.provider).items():
+                if description.required and name not in declaration.options:
+                    raise ConfigError(f"missing required key models.{role}.{name}")
+
+
+def _parse_yaml(text: str, context: str) -> Any:
+    try:
+        return yaml.load(text, Loader=_ConfigLoader)
+    except (yaml.YAMLError, ValueError, LookupError, AttributeError, OverflowError, RecursionError) as exc:
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raise ConfigError(f"invalid {context}{location}") from None
+
+
+def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if missing_ok:
+            return {}
+        raise ConfigError("cannot read configuration file") from None
+    except UnicodeError:
+        raise ConfigError("configuration file must be UTF-8") from None
+    except (OSError, ValueError):
+        raise ConfigError("cannot read configuration file") from None
+
+    document = _parse_yaml(text, "configuration YAML")
+    if document is None:
+        return {}
+    if not isinstance(document, dict):
+        raise ConfigError("expected a configuration mapping")
+    return document
+
+
+def credential_values(names: frozenset[str], environ: Mapping[str, str]) -> set[str]:
+    return {environ[name] for name in names if environ.get(name)}
+
+
+def contains_credential(text: str, secrets: Collection[str]) -> bool:
+    return any(secret in text for secret in secrets)
+
+
+def _escape_diagnostic(text: str) -> str:
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
+
+
+def redaction_markers(secrets: Collection[str]) -> Iterator[str]:
+    for marker in ("<redacted>", "<hidden>", "***"):
+        if not contains_credential(marker, secrets):
+            yield marker
+
+
+def redaction_marker(secrets: Collection[str]) -> str:
+    return next(redaction_markers(secrets), "")
+
+
+def redact_diagnostic(text: str, secrets: Collection[str]) -> str:
+    if contains_credential(text, secrets):
+        return redaction_marker(secrets)
+    # Argument parsers and exception messages may show repr() of a value.
+    for secret in secrets:
+        escaped = _escape_diagnostic(secret.replace("\\", "\\\\"))
+        forms = (escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"'))
+        if any(form in text for form in forms):
+            return redaction_marker(secrets)
+    return text
+
+
+def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
+    name = key
+    if isinstance(key, _YamlScalarKey):
+        name = key.spelling
+        try:
+            value = (
+                key.value.decode("utf-8", errors="surrogateescape")
+                if isinstance(key.value, bytes)
+                else str(key.value)
+            )
+        except ValueError:
+            # Compare the exact decimal spelling only when it could expose a secret.
+            # Decimal accepts large integers without the int-to-string digit limit.
+            numeric_secrets = {
+                secret for secret in secrets
+                if re.fullmatch(r"-?[0-9]+", secret)
+                and (key.value < 0 or not secret.startswith("-"))
+            }
+            if numeric_secrets and contains_credential(str(Decimal(key.value)), numeric_secrets):
+                return redaction_marker(secrets)
+        else:
+            # A spelling such as hexadecimal or base64 may encode a credential.
+            if contains_credential(value, secrets):
+                return redaction_marker(secrets)
+    if isinstance(name, str):
+        raw_path = f"{parent}.{name}" if parent else name
+        safe_path = redact_diagnostic(raw_path, secrets)
+        if safe_path != raw_path:
+            return safe_path
+        if name:
+            spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
+            return redact_diagnostic(f"{parent}.{spelling}" if parent else spelling, secrets)
+    return f"{parent}.<invalid key>" if parent else "<invalid key>"
+
+
+
+def _file_models(document: dict, secrets: set[str]) -> dict:
+    for name in document:
+        if name != "models":
+            key = _key_path("", name, secrets)
+            raise ConfigError(f"unknown key {key}")
+    if "models" not in document:
+        return {"embed": {"type": ROLE_DEFAULTS["embed"]}}
+    models = document["models"]
+    if not isinstance(models, dict):
+        raise ConfigError("models must be a mapping")
+
+    for role, declaration in models.items():
+        if role not in ROLE_DEFAULTS:
+            key = _key_path("models", role, secrets)
+            raise ConfigError(f"unknown key {key}")
+        path = f"models.{role}"
+        if not isinstance(declaration, dict):
+            continue
+        provider = declaration.get("type")
+        fields = (
+            provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
+        )
+        for name in declaration:
+            if name != "type" and name not in fields:
+                key = _key_path(path, name, secrets)
+                raise ConfigError(f"unknown key {key}")
+    return models.copy()
+
+
+def _declared_credentials(models: dict) -> frozenset[str]:
+    names = set()
+    for role in ROLE_DEFAULTS:
+        declaration = models.get(role)
+        if not isinstance(declaration, dict):
+            continue
+        provider = declaration.get("type")
+        fields = (
+            provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
+        )
+        for key, description in fields.items():
+            if key.endswith("_env") and description.accepts(declaration.get(key)):
+                names.add(declaration[key])
+    return frozenset(names)
+
+
+def _set_override(models: dict, role: str, key: str | None, value: Any) -> None:
+    if key is None:
+        models[role] = value
+        return
+    declaration = models.get(role)
+    options = declaration.copy() if isinstance(declaration, dict) else {}
+    options[key] = value
+    models[role] = options
+
+
+def _reference_scalar(raw: str) -> str | None:
+    """Probe a possible reference without constructing a YAML value or reporting errors."""
+    try:
+        node = yaml.compose(raw, Loader=_ConfigLoader)
+    except (yaml.YAMLError, RecursionError):
+        return None
+    if isinstance(node, yaml.ScalarNode) and node.tag == _ConfigLoader.DEFAULT_SCALAR_TAG:
+        return node.value
+    return None
+
+
+def _resolve_credentials(
+    models: dict, overrides: list[str], environ: Mapping[str, str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    metadata = {}
+    for name in overrides:
+        parts = name[4:].lower().split("__")
+        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
+            continue
+        role = parts[1]
+        key = parts[2] if len(parts) == 3 else None
+        if key in (None, "type") or (key.endswith("_env") and key in _role_fields(role)):
+            metadata[name] = (role, key)
+
+    file_names = _declared_credentials(models)
+    metadata_names = frozenset(metadata)
+    candidates: dict[str, str | None] = {}
+
+    def candidate(name: str) -> str | None:
+        if name not in candidates:
+            candidates[name] = _reference_scalar(environ[name])
+        return candidates[name]
+
+    def replay(reserved: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
+        preview = models.copy()
+        diagnostic_names = set(file_names)
+        for name, (role, key) in metadata.items():
+            if name in reserved:
+                continue
+            value = candidate(name)
+            if value is not None:
+                _set_override(preview, role, key, value)
+                if key is not None and key.endswith("_env") and _ENV_NAME.fullmatch(value):
+                    diagnostic_names.add(value)
+        effective = _declared_credentials(preview)
+        return effective, effective | diagnostic_names
+
+    # Only reserved names which could change metadata affect the next replay.
+    reserved = file_names & metadata_names
+    seen = set()
+    while reserved not in seen:
+        seen.add(reserved)
+        effective, diagnostic_names = replay(reserved)
+        if effective & metadata_names == reserved:
+            return effective, diagnostic_names
+        reserved = effective & metadata_names
+
+    # A replay can oscillate outside a valid solution. Check the possible
+    # ownership sets, bounded by the number of credential fields in the schema.
+    possible = file_names | {
+        candidate(name)
+        for name, (_, key) in metadata.items()
+        if key is not None and key.endswith("_env")
+    }
+    claimable = sorted(possible & metadata_names)
+    slots = sum(
+        key.endswith("_env") for role in ROLE_DEFAULTS for key in _role_fields(role)
+    )
+    resolved = None
+    for size in range(min(slots, len(claimable)) + 1):
+        for claims in combinations(claimable, size):
+            reserved = frozenset(claims)
+            effective, diagnostic_names = replay(reserved)
+            if effective & metadata_names != reserved:
+                continue
+            if resolved is not None:
+                raise ConfigError("ambiguous credential references in environment overrides")
+            resolved = effective, diagnostic_names
+    if resolved is None:
+        raise ConfigError("ambiguous credential references in environment overrides")
+    return resolved
+
+
+def _apply_overrides(
+    models: dict, overrides: list[str], environ: Mapping[str, str],
+    credentials: frozenset[str], secrets: set[str],
+) -> None:
+    # Environment override paths are case-normalized before they are displayed.
+    normalized_secrets = {secret.lower() for secret in secrets}
+    for name in overrides:
+        if name in credentials:
+            continue
+        normalized_name = name.lower()
+        parts = normalized_name[4:].split("__")
+        if any(secret in normalized_name for secret in normalized_secrets):
+            path = redaction_marker(normalized_secrets)
+        else:
+            path = ".".join(_key_path("", part) for part in parts)
+            path = redact_diagnostic(path, normalized_secrets)
+        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
+            raise ConfigError(f"unknown key {path}")
+
+        role = parts[1]
+        key = parts[2] if len(parts) == 3 else None
+        if key not in (None, "type"):
+            description = _role_fields(role).get(key)
+            if description is None:
+                raise ConfigError(f"unknown key {path}")
+            if not description.scalar:
+                raise ConfigError(f"{path} does not accept a scalar override")
+
+        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
+        if type(value) not in (str, int, float, bool, type(None)):
+            raise ConfigError(f"{path} must be a YAML scalar")
+        _set_override(models, role, key, value)
+
+
+def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
+    path = f"models.{role}"
+    if declaration == "off":
+        return RoleConfig("off")
+    if not isinstance(declaration, dict):
+        raise ConfigError(f"{path} must be a mapping or off")
+
+    provider = declaration.get("type")
+    if "type" in declaration and provider not in _providers(role):
+        if role == "embed" and provider == "command":
+            raise ConfigError("models.embed does not accept command")
+        raise ConfigError(f"{path}.type has an invalid provider")
+
+    fields = _role_fields(role) if provider is None else provider_fields(role, provider)
+    options = {
+        name: desc.default for name, desc in fields.items()
+        if provider is not None and desc.default is not None
+    }
+    for name, value in declaration.items():
+        if name == "type":
+            continue
+        if name not in fields:
+            key = _key_path(path, name, secrets)
+            raise ConfigError(f"unknown key {key}")
+        if not fields[name].accepts(value):
+            raise ConfigError(f"{path}.{name} has an invalid value")
+        options[name] = value
+    return RoleConfig(provider, options)
+
+
+def load_config(
+    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None
+) -> Config:
+    """Load and validate role descriptions without constructing a provider."""
+    environ = os.environ if environ is None else environ
+    selected = path if path is not None else environ.get("MNV_CONFIG")
+    document = (
+        _read_config(Path("mnv.yaml"), missing_ok=True)
+        if selected is None
+        else _read_config(Path(selected))
+    )
+    declared_models = document.get("models")
+    file_models = declared_models if isinstance(declared_models, dict) else {}
+    overrides = [
+        name for name in sorted(environ)
+        if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
+    ]
+    # Superseded references protect diagnostics and the legacy embedder selector,
+    # while only effective references reserve names in the scalar override namespace.
+    credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
+    secrets = credential_values(diagnostic_names, environ)
+    models = _file_models(document, secrets)
+    _apply_overrides(models, overrides, environ, credentials, secrets)
+    roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
+    return Config(roles, credentials, diagnostic_names)

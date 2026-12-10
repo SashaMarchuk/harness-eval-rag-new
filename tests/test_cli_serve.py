@@ -3,6 +3,9 @@
 The pages and API it serves are specified in openspec/specs/.
 """
 
+import socket
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -61,3 +64,31 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     assert app is built_app
     host, port = expected
     assert kwargs == {"host": host, "port": port, "workers": 1}
+
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
+    )
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = str(listener.getsockname()[1])
+        result = subprocess.run(
+            [str(Path(sys.executable).with_name("mnv")), "serve", "--port", port],
+            cwd=tmp_path, env={"TEST_KEY": port} if configured else {}, capture_output=True, text=True,
+            check=False, timeout=10,
+        )
+
+    assert result.returncode == 3
+    assert result.stdout == ""
+    errors = [line for line in result.stderr.splitlines() if line.startswith("ERROR:")]
+    assert len(errors) == 1
+    if configured:
+        assert errors[0].endswith("<redacted>")
+        assert port not in result.stderr
+    else:
+        assert port in errors[0]
+        assert "address already in use" in errors[0].lower()

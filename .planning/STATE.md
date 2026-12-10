@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 32
 current_phase_name: Configuration and roles
-status: Ready to plan
-stopped_at: Milestone v6.0 initialized
-last_updated: "2026-12-10T11:31:26.732Z"
+status: Phase 32 repair complete, awaiting independent validation
+stopped_at: Phase 32 validator findings repaired
+last_updated: "2026-12-10T14:15:21Z"
 last_activity: 2026-12-10
-last_activity_desc: Milestone v6.0 initialized
-state_head: 39897412502c7fa8c757e63a218d423be229b8d3
+last_activity_desc: Completed Phase 32 plan 32-10 for ticket #73.
+state_head: 32da82c0e15af127a9842867ac1cc69fa7deb4e6
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 10
+  completed_plans: 10
   percent: 0
 ---
 
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 32 (Configuration and roles)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-12-10 — Milestone v6.0 initialized
+Plan: 32-10
+Status: Phase 32 repair complete, awaiting independent validation
+Last activity: 2026-12-10 — Completed Phase 32 plan 32-10 for ticket #73.
 
 ## Accumulated Context
 
@@ -102,7 +102,8 @@ Last activity: 2026-12-10 — Milestone v6.0 initialized
 - Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
 
 ### Blockers/Concerns
-None.
+
+- The owner checkpoint closed with commit `e1bf095` and its context test in `fd79420`.
 
 ### Quick Tasks Completed
 
@@ -155,10 +156,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T11:31:26.732Z
-Stopped at: Milestone v6.0 initialized
-Resume file: None
+Last session: 2026-12-10T14:15:21Z
+Stopped at: Phase 32 validator findings repaired
+Resume file: .planning/phases/32-configuration-and-roles/32-10-SUMMARY.md
 
 ## Operator Next Steps
 
-- Start the harness after operator approval. Begin with Phase 32 (ticket #73).
+- Requeue ticket #73 for independent validation of the reviewed correction in draft PR #79. The dependency files match the owner's approval at `d94716d`. The owner controls the merge.
