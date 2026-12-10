@@ -1,5 +1,3 @@
-from functools import partial
-
 import httpx
 import numpy as np
 import pytest
@@ -22,6 +20,16 @@ def _vectors(*vectors):
     ]})
 
 
+def _use_transport(monkeypatch, fake):
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+
+
 @pytest.mark.parametrize("hosted", [False, True], ids=["local", "hosted"])
 def test_probe_and_embed_through_factory(openai_transport, monkeypatch, hosted):
     key_option = {"api_key_env": "TEST_EMBED_KEY"} if hosted else {}
@@ -36,12 +44,9 @@ def test_probe_and_embed_through_factory(openai_transport, monkeypatch, hosted):
     fake = openai_transport(reply, reply, reply)
     closed = []
     monkeypatch.setattr(fake.transport, "close", lambda: closed.append(True))
-    monkeypatch.setattr(httpx, "Client", partial(httpx.Client, transport=fake.transport))
+    _use_transport(monkeypatch, fake)
     role = _role(hosted=hosted, document_prefix="passage: ", query_prefix="query: ", **key_option)
-    try:
-        backend = get_embedder("openai", role=role, local_files_only=True, quiet=True)
-    except TypeError as error:
-        pytest.fail(f"The embedding factory did not accept role configuration: {error}")
+    backend = get_embedder("openai", role=role, local_files_only=True, quiet=True)
     try:
         assert backend.name == "openai:fake-embed:small:3"
         assert backend.dimension == 3

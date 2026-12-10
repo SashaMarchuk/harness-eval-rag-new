@@ -1,11 +1,14 @@
-"""Local embedding backends for ordered batches of transcript text."""
+"""Embedding backends for ordered batches of transcript text."""
 
 import os
 from hashlib import sha256
 
 import numpy as np
 
+from mnv.config import RoleConfig
 from mnv.index import tokenize
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.providers import ProviderError
 
 DIMENSION = 256
 STOP_WORDS = frozenset(
@@ -35,6 +38,9 @@ class HashEmbedder:
                     position = int.from_bytes(digest[:4], "big") % self.dimension
                     row[position] += 1 if digest[4] & 1 else -1
         return _normalize(rows)
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self.embed([text])[0]
 
 
 MODEL_ID = "minishlab/potion-base-8M"
@@ -75,23 +81,35 @@ class Model2VecEmbedder:
             rows[indices] = self._model.encode([texts[i] for i in indices])
         return _normalize(rows)
 
+    def embed_query(self, text: str) -> np.ndarray:
+        return self.embed([text])[0]
+
 
 def select_embedder(
-    name: str | None = None,
-) -> tuple[str, type[HashEmbedder] | type[Model2VecEmbedder]]:
+    name: str | None = None, *, role: RoleConfig | None = None,
+) -> tuple[str, type[HashEmbedder] | type[Model2VecEmbedder] | type[OpenAIEmbedder]]:
     """Resolve the requested alias and backend type without loading a model."""
-    selected = os.environ.get("MNV_EMBEDDER", "model2vec") if name is None else name
+    default = "model2vec" if role is None else role.provider
+    selected = os.environ.get("MNV_EMBEDDER", default) if name is None else name
     if selected == "hash":
         return selected, HashEmbedder
     if selected == "model2vec":
         return selected, Model2VecEmbedder
+    if selected == "openai":
+        if role is None or role.provider != "openai":
+            raise ProviderError("embed configuration: expected an openai role")
+        return selected, OpenAIEmbedder
     raise ValueError(f"Unknown embedder: {selected!r}")
 
 
 def get_embedder(
-    name: str | None = None, *, local_files_only: bool = False, quiet: bool = False
-) -> HashEmbedder | Model2VecEmbedder:
-    _, backend = select_embedder(name)
+    name: str | None = None, *, role: RoleConfig | None = None,
+    local_files_only: bool = False, quiet: bool = False,
+) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
+    _, backend = select_embedder(name, role=role)
+    if backend is OpenAIEmbedder:
+        assert role is not None
+        return backend(role)
     if backend is Model2VecEmbedder:
         return backend(local_files_only=local_files_only, quiet=quiet)
     return backend()
