@@ -1,23 +1,35 @@
 ---
 phase: 33-openai-compatible-provider
-verified: "2026-12-10T17:29:33Z"
+verified: "2026-12-10T18:01:02Z"
 status: passed
 score: 4/4 roadmap criteria verified
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 3/4
-  gaps_closed: [large finite integer embeddings]
+  previous_status: passed
+  previous_score: 4/4
+  gaps_closed: [role-check precision, caller-visible precision, equivalent finite integer encodings]
   gaps_remaining: []
   regressions: []
 covered_files: [".planning/phases/33-openai-compatible-provider/33-01-PLAN.md",".planning/phases/33-openai-compatible-provider/33-01-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-02-PLAN.md",".planning/phases/33-openai-compatible-provider/33-02-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-03-PLAN.md",".planning/phases/33-openai-compatible-provider/33-03-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-04-PLAN.md",".planning/phases/33-openai-compatible-provider/33-04-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-05-PLAN.md",".planning/phases/33-openai-compatible-provider/33-05-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-06-PLAN.md",".planning/phases/33-openai-compatible-provider/33-06-SUMMARY.md",".planning/phases/33-openai-compatible-provider/33-07-PLAN.md",".planning/phases/33-openai-compatible-provider/33-07-SUMMARY.md","README.md","pyproject.toml","src/mnv/cli.py","src/mnv/embeddings.py","src/mnv/eval.py","src/mnv/layers.py","src/mnv/mcp_embed_worker.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/openai_embeddings.py","src/mnv/provider_json.py","src/mnv/providers.py","src/mnv/semantic.py","src/mnv/store.py","tests/conftest.py","tests/test_cli_ingest.py","tests/test_cli_semantic.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_eval.py","tests/test_mcp_query.py","tests/test_mcp_retrieval.py","tests/test_openai_embeddings.py","tests/test_openai_json.py","tests/test_openai_provider.py","tests/test_store.py","uv.lock"]
-covered_digest: "v4:sha256:2213c4a8641a88f34d9c6b6f38852fefa26ffa678baa3d0def147d414511fcc1"
+covered_digest: "v4:sha256:53e328f8ac5b7fbaa3141f3869a8960ce102baa9d0198de14e775c14cd58476a"
 ---
 
 # Phase 33 verification
 
-At `d7e520a`, all four roadmap criteria passed. The regression that failed at `5b6c80d` now returns the expected vector for both wire encodings. The corrected implementation is in `b20191e`.
+All four roadmap criteria passed at `c93f895`. The independent validator's CFG-006 findings prompted this verification of implementation commit `10259e0`.
+
+## CFG-006 caller-visible results
+
+| Offline provider test | Observed result |
+| --- | --- |
+| `test_role_checks_exact_probability` | The schema admitted the first number. The role rejected `1.0000000000000001`, the second request named the role-check failure, and the caller received the corrected probability 0.5. |
+| `test_returned_number_satisfies_exclusive_minimum` | One request returned exactly `Decimal("1.0000000000000001")` to the caller, above the exclusive minimum of 1. |
+| `test_equivalent_large_integers_pass_on_first_reply` | With an integer schema and minimum zero, separate responses containing `1e309` and its 310-digit integer spelling each produced exactly `10**309` in one request. |
+
+These tests invoke `chat_json` with a real configured `OpenAIProvider`. Its chat transport reads the fake HTTP response, and `_validate` parses the content once. Fractional values retain decimal precision and integral values become Python integers. The schema, role callback and caller all receive that parsed result. The fixture installs the socket and DNS guard before constructing the fake transport.
+
+A separate in-memory HTTP probe returned the top-level number `1.0000000000000001` with an exclusive minimum of 1 and a role callback that also required a value above 1. After one request to `/v1/chat/completions`, the caller received the identical object recorded by the callback. It compared equal to `Decimal("1.0000000000000001")`. The probe denied socket operations throughout.
 
 ## EMB-001 corrective verification
 
@@ -43,14 +55,14 @@ Canonical scenarios are in the [provider spec](../../../openspec/changes/add-pro
 
 | Command | Result |
 | --- | --- |
-| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q tests/test_openai_embeddings.py tests/test_openai_provider.py tests/test_openai_json.py tests/test_config_docs.py::test_local_ollama_readme_example tests/test_config_docs.py::test_hosted_openai_readme_example tests/test_store.py::test_simultaneous_searches_share_role_limit` | 89 passed |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q tests/test_openai_json.py tests/test_openai_embeddings.py tests/test_openai_provider.py tests/test_config_docs.py::test_local_ollama_readme_example tests/test_config_docs.py::test_hosted_openai_readme_example tests/test_store.py::test_simultaneous_searches_share_role_limit` | 95 passed in 1.77 seconds |
 | `HF_HUB_OFFLINE=1 uv run --offline --frozen python` with the digit-cap checks around `pytest.main(["-q", "tests/test_openai_embeddings.py::test_long_integer_and_exponent_vectors_match"])` | 1 passed. Standard decoder rejected the long integer before and after. |
-| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q` | 981 passed, 4 deselected in 174.84 seconds |
-| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q -m model -rs` | 4 passed, 981 deselected |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q` | 987 passed, 4 deselected in 116.97 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q -m model -rs` | 4 passed, 987 deselected |
 | `uv run --offline --frozen ruff check .` | All checks passed |
 
 ## Test quality and advisory findings
 
-The corrective regression uses an independent direction oracle from the 3-4-5 triangle, checks dtype and length, and compares the two returned arrays. The focused suite ran all 89 selected cases. The changed source and test contain no unresolved debt markers. The phase declares no standalone shell probe or deferred human check.
+The CFG-006 tests independently assert expected values and request counts. The embedding regression uses the 3-4-5 triangle as its direction oracle, checks dtype and length, and compares both returned arrays. All 30 declared plan artifact entries passed the GSD checker. Its literal-path link scan recognized the README link but missed Python imports. Source inspection and behavioral tests confirmed the provider, embedding, ingest, search and MCP call paths. The changed source and tests contain no unresolved debt markers. The phase declares no standalone shell probe or deferred human check.
 
 Decision coverage was inapplicable because the phase has no CONTEXT.md. No advisory findings or human verification items remain.
