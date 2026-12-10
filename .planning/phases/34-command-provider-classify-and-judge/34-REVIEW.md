@@ -131,3 +131,22 @@ owner's scope clarification. No findings remain open.
 Local gates passed on macOS: 1,098 default tests, four cached-model tests,
 Ruff and the diff whitespace check. A separate focused run passed 24 command
 and documentation cases.
+
+## Successor cleanup review of `3132002`
+
+The change since the previous review touches the timeout worker scan and its
+regression test. When inspection finds no live marked worker, the scan takes
+another PID snapshot and inspects newly visible PIDs before reporting success.
+Each inspection uses the original cleanup deadline. A deadline error reaches
+the cleanup failure path, which withholds the concurrency slot.
+
+The regression schedules the parent's exit during inspection, then exposes a
+marked successor and an unrelated process in the same snapshot. It checks that
+cleanup terminates the successor, confirms completion, and leaves the unrelated
+process running. The README requires launchers to forward
+`MNV_COMMAND_INVOCATION_ID` unchanged to every worker.
+
+No new findings. The dispositions for WR-01 through WR-06 still apply.
+
+Local gates passed on macOS. The default suite passed 1,099 tests, the
+cache-only model suite passed four, and Ruff and the whitespace checks passed.
