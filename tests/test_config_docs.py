@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 from mnv.config import ROLE_DEFAULTS, _providers, load_config, provider_fields
 from mnv.embeddings import MODEL_ID, REVISION
 
@@ -55,3 +57,17 @@ def test_contributor_guidance_covers_offline_models():
         "cached weights only",
     ):
         assert guidance in agents
+
+
+def test_openspec_context_covers_offline_models():
+    config = yaml.safe_load((ROOT / "openspec/config.yaml").read_text(encoding="utf-8"))
+    context = " ".join(config["context"].lower().split())
+    for guidance in (
+        "model providers are optional",
+        "the core runs offline with local embedders",
+        "tests and ci never call a network model or download model weights",
+        "deterministic hash embedder",
+        "tests marked model run only by explicit selection",
+        "read cached weights only",
+    ):
+        assert guidance in context
