@@ -1,12 +1,23 @@
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from mnv.cli import main
+
+SECRET = "synthetic-check-credential"
+ANSWER = "models: {answer: {type: openai, base_url: 'http://127.0.0.1:1/v1', model: example"
 
 
-def _check(cwd: Path, *options: str) -> subprocess.CompletedProcess[str]:
+def _check(
+    cwd: Path, *options: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *options, "config", "check"],
         cwd=cwd,
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -77,3 +88,128 @@ def test_config_check_diagnostic_uses_path_without_value(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: unknown key models.summarize.timout_s"]
+
+
+@pytest.mark.parametrize(
+    ("config", "env", "diagnostic", "role_line"),
+    [
+        pytest.param(
+            ANSWER + ", api_key_env: TEST_KEY}}",
+            {"TEST_KEY": SECRET},
+            None,
+            "answer: openai (env: TEST_KEY)",
+            id="present",
+        ),
+        pytest.param(
+            ANSWER + ", api_key_env: MNV_TEST_KEY}}",
+            {"MNV_TEST_KEY": SECRET},
+            None,
+            "answer: openai (env: MNV_TEST_KEY)",
+            id="prefixed",
+        ),
+        pytest.param(
+            ANSWER + ", api_key_env: TEST_KEY}}",
+            {"MNV_MODELS__ANSWER__API_KEY_ENV": "MNV_TEST_KEY", "MNV_TEST_KEY": SECRET},
+            None,
+            "answer: openai (env: MNV_TEST_KEY)",
+            id="overridden-name",
+        ),
+        pytest.param(
+            ANSWER + ", api_key_env: MISSING_KEY}}",
+            {},
+            "models.answer requires environment variable MISSING_KEY",
+            None,
+            id="missing-complete",
+        ),
+        pytest.param(
+            "models: {answer: {api_key_env: MISSING_KEY}}",
+            {},
+            "models.answer requires environment variable MISSING_KEY",
+            None,
+            id="missing-partial",
+        ),
+        pytest.param(
+            "models: {answer: {api_key_env: TEST_KEY}}",
+            {"TEST_KEY": SECRET},
+            "missing required key models.answer.type",
+            None,
+            id="present-partial",
+        ),
+        pytest.param(
+            ANSWER + f", api_key: {SECRET}}}}}",
+            {"TEST_KEY": SECRET},
+            "unknown key models.answer.api_key",
+            None,
+            id="inline-credential",
+        ),
+        pytest.param(
+            ANSWER + f", timeout_s: {SECRET}}}}}",
+            {"TEST_KEY": SECRET},
+            "models.answer.timeout_s has an invalid value",
+            None,
+            id="invalid-field",
+        ),
+        pytest.param(
+            ANSWER + f", api_key_env: {SECRET}}}}}",
+            {},
+            "models.answer.api_key_env has an invalid value",
+            None,
+            id="invalid-name",
+        ),
+        pytest.param(
+            ANSWER + f', api_key_env: "{SECRET}',
+            {"TEST_KEY": SECRET},
+            "invalid configuration YAML",
+            None,
+            id="malformed",
+        ),
+        pytest.param(
+            'models: {answer: {type: command, argv: ["./must-not-run"]}}',
+            {},
+            None,
+            "answer: command",
+            id="command",
+        ),
+    ],
+)
+def test_config_check_secret_sinks(
+    tmp_path, monkeypatch, caplog, capsys, config, env, diagnostic, role_line
+):
+    def inventory():
+        return {
+            path.relative_to(tmp_path): path.read_bytes() if path.is_file() else None
+            for path in tmp_path.rglob("*")
+        }
+
+    (tmp_path / "mnv.yaml").write_text(config, encoding="utf-8")
+    (tmp_path / "must-not-run").write_text("#!/bin/sh\ntouch command-ran\n", encoding="utf-8")
+    (tmp_path / "must-not-run").chmod(0o700)
+    before = inventory()
+    result = _check(tmp_path, env=env)
+
+    monkeypatch.chdir(tmp_path)
+    with (
+        patch.dict("os.environ", env, clear=True),
+        patch("socket.socket.connect", side_effect=AssertionError("unexpected network call")),
+        patch("subprocess.Popen", side_effect=AssertionError("unexpected command")),
+    ):
+        exit_code = main(["config", "check"])
+    captured = capsys.readouterr()
+    after = inventory()
+
+    for stream in (result.stdout, result.stderr, captured.out, captured.err, caplog.text):
+        assert SECRET not in stream
+    for path, content in after.items():
+        if content is not None and content != before.get(path):
+            assert SECRET.encode() not in content
+    assert after == before
+    assert (exit_code, captured.out, captured.err) == (result.returncode, result.stdout, result.stderr)
+    if diagnostic is not None:
+        assert result.returncode == 1
+        assert result.stdout == ""
+        (line,) = result.stderr.splitlines()
+        assert line.startswith(f"mnv: error: {diagnostic}")
+    else:
+        assert result.returncode == 0, result.stderr
+        assert result.stderr == ""
+        assert role_line in result.stdout.splitlines()
