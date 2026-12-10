@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from mnv.config import RoleConfig
+from mnv.config import RoleConfig, provider_fields
 from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
@@ -28,6 +28,45 @@ FORMAT_VERSION = "1"
 
 class StoreError(Exception):
     """An ingest error safe to report at the command line."""
+
+
+def parse_openai_identity(name: str) -> tuple[str, int] | None:
+    """Read the model and dimension from a canonical remote store identity."""
+    if not name.startswith("openai:"):
+        return None
+    model, separator, width = name.removeprefix("openai:").rpartition(":")
+    if not model or not separator or not width.isascii() or not width.isdecimal():
+        return None
+    try:
+        dimension = int(width)
+    except ValueError:
+        return None
+    if dimension <= 0 or str(dimension) != width:
+        return None
+    return model, dimension
+
+
+def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | None) -> int:
+    """Check stored metadata against the configured role without contacting the provider."""
+    if role is None or role.provider != "openai":
+        raise StoreError("store requires an openai embed role")
+    fields = provider_fields("embed", "openai")
+    for field in ("model", "base_url"):
+        if not fields[field].accepts(role.options.get(field)):
+            raise StoreError(f"embed configuration: invalid {field}")
+    model = role.options["model"]
+    stored = parse_openai_identity(name)
+    if stored is None or stored[0] != model:
+        raise StoreError(f"store uses {name}, but selected openai:{model}")
+    stored_width = stored[1]
+    if str(stored_width) != dimension:
+        raise StoreError(f"inconsistent dimension metadata for {name}")
+    requested_width = role.options.get("dimensions")
+    if requested_width is not None and requested_width != stored_width:
+        raise StoreError(
+            f"store uses dimension {stored_width}, but configuration requests dimension {requested_width}"
+        )
+    return stored_width
 
 
 def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConnection:
@@ -191,29 +230,34 @@ def _write_store(
         alias, backend = select_embedder(embedder_name, role=role)
     except ValueError as exc:
         raise StoreError(str(exc)) from exc
+    remote_role = role if backend is OpenAIEmbedder else None
     # Closing the connection rolls back any unfinished transaction.
     with ExitStack() as resources:
         embedder = None
-        if backend is OpenAIEmbedder:
-            assert role is not None
-            embedder = resources.enter_context(closing(backend(role)))
-        identity = embedder if embedder is not None else backend
+        stored_width = None
         conn = resources.enter_context(closing(duckdb.connect(str(database))))
         conn.begin()
         if initialize:
+            if remote_role is not None:
+                embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
+            identity = embedder if embedder is not None else backend
             _create_schema(conn, identity.name, identity.dimension)
         else:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             stored_name = metadata.get("embedder", "unknown")
-            if stored_name != identity.name:
+            if remote_role is not None:
+                stored_width = openai_store_dimension(
+                    stored_name, metadata.get("dimension"), remote_role
+                )
+            elif stored_name != backend.name:
                 raise StoreError(
-                    f"store uses {stored_name}, but selected {identity.name}. "
+                    f"store uses {stored_name}, but selected {backend.name}. "
                     "delete the store to rebuild"
                 )
             if metadata.get("format_version") != FORMAT_VERSION:
                 raise StoreError("unsupported layer store format version")
-            if metadata.get("dimension") != str(identity.dimension):
-                raise StoreError(f"cannot add layers for {identity.name} to this store")
+            if remote_role is None and metadata.get("dimension") != str(backend.dimension):
+                raise StoreError(f"cannot add layers for {backend.name} to this store")
 
         lines = []
         for source in sources:
@@ -230,15 +274,24 @@ def _write_store(
                 lines.append(f"{meeting_id}: unchanged")
                 continue
             if embedder is None:
-                embedder = get_embedder(alias)
+                if remote_role is None:
+                    embedder = get_embedder(alias)
+                else:
+                    embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
+                    if embedder.dimension != stored_width:
+                        raise StoreError(
+                            f"store uses dimension {stored_width}, "
+                            f"but provider returned dimension {embedder.dimension}"
+                        )
             if previous is not None:
                 conn.execute("DELETE FROM utterances WHERE meeting_id = ?", [meeting_id])
                 conn.execute("DELETE FROM segments WHERE meeting_id = ?", [meeting_id])
                 conn.execute("DELETE FROM meetings WHERE meeting_id = ?", [meeting_id])
             lines.append(_insert_transcript(conn, source, raw, digest, embedder))
         conn.commit()
-        if isinstance(embedder, OpenAIEmbedder):
-            lines.append(f"truncated inputs: {embedder.cut_count}")
+        if remote_role is not None:
+            cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
+            lines.append(f"truncated inputs: {cuts}")
     return lines
 
 
