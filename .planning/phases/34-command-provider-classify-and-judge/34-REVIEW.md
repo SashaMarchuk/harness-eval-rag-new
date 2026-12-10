@@ -1,9 +1,9 @@
 ---
 phase: 34
 depth: standard
-status: clean
+status: issues_found
 findings_fixed: 2
-findings_open: 0
+findings_open: 1
 ---
 
 # Phase 34 code review
@@ -37,3 +37,24 @@ Reviewed the timeout cleanup changes since the previous review and traced both r
 The four UTF-8 regression cases record every invocation and inspect its prompt. The timeout tests cover a queued caller, a worker in a separate session, a reparented worker in the launcher's group, and an unrelated session that must survive cleanup. Windows cleanup coverage on this macOS host uses process doubles. As documented in the execution summary, a worker that both creates a separate session and is reparented before inspection can escape discovery.
 
 No new findings. WR-01 and WR-02 remain resolved.
+
+## Review at `3025a36`
+
+**WR-03 · Open · Timeout behavior changed outside the UTF-8 repair.** The
+integration branch and this branch share merge base `90879d9`, which already
+includes the UTF-8 repair in `4904297`. At that base a command slot was
+released in a finally block. The current branch can quarantine it permanently
+when cleanup cannot be confirmed. The latest execution commit also allows
+cleanup to take up to two seconds for commands configured with a much shorter
+timeout. These changes affect later callers and timeout latency. The working
+brief assigns the timeout work to ticket 85.
+
+Automatic fix declined. Reverting only the latest commit would leave the
+quarantine behavior in place. Restoring the base implementation would conflict
+with committed tests that specifically require the new cleanup and quarantine
+behavior. Moving those changes and their coverage onto ticket 85 is outside
+this single-ticket review.
+
+All four offline UTF-8 cases passed for stdout and designated files. They
+exercise success on correction and recovery on the next item after two
+decoding failures. The command exit-code check still precedes reply decoding.
