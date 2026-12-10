@@ -1,6 +1,6 @@
 ---
 phase: 33-openai-compatible-provider
-verified: "2026-12-10T17:03:47Z"
+verified: "2026-12-10T17:15:25Z"
 status: gaps_found
 score: 3/4 roadmap criteria verified
 re_verification:
@@ -26,7 +26,19 @@ covered_digest: "v4:sha256:c2ed63b167a5601508442aafe644e656e0b986d802b45de12b407
 
 # Phase 33 verification
 
-Re-verified OpenSpec task group 2 at `1f4f5df`. Three roadmap criteria passed. A guarded fake-provider probe reproduced the EMB-001 failure.
+Re-verified OpenSpec task group 2 at `5b6c80d`. Three roadmap criteria passed. The EMB-001 encoding gap remains.
+
+## Current submission
+
+A fresh `HF_HUB_OFFLINE=1 uv run --offline --frozen python` probe used the two wire inputs in the “Failing offline probe” table below. It enabled the repository's socket and DNS guard and injected `ScriptedOpenAI` into the HTTP client. Each encoding reached the fake twice through the embedder factory and `embed_query`, once for dimension discovery and once for the query.
+
+| Check | Result | Observed at `5b6c80d` |
+| --- | --- | --- |
+| Direction and unit length | Failed | The exponent response returned float32 [0.6, −0.8], norm 1.0. The integer response raised `ProviderError: embed embeddings: invalid response`. The assertion requiring two returned vectors exited 1. |
+| Runtime parsing safeguard | Verified | The digit cap was 4,300 before and after both calls. A separate default `json.loads` call still rejected the 4,301-digit integer with `ValueError`. |
+| Paired offline regression | Missing | The committed embedding tests still cover exponents and a 401-digit integer separately. `git diff --stat 805b5bf HEAD` lists only the phase verification report. |
+
+Advisory findings and human checks for this round: none.
 
 ## Second corrective round
 
