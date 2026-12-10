@@ -50,11 +50,18 @@ def _invocation_workers(invocation: str, deadline: float) -> list[psutil.Process
             raise TimeoutError
         try:
             proc = psutil.Process(pid)
-            if proc.environ().get(INVOCATION_ENV) == invocation and _still_working(proc):
-                workers.append(proc)
+            if proc.environ().get(INVOCATION_ENV) != invocation:
+                continue
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             # Uninspectable processes provide no evidence of membership.
             continue
+        try:
+            if not _still_working(proc):
+                continue
+        except psutil.AccessDenied:
+            # Membership is established. Keep tracking until exit is confirmed.
+            pass
+        workers.append(proc)
     return workers
 
 

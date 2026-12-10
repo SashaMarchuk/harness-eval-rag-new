@@ -559,6 +559,20 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     assert len(fake.requests) == 1
 
 
+def test_matching_worker_with_unreadable_status_remains_tracked(monkeypatch):
+    from unittest.mock import Mock
+
+    from mnv import command_cleanup
+
+    worker = Mock()
+    worker.environ.return_value = {command_cleanup.INVOCATION_ENV: "current"}
+    worker.status.side_effect = command_cleanup.psutil.AccessDenied(123)
+    monkeypatch.setattr(command_cleanup.psutil, "pids", lambda: [123])
+    monkeypatch.setattr(command_cleanup.psutil, "Process", lambda pid: worker)
+
+    assert command_cleanup._invocation_workers("current", time.monotonic() + 2) == [worker]
+
+
 def test_cleanup_confirms_reaped_launcher_at_deadline(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock, Mock
