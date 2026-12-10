@@ -58,16 +58,20 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
     # A parser can fail on a root option before it reaches a later --config.
-    tokens = iter(arguments)
+    tokens = iter(enumerate(arguments))
     selected = parsed
-    for token in tokens:
+    for index, token in tokens:
         if token in ("-", "--") or not token.startswith("-"):
             break
         option, equals, value = token.partition("=")
-        if option.startswith("--") and len(option) > 2 and "--config".startswith(option):
-            value = value if equals else next(tokens, "")
-            if value and (equals or not value.startswith("-") or value == "-"):
-                selected = Path(value)
+        if not (option.startswith("--") and len(option) > 2 and "--config".startswith(option)):
+            continue
+        if not equals and index + 1 < len(arguments):
+            following = arguments[index + 1]
+            if not following.startswith("-") or following == "-":
+                _, value = next(tokens)
+        if value:
+            selected = Path(value)
     return selected
 
 

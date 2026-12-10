@@ -240,6 +240,8 @@ def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
         ("time.out_s", "time.out_s"),
         ("time out_s", "time out_s"),
         (r"time\nout_s", r"time\nout_s"),
+        (r"time\nout\textra", r"time\nout\textra"),
+        (r"time\nout\e[31m", r"time\nout\x1b[31m"),
         (r"time\e[31m", "<invalid key>"),
     ],
 )
@@ -493,13 +495,17 @@ def test_config_check_reports_oversized_key_with_unrelated_numeric_credential(tm
         (["serve", "--port", SECRET], "mnv serve: error: <redacted>"),
         (["mcp", f"--help={SECRET}"], "mnv mcp: error: <redacted>"),
         ([f"--help={SECRET}", "--config", "selected.yaml", "config", "check"], "mnv: error: <redacted>"),
+        (
+            [f"--help={SECRET}", "--config", "--config=selected.yaml", "config", "check"],
+            "mnv: error: <redacted>",
+        ),
     ],
 )
 def test_cli_rejects_credential_in_usage_errors_across_commands(tmp_path, arguments, diagnostic):
     config = "models: {answer: {api_key_env: TEST_KEY}}"
     (tmp_path / "mnv.yaml").write_text("{}", encoding="utf-8")
     (tmp_path / "selected.yaml").write_text(config, encoding="utf-8")
-    options = [] if "--config" in arguments else ["--config", "selected.yaml"]
+    options = [] if any(arg.startswith("--config") for arg in arguments) else ["--config", "selected.yaml"]
 
     result = subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *options, *arguments],
