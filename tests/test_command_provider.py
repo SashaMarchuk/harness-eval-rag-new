@@ -324,7 +324,6 @@ else:
     ("timeout", "timed out"),
     ("absent", "could not execute command or read its output"),
     ("directory", "could not execute command or read its output"),
-    ("invalid-utf8", "must be UTF-8"),
 ])
 def test_command_output_failure_cleanup(tmp_path, offline_network, action, diagnostic):
     script = tmp_path / "command.py"
@@ -353,8 +352,6 @@ elif action == 'timeout':
     time.sleep(60)
 elif action == 'directory':
     output.mkdir()
-elif action == 'invalid-utf8':
-    output.write_bytes(bytes([255]))
 """,
         encoding="utf-8",
     )
@@ -376,6 +373,56 @@ elif action == 'invalid-utf8':
     first, second = map(Path, attempts.read_text(encoding="utf-8").splitlines())
     assert first != second
     assert not second.exists()
+
+
+@pytest.mark.parametrize("source", ["stdout", "out_file"])
+@pytest.mark.parametrize("invalid_attempts", [1, 2])
+def test_command_corrects_invalid_utf8(tmp_path, offline_network, source, invalid_attempts):
+    script = tmp_path / "command.py"
+    log = tmp_path / "calls.jsonl"
+    script.write_text(
+        """
+import json
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1])
+with log.open('a', encoding='utf-8') as calls:
+    print(json.dumps([sys.stdin.read(), sys.argv[3]]), file=calls)
+attempt = len(log.read_text(encoding='utf-8').splitlines())
+reply = bytes([255]) if attempt <= int(sys.argv[2]) else b'{"summary":"Recovered"}'
+if len(sys.argv) == 5:
+    Path(sys.argv[4]).write_bytes(reply)
+else:
+    sys.stdout.buffer.write(reply)
+""",
+        encoding="utf-8",
+    )
+    argv = [sys.executable, str(script), str(log), str(invalid_attempts), "{schema_file}"]
+    if source == "out_file":
+        argv.append("{out_file}")
+    config = _load_models(tmp_path, answer={"type": "command", "argv": argv})
+
+    if invalid_attempts == 1:
+        assert chat_role_json(config, "answer", MESSAGES, SCHEMA) == {"summary": "Recovered"}
+    else:
+        with pytest.raises(ProviderError, match="after one correction .*UTF-8"):
+            chat_role_json(config, "answer", MESSAGES, SCHEMA)
+        next_item = [{"role": "user", "content": "Next item"}]
+        assert chat_role_json(config, "answer", next_item, SCHEMA) == {"summary": "Recovered"}
+
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert len(calls) == invalid_attempts + 1
+    prompts = [prompt for prompt, _ in calls]
+    assert MESSAGES[-1]["content"] in prompts[0]
+    assert "Correct the previous JSON reply" not in prompts[0]
+    assert prompts[1].startswith(prompts[0])
+    assert "Correct the previous JSON reply" in prompts[1] and "UTF-8" in prompts[1]
+    if invalid_attempts == 2:
+        assert prompts[2] == "user:\nNext item"
+    directories = [Path(path).parent for _, path in calls]
+    assert len(set(directories)) == len(calls)
+    assert all(not directory.exists() for directory in directories)
 
 
 @pytest.fixture

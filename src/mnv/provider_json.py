@@ -90,11 +90,15 @@ def _exact_number(value: str) -> Decimal | int:
 
 
 def _validate(
-    content: str, validator: Validator, check: Callable[[Any], bool] | None,
+    content: str | bytes, validator: Validator, check: Callable[[Any], bool] | None,
     output_path: Sequence[str],
 ) -> tuple[Any, str | None]:
     try:
+        if isinstance(content, bytes):
+            content = content.decode("utf-8")
         result = json.loads(content, parse_constant=_reject_constant, parse_float=_exact_number)
+    except UnicodeDecodeError:
+        return None, "reply could not be decoded as UTF-8"
     except (ValueError, InvalidOperation, RecursionError):
         return None, "invalid JSON"
 
@@ -123,7 +127,7 @@ def _validate(
 
 
 def validated_json_reply(
-    request: Callable[[Sequence[Mapping[str, str]], Mapping[str, Any]], str],
+    request: Callable[[Sequence[Mapping[str, str]], Mapping[str, Any]], str | bytes],
     error: Callable[[str], ProviderError],
     messages: Sequence[Mapping[str, str]],
     schema: Mapping[str, Any],

@@ -66,7 +66,7 @@ class CommandProvider:
 
     def request(
         self, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
-    ) -> str:
+    ) -> bytes:
         serialized = json.dumps(dict(schema), ensure_ascii=False)
         if self._tokens.isdisjoint({"{schema_file}", "{schema}"}):
             messages = with_schema_instruction(messages, serialized)
@@ -99,12 +99,12 @@ class CommandProvider:
                 if completed.returncode:
                     raise self.error(self._exit_detail(completed))
                 if "{out_file}" in self._tokens:
-                    return output_file.read_text(encoding="utf-8")
-                return completed.stdout.decode("utf-8")
+                    return output_file.read_bytes()
+                return completed.stdout
         except subprocess.TimeoutExpired:
             detail = "timed out"
-        except UnicodeError:
-            detail = "input or output must be UTF-8"
+        except UnicodeEncodeError:
+            detail = "input must be UTF-8"
         except (OSError, ValueError, OverflowError):
             detail = "could not execute command or read its output"
         raise self.error(detail)
