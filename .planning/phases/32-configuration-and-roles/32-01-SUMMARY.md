@@ -61,4 +61,3 @@ Commit `ff4d890` updated the strict dependency declaration test.
 - **Rule 1 · Tests** The full run exposed an exact dependency list assertion in `tests/test_console_script.py`. The test now expects the new pinned direct dependency. The complete console module and the failed-test replay passed after `ff4d890`.
 
 ## Self-Check: PASSED
-
