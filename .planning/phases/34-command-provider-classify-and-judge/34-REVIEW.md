@@ -15,3 +15,9 @@ Reviewed the changes from planning commit `38c60b6` through execution commit `86
 **WR-01 · Fixed · Multiline credential fragments in command errors.** In `CommandProvider._exit_detail`, masking a multiline value depended on an exact match of its line endings. A child emitting CRLF could expose a component of an LF-delimited value in the final stderr tail. The provider now redacts each retained diagnostic line against both the full configured values and their nonempty components. This also protects fragments at the tail boundary.
 
 The fake-command regression covers LF and CRLF output, checks the exit code and retained diagnostics, and verifies recovery on the next item. Before the fix, only the LF case passed. Re-review found no open findings.
+
+## UTF-8 repair review
+
+Reviewed execution commit `4904297` from the command invocation through shared JSON validation. Both stdout and the designated output file reach the same strict UTF-8 decoder after a successful exit. A decoding failure uses the existing two-attempt loop and adds the decoding diagnostic to the original item's prompt. Each new call starts with its own attempt count. Nonzero exits, timeouts and file-read errors propagate before reply validation.
+
+The four offline fake-command cases cover both sources with a valid or invalid second reply. They check the invocation count, the correction prompt, temporary-directory cleanup and, after two invalid replies, the next item's unmodified prompt and successful result. No findings remain open.
