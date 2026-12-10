@@ -1,8 +1,10 @@
 """Embedding backend for an OpenAI-compatible provider."""
 
+from threading import Lock
+
 import numpy as np
 
-from mnv.config import RoleConfig
+from mnv.config import RoleConfig, provider_fields
 from mnv.providers import OpenAIProvider
 
 
@@ -12,6 +14,13 @@ class OpenAIEmbedder:
         self._dimensions = role.options.get("dimensions")
         self._document_prefix = role.options.get("document_prefix", "")
         self._query_prefix = role.options.get("query_prefix", "")
+        fields = provider_fields("embed", "openai")
+        self._batch_size = role.options.get("batch_size", fields["batch_size"].default)
+        self._max_input_chars = role.options.get(
+            "max_input_chars", fields["max_input_chars"].default
+        )
+        self._cut_count = 0
+        self._cut_lock = Lock()
         try:
             probe = self._request(["dimension probe"], self._dimensions)
         except BaseException:
@@ -29,10 +38,34 @@ class OpenAIEmbedder:
     def embed_query(self, text: str) -> np.ndarray:
         return self._embed([text], self._query_prefix)[0]
 
+    @property
+    def cut_count(self) -> int:
+        """Number of inputs truncated over the lifetime of this backend."""
+        with self._cut_lock:
+            return self._cut_count
+
     def _embed(self, texts: list[str], prefix: str) -> np.ndarray:
-        if not texts:
-            return np.empty((0, self.dimension), dtype=np.float32)
-        return self._request([prefix + text for text in texts], self.dimension)
+        rows = np.zeros((len(texts), self.dimension), dtype=np.float32)
+        indices = [index for index, text in enumerate(texts) if text.strip()]
+        limit = self._max_input_chars
+        for start in range(0, len(indices), self._batch_size):
+            batch = indices[start:start + self._batch_size]
+            inputs = []
+            cuts = 0
+            for index in batch:
+                text = prefix + texts[index]
+                if len(text) > limit:
+                    end = limit
+                    if not text[limit].isspace():
+                        while end and not text[end - 1].isspace():
+                            end -= 1
+                    text = text[:end].rstrip()
+                    cuts += 1
+                inputs.append(text)
+            with self._cut_lock:
+                self._cut_count += cuts
+            rows[batch] = self._request(inputs, self.dimension)
+        return rows
 
     def _request(self, texts: list[str], dimension: int | None) -> np.ndarray:
         payload = {"encoding_format": "float", "input": texts}
