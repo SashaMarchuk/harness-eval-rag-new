@@ -573,6 +573,41 @@ def test_matching_worker_with_unreadable_status_remains_tracked(monkeypatch):
     assert command_cleanup._invocation_workers("current", time.monotonic() + 2) == [worker]
 
 
+def test_cleanup_follows_marked_successor_before_confirming_exit(monkeypatch):
+    from unittest.mock import Mock
+
+    from mnv import command_cleanup as cleanup
+
+    launcher = Mock(pid=100)
+    launcher.children.return_value = []
+    successor = Mock(pid=202)
+    successor.environ.return_value = {cleanup.INVOCATION_ENV: "current"}
+    unrelated = Mock(pid=203)
+    unrelated.environ.return_value = {cleanup.INVOCATION_ENV: "another"}
+    live = {201}
+
+    def inspect(pid):
+        if pid == launcher.pid:
+            return launcher
+        if pid == 201:
+            live.remove(201)
+            live.update((202, 203))
+            raise cleanup.psutil.NoSuchProcess(pid)
+        return {202: successor, 203: unrelated}[pid]
+
+    successor.kill.side_effect = lambda: live.remove(202)
+    successor.is_running.side_effect = lambda: 202 in live
+    monkeypatch.setattr(cleanup.psutil, "Process", inspect)
+    monkeypatch.setattr(cleanup.psutil, "pids", lambda: sorted(live))
+    monkeypatch.setattr(cleanup, "_windows_tree", Mock(return_value=True))
+    monkeypatch.setattr(cleanup, "_kill_group", Mock())
+
+    assert cleanup.stop_command(launcher, "current")
+    assert live == {203}
+    successor.kill.assert_called_once_with()
+    unrelated.kill.assert_not_called()
+
+
 def test_cleanup_confirms_reaped_launcher_at_deadline(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock, Mock

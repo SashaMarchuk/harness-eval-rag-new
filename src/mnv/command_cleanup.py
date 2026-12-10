@@ -44,25 +44,35 @@ def _still_working(proc: psutil.Process) -> bool:
 
 def _invocation_workers(invocation: str, deadline: float) -> list[psutil.Process]:
     """Find surviving workers that retained this launch's environment marker."""
-    workers = []
-    for pid in psutil.pids():
-        if time.monotonic() >= deadline:
-            raise TimeoutError
-        try:
-            proc = psutil.Process(pid)
-            if proc.environ().get(INVOCATION_ENV) != invocation:
+    snapshot = set(psutil.pids())
+    pending = snapshot
+    while True:
+        workers = []
+        for pid in pending:
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            try:
+                proc = psutil.Process(pid)
+                if proc.environ().get(INVOCATION_ENV) != invocation:
+                    continue
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                # Uninspectable processes provide no evidence of membership.
                 continue
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            # Uninspectable processes provide no evidence of membership.
-            continue
-        try:
-            if not _still_working(proc):
-                continue
-        except psutil.AccessDenied:
-            # Membership is established. Keep tracking until exit is confirmed.
-            pass
-        workers.append(proc)
-    return workers
+            try:
+                if not _still_working(proc):
+                    continue
+            except psutil.AccessDenied:
+                # Membership is established. Keep tracking until exit is confirmed.
+                pass
+            workers.append(proc)
+        if workers:
+            return workers
+        # A worker can hand off to a new PID and exit during inspection.
+        current = set(psutil.pids())
+        pending = current - snapshot
+        if not pending:
+            return []
+        snapshot = current
 
 
 def stop_command(process: subprocess.Popen, invocation: str) -> bool:
