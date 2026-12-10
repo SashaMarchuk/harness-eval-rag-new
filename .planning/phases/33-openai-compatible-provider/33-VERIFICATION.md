@@ -1,12 +1,12 @@
 ---
 phase: 33-openai-compatible-provider
-verified: "2026-12-10T16:56:41Z"
+verified: "2026-12-10T17:03:47Z"
 status: gaps_found
 score: 3/4 roadmap criteria verified
 re_verification:
-  previous_status: passed
-  previous_score: 4/4
-  gaps_closed: [shared role concurrency, numeric schema checks]
+  previous_status: gaps_found
+  previous_score: 3/4
+  gaps_closed: []
   gaps_remaining: [large finite integer embeddings]
   regressions: []
 gaps:
@@ -26,7 +26,23 @@ covered_digest: "v4:sha256:c2ed63b167a5601508442aafe644e656e0b986d802b45de12b407
 
 # Phase 33 verification
 
-Re-verified OpenSpec task group 2 at `805b5bf`. Three roadmap criteria passed. A guarded fake-provider probe reproduced a remaining EMB-001 failure.
+Re-verified OpenSpec task group 2 at `1f4f5df`. Three roadmap criteria passed. A guarded fake-provider probe reproduced the EMB-001 failure.
+
+## Second corrective round
+
+| Check | Result | Current evidence |
+| --- | --- | --- |
+| Equivalent wire encodings | Failed | A fresh `uv run --offline --frozen python` probe called the embedder factory and `embed_query` with the fake transport and IP/DNS guard enabled. The exponent row yielded float32 [0.6, −0.8], norm 1.0. The equivalent 4,301-digit integer row raised `ProviderError: embed embeddings: invalid response`. The comparison exited 1. The exact inputs are recorded below. |
+| Process-wide parsing safeguard | Verified | The probe measured `sys.get_int_max_str_digits()` before and after both calls. Both measurements were 4300. |
+| Checked-in offline regression for both encodings | Missing | The wire-exponent test checks −400, 400 and −324. The dominant-component test includes a 401-digit integer. Neither compares the two equivalent encodings beyond the runtime digit cap. |
+
+`git diff --stat 805b5bf HEAD` shows only this verification report changed between the reviewed implementation and the submitted revision. The evidence below records the preceding corrective round on that same implementation.
+
+### Suites rerun at `1f4f5df`
+
+- `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q` — 980 passed, 4 deselected in 107.06 seconds.
+- `HF_HUB_OFFLINE=1 uv run --offline --frozen pytest -q -m model -rs` — 4 passed, 980 deselected in 6.30 seconds.
+- `uv run --offline --frozen ruff check .` — all checks passed.
 
 ## Corrective round
 
