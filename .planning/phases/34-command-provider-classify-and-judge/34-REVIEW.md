@@ -59,3 +59,23 @@ the slot. Review covered the shared semaphore, process cleanup and UTF-8
 correction tests. Windows cleanup uses process doubles on this macOS host.
 A worker that leaves the process group and is reparented before discovery
 remains outside the cleanup helper's documented tracking capability.
+
+## Re-review of `51d6b9c`
+
+WR-03 is closed. The owner explicitly assigned both repairs to ticket 75
+and requested slot recovery after a 1 ms timeout. [Owner decision](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/75#issuecomment-7600897002)
+
+WR-04 is closed. After the launcher has been reaped, the cleanup loop checks
+recorded descendants even when the wait used the entire budget. It returns
+the slot if that check confirms completion. A live descendant or inspection
+error at the deadline still causes the provider to withhold the slot. The
+deadline regression exercises a zero remaining wait, and the short-timeout
+test makes two later calls through the same role and command configuration.
+
+Both reply sources still feed successful command output into the shared UTF-8
+decoder. Nonzero exits and timeouts reach the caller before reply correction.
+No additional review findings.
+
+Local gates passed on macOS. The default suite passed 1,094 tests, the
+cache-only model suite passed four, and Ruff passed. At review time the PR
+checks covered `90879d9`; Linux CI for `51d6b9c` remained pending.
