@@ -75,12 +75,13 @@ def create_server(store_dir: Path, *, config: Config | None = None) -> MCPServer
         try:
             async with timeout(seconds):
                 return await to_thread(
-                    safety.execute_query, store_dir, sql, format_cell=format_cell, deadline=deadline
+                    safety.execute_query, store_dir, sql,
+                    format_cell=format_cell, deadline=deadline, role=role,
                 )
         except TimeoutError as exc:
             raise ToolError(f"timeout: query exceeded {seconds} seconds") from exc
         except safety.QueryError as exc:
-            raise ToolError(str(exc)[:_QUERY_ERROR_BUDGET]) from exc
+            raise ToolError(redact(str(exc))[:_QUERY_ERROR_BUDGET]) from None
 
     @server.tool(
         annotations=read_only,

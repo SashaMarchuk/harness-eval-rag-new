@@ -11,10 +11,11 @@ from time import monotonic
 
 import duckdb
 
+from mnv.config import RoleConfig, provider_fields
 from mnv.embeddings import DIMENSION, ModelLoadError
 from mnv.mcp_query import embedding_dimension
 from mnv.semantic import read_stored_embedder
-from mnv.store import StoreError, open_store_reader
+from mnv.store import StoreError, open_store_reader, openai_store_dimension
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -24,11 +25,6 @@ MAX_EMBED_CHARS = 1000
 
 # DuckDB shares Python UDF registrations between connections to the same database.
 _QUERY_LOCK = Lock()
-_VECTOR_TYPE = f"FLOAT[{DIMENSION}]"
-_BIND_EMBED_MACRO = (
-    "CREATE TEMP MACRO embed(x) AS "
-    f"constant_or_null(NULL::{_VECTOR_TYPE}, constant_or_null(CAST(x AS VARCHAR), TRUE))"
-)
 _CONSTANT_ARGUMENT_ERROR = (
     'The "arg1" argument in function "constant_or_null" must be a constant expression'
 )
@@ -50,6 +46,7 @@ def execute_query(
     format_cell: Callable[[object], object],
     embed_text: Callable[[str], Sequence[float]] | None = None,
     deadline: float | None = None,
+    role: RoleConfig | None = None,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
     if deadline is None:
@@ -78,7 +75,8 @@ def execute_query(
             try:
                 with ExitStack() as resources:
                     return _run_query(
-                        connection, sql, embed_text, format_cell, check_deadline, deadline, resources
+                        connection, sql, embed_text, format_cell, check_deadline, deadline, resources,
+                        role=role,
                     )
             finally:
                 timer.cancel()
@@ -91,7 +89,7 @@ def execute_query(
         _QUERY_LOCK.release()
 
 
-def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources):
+def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources, *, role):
     check_deadline()
     try:
         statements = connection.extract_statements(sql)
@@ -103,9 +101,19 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
         raise QueryError("rejected", "expected exactly one SELECT statement")
     statement = statements[0]
 
+    dimension = DIMENSION
+    if embed_text is None:
+        name, alias = read_stored_embedder(connection)
+        dimension = embedding_dimension(connection)
+        embed_text = _prepare_store_embedder(alias, name, dimension, role, deadline, resources)
+    vector_type = f"FLOAT[{dimension}]"
+
     # Bind with a typed placeholder so DuckDB checks foldability before seeing the UDF.
     check_deadline()
-    connection.execute(_BIND_EMBED_MACRO)
+    connection.execute(
+        "CREATE TEMP MACRO embed(x) AS "
+        f"constant_or_null(NULL::{vector_type}, constant_or_null(CAST(x AS VARCHAR), TRUE))"
+    )
     try:
         connection.sql(statement)
     except duckdb.BinderException as exc:
@@ -114,17 +122,12 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
         # Bind the same argument and return type with only the foldability check removed.
         connection.execute(
             "CREATE OR REPLACE TEMP MACRO embed(x) AS "
-            f"constant_or_null(NULL::{_VECTOR_TYPE}, CAST(x AS VARCHAR))"
+            f"constant_or_null(NULL::{vector_type}, CAST(x AS VARCHAR))"
         )
         connection.sql(statement)  # Ordinary binder errors propagate with DuckDB's diagnostic.
         raise QueryError("rejected", "embed(text) requires a constant expression") from exc
     check_deadline()
     connection.execute("DROP MACRO embed")
-    dimension = DIMENSION
-    if embed_text is None:
-        _, alias = read_stored_embedder(connection)
-        dimension = embedding_dimension(connection)
-        embed_text = _prepare_store_embedder(alias, deadline, resources)
 
     cache = {}
     violation = None
@@ -152,7 +155,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
                 raise violation from exc
         return cache[text]
 
-    connection.create_function("embed", embed, ["VARCHAR"], f"FLOAT[{dimension}]")
+    connection.create_function("embed", embed, ["VARCHAR"], vector_type)
     try:
         check_deadline()
         cursor = connection.execute(statement)
@@ -172,13 +175,25 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
 
 
-def _prepare_store_embedder(alias, deadline, resources):
+def _prepare_store_embedder(alias, name, dimension, role, deadline, resources):
     worker = None
 
     def embed_text(text):
         nonlocal worker
+        remote_setup = None
         if worker is None:
-            # Only the alias and admitted texts cross into the worker.
+            if alias == "openai":
+                openai_store_dimension(name, str(dimension), role)
+                assert role is not None
+                fields = provider_fields("embed", "openai")
+                remote_setup = {
+                    "name": name,
+                    "dimension": str(dimension),
+                    "options": {
+                        field: value for field, value in role.options.items() if field in fields
+                    },
+                }
+            # Send the effective role over the pipe. Credentials are inherited by name.
             worker = resources.enter_context(
                 subprocess.Popen(
                     [sys.executable, "-m", "mnv.mcp_embed_worker", alias],
@@ -195,6 +210,8 @@ def _prepare_store_embedder(alias, deadline, resources):
             resources.callback(timer.join)
             resources.callback(timer.cancel)
         try:
+            if remote_setup is not None:
+                worker.stdin.write(json.dumps(remote_setup) + "\n")
             worker.stdin.write(json.dumps(text) + "\n")
             worker.stdin.flush()
             reply = worker.stdout.readline()
@@ -202,7 +219,10 @@ def _prepare_store_embedder(alias, deadline, resources):
             raise ModelLoadError("Embedding worker disconnected") from exc
         if not reply:
             raise ModelLoadError("Embedding worker disconnected")
-        vector = json.loads(reply)
+        try:
+            vector = json.loads(reply)
+        except ValueError as exc:
+            raise ModelLoadError("Invalid embedding worker response") from exc
         if isinstance(vector, str):
             raise ModelLoadError(vector)
         return vector
