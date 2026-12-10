@@ -101,6 +101,19 @@ uv run mnv --config openai.yaml config check
 
 To build an index with this configuration, run `uv run mnv --config openai.yaml ingest data --store openai-index`.
 
+## Command provider examples
+
+### Codex CLI
+
+Install the Codex CLI and sign in before using this example. Save the YAML as `codex.yaml` and run `uv run mnv --config codex.yaml config check` from this repository. The final `-` tells Codex to read the prompt from stdin. [Codex CLI setup](https://developers.openai.com/codex/cli)
+
+```yaml
+models:
+  classify:
+    type: command
+    argv: [codex, exec, --output-schema, "{schema_file}", -o, "{out_file}", "-"]
+```
+
 ## Connect a local MCP client
 
 Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:
