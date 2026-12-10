@@ -24,3 +24,11 @@ Reviewed the shared role semaphore, the search and dimension-probe request paths
 | WR-03 | Warning | Embedding responses passed through binary64 JSON decoding before scaling. The wire vector `[3e-324, -4e-324]` lost its 3:4 ratio. At exponents −400 and 400 the same direction was rejected as zero or nonfinite. | Fixed. The embeddings endpoint decodes decimal components directly and the embedder scales them before converting the ratios to binary floats. All three fake-provider cases failed before the fix and passed afterward. |
 
 Re-review traced request limiting through both probe and query calls, and checked the exact-number validation path for bounds and decimal multiples. All findings are resolved.
+
+## EMB-001 corrective round at b20191e
+
+Reviewed the embedding response decoder, row index validation, normalization and the fake-provider regression. The decoder reads long integer components directly as Decimal and keeps ordinary row indices as integers. The regression sends both numeric encodings as raw JSON through the in-process transport with the socket guard active.
+
+Both encodings returned identical float32 rows with direction `[0.6, -0.8]` and unit length. A separate run set `PYTHONINTMAXSTRDIGITS=640` at startup and confirmed the default JSON decoder rejected a 641-digit integer before and after the provider test in the same process. The provider uses a per-response parser hook and never changes the interpreter limit.
+
+No new findings. WR-01 through WR-03 remain resolved.
