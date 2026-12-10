@@ -581,4 +581,21 @@ def test_config_check_redacts_credential_spanning_success_summary_lines(tmp_path
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert result.stdout.splitlines() == ["<redacted>"]
+    assert result.stdout.splitlines() == [
+        "<redacted>",
+        "answer: openai (env: TEST_KEY)",
+        "judge: off",
+        "classify: off",
+    ]
+
+
+def test_config_check_uses_marker_that_does_not_echo_credential(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {answer: {api_key_env: TEST_KEY, redacted: harmless}}", encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": "redacted"})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <hidden>"]

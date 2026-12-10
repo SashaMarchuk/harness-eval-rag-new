@@ -214,15 +214,22 @@ def _escape_diagnostic(text: str) -> str:
     return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
 
 
+def redaction_marker(secrets: Collection[str]) -> str:
+    for marker in ("<redacted>", "<hidden>", "***"):
+        if not contains_credential(marker, secrets):
+            return marker
+    return ""
+
+
 def redact_diagnostic(text: str, secrets: Collection[str]) -> str:
     if contains_credential(text, secrets):
-        return "<redacted>"
+        return redaction_marker(secrets)
     # Argument parsers and exception messages may show repr() of a value.
     for secret in secrets:
         escaped = _escape_diagnostic(secret.replace("\\", "\\\\"))
         forms = (escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"'))
         if any(form in text for form in forms):
-            return "<redacted>"
+            return redaction_marker(secrets)
     return text
 
 
@@ -245,15 +252,16 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
                 and (key.value < 0 or not secret.startswith("-"))
             }
             if numeric_secrets and contains_credential(str(Decimal(key.value)), numeric_secrets):
-                return "<redacted>"
+                return redaction_marker(secrets)
         else:
             # A spelling such as hexadecimal or base64 may encode a credential.
             if contains_credential(value, secrets):
-                return "<redacted>"
+                return redaction_marker(secrets)
     if isinstance(name, str):
         raw_path = f"{parent}.{name}" if parent else name
-        if redact_diagnostic(raw_path, secrets) == "<redacted>":
-            return "<redacted>"
+        safe_path = redact_diagnostic(raw_path, secrets)
+        if safe_path != raw_path:
+            return safe_path
         if name:
             spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
             return redact_diagnostic(f"{parent}.{spelling}" if parent else spelling, secrets)
@@ -411,7 +419,7 @@ def _apply_overrides(
         normalized_name = name.lower()
         parts = normalized_name[4:].split("__")
         if any(secret in normalized_name for secret in normalized_secrets):
-            path = "<redacted>"
+            path = redaction_marker(normalized_secrets)
         else:
             path = ".".join(_key_path("", part) for part in parts)
             path = redact_diagnostic(path, normalized_secrets)

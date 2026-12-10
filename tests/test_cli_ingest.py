@@ -539,6 +539,7 @@ def test_ingest_redacts_credential_in_parser_error_with_selected_config(tmp_path
         ("synthetic-validation-token", "synthetic-validation-token"),
         ("synthetic-validation-token\ncontinuation", "synthetic-validation-token\ncontinuation"),
         ("ordinary-store", "synthetic-validation-token"),
+        ("redacted", "redacted"),
     ],
 )
 def test_successful_ingest_protects_destination_summary_without_changing_store(tmp_path, store, secret):
@@ -554,7 +555,12 @@ def test_successful_ingest_protects_destination_summary_without_changing_store(t
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    expected = "<redacted>" if store == secret else f"saved: {store}/layers.duckdb"
+    if store == "redacted":
+        expected = "<hidden>"
+    elif store == secret:
+        expected = "<redacted>"
+    else:
+        expected = f"saved: {store}/layers.duckdb"
     assert result.stdout.splitlines() == [
         "2026-11-10-product-review: 9 utterances, 2 segments",
         expected,

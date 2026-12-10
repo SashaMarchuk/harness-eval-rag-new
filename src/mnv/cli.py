@@ -26,6 +26,7 @@ from mnv.config import (
     credential_values,
     load_config,
     redact_diagnostic,
+    redaction_marker,
 )
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
@@ -88,7 +89,13 @@ def _command_error(message: str, secrets: set[str]) -> int:
 
 def _print_output(secrets: set[str], *lines: str) -> None:
     summary = "\n".join(redact_diagnostic(line, secrets) for line in lines)
-    print(redact_diagnostic(summary, secrets))
+    # Only mask the matching span when a credential crosses summary lines.
+    multiline = sorted((secret for secret in secrets if "\n" in secret), key=lambda s: (-len(s), s))
+    if multiline:
+        marker = redaction_marker(secrets)
+        for secret in multiline:
+            summary = summary.replace(secret, marker)
+    print(summary)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -303,7 +310,7 @@ class _ServerDiagnosticFormatter(DefaultFormatter):
 
     def format(self, record: LogRecord) -> str:
         message = _diagnostic(super().format(record), self.secrets)
-        return f"{record.levelname}: <redacted>" if message == "<redacted>" else message
+        return f"{record.levelname}: {message}" if message == redaction_marker(self.secrets) else message
 
 
 def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
