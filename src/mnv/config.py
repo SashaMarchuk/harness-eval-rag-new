@@ -254,7 +254,7 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
         raw_path = f"{parent}.{name}" if parent else name
         if redact_diagnostic(raw_path, secrets) == "<redacted>":
             return "<redacted>"
-        if name.isprintable() or any(char.splitlines() == [""] for char in name):
+        if name:
             spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
             return redact_diagnostic(f"{parent}.{spelling}" if parent else spelling, secrets)
     return f"{parent}.<invalid key>" if parent else "<invalid key>"

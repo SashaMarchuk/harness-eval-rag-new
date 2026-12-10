@@ -531,3 +531,43 @@ def test_ingest_redacts_credential_in_parser_error_with_selected_config(tmp_path
     assert result.stdout == ""
     assert result.stderr.splitlines()[-1] == "mnv ingest: error: <redacted>"
     assert "help-credential" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("store", "secret"),
+    [
+        ("synthetic-validation-token", "synthetic-validation-token"),
+        ("synthetic-validation-token\ncontinuation", "synthetic-validation-token\ncontinuation"),
+        ("ordinary-store", "synthetic-validation-token"),
+    ],
+)
+def test_successful_ingest_protects_destination_summary_without_changing_store(tmp_path, store, secret):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, model: sample, "
+        "base_url: local, api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+    destination = tmp_path / store / "layers.duckdb"
+    result = run_mnv(
+        tmp_path, "ingest", str(PRODUCT_REVIEW), "--store", store, env={"TEST_KEY": secret}
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    expected = "<redacted>" if store == secret else f"saved: {store}/layers.duckdb"
+    assert result.stdout.splitlines() == [
+        "2026-11-10-product-review: 9 utterances, 2 segments",
+        expected,
+    ]
+    assert secret not in result.stdout
+    with duckdb.connect(str(destination), read_only=True) as conn:
+        assert conn.execute("SELECT meeting_id, source_sha256 FROM meetings").fetchall() == [
+            ("2026-11-10-product-review", sha256(PRODUCT_REVIEW.read_bytes()).hexdigest())
+        ]
+        assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (9,)
+    repeated = run_mnv(
+        tmp_path, "ingest", str(PRODUCT_REVIEW), "--store", store, env={"TEST_KEY": secret}
+    )
+    assert repeated.returncode == 0
+    assert repeated.stderr == ""
+    assert repeated.stdout.splitlines() == ["2026-11-10-product-review: unchanged", expected]

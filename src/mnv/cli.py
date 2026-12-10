@@ -86,6 +86,11 @@ def _command_error(message: str, secrets: set[str]) -> int:
     return 1
 
 
+def _print_output(secrets: set[str], *lines: str) -> None:
+    summary = "\n".join(redact_diagnostic(line, secrets) for line in lines)
+    print(redact_diagnostic(summary, secrets))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
@@ -164,28 +169,30 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
-        return _run_semantic(args)
+        return _run_semantic(args, secrets)
     if args.command == "search":
-        return _run_search(args)
+        return _run_search(args, secrets)
     if args.command == "ingest":
-        return _run_ingest(args, config)
+        return _run_ingest(args, config, secrets)
     if args.command == "eval":
-        return _run_eval(args)
+        return _run_eval(args, secrets)
     if args.command == "mcp":
         return _run_mcp(args)
     if args.command == "serve":
         return _run_serve(args, secrets)
-    return _run_index(args)
+    return _run_index(args, secrets)
 
 
 def _run_config_check(config: Config, secrets: set[str]) -> int:
+    summaries = []
     for role, declaration in config.models.items():
         variables = ", ".join(
             redact_diagnostic(name, secrets) for name in declaration.env_names
         )
         suffix = f" (env: {variables})" if variables else ""
         provider = declaration.provider or "unconfigured"
-        print(f"{role}: {provider}{suffix}")
+        summaries.append(f"{role}: {provider}{suffix}")
+    _print_output(secrets, *summaries)
 
     missing = config.missing_environment(os.environ)
     if not missing:
@@ -198,7 +205,7 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
     return 1
 
 
-def _run_ingest(args: argparse.Namespace, config: Config) -> int:
+def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.store import ingest
 
     embedder = args.embedder
@@ -211,7 +218,7 @@ def _run_ingest(args: argparse.Namespace, config: Config) -> int:
         if embedder == "off":
             raise ConfigError("ingest requires the embed role, which is off")
     lines = ingest(args.path, args.store, embedder)
-    print(*lines, sep="\n")
+    _print_output(secrets, *lines)
     return 0
 
 
@@ -227,27 +234,29 @@ def _run_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_index(args) -> int:
+def _run_index(args: argparse.Namespace, secrets: set[str]) -> int:
     index = index_folder(args.folder, DEFAULT_INDEX_DIR)
 
-    print(f"meetings: {index['num_meetings']}")
-    print(f"chunks: {index['num_chunks']}")
-    print(f"saved: {(DEFAULT_INDEX_DIR / INDEX_FILE).as_posix()}")
+    _print_output(
+        secrets,
+        f"meetings: {index['num_meetings']}",
+        f"chunks: {index['num_chunks']}",
+        f"saved: {(DEFAULT_INDEX_DIR / INDEX_FILE).as_posix()}",
+    )
     return 0
 
 
-def _run_search(args) -> int:
+def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
     hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
 
     if not hits:
-        print(NO_MATCH_MESSAGE)
+        _print_output(secrets, NO_MATCH_MESSAGE)
         return 0
-    for rank, hit in enumerate(hits, start=1):
-        print(format_hit(rank, hit))
+    _print_output(secrets, *(format_hit(rank, hit) for rank, hit in enumerate(hits, start=1)))
     return 0
 
 
-def _run_semantic(args: argparse.Namespace) -> int:
+def _run_semantic(args: argparse.Namespace, secrets: set[str]) -> int:
     from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
 
@@ -256,28 +265,34 @@ def _run_semantic(args: argparse.Namespace) -> int:
     def field(value: str) -> str:
         return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
+    summaries = []
     for rank, hit in enumerate(hits, 1):
-        print(
-            rank,
+        fields = (
+            str(rank),
             hit.layer,
             field(hit.item_id),
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
             field(hit.label),
             field(hit.text[:160]),
-            sep="\t",
         )
+        summaries.append("\t".join(fields))
+    if summaries:
+        _print_output(secrets, *summaries)
     return 0
 
 
-def _run_eval(args: argparse.Namespace) -> int:
+def _run_eval(args: argparse.Namespace, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
     rates = evaluate(args.file, args.store)
 
-    print(f"utterance_hit@5: {rates.utterance:.2f}")
-    print(f"segment_hit@3: {rates.segment:.2f}")
-    print(f"meeting_hit@1: {rates.meeting:.2f}")
+    _print_output(
+        secrets,
+        f"utterance_hit@5: {rates.utterance:.2f}",
+        f"segment_hit@3: {rates.segment:.2f}",
+        f"meeting_hit@1: {rates.meeting:.2f}",
+    )
     return 0
 
 

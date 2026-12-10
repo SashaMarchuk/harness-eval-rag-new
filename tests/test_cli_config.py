@@ -242,7 +242,10 @@ def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
         (r"time\nout_s", r"time\nout_s"),
         (r"time\nout\textra", r"time\nout\textra"),
         (r"time\nout\e[31m", r"time\nout\x1b[31m"),
-        (r"time\e[31m", "<invalid key>"),
+        (r"time\tout_s", r"time\tout_s"),
+        (r"time\\tout_s", r"time\\tout_s"),
+        (r"time\e[31m", r"time\x1b[31m"),
+        (r"time\aout_s", r"time\x07out_s"),
     ],
 )
 def test_config_check_keeps_unknown_key_diagnostic_on_one_line(tmp_path, key, diagnostic_key):
@@ -549,7 +552,12 @@ def test_cli_redacts_credential_in_command_errors(tmp_path, arguments):
 
 @pytest.mark.parametrize(
     ("key", "secret"),
-    [(r"foo\nbar", "foo\nbar"), (r"foo\\nbar", "foo\nbar")],
+    [
+        (r"foo\nbar", "foo\nbar"),
+        (r"foo\\nbar", "foo\nbar"),
+        (r"foo\tbar", "foo\tbar"),
+        (r"foo\\tbar", "foo\tbar"),
+    ],
 )
 def test_config_check_redacts_multiline_credential_key(tmp_path, key, secret):
     (tmp_path / "mnv.yaml").write_text(
@@ -560,3 +568,17 @@ def test_config_check_redacts_multiline_credential_key(tmp_path, key, secret):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+
+
+def test_config_check_redacts_credential_spanning_success_summary_lines(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, base_url: local, "
+        "model: sample, api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+
+    result = _check(tmp_path, env={"TEST_KEY": "embed: hash\nsummarize: off"})
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == ["<redacted>"]
