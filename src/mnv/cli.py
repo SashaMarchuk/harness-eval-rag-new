@@ -188,7 +188,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
-        return _run_semantic(args, secrets)
+        return _run_semantic(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
     if args.command == "ingest":
@@ -275,11 +275,11 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
     return 0
 
 
-def _run_semantic(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit)
+    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
 
     def field(value: str) -> str:
         return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
