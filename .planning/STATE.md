@@ -4,12 +4,12 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 34
 current_phase_name: Command provider, classify and judge
-status: Phase 34 executed and ready for code review
-stopped_at: Executed all four phase 34 plans
-last_updated: "2026-12-10T19:34:42Z"
+status: Phase 34 verified, ready for pull request
+stopped_at: Completed phase 34 review, verification and UI check
+last_updated: "2026-12-10T19:43:47Z"
 last_activity: 2026-12-11
-last_activity_desc: Executed ticket 75
-state_head: c657c7e583f28050df83c6b46f8b833a40aba1e9
+last_activity_desc: Prepared ticket 75 for pull request
+state_head: f68dc1df3cc6d25b90c831e21b9338f93a6d9c47
 progress:
   total_phases: 5
   completed_phases: 1
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 34 (Command provider, classify and judge) — EXECUTED
+Phase: 34 (Command provider, classify and judge) — VERIFIED
 Plan: 34-03 (4 of 4 complete)
-Status: Phase 34 executed and ready for code review
-Last activity: 2026-12-11 — Executed ticket #75.
+Status: Phase 34 verified, ready for pull request
+Last activity: 2026-12-11 — Prepared ticket #75 for pull request.
 
 ## Accumulated Context
 
@@ -156,11 +156,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T19:34:42Z
-Stopped at: Executed all four phase 34 plans
-Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VALIDATION.md
+Last session: 2026-12-10T19:43:47Z
+Stopped at: Completed phase 34 review, verification and UI check
+Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VERIFICATION.md
 
 ## Operator Next Steps
+
+- Ticket #75 is ready for engine validation and PR creation. The phase 34 verification report covers all ten provider scenarios.
 
 - Ticket #74 is ready for independent validation and PR creation by the engine. Verification at `bf29fec` confirmed that concurrent MCP searches shared one embed slot across four requests, including both dimension probes. The default suite passed 988 tests, the cached-model suite passed four, and Ruff passed.
 

@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v6.0 \u2014 Providers and readers",
+  "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-code-review 34",
-    "label": "Review phase 34",
-    "reason": "All four plans executed and repository gates passed"
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Ticket 75 is verified and ready for engine validation and PR creation"
   },
-  "updated_at": "2026-12-10T19:34:42Z"
+  "updated_at": "2026-12-10T19:43:47Z"
 }
