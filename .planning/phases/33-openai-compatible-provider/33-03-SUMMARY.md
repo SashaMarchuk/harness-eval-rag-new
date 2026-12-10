@@ -61,3 +61,7 @@ The shared harness runs the full regression suite once for the wave. The executo
 ## Self-Check: PASSED
 
 All three implementation and test files exist. The four task commits are ancestors of the recorded plan head.
+
+## Corrective execution
+
+The embedder now scales each row by its largest absolute component before computing its norm and converting to float32. Fake-provider tests check signed direction at subnormal and large scales, including integers beyond float64 range.

@@ -61,3 +61,7 @@ Pass a configured `OpenAIProvider`, messages and schema to `chat_json`. The opti
 ## Self-Check: PASSED
 
 Both new files and the updated transport exist. All five listed task commits are ancestors of the recorded plan head.
+
+## Corrective execution
+
+Local schema validation now reads reply numbers and schema bounds in decimal form before returning ordinary JSON values. Offline tests check the number of calls for a value just above a maximum and for exact decimal multiples.

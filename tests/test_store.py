@@ -399,3 +399,47 @@ def test_openai_later_provider_failure_preserves_publication(tmp_path, remote_in
         assert _stored_rows(destination) == before
     else:
         assert list(destination.iterdir()) == []
+
+
+def test_simultaneous_searches_share_role_limit(tmp_path, remote_ingest, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+
+    from mnv.providers import OpenAIProvider
+    from mnv.semantic import semantic_search
+
+    role, source, use_transport = remote_ingest
+    role.options["max_concurrency"] = 1
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=role)
+
+    # Align the two independent clients immediately before their probe requests.
+    probes = Barrier(2)
+    send = OpenAIProvider._send
+
+    def synchronized_send(self, operation, body, headers):
+        if body["input"] == ["dimension probe"]:
+            probes.wait(timeout=5)
+        return send(self, operation, body, headers)
+
+    monkeypatch.setattr(OpenAIProvider, "_send", synchronized_send)
+    other_request = Event()
+
+    def first_probe(request):
+        other_request.wait(timeout=0.25)
+        return _embedding_response()
+
+    def reply(request):
+        other_request.set()
+        return _embedding_response()
+
+    fake = use_transport(first_probe, reply, reply, reply)
+    with ThreadPoolExecutor(2) as pool:
+        searches = [pool.submit(semantic_search, destination, term, "all", 1, role=role)
+                    for term in ("billing", "budget")]
+        assert all(search.result() for search in searches)
+    assert fake.peak == 1
+    assert sorted(request["body"]["input"][0] for request in fake.requests) == [
+        "billing", "budget", "dimension probe", "dimension probe",
+    ]

@@ -237,3 +237,19 @@ def test_external_schema_references_fail_safely(openai_transport):
 
     assert "disposable-reference" not in str(error.value)
     assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize(("constraint", "first", "expected", "calls"), [
+    ({"maximum": 1}, "1.0000000000000001", 1, 2),
+    ({"multipleOf": 0.01}, "0.07", 0.07, 1),
+    ({"type": "integer"}, "4.0", 4, 1),
+    ({"multipleOf": 0.01}, "1e100", 1e100, 1),
+])
+def test_numeric_schema_uses_wire_precision(openai_transport, constraint, first, expected, calls):
+    schema = {"properties": {"score": constraint}}
+    fake = openai_transport(_reply('{"score":' + first + '}'), _reply('{"score":1}'))
+    with _client(fake) as client:
+        assert _call(client, schema=schema) == {"score": expected}
+    assert len(fake.requests) == calls
+    if calls == 2:
+        assert "maximum" in fake.requests[1]["body"]["messages"][-1]["content"]

@@ -56,3 +56,7 @@ A YAML-configured OpenAI-compatible chat role now uses a shared HTTPX client wit
 ## Self-Check: PASSED
 
 All six implementation and test files exist, and all four task commits are ancestors of the plan head.
+
+## Corrective execution
+
+Concurrent searches create separate HTTP clients. Clients for the same role, endpoint, model and concurrency limit now share a semaphore. The store regression synchronizes two dimension probes and measures peak requests in the offline transport.

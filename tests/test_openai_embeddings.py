@@ -230,10 +230,7 @@ def test_invalid_response_structure(openai_transport, monkeypatch, data, detail)
     ([True, 2], "invalid vector values"),
     ([float("nan"), 2], "nonfinite vector values"),
     ([float("inf"), 2], "nonfinite vector values"),
-    ([10**400, 2], "nonfinite vector values"),
-    ([1e39, 2], "nonfinite float32 vector values"),
     ([0, 0], "zero vector"),
-    ([1e-100, 0], "zero vector"),
 ])
 def test_invalid_response_values(openai_transport, monkeypatch, vector, detail):
     body = json.dumps({"data": [{"index": 0, "embedding": vector}]})
@@ -243,5 +240,34 @@ def test_invalid_response_values(openai_transport, monkeypatch, vector, detail):
     try:
         with pytest.raises(ProviderError, match=f"^embed embeddings: {detail}$"):
             backend.embed(["one"])
+    finally:
+        backend.close()
+
+
+@pytest.mark.parametrize("scale", [1e-100, 1e-46, 1e-45, 1e39, 8e307, 5e-324, 10**400])
+def test_finite_vector_retains_direction(openai_transport, monkeypatch, scale):
+    vector = [scale, -2 * scale] + [0] * 1022
+    fake = openai_transport(_vectors(vector), _vectors(vector))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        row = backend.embed_query("billing")
+        assert row.dtype == np.float32
+        np.testing.assert_allclose(row, np.array([1, -2] + [0] * 1022) / np.sqrt(5))
+    finally:
+        backend.close()
+
+
+@pytest.mark.parametrize(("vector", "expected"), [
+    ([1e39, 2], [1, 2e-39]),
+    ([1e-100, 0], [1, 0]),
+    ([10**400, 2], [1, 0]),
+])
+def test_finite_vector_with_dominant_component(openai_transport, monkeypatch, vector, expected):
+    fake = openai_transport(_vectors(vector), _vectors(vector))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        np.testing.assert_array_equal(backend.embed_query("budget"), np.float32(expected))
     finally:
         backend.close()

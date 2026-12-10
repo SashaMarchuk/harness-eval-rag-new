@@ -7,14 +7,30 @@ from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from datetime import UTC
 from email.utils import parsedate_to_datetime
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Any
+from weakref import WeakValueDictionary
 
 import httpx
 
 from mnv.config import RoleConfig, provider_fields, redact_diagnostic
 
 _provider_request = ContextVar("provider_request", default=False)
+
+
+_role_limits: WeakValueDictionary[tuple, BoundedSemaphore] = WeakValueDictionary()
+_role_limits_lock = Lock()
+
+
+def _role_slots(role: str, url: httpx.URL, model: str, limit: int) -> BoundedSemaphore:
+    # Clients own their connections, but concurrent users of one role share its budget.
+    key = (role, str(url).rstrip("/"), model, limit)
+    with _role_limits_lock:
+        slots = _role_limits.get(key)
+        if slots is None:
+            slots = BoundedSemaphore(limit)
+            _role_limits[key] = slots
+        return slots
 
 
 def _allow_http_log(_record: logging.LogRecord) -> bool:
@@ -97,8 +113,8 @@ class OpenAIProvider:
         self._sleep = sleep
         self._wall_time = wall_time
         self._max_retries = options.get("max_retries", fields["max_retries"].default)
-        self._slots = BoundedSemaphore(
-            options.get("max_concurrency", fields["max_concurrency"].default)
+        self._slots = _role_slots(
+            role, url, self.model, options.get("max_concurrency", fields["max_concurrency"].default)
         )
         self._client = httpx.Client(
             base_url=url,

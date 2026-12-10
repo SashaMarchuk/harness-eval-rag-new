@@ -1,5 +1,6 @@
 """Embedding backend for an OpenAI-compatible provider."""
 
+from fractions import Fraction
 from threading import Lock
 
 import numpy as np
@@ -99,14 +100,15 @@ class OpenAIEmbedder:
         try:
             wide = np.asarray(values, dtype=np.float64)
         except OverflowError:
-            wide = None
-        if wide is None or not np.isfinite(wide).all():
+            # JSON integers can exceed float64 even when their direction is representable.
+            if any(isinstance(v, float) and not np.isfinite(v) for v in values):
+                raise self._provider.error("embeddings", "nonfinite vector values") from None
+            largest = max(map(abs, values))
+            wide = np.array([float(Fraction(v) / largest) for v in values])
+        if not np.isfinite(wide).all():
             raise self._provider.error("embeddings", "nonfinite vector values")
-        with np.errstate(over="ignore", under="ignore"):
-            row = wide.astype(np.float32)
-        if not np.isfinite(row).all():
-            raise self._provider.error("embeddings", "nonfinite float32 vector values")
-        norm = np.linalg.norm(row.astype(np.float64))
-        if norm == 0:
+        scale = np.max(np.abs(wide))
+        if scale == 0:
             raise self._provider.error("embeddings", "zero vector")
-        return (row / norm).astype(np.float32)
+        wide /= scale
+        return (wide / np.linalg.norm(wide)).astype(np.float32)

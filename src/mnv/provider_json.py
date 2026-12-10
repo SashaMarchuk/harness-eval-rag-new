@@ -3,6 +3,7 @@
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
+from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Decimal, InvalidOperation, localcontext
 from threading import Lock
 from typing import Any, Never
 
@@ -72,23 +73,25 @@ def _reject_constant(_value: str) -> Never:
     raise ValueError("invalid JSON number")
 
 
-def _finite_float(value: str) -> float:
-    number = float(value)
-    if not math.isfinite(number):
+def _exact_number(value: str) -> Decimal | int:
+    if not math.isfinite(float(value)):
         raise ValueError("invalid JSON number")
-    return number
+    number = Decimal(value)
+    return int(number) if number == number.to_integral_value() else number
 
 
 def _validate(
     content: str, validator: Validator, check: Callable[[Any], bool] | None,
 ) -> tuple[Any, str | None]:
     try:
-        result = json.loads(content, parse_constant=_reject_constant, parse_float=_finite_float)
-    except (ValueError, RecursionError):
+        result = json.loads(content, parse_constant=_reject_constant, parse_float=_exact_number)
+    except (ValueError, InvalidOperation, RecursionError):
         return None, "invalid JSON"
 
     try:
-        validator.validate(result)
+        # multipleOf uses a remainder. Avoid rounding it to the ambient Decimal precision.
+        with localcontext(prec=MAX_PREC, Emax=MAX_EMAX, Emin=MIN_EMIN):
+            validator.validate(result)
     except ValidationError as error:
         # ValidationError.message can include the entire reply or a private field name.
         # Only send the validator's built-in keyword as a correction detail.
@@ -99,6 +102,8 @@ def _validate(
     except RecursionError:
         return None, "JSON Schema validation exceeded the nesting limit"
 
+    # Keep ordinary JSON types at the role-check and public return boundaries.
+    result = json.loads(content)
     if check is not None and not check(result):
         return None, "role check failed"
     return result, None
@@ -122,7 +127,8 @@ def chat_json(
     if validation_failed:
         raise client.error("chat/completions", "invalid caller JSON Schema")
     # With no retrieval callback, references must resolve from local schema resources.
-    validator = validator_class(schema, registry=Registry())
+    exact_schema = json.loads(json.dumps(schema), parse_float=_exact_number)
+    validator = validator_class(exact_schema, registry=Registry())
 
     request_messages = messages
     for attempt in range(2):
