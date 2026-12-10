@@ -67,7 +67,8 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
 
 
 
-def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path):
+@pytest.mark.parametrize("configured", [False, True])
+def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured):
     (tmp_path / "mnv.yaml").write_text(
         "models: {answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
     )
@@ -77,12 +78,17 @@ def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path):
         port = str(listener.getsockname()[1])
         result = subprocess.run(
             [str(Path(sys.executable).with_name("mnv")), "serve", "--port", port],
-            cwd=tmp_path, env={"TEST_KEY": port}, capture_output=True, text=True,
+            cwd=tmp_path, env={"TEST_KEY": port} if configured else {}, capture_output=True, text=True,
             check=False, timeout=10,
         )
 
     assert result.returncode == 3
     assert result.stdout == ""
     errors = [line for line in result.stderr.splitlines() if line.startswith("ERROR:")]
-    assert len(errors) == 1 and errors[0].endswith("<redacted>")
-    assert port not in result.stderr
+    assert len(errors) == 1
+    if configured:
+        assert errors[0].endswith("<redacted>")
+        assert port not in result.stderr
+    else:
+        assert port in errors[0]
+        assert "address already in use" in errors[0].lower()

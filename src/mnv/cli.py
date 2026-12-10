@@ -68,7 +68,8 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
             continue
         if not equals and index + 1 < len(arguments):
             following = arguments[index + 1]
-            if not following.startswith("-") or following == "-":
+            # argparse accepts a bare dash or negative number as an option value.
+            if not following.startswith("-") or re.fullmatch(r"-(?:\d+|\d*\.\d+)?", following):
                 _, value = next(tokens)
         if value:
             selected = Path(value)

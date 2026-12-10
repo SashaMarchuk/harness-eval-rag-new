@@ -499,12 +499,14 @@ def test_config_check_reports_oversized_key_with_unrelated_numeric_credential(tm
             [f"--help={SECRET}", "--config", "--config=selected.yaml", "config", "check"],
             "mnv: error: <redacted>",
         ),
+        ([f"--help={SECRET}", "--config", "-1", "config", "check"], "mnv: error: <redacted>"),
     ],
 )
 def test_cli_rejects_credential_in_usage_errors_across_commands(tmp_path, arguments, diagnostic):
     config = "models: {answer: {api_key_env: TEST_KEY}}"
     (tmp_path / "mnv.yaml").write_text("{}", encoding="utf-8")
     (tmp_path / "selected.yaml").write_text(config, encoding="utf-8")
+    (tmp_path / "-1").write_text(config, encoding="utf-8")
     options = [] if any(arg.startswith("--config") for arg in arguments) else ["--config", "selected.yaml"]
 
     result = subprocess.run(
