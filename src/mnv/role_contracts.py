@@ -13,6 +13,21 @@ _CLASSIFY_SCHEMA = {
     "required": ["p_yes"],
     "additionalProperties": False,
 }
+JUDGE_RUBRIC_VERSION = 1
+_JUDGE_RUBRICS = {
+    "supported": "Decide whether the evidence supports the statement.",
+    "expressed": "Decide whether someone expresses the statement in the texts.",
+    "correct": "Decide whether the statement is correct given the evidence.",
+}
+_JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "number", "enum": [0, 0.5, 1]},
+        "reason": {"type": "string"},
+    },
+    "required": ["verdict", "reason"],
+    "additionalProperties": False,
+}
 
 
 def _data_message(instructions: str, texts: Sequence[str]) -> dict[str, str]:
@@ -53,3 +68,37 @@ def classify(
         transport=transport,
     )
     return float(reply["p_yes"])
+
+
+def judge(
+    rubric: str,
+    statement: str,
+    texts: Sequence[str],
+    *,
+    config: Config | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, float | str]:
+    """Judge a statement against the supplied texts and return a verdict and reason."""
+    if rubric not in _JUDGE_RUBRICS:
+        raise ValueError("unknown judge rubric")
+    if (
+        not isinstance(texts, Sequence) or isinstance(texts, (str, bytes)) or not texts
+        or any(not isinstance(text, str) for text in texts)
+    ):
+        raise ValueError("judge texts must be a non-empty sequence of strings")
+
+    message = _data_message(
+        f"Rubric: {rubric} (version {JUDGE_RUBRIC_VERSION})\n"
+        f"{_JUDGE_RUBRICS[rubric]}\n"
+        "Use 1 for yes, 0 for no, and 0.5 if uncertain. Give a reason for the verdict.\n"
+        f"Statement: {statement}",
+        texts,
+    )
+    reply = chat_role_json(
+        load_config() if config is None else config,
+        "judge",
+        [message],
+        _JUDGE_SCHEMA,
+        transport=transport,
+    )
+    return {"verdict": float(reply["verdict"]), "reason": reply["reason"]}
