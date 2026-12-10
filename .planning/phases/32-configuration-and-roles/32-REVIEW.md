@@ -1,13 +1,13 @@
 ---
 phase: 32-configuration-and-roles
-reviewed: 2026-12-10T13:59:50Z
+reviewed: 2026-12-10T14:16:01Z
 depth: standard
 files_reviewed: 4
 files_reviewed_list:
   - src/mnv/cli.py
   - src/mnv/config.py
   - tests/test_cli_config.py
-  - tests/test_cli_serve.py
+  - tests/test_cli_ingest.py
 findings:
   critical: 0
   warning: 0
@@ -15,7 +15,7 @@ findings:
   total: 0
   necessity: 0
 status: clean
-reviewed_commit: 560883f9642aba0c9a43ead4296d099556755b9d
+reviewed_commit: 32da82c0e15af127a9842867ac1cc69fa7deb4e6
 ---
 
 ## Narrative Findings (AI reviewer)
@@ -57,3 +57,9 @@ Review of `74f0767` identified Uvicorn's delegated bind diagnostic, interrupted 
 Reviewed exact source commit `560883f9642aba0c9a43ead4296d099556755b9d` in a separate GSD reviewer session. Scope was the four source and test files in `26ac880..560883f`.
 
 Review of the initial repair reproduced Uvicorn bind-error disclosure, interrupted config selection in usage errors, and loss of mixed-control YAML key identity. The reviewer confirmed all three corrections on final source, including the native serve bind-error exit code, ordinary diagnostic detail, and early recovery of numeric config filenames. All 29 targeted offline tests passed. No open blockers or warnings remain in the reviewed scope.
+
+### Independent re-review after plan 32-10
+
+Reviewed exact source commit `32da82c0e15af127a9842867ac1cc69fa7deb4e6` in a separate GSD reviewer session. Scope was the four changed source and test files in `59ad6d8..32da82c`.
+
+The review found credential collisions with the redaction marker, hidden unrelated role names, and credential spans formed by substitutions or the final newline. The final implementation checks the full rendered text before writing and preserves unaffected output whenever a safe marker can be inserted. Ingest retains the actual destination, data, and exit status. Unknown key controls have stable escaped spellings. All 21 independent targeted tests and Ruff passed. No open blockers or warnings remain in the reviewed scope.
