@@ -14,6 +14,7 @@ import duckdb
 from mnv.config import RoleConfig, provider_fields
 from mnv.embeddings import DIMENSION, ModelLoadError
 from mnv.mcp_query import embedding_dimension
+from mnv.providers import role_slots
 from mnv.semantic import read_stored_embedder
 from mnv.store import StoreError, open_store_reader, openai_store_dimension
 
@@ -185,6 +186,12 @@ def _prepare_store_embedder(alias, name, dimension, role, deadline, resources):
             if alias == "openai":
                 openai_store_dimension(name, str(dimension), role)
                 assert role is not None
+                # The isolated worker sends requests serially. Reserve its place in
+                # the server's budget before its probe, until Popen has reaped it.
+                slots = role_slots("embed", role)
+                if not slots.acquire(timeout=max(0, deadline - monotonic())):
+                    raise QueryError("timeout", f"query exceeded {QUERY_TIMEOUT_SECONDS} seconds")
+                resources.callback(slots.release)
                 fields = provider_fields("embed", "openai")
                 remote_setup = {
                     "name": name,

@@ -24,9 +24,13 @@ _role_limits: WeakValueDictionary[tuple, BoundedSemaphore] = WeakValueDictionary
 _role_limits_lock = Lock()
 
 
-def _role_slots(role: str, url: httpx.URL, model: str, limit: int) -> BoundedSemaphore:
+def role_slots(role: str, config: RoleConfig) -> BoundedSemaphore:
+    """Return the process's shared request budget for a configured OpenAI role."""
+    options = config.options
+    limit = options.get("max_concurrency", provider_fields(role, "openai")["max_concurrency"].default)
+    url = _parse_url(options["base_url"])
     # Clients own their connections, but concurrent users of one role share its budget.
-    key = (role, str(url).rstrip("/"), model, limit)
+    key = (role, str(url).rstrip("/"), options["model"], limit)
     with _role_limits_lock:
         slots = _role_limits.get(key)
         if slots is None:
@@ -122,9 +126,7 @@ class OpenAIProvider:
         self._sleep = sleep
         self._wall_time = wall_time
         self._max_retries = options.get("max_retries", fields["max_retries"].default)
-        self._slots = _role_slots(
-            role, url, self.model, options.get("max_concurrency", fields["max_concurrency"].default)
-        )
+        self._slots = role_slots(role, config)
         self._client = httpx.Client(
             base_url=url,
             timeout=options.get("timeout_s", fields["timeout_s"].default),

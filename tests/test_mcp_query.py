@@ -1,5 +1,7 @@
+import asyncio
 import json
 import os
+from itertools import pairwise
 from pathlib import Path
 from time import monotonic
 
@@ -208,6 +210,32 @@ async def test_remote_guarded_query_uses_store_dimension(anyio_backend, remote_m
     assert all(request["authorized"] for request in requests)
     assert all(request["path"] == "/v1/embeddings" and request["model"] == "trial:tag"
                for request in requests)
+
+
+@pytest.mark.anyio
+async def test_public_search_tools_share_embed_slots(remote_mcp_store, monkeypatch):
+    settings = remote_mcp_store
+    timings = settings.work / "timings.jsonl"
+    monkeypatch.setenv("TEST_MCP_REQUEST_TIMINGS", str(timings))
+    monkeypatch.setenv("MNV_MODELS__EMBED__MAX_CONCURRENCY", "1")
+
+    async with mcp.Client(_remote_stdio(settings)) as client, asyncio.TaskGroup() as tasks:
+        sql = tasks.create_task(_call(client, "run_query", sql=RANKING_SQL))
+        async with asyncio.timeout(5):
+            while not settings.requests():
+                await asyncio.sleep(0.01)
+        search = await _call(client, "semantic_search", query="billing", layer="utterance")
+
+    assert sql.result()["rows"] == [["synthetic#u0001"]]
+    assert [hit["id"] for hit in search["results"]] == ["synthetic#u0001"]
+    requests = settings.requests()
+    assert len(requests) == 4
+    assert sum(entry["input"] == ["dimension probe"] for entry in requests) == 2
+    assert len({entry["pid"] for entry in requests}) == 2
+    intervals = sorted(json.loads(line) for line in timings.read_text().splitlines())
+    assert len(intervals) == len(requests)
+    for (_, end), (start, _) in pairwise(intervals):
+        assert end <= start
 
 
 @pytest.mark.anyio

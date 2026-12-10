@@ -118,6 +118,8 @@ def _embedding_reply(request):
             "input": body["input"],
             "authorized": request.headers.get("Authorization") == f"Bearer {marker}",
         }), file=stream)
+    if "TEST_MCP_REQUEST_TIMINGS" in os.environ and body["input"] == ["dimension probe"]:
+        time.sleep(0.5)
     if body["input"] == ["query: stall test"]:
         time.sleep(30)
     if body["input"] == ["query: upstream failure"]:
@@ -127,8 +129,17 @@ def _embedding_reply(request):
         for index, _ in enumerate(body["input"])
     ]})
 
+def _timed_reply(request):
+    started = time.monotonic_ns()
+    try:
+        return _embedding_reply(request)
+    finally:
+        with open(os.environ["TEST_MCP_REQUEST_TIMINGS"], "a", encoding="utf-8") as stream:
+            print(json.dumps([started, time.monotonic_ns()]), file=stream)
+
 def _client(*args, **kwargs):
-    kwargs["transport"] = httpx.MockTransport(_embedding_reply)
+    handler = _timed_reply if "TEST_MCP_REQUEST_TIMINGS" in os.environ else _embedding_reply
+    kwargs["transport"] = httpx.MockTransport(handler)
     return _real_client(*args, **kwargs)
 
 httpx.Client = _client
