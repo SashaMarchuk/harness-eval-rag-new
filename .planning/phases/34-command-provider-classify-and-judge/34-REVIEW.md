@@ -29,3 +29,11 @@ Reviewed execution commit `fc5cb51` and its fake-command concurrency test agains
 **WR-02 · Fixed in `c41f1b0` · Windows timeout cleanup could hang.** A missing system directory setting or an unavailable tree cleanup utility bypassed the direct call to kill the launcher. The subprocess context manager could then wait for that launcher indefinitely. Tree cleanup now has a timeout and the provider always attempts to kill the launcher before propagating the original timeout.
 
 Re-review covered both exception paths and the three simulated Windows cleanup failures. The fallback terminates the launcher directly. Descendant cleanup on Windows depends on the operating system utility succeeding. Native Windows execution was not available on the macOS review host.
+
+## Review at `a5610bd`
+
+Reviewed the timeout cleanup changes since the previous review and traced both reply sources through `validated_json_reply`. The stdout and output-file paths return bytes. A successful command with an undecodable reply triggers one correction for the same item. Nonzero exits and timeouts raise a provider error before the correction loop can retry.
+
+The four UTF-8 regression cases record every invocation and inspect its prompt. The timeout tests cover a queued caller, a worker in a separate session, a reparented worker in the launcher's group, and an unrelated session that must survive cleanup. Windows cleanup coverage on this macOS host uses process doubles. As documented in the execution summary, a worker that both creates a separate session and is reparented before inspection can escape discovery.
+
+No new findings. WR-01 and WR-02 remain resolved.
