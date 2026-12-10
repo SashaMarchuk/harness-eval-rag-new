@@ -1,4 +1,4 @@
-# Mini MN Vectorization
+# Meeting Notes Vectorization
 
 ## What this is
 A local, deterministic search over meeting transcripts. It reads `.txt` and `.vtt` transcripts, chunks them with speaker and time, builds a BM25 index and answers questions with citations. Milestone 1 built the search core with a command-line search. Milestone 2 added a small FastAPI app with a JSON API, a search page and a meeting page. Milestone 3 let the user choose how many results the command-line search shows.

@@ -1,4 +1,4 @@
-# Mini MN Vectorization
+# Meeting Notes Vectorization
 
 Rules for every coding agent (Codex reads this file; CLAUDE.md imports it).
 

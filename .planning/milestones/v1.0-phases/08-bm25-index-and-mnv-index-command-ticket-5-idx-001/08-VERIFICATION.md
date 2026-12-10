@@ -36,7 +36,7 @@ re_verification:
 human_verification:
   - test: "Review the pyproject.toml diff (3 added lines: [project.scripts] mnv = \"mnv.cli:main\") before merge"
     expected: "Only the [project.scripts] table is added; dependencies stay []; uv.lock is unchanged"
-    why_human: "pyproject.toml is on autonomy.always_human_paths in .harness/config.sashko.json; 08-03-SUMMARY marks it human_judgment: true."
+    why_human: "pyproject.toml is on autonomy.always_human_paths in .harness/config.claude.json; 08-03-SUMMARY marks it human_judgment: true."
     status: resolved
     resolution: "Approved. Ticket comment 17: 'pyproject.toml: approved. The only change is [project.scripts] mnv = \"mnv.cli:main\" (+3 lines). No dependency added, uv.lock untouched. This protected-path change is accepted by me.' Verifier re-check: git diff --numstat ce8940a -- pyproject.toml gives 3/0; git diff --quiet ce8940a -- uv.lock openspec exits 0."
     accepted_by: "SashaMarchuk"
