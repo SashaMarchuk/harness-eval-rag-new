@@ -1,6 +1,7 @@
 import asyncio
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -77,6 +78,39 @@ def test_search_then_fetch(retrieval_store):
             assert item["start_seconds"] == 13
 
     asyncio.run(check())
+
+
+def test_remote_mcp_search_uses_explicit_config(remote_mcp_store):
+    settings = remote_mcp_store
+    params = mcp.StdioServerParameters(
+        command=str(settings.command), cwd=settings.work, env=dict(os.environ),
+        args=["--config", str(settings.config), "mcp", "--store", str(settings.store)],
+    )
+
+    async def check():
+        async with mcp.Client(params) as client:
+            schema = await _call(client, "describe_schema")
+            assert schema["embedder"] == {"name": "openai:trial:tag:1024", "dimension": 1024}
+            item = (await _call(client, "fetch", id="synthetic#u0001"))["item"]
+            assert item["speaker"] == "Ada"
+            assert settings.requests() == []
+            result = await _call(client, "semantic_search", query="billing", layer="utterance")
+            (hit,) = result["results"]
+            assert hit["id"] == item["id"]
+            assert hit["meeting_id"] == "synthetic"
+            assert hit["score"] == 1.0
+            assert hit["start_time"] == "00:00:04"
+            diagnostic = await _error(client, "semantic_search", "error", query="upstream failure")
+            assert diagnostic == "embed embeddings: HTTP 401"
+
+    asyncio.run(check())
+    requests = settings.requests()
+    assert [request["input"] for request in requests] == [
+        ["dimension probe"], ["query: billing"], ["dimension probe"], ["query: upstream failure"],
+    ]
+    assert all(request["authorized"] for request in requests)
+    assert all(request["path"] == "/v1/embeddings" and request["model"] == "trial:tag"
+               for request in requests)
 
 
 @pytest.mark.parametrize(

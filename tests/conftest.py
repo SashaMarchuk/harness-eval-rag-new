@@ -2,11 +2,13 @@ import inspect
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 from collections import deque
 from pathlib import Path
 from threading import Lock
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -86,6 +88,76 @@ def openai_transport(offline_network):
         return ScriptedOpenAI(responses)
 
     return scripted
+
+
+@pytest.fixture
+def remote_mcp_store(tmp_path, monkeypatch, offline_network):
+    """Use the same offline provider in the CLI server and its embedding worker."""
+    log = tmp_path / "provider.jsonl"
+    log.touch()
+    monkeypatch.setenv("TEST_MCP_PROVIDER_LOG", str(log))
+    monkeypatch.setenv("TEST_MCP_API_KEY", "synthetic-mcp-provider-key")
+    bootstrap = offline_network / "sitecustomize.py"
+    with bootstrap.open("a", encoding="utf-8") as stream:
+        stream.write("""
+import json
+import os
+import time
+import httpx
+
+_real_client = httpx.Client
+
+def _embedding_reply(request):
+    body = json.loads(request.content)
+    marker = os.environ["TEST_MCP_API_KEY"]
+    with open(os.environ["TEST_MCP_PROVIDER_LOG"], "a", encoding="utf-8") as stream:
+        print(json.dumps({
+            "pid": os.getpid(),
+            "path": request.url.path,
+            "model": body["model"],
+            "input": body["input"],
+            "authorized": request.headers.get("Authorization") == f"Bearer {marker}",
+        }), file=stream)
+    if body["input"] == ["query: stall test"]:
+        time.sleep(30)
+    if body["input"] == ["query: upstream failure"]:
+        return httpx.Response(401, content=marker)
+    return httpx.Response(200, json={"data": [
+        {"index": index, "embedding": [1.0] + [0.0] * 1023}
+        for index, _ in enumerate(body["input"])
+    ]})
+
+def _client(*args, **kwargs):
+    kwargs["transport"] = httpx.MockTransport(_embedding_reply)
+    return _real_client(*args, **kwargs)
+
+httpx.Client = _client
+""")
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: trial:tag\n"
+        "    api_key_env: TEST_MCP_API_KEY\n"
+        "    query_prefix: 'query: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+    source = work / "synthetic.txt"
+    source.write_text("[00:00:04] Ada: synthetic billing note\n", encoding="utf-8")
+    store = work / "index"
+    command = Path(sys.executable).with_name("mnv")
+    result = subprocess.run(
+        [command, "--config", config, "ingest", source, "--store", store, "--embedder", "openai"],
+        cwd=work, capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    log.write_text("", encoding="utf-8")
+
+    def requests():
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    return SimpleNamespace(command=command, config=config, work=work, store=store, requests=requests)
 
 
 @pytest.fixture(autouse=True)
