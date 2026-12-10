@@ -47,16 +47,19 @@ def test_config_check_defaults(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr() == (result.stdout, result.stderr)
 
 
-def test_config_check_rejects_command_embedder(tmp_path):
+@pytest.mark.parametrize("declaration", [
+    "{type: command}",
+    '{type: command, argv: ["unused"], output_field: structured_output}',
+])
+def test_config_check_rejects_command_embedder(tmp_path, declaration):
     (tmp_path / "mnv.yaml").write_text(
-        'models: {embed: {type: command, argv: ["unused"]}}', encoding="utf-8",
+        f"models: {{embed: {declaration}}}", encoding="utf-8",
     )
     result = _check(tmp_path, env={})
 
     assert result.returncode == 1
     assert result.stdout == ""
-    line, = result.stderr.splitlines()
-    assert "embed" in line and "command" in line
+    assert result.stderr.splitlines() == ["mnv: error: models.embed does not accept command"]
 
 
 def test_config_check_explicit_hash(tmp_path):

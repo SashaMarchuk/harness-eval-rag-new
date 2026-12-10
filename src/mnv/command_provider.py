@@ -95,11 +95,15 @@ class CommandProvider:
                     _PLACEHOLDER.sub(lambda match: substitutions[match[0]], arg)
                     for arg in self._argv
                 ]
-                with self._slots:
+                if not self._slots.acquire(timeout=self._timeout):
+                    raise self.error("timed out waiting for a command slot")
+                try:
                     completed = subprocess.run(
                         argv, input=prompt.encode("utf-8"), capture_output=True,
                         timeout=self._timeout, shell=False, check=False,
                     )
+                finally:
+                    self._slots.release()
                 if completed.returncode:
                     raise self.error(self._exit_detail(completed))
                 if "{out_file}" in self._tokens:
