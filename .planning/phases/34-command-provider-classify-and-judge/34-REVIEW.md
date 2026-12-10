@@ -1,9 +1,9 @@
 ---
 phase: 34
 depth: standard
-status: clean
-findings_fixed: 3
-findings_open: 0
+status: issues_found
+findings_fixed: 4
+findings_open: 1
 ---
 
 # Phase 34 code review
@@ -79,3 +79,31 @@ No additional review findings.
 Local gates passed on macOS. The default suite passed 1,094 tests, the
 cache-only model suite passed four, and Ruff passed. At review time the PR
 checks covered `90879d9`; Linux CI for `51d6b9c` remained pending.
+
+## Timeout cleanup review of `e45b57b`
+
+**WR-05 · Fixed in `b629164`.** The invocation scan discarded a worker if
+reading its status raised `AccessDenied` after its environment had already
+confirmed membership. Cleanup now retains that worker for termination and
+exit confirmation. The focused regression returned an empty list before
+the fix and retained the worker after it.
+
+**WR-06 · Open · A detached worker can outlive its slot.** In
+`src/mnv/command_cleanup.py`, `stop_command` takes one ancestry snapshot at
+timeout. For workers already reparented outside the launcher's process group,
+`_invocation_workers` relies on the worker retaining a readable invocation
+marker. A launcher that passes its model worker an explicit environment
+allowlist can omit the marker. If that worker is already detached and
+reparented, neither lookup identifies it. Cleanup then treats the empty list
+as confirmation and the semaphore admits the queued request.
+
+The offline reparented-session test inherits the environment by default.
+It covers that launch pattern. It cannot establish completion for the
+allowlisted-environment case. This finding follows from source inspection.
+Closing it requires an ownership mechanism that survives those launch
+transitions, or reliable evidence of uncertainty that withholds the slot
+while preserving recovery for confirmed exits. Treating every unrelated
+or inaccessible process as a worker would also withhold healthy slots.
+
+Post-fix macOS gates passed. The default offline suite passed 1,097 tests,
+the cache-only model suite passed four, and Ruff and git diff checks passed.
