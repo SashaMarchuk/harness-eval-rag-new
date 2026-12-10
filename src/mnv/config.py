@@ -18,7 +18,6 @@ ROLE_DEFAULTS = {
     "classify": "off",
 }
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
-_FIELD_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]*")
 
 
 class ConfigError(Exception):
@@ -133,11 +132,13 @@ class Config:
     models: dict[str, RoleConfig]
     embedder_env_is_credential: bool
 
-    def validate_environment(self, environ: Mapping[str, str]) -> None:
-        for role, declaration in self.models.items():
-            for name in declaration.env_names:
-                if name not in environ:
-                    raise ConfigError(f"models.{role} requires environment variable {name}")
+    def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
+        return [
+            (role, name)
+            for role, declaration in self.models.items()
+            for name in declaration.env_names
+            if name not in environ
+        ]
 
     def validate_complete(self) -> None:
         """Require the provider and its mandatory options before use."""
@@ -179,7 +180,7 @@ def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
 
 
 def _key_path(parent: str, key: Any) -> str:
-    name = key if isinstance(key, str) and _FIELD_NAME.fullmatch(key) else "<invalid key>"
+    name = key if isinstance(key, str) and key.isprintable() else "<invalid key>"
     return f"{parent}.{name}" if parent else name
 
 

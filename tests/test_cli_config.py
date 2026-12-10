@@ -118,14 +118,14 @@ def test_config_check_diagnostic_uses_path_without_value(tmp_path):
             ANSWER + ", api_key_env: MISSING_KEY}}",
             {},
             "models.answer requires environment variable MISSING_KEY",
-            None,
+            "answer: openai (env: MISSING_KEY)",
             id="missing-complete",
         ),
         pytest.param(
             "models: {answer: {api_key_env: MISSING_KEY}}",
             {},
             "models.answer requires environment variable MISSING_KEY",
-            None,
+            "answer: unconfigured (env: MISSING_KEY)",
             id="missing-partial",
         ),
         pytest.param(
@@ -206,7 +206,10 @@ def test_config_check_secret_sinks(
     assert (exit_code, captured.out, captured.err) == (result.returncode, result.stdout, result.stderr)
     if diagnostic is not None:
         assert result.returncode == 1
-        assert result.stdout == ""
+        if role_line is None:
+            assert result.stdout == ""
+        else:
+            assert role_line in result.stdout.splitlines()
         (line,) = result.stderr.splitlines()
         assert line.startswith(f"mnv: error: {diagnostic}")
     else:
@@ -228,3 +231,54 @@ def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == [f"mnv: error: invalid {context}"]
+
+
+@pytest.mark.parametrize(
+    ("key", "diagnostic_key"),
+    [
+        ("time.out_s", "time.out_s"),
+        ("time out_s", "time out_s"),
+        (r"time\nout_s", "<invalid key>"),
+        (r"time\e[31m", "<invalid key>"),
+    ],
+)
+def test_config_check_keeps_unknown_key_diagnostic_on_one_line(tmp_path, key, diagnostic_key):
+    (tmp_path / "mnv.yaml").write_text(
+        f'models: {{summarize: {{"{key}": "{SECRET}"}}}}', encoding="utf-8"
+    )
+
+    result = _check(tmp_path, env={})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [
+        f"mnv: error: unknown key models.summarize.{diagnostic_key}"
+    ]
+
+
+def test_config_check_reports_all_role_variables_when_earlier_one_is_missing(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        """
+models:
+  answer: {type: openai, base_url: local, model: example, api_key_env: ANSWER_ENV}
+  judge: {type: openai, base_url: local, model: example, api_key_env: JUDGE_ENV}
+  classify: {type: openai, base_url: local, model: example, api_key_env: CLASSIFY_ENV}
+""",
+        encoding="utf-8",
+    )
+
+    result = _check(tmp_path, env={"JUDGE_ENV": SECRET})
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "embed: off",
+        "summarize: off",
+        "answer: openai (env: ANSWER_ENV)",
+        "judge: openai (env: JUDGE_ENV)",
+        "classify: openai (env: CLASSIFY_ENV)",
+    ]
+    assert result.stderr.splitlines() == [
+        "mnv: error: models.answer requires environment variable ANSWER_ENV",
+        "mnv: error: models.classify requires environment variable CLASSIFY_ENV",
+    ]
+    assert SECRET not in result.stdout + result.stderr

@@ -104,8 +104,9 @@ def _run_config_check(args: argparse.Namespace) -> int:
 
     try:
         config = load_config(args.config)
-        config.validate_environment(os.environ)
-        config.validate_complete()
+        missing = config.missing_environment(os.environ)
+        if not missing:
+            config.validate_complete()
     except ConfigError as exc:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1
@@ -113,8 +114,11 @@ def _run_config_check(args: argparse.Namespace) -> int:
     for role, declaration in config.models.items():
         variables = ", ".join(declaration.env_names)
         suffix = f" (env: {variables})" if variables else ""
-        print(f"{role}: {declaration.provider}{suffix}")
-    return 0
+        provider = declaration.provider or "unconfigured"
+        print(f"{role}: {provider}{suffix}")
+    for role, name in missing:
+        print(f"mnv: error: models.{role} requires environment variable {name}", file=sys.stderr)
+    return int(bool(missing))
 
 
 def _run_ingest(args: argparse.Namespace) -> int:
