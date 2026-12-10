@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 32
 current_phase_name: Configuration and roles
-status: Execution complete, ready for code review
-stopped_at: Phase 32 execution complete
-last_updated: "2026-12-10T12:13:13Z"
+status: Phase 32 repair complete, awaiting independent validation
+stopped_at: Phase 32 validator findings repaired
+last_updated: "2026-12-10T12:53:18Z"
 last_activity: 2026-12-10
-last_activity_desc: Completed all three Phase 32 plans.
-state_head: fd794201be4e87229757614ec3d8a30e833bb52a
+last_activity_desc: Completed Phase 32 plan 32-05 for ticket #73.
+state_head: 21ac7469a1bbb7b044d72c6923eecdf282f15bbd
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 5
+  completed_plans: 5
   percent: 0
 ---
 
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 32 (Configuration and roles)
-Plan: 32-03
-Status: Execution complete, ready for code review
-Last activity: 2026-12-10 — Completed all three Phase 32 plans.
+Plan: 32-05
+Status: Phase 32 repair complete, awaiting independent validation
+Last activity: 2026-12-10 — Completed Phase 32 plan 32-05 for ticket #73.
 
 ## Accumulated Context
 
@@ -156,10 +156,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T12:13:13Z
-Stopped at: Phase 32 execution complete
-Resume file: .planning/phases/32-configuration-and-roles/32-03-SUMMARY.md
+Last session: 2026-12-10T12:53:18Z
+Stopped at: Phase 32 validator findings repaired
+Resume file: .planning/phases/32-configuration-and-roles/32-05-SUMMARY.md
 
 ## Operator Next Steps
 
-- Ticket #73 is ready for the harness code-review step.
+- Requeue ticket #73 for independent validation of the repair and review of the draft PR. The owner approves the protected dependency files and controls the merge.
