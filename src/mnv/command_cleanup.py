@@ -8,6 +8,9 @@ from pathlib import Path
 
 import psutil
 
+_CLEANUP_TIMEOUT_S = 2.0
+_WINDOWS_TREE_TIMEOUT_S = 1.0
+
 
 def _windows_tree(pid: int, timeout: float) -> bool:
     root = os.environ.get("SystemRoot")
@@ -38,13 +41,13 @@ def _still_working(proc: psutil.Process) -> bool:
         return False
 
 
-def stop_command(process: subprocess.Popen, timeout: float) -> bool:
+def stop_command(process: subprocess.Popen) -> bool:
     """Stop the launcher and workers identifiable at cleanup time.
 
     A separate-session worker reparented before discovery can no longer be
     attributed to this launcher. Its termination cannot be confirmed here.
     """
-    deadline = time.monotonic() + min(timeout, 2.0)
+    deadline = time.monotonic() + _CLEANUP_TIMEOUT_S
     confirmed = True
     descendants = []
     try:
@@ -57,7 +60,7 @@ def stop_command(process: subprocess.Popen, timeout: float) -> bool:
 
     try:
         if os.name == "nt":
-            confirmed = _windows_tree(process.pid, min(timeout, 1.0)) and confirmed
+            confirmed = _windows_tree(process.pid, _WINDOWS_TREE_TIMEOUT_S) and confirmed
         else:
             # Includes inherited-group workers even if their parent has exited.
             _kill_group(process.pid)

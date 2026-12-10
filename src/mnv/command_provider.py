@@ -80,7 +80,7 @@ class CommandProvider:
                 stdout, stderr = process.communicate(prompt, timeout=self._timeout)
             except BaseException:
                 reusable = False
-                reusable = stop_command(process, self._timeout)
+                reusable = stop_command(process)
                 raise
             finally:
                 # Windows communicate reader threads own the output pipes and close

@@ -541,6 +541,29 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     assert len(fake.requests) == 1
 
 
+def test_short_timeout_releases_slot_for_later_calls(tmp_path, offline_network):
+    script = tmp_path / "no_children.py"
+    script.write_text(
+        """
+import sys
+import time
+
+if 'slow request' in sys.stdin.read():
+    time.sleep(2)
+print('{"summary": "ready"}')
+""",
+        encoding="utf-8",
+    )
+    options = {"type": "command", "argv": [sys.executable, str(script)], "max_concurrency": 1}
+    short = _load_models(tmp_path, answer={**options, "timeout_s": 0.001})
+    normal = _load_models(tmp_path, answer={**options, "timeout_s": 1})
+    with pytest.raises(ProviderError, match="^answer command: timed out$"):
+        chat_role_json(short, "answer", [{"role": "user", "content": "slow request"}], SCHEMA)
+
+    for _ in range(2):
+        assert chat_role_json(normal, "answer", MESSAGES, SCHEMA) == {"summary": "ready"}
+
+
 @pytest.mark.parametrize("mode", [
     "ordinary", "separate",
     pytest.param("reparented-group", marks=pytest.mark.skipif(os.name != "posix",
@@ -617,10 +640,10 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
 
     from mnv import command_cleanup, command_provider
 
-    role = RoleConfig("command", {"argv": [str(tmp_path / "launcher")], "timeout_s": 1})
+    role = RoleConfig("command", {"argv": [str(tmp_path / "launcher")], "timeout_s": 0.001})
     provider = command_provider.CommandProvider("answer", role)
     process = MagicMock(pid=123)
-    timeout = subprocess.TimeoutExpired("launcher", 1)
+    timeout = subprocess.TimeoutExpired("launcher", 0.001)
     process.communicate.side_effect = timeout
     if failure == "launcher_wait":
         process.wait.side_effect = timeout
@@ -649,7 +672,7 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
     child.kill.assert_called_once_with()
     process.kill.assert_called_once_with()
     process.wait.assert_called_once()
-    assert 0 <= process.wait.call_args.kwargs["timeout"] <= 1
+    assert role.options["timeout_s"] < process.wait.call_args.kwargs["timeout"] <= 2
     if failure == "missing_root":
         run.assert_not_called()
     else:
