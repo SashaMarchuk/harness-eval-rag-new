@@ -162,6 +162,6 @@ Resume file: .planning/phases/33-openai-compatible-provider/33-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Ticket #74 is ready for the engine to open its pull request. The default suite passed 965 tests, the cache-only suite passed four, and Ruff passed.
+- Ticket #74 is ready for independent validation and PR creation by the engine. Verification at `66599aa` recorded 981 passing default tests, four passing cached-model tests, and a clean Ruff check.
 
 - Requeue ticket #73 for independent validation of the reviewed correction in draft PR #79. The dependency files match the owner's approval at `d94716d`. The owner controls the merge.
