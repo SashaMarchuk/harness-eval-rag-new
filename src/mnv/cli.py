@@ -103,6 +103,7 @@ def _run_config_check(args: argparse.Namespace) -> int:
 
     try:
         config = load_config(args.config)
+        config.validate_complete()
     except ConfigError as exc:
         print(f"mnv: error: {exc}", file=sys.stderr)
         return 1

@@ -1,7 +1,12 @@
 """Read model role declarations for configuration inspection."""
 
-from dataclasses import dataclass
+import math
+import os
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -12,6 +17,8 @@ ROLE_DEFAULTS = {
     "judge": "off",
     "classify": "off",
 }
+_ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+_FIELD_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]*")
 
 
 class ConfigError(Exception):
@@ -19,30 +26,144 @@ class ConfigError(Exception):
 
 
 class _ConfigLoader(yaml.SafeLoader):
-    pass
+    def resolve(self, kind, value, implicit):
+        # PyYAML's YAML 1.1 resolver normally treats plain "off" as false.
+        if kind is yaml.ScalarNode and value == "off" and implicit[0]:
+            return self.DEFAULT_SCALAR_TAG
+        return super().resolve(kind, value, implicit)
+
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            mark = node.start_mark
+            raise ConfigError(
+                f"duplicate configuration key at line {mark.line + 1}, column {mark.column + 1}"
+            )
+        return mapping
+
+
+@dataclass(frozen=True)
+class Field:
+    accepts: Callable[[Any], bool]
+    default: str | int | None = None
+    required: bool = False
+    scalar: bool = True
+
+
+def _nonempty(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _positive_int(value: Any) -> bool:
+    return type(value) is int and value > 0
+
+
+def _positive_number(value: Any) -> bool:
+    if type(value) is int:
+        return value > 0
+    return type(value) is float and math.isfinite(value) and value > 0
+
+
+def _argv(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and _nonempty(value[0])
+        and all(isinstance(arg, str) for arg in value)
+    )
+
+
+_OPENAI_FIELDS = {
+    "base_url": Field(_nonempty, required=True),
+    "model": Field(_nonempty, required=True),
+    "api_key_env": Field(lambda value: isinstance(value, str) and bool(_ENV_NAME.fullmatch(value))),
+    "timeout_s": Field(_positive_number, default=60),
+    "max_concurrency": Field(_positive_int, default=4),
+    "max_retries": Field(lambda value: type(value) is int and value >= 0, default=3),
+}
+_OPENAI_EMBED_FIELDS = {
+    "batch_size": Field(_positive_int, default=32),
+    "dimensions": Field(_positive_int),
+    "query_prefix": Field(lambda value: isinstance(value, str)),
+    "document_prefix": Field(lambda value: isinstance(value, str)),
+    "max_input_chars": Field(_positive_int, default=4000),
+}
+_OPENAI_CHAT_FIELDS = {"json_mode": Field(lambda value: value in ("auto", "prompt"), default="auto")}
+_COMMAND_FIELDS = {
+    "argv": Field(_argv, required=True, scalar=False),
+    "timeout_s": Field(_positive_number, default=600),
+    "max_concurrency": Field(_positive_int, default=1),
+    "output_field": Field(_nonempty),
+}
+
+
+def provider_fields(role: str, provider: str) -> dict[str, Field]:
+    """Return the option schema for a supported provider and role."""
+    if provider == "openai":
+        specific = _OPENAI_EMBED_FIELDS if role == "embed" else _OPENAI_CHAT_FIELDS
+        return _OPENAI_FIELDS | specific
+    if provider == "command" and role != "embed":
+        return _COMMAND_FIELDS.copy()
+    return {}
+
+
+def _providers(role: str) -> tuple[str, ...]:
+    return ("model2vec", "hash", "openai", "off") if role == "embed" else ("openai", "command", "off")
+
+
+def _role_fields(role: str) -> dict[str, Field]:
+    fields = {}
+    for provider in _providers(role):
+        fields.update(provider_fields(role, provider))
+    return fields
 
 
 @dataclass(frozen=True)
 class RoleConfig:
-    provider: str
+    provider: str | None
+    options: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def env_names(self) -> tuple[str, ...]:
+        return tuple(value for key, value in self.options.items() if key.endswith("_env"))
 
 
 @dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
 
+    def validate_complete(self) -> None:
+        """Require the provider and its mandatory options before use."""
+        for role, declaration in self.models.items():
+            if declaration.provider is None:
+                raise ConfigError(f"missing required key models.{role}.type")
+            for name, description in provider_fields(role, declaration.provider).items():
+                if description.required and name not in declaration.options:
+                    raise ConfigError(f"missing required key models.{role}.{name}")
 
-def _read_config(path: Path) -> dict:
+
+def _parse_yaml(text: str, context: str) -> Any:
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, ValueError) as exc:
-        raise ConfigError("cannot read configuration file") from exc
-    try:
-        document = yaml.load(text, Loader=_ConfigLoader)
-    except (yaml.YAMLError, ValueError, RecursionError) as exc:
+        return yaml.load(text, Loader=_ConfigLoader)
+    except (yaml.YAMLError, ValueError, KeyError, OverflowError, RecursionError) as exc:
         mark = getattr(exc, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
-        raise ConfigError(f"invalid configuration YAML{location}") from exc
+        raise ConfigError(f"invalid {context}{location}") from None
+
+
+def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if missing_ok:
+            return {}
+        raise ConfigError("cannot read configuration file") from None
+    except UnicodeError:
+        raise ConfigError("configuration file must be UTF-8") from None
+    except (OSError, ValueError):
+        raise ConfigError("cannot read configuration file") from None
+
+    document = _parse_yaml(text, "configuration YAML")
     if document is None:
         return {}
     if not isinstance(document, dict):
@@ -50,20 +171,108 @@ def _read_config(path: Path) -> dict:
     return document
 
 
-def load_config(path: Path | None = None) -> Config:
-    """Load role descriptions without constructing a provider."""
-    document = _read_config(path) if path is not None else {}
-    model_roles = document.get("models")
+def _key_path(parent: str, key: Any) -> str:
+    name = key if isinstance(key, str) and _FIELD_NAME.fullmatch(key) else "<invalid key>"
+    return f"{parent}.{name}" if parent else name
+
+
+def _file_models(document: dict) -> dict:
+    for name in document:
+        if name != "models":
+            raise ConfigError(f"unknown key {_key_path('', name)}")
     if "models" not in document:
-        return Config({role: RoleConfig(provider) for role, provider in ROLE_DEFAULTS.items()})
-    if not isinstance(model_roles, dict):
+        return {"embed": {"type": ROLE_DEFAULTS["embed"]}}
+    models = document["models"]
+    if not isinstance(models, dict):
         raise ConfigError("models must be a mapping")
 
-    models = {}
-    for role in ROLE_DEFAULTS:
-        value = model_roles.get(role, "off")
-        provider = value.get("type") if isinstance(value, dict) else value
-        if not isinstance(provider, str) or provider not in ("hash", "model2vec", "off"):
-            raise ConfigError(f"models.{role} has an invalid provider")
-        models[role] = RoleConfig(provider)
-    return Config(models)
+    for role, declaration in models.items():
+        path = _key_path("models", role)
+        if role not in ROLE_DEFAULTS:
+            raise ConfigError(f"unknown key {path}")
+        if not isinstance(declaration, dict):
+            continue
+        provider = declaration.get("type")
+        fields = (
+            provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
+        )
+        for name in declaration:
+            if name != "type" and name not in fields:
+                raise ConfigError(f"unknown key {_key_path(path, name)}")
+    return models.copy()
+
+
+def _apply_overrides(models: dict, environ: Mapping[str, str]) -> None:
+    for name in sorted(environ):
+        if not name.startswith("MNV_") or name in ("MNV_CONFIG", "MNV_EMBEDDER"):
+            continue
+        parts = name[4:].lower().split("__")
+        path = ".".join(_key_path("", part) for part in parts)
+        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
+            raise ConfigError(f"unknown key {path}")
+
+        role = parts[1]
+        key = parts[2] if len(parts) == 3 else None
+        if key not in (None, "type"):
+            description = _role_fields(role).get(key)
+            if description is None:
+                raise ConfigError(f"unknown key {path}")
+            if not description.scalar:
+                raise ConfigError(f"{path} does not accept a scalar override")
+
+        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
+        if type(value) not in (str, int, float, bool, type(None)):
+            raise ConfigError(f"{path} must be a YAML scalar")
+        if key is None:
+            models[role] = value
+            continue
+
+        declaration = models.get(role)
+        options = declaration.copy() if isinstance(declaration, dict) else {}
+        options[key] = value
+        models[role] = options
+
+
+def _build_role(role: str, declaration: Any) -> RoleConfig:
+    path = f"models.{role}"
+    if declaration == "off":
+        return RoleConfig("off")
+    if not isinstance(declaration, dict):
+        raise ConfigError(f"{path} must be a mapping or off")
+
+    provider = declaration.get("type")
+    if "type" in declaration and provider not in _providers(role):
+        if role == "embed" and provider == "command":
+            raise ConfigError("models.embed does not accept command")
+        raise ConfigError(f"{path}.type has an invalid provider")
+
+    fields = _role_fields(role) if provider is None else provider_fields(role, provider)
+    options = {
+        name: desc.default for name, desc in fields.items()
+        if provider is not None and desc.default is not None
+    }
+    for name, value in declaration.items():
+        if name == "type":
+            continue
+        if name not in fields:
+            raise ConfigError(f"unknown key {_key_path(path, name)}")
+        if not fields[name].accepts(value):
+            raise ConfigError(f"{path}.{name} has an invalid value")
+        options[name] = value
+    return RoleConfig(provider, options)
+
+
+def load_config(
+    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None
+) -> Config:
+    """Load and validate role descriptions without constructing a provider."""
+    environ = os.environ if environ is None else environ
+    selected = path if path is not None else environ.get("MNV_CONFIG")
+    document = (
+        _read_config(Path("mnv.yaml"), missing_ok=True)
+        if selected is None
+        else _read_config(Path(selected))
+    )
+    models = _file_models(document)
+    _apply_overrides(models, environ)
+    return Config({role: _build_role(role, models.get(role, "off")) for role in ROLE_DEFAULTS})
