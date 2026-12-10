@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import signal
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -12,6 +11,7 @@ from threading import BoundedSemaphore, Lock
 from typing import Any
 from weakref import WeakValueDictionary
 
+from mnv.command_cleanup import stop_command
 from mnv.config import (
     RoleConfig,
     credential_values,
@@ -23,6 +23,8 @@ from mnv.providers import ProviderError
 
 _PLACEHOLDER = re.compile(r"\{(?:schema_file|schema|out_file)\}")
 _slots_by_role: WeakValueDictionary[tuple, BoundedSemaphore] = WeakValueDictionary()
+# Keep a strong reference when a timed-out slot cannot safely be returned.
+_quarantined: set[BoundedSemaphore] = set()
 _slots_lock = Lock()
 
 
@@ -66,42 +68,33 @@ class CommandProvider:
         return detail
 
     def _run(self, argv: list[str], prompt: bytes) -> subprocess.CompletedProcess[bytes]:
-        with subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            start_new_session=os.name == "posix",
-        ) as process:
+        if not self._slots.acquire(timeout=self._timeout):
+            raise self.error("timed out waiting for a command slot")
+        reusable = True
+        try:
+            process = subprocess.Popen(
+                argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=os.name == "posix",
+            )
             try:
                 stdout, stderr = process.communicate(prompt, timeout=self._timeout)
-            except subprocess.TimeoutExpired:
-                # Keep the slot until the launcher's work has been terminated.
-                if os.name == "posix":
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                else:
-                    self._kill_windows_tree(process)
-                raise
             except BaseException:
-                process.kill()
+                reusable = False
+                reusable = stop_command(process, self._timeout)
                 raise
+            finally:
+                # Windows communicate reader threads own the output pipes and close
+                # them at EOF. Closing them here could block on a surviving writer.
+                if os.name == "posix":
+                    for stream in (process.stdin, process.stdout, process.stderr):
+                        stream.close()
             return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
-
-    def _kill_windows_tree(self, process: subprocess.Popen[bytes]) -> None:
-        try:
-            system_root = os.environ.get("SystemRoot")
-            if system_root:
-                taskkill = Path(system_root) / "System32" / "taskkill.exe"
-                subprocess.run(
-                    [taskkill, "/F", "/T", "/PID", str(process.pid)],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=self._timeout, check=False,
-                )
-        except (OSError, subprocess.TimeoutExpired):
-            # Preserve the command timeout if the tree cleanup utility is unavailable.
-            pass
         finally:
-            process.kill()
+            if reusable:
+                self._slots.release()
+            else:
+                with _slots_lock:
+                    _quarantined.add(self._slots)
 
     def request(
         self, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
@@ -126,12 +119,7 @@ class CommandProvider:
                     _PLACEHOLDER.sub(lambda match: substitutions[match[0]], arg)
                     for arg in self._argv
                 ]
-                if not self._slots.acquire(timeout=self._timeout):
-                    raise self.error("timed out waiting for a command slot")
-                try:
-                    completed = self._run(argv, prompt.encode("utf-8"))
-                finally:
-                    self._slots.release()
+                completed = self._run(argv, prompt.encode("utf-8"))
                 if completed.returncode:
                     raise self.error(self._exit_detail(completed))
                 if "{out_file}" in self._tokens:

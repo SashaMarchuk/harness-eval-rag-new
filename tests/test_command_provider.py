@@ -541,7 +541,8 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     assert len(fake.requests) == 1
 
 
-def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network):
+@pytest.mark.parametrize("separate_session", [False, True])
+def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network, separate_session):
     script = tmp_path / "launcher.py"
     script.write_text(
         """
@@ -553,7 +554,7 @@ import time
 from pathlib import Path
 
 directory = Path(sys.argv[1])
-if len(sys.argv) == 3:
+if sys.argv[-1] == "child":
     # The lock is held for the child's lifetime and released by the OS on exit.
     db = sqlite3.connect(directory / 'work.db')
     db.execute('BEGIN EXCLUSIVE')
@@ -562,7 +563,11 @@ if len(sys.argv) == 3:
     while not (directory / 'stop').exists() and time.monotonic() < deadline:
         time.sleep(0.01)
 elif 'first request' in sys.stdin.read():
-    subprocess.run([sys.executable, __file__, str(directory), 'child'], check=True)
+    separate = sys.argv[2] == 'separate'
+    options = {'start_new_session': separate} if sys.platform != 'win32' else {
+        'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP if separate else 0,
+    }
+    subprocess.run([sys.executable, __file__, str(directory), 'child'], check=True, **options)
 else:
     db = sqlite3.connect(directory / 'work.db', timeout=0)
     try:
@@ -574,7 +579,8 @@ else:
 """,
         encoding="utf-8",
     )
-    options = {"type": "command", "argv": [sys.executable, str(script), str(tmp_path)],
+    options = {"type": "command", "argv": [sys.executable, str(script), str(tmp_path),
+                                           "separate" if separate_session else "ordinary"],
                "max_concurrency": 1}
     holder = _load_models(tmp_path, answer={**options, "timeout_s": 2})
     waiter = _load_models(tmp_path, answer={**options, "timeout_s": 8})
@@ -592,35 +598,117 @@ else:
             (tmp_path / "stop").touch()
 
 
-@pytest.mark.parametrize("failure", ["missing_root", "missing_tool", "tool_timeout"])
-def test_windows_cleanup_falls_back_to_launcher_kill(monkeypatch, failure):
+@pytest.mark.parametrize("failure", [
+    "missing_root", "missing_tool", "tool_timeout", "nonzero", "unconfirmed", "live_child", "launcher_wait", "confirmed",
+])
+def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failure):
     from types import SimpleNamespace
     from unittest.mock import MagicMock, Mock
 
-    from mnv import command_provider
+    from mnv import command_cleanup, command_provider
 
-    role = RoleConfig("command", {"argv": ["launcher"], "timeout_s": 1})
+    role = RoleConfig("command", {"argv": [str(tmp_path / "launcher")], "timeout_s": 1})
     provider = command_provider.CommandProvider("answer", role)
     process = MagicMock(pid=123)
-    process.__enter__.return_value = process
     timeout = subprocess.TimeoutExpired("launcher", 1)
     process.communicate.side_effect = timeout
-    cleanup_error = subprocess.TimeoutExpired("taskkill", 1)
+    if failure == "launcher_wait":
+        process.wait.side_effect = timeout
+    run = Mock(return_value=subprocess.CompletedProcess([], 3 if failure == "nonzero" else 0))
     if failure == "missing_tool":
-        cleanup_error = FileNotFoundError()
-    run = Mock(side_effect=cleanup_error)
+        run.side_effect = FileNotFoundError()
+    if failure == "tool_timeout":
+        run.side_effect = subprocess.TimeoutExpired("taskkill", 1)
     environ = {} if failure == "missing_root" else {"SystemRoot": "Windows"}
-    monkeypatch.setattr(command_provider, "os", SimpleNamespace(name="nt", environ=environ))
-    monkeypatch.setattr(subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(command_cleanup, "os", SimpleNamespace(name="nt", environ=environ))
+    root = MagicMock()
+    child = MagicMock()
+    child.is_running.return_value = failure == "live_child"
+    root.children.return_value = [child]
+    monkeypatch.setattr(command_cleanup.psutil, "Process", Mock(return_value=root))
+    monkeypatch.setattr(command_cleanup, "_unaccounted_work", lambda *_: failure == "unconfirmed")
+    launch = Mock(return_value=process)
+    monkeypatch.setattr(subprocess, "Popen", launch)
     monkeypatch.setattr(subprocess, "run", run)
 
-    with pytest.raises(subprocess.TimeoutExpired) as error:
-        provider._run(["launcher"], b"prompt")
-
-    assert error.value is timeout
+    with pytest.raises(ProviderError, match="^answer command: timed out$"):
+        provider.request(MESSAGES, SCHEMA)
+    child.kill.assert_called_once_with()
     process.kill.assert_called_once_with()
+    process.wait.assert_called_once()
+    assert 0 <= process.wait.call_args.kwargs["timeout"] <= 1
     if failure == "missing_root":
         run.assert_not_called()
     else:
         run.assert_called_once()
         assert run.call_args.kwargs["timeout"] == 1
+
+    if failure == "confirmed":
+        process.communicate.side_effect = None
+        process.communicate.return_value = (b"done", b"")
+        process.returncode = 0
+        assert provider.request(MESSAGES, SCHEMA) == b"done"
+    else:
+        del provider
+        start = time.monotonic()
+        with pytest.raises(ProviderError, match="timed out waiting for a command slot"):
+            command_provider.CommandProvider("answer", role).request(MESSAGES, SCHEMA)
+        assert time.monotonic() - start < 3
+        launch.assert_called_once()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX orphan session")
+def test_orphaned_session_keeps_timed_out_slot(tmp_path, offline_network):
+    # The intermediate process exits before cleanup can enumerate its child.
+    script = tmp_path / "orphan.py"
+    script.write_text(
+        """
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+if sys.argv[-1] == 'child':
+    deadline = time.monotonic() + 12
+    while not (directory / 'stop').exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+elif sys.argv[-1] == 'intermediate':
+    subprocess.Popen([sys.executable, __file__, str(directory), 'child'], start_new_session=True)
+else:
+    with (directory / 'launches').open('a') as marker:
+        print('started', file=marker)
+    subprocess.run([sys.executable, __file__, str(directory), 'intermediate'], check=True)
+    time.sleep(10)
+""", encoding="utf-8")
+    config = _load_models(tmp_path, answer={
+        "type": "command", "argv": [sys.executable, str(script), str(tmp_path)], "timeout_s": 1,
+    })
+    start = time.monotonic()
+    try:
+        with pytest.raises(ProviderError, match="^answer command: timed out$"):
+            chat_role_json(config, "answer", MESSAGES, SCHEMA)
+        with pytest.raises(ProviderError, match="timed out waiting for a command slot"):
+            chat_role_json(config, "answer", MESSAGES, SCHEMA)
+        assert (tmp_path / "launches").read_text().splitlines() == ["started"]
+        assert time.monotonic() - start < 6
+    finally:
+        (tmp_path / "stop").touch()
+
+
+@pytest.mark.parametrize("orphan", [True, False])
+def test_windows_checks_creator_of_surviving_process(monkeypatch, orphan):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from mnv import command_cleanup
+
+    older = Mock()
+    older.create_time.return_value = 1
+    worker = Mock()
+    worker.create_time.return_value = 3
+    worker.parent.return_value = None if orphan else older
+    monkeypatch.setattr(command_cleanup, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(command_cleanup.psutil, "pids", lambda: [100])
+    monkeypatch.setattr(command_cleanup.psutil, "Process", lambda pid: worker)
+    assert command_cleanup._unaccounted_work(started=2, deadline=time.monotonic() + 1) is orphan

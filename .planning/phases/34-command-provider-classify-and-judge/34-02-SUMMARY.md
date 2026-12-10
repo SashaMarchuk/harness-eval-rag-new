@@ -83,3 +83,9 @@ The measured commit range includes six interleaved commits from plan 34-03. The 
 ## Self-Check: PASSED
 
 All five changed files and this summary exist. All four task commits are ancestors of HEAD. The repository's two local-path checks passed.
+
+## Corrective execution on PR #84
+
+The separate-session SQLite regression reproduced the validator's macOS result before the fix. With the fix, the queued request acquires the lock for both launcher variants on macOS and Linux. A separate orphan regression verifies that a fresh provider instance times out waiting for the slot if ancestry is lost and work may still be running.
+
+Cleanup uses psutil to identify descendants across sessions. If termination fails or the process table cannot rule out surviving work within the cleanup deadline, the affected permit stays occupied for the provider process lifetime. Unrelated activity with ambiguous ancestry can also cause this conservative result. Windows tests simulate taskkill, launcher waits, surviving descendants and creator lookup. Native Windows execution remains unverified.

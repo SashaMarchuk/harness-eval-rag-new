@@ -28,6 +28,7 @@ def test_entry_point_declared():
         "mcp>=2.3,<3",
         "model2vec==0.12.1",
         "numpy>=2.4.6",
+        "psutil>=6",
         "pyyaml==6.0.4",
         "uvicorn>=0.55.0",
     ]
