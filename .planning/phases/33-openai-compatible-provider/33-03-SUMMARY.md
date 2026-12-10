@@ -65,3 +65,5 @@ All three implementation and test files exist. The four task commits are ancesto
 ## Corrective execution
 
 The embedder now scales each row by its largest absolute component before computing its norm and converting to float32. Fake-provider tests check signed direction at subnormal and large scales, including integers beyond float64 range.
+
+The second correction decodes long integer tokens in embedding responses directly as Decimal. The regression reproduced a provider error on the plain 4,301-digit components before the fix. After the fix, the in-process provider returned identical float32 unit vectors for the plain and exponent forms of the same signed components.

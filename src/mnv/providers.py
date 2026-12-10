@@ -2,6 +2,7 @@
 
 import logging
 import os
+import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
@@ -32,6 +33,13 @@ def _role_slots(role: str, url: httpx.URL, model: str, limit: int) -> BoundedSem
             slots = BoundedSemaphore(limit)
             _role_limits[key] = slots
         return slots
+
+
+def _embedding_integer(token: str) -> int | Decimal:
+    # Keep ordinary integers (including row indices) and avoid large base-10 int conversions.
+    if len(token) > sys.int_info.str_digits_check_threshold:
+        return Decimal(token)
+    return int(token)
 
 
 def _allow_http_log(_record: logging.LogRecord) -> bool:
@@ -198,7 +206,9 @@ class OpenAIProvider:
     def _decode(self, operation: str, response: httpx.Response) -> dict[str, Any]:
         try:
             if operation == "embeddings":
-                data = response.json(parse_float=Decimal, parse_constant=Decimal)
+                data = response.json(
+                    parse_int=_embedding_integer, parse_float=Decimal, parse_constant=Decimal,
+                )
             else:
                 data = response.json()
         except (ValueError, RecursionError, InvalidOperation):

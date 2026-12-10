@@ -283,3 +283,25 @@ def test_wire_exponent_preserves_embedding_direction(openai_transport, monkeypat
         np.testing.assert_allclose(backend.embed_query("billing"), [0.6, -0.8])
     finally:
         backend.close()
+
+
+def test_long_integer_and_exponent_vectors_match(openai_transport, monkeypatch):
+    zeros = "0" * 4300
+    encodings = [f"3{zeros},-4{zeros}", "3e4300,-4e4300"]
+    responses = [
+        httpx.Response(200, content=f'{{"data":[{{"index":0,"embedding":[{values}]}}]}}')
+        for values in encodings
+    ]
+    fake = openai_transport(_vectors([1, 0]), *responses)
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        integer_row = backend.embed_query("billing")
+        exponent_row = backend.embed_query("billing")
+        for row in (integer_row, exponent_row):
+            assert row.dtype == np.float32
+            np.testing.assert_allclose(row, [0.6, -0.8])
+            assert np.linalg.norm(row) == pytest.approx(1.0)
+        np.testing.assert_array_equal(integer_row, exponent_row)
+    finally:
+        backend.close()
