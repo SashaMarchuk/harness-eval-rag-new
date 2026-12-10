@@ -271,3 +271,15 @@ def test_finite_vector_with_dominant_component(openai_transport, monkeypatch, ve
         np.testing.assert_array_equal(backend.embed_query("budget"), np.float32(expected))
     finally:
         backend.close()
+
+
+@pytest.mark.parametrize("exponent", [-400, 400, -324])
+def test_wire_exponent_preserves_embedding_direction(openai_transport, monkeypatch, exponent):
+    body = f'{{"data":[{{"index":0,"embedding":[3e{exponent},-4e{exponent}]}}]}}'
+    fake = openai_transport(_vectors([1, 0]), httpx.Response(200, content=body))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        np.testing.assert_allclose(backend.embed_query("billing"), [0.6, -0.8])
+    finally:
+        backend.close()

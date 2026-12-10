@@ -1,6 +1,6 @@
 """Embedding backend for an OpenAI-compatible provider."""
 
-from fractions import Fraction
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, localcontext
 from threading import Lock
 
 import numpy as np
@@ -95,20 +95,15 @@ class OpenAIEmbedder:
         return np.stack(ordered)
 
     def _normalize(self, values: list) -> np.ndarray:
-        if any(type(value) not in (float, int) for value in values):
+        if any(type(value) not in (int, Decimal) for value in values):
             raise self._provider.error("embeddings", "invalid vector values")
-        try:
-            wide = np.asarray(values, dtype=np.float64)
-        except OverflowError:
-            # JSON integers can exceed float64 even when their direction is representable.
-            if any(isinstance(v, float) and not np.isfinite(v) for v in values):
-                raise self._provider.error("embeddings", "nonfinite vector values") from None
-            largest = max(map(abs, values))
-            wide = np.array([float(Fraction(v) / largest) for v in values])
-        if not np.isfinite(wide).all():
+        components = [Decimal(value) for value in values]
+        if not all(value.is_finite() for value in components):
             raise self._provider.error("embeddings", "nonfinite vector values")
-        scale = np.max(np.abs(wide))
+        scale = max(value.copy_abs() for value in components)
         if scale == 0:
             raise self._provider.error("embeddings", "zero vector")
-        wide /= scale
+        # Convert only the bounded ratios to binary floats, preserving the wire direction.
+        with localcontext(Context(prec=34, Emax=MAX_EMAX, Emin=MIN_EMIN)):
+            wide = np.array([float(value / scale) for value in components])
         return (wide / np.linalg.norm(wide)).astype(np.float32)

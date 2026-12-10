@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from datetime import UTC
+from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from threading import BoundedSemaphore, Lock
 from typing import Any
@@ -196,8 +197,11 @@ class OpenAIProvider:
 
     def _decode(self, operation: str, response: httpx.Response) -> dict[str, Any]:
         try:
-            data = response.json()
-        except (ValueError, RecursionError):
+            if operation == "embeddings":
+                data = response.json(parse_float=Decimal, parse_constant=Decimal)
+            else:
+                data = response.json()
+        except (ValueError, RecursionError, InvalidOperation):
             data = None
         if not isinstance(data, dict):
             raise self.error(operation, "invalid response")
