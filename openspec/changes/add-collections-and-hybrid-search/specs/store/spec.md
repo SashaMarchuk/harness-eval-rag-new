@@ -33,7 +33,7 @@ The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<
 - **THEN** one error line says to delete and rebuild the store, the exit code is 1 and the store is unchanged
 
 ### Requirement: STO-002 Re-ingest is idempotent
-`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched. When the configured embedder differs from the store's `store_info` (for `openai`: `openai:<model>` and the prefixes, before any provider call), the command SHALL change nothing and exit with code 1, before it loads any model. A query SHALL refuse the same mismatch.
+`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched. When the configured embedder differs from the store's `store_info` (for `openai`: `openai:<model>` and the prefixes, before any provider call), the command SHALL change nothing and exit with code 1, before it loads any model. A query on a store built with `hash` or `model2vec` SHALL use that embedder whatever the configuration says; a query on an `openai` store SHALL refuse when the configured `embed` role's model or prefixes differ from the store's.
 
 #### Scenario: Ingesting twice
 - **GIVEN** the `hash` embedder and a store built by `mnv ingest data`
@@ -54,3 +54,8 @@ The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<
 - **GIVEN** a store built with an `openai` embedder and `document_prefix: "passage: "`
 - **WHEN** the configuration changes the prefix and `mnv ingest` runs with it
 - **THEN** the exit code is 1, one error line names the prefix, and the store is unchanged
+
+#### Scenario: Query on an openai store
+- **GIVEN** a store built with an `openai` embedder for model `m1`, and a configuration whose `embed` role names model `m2`
+- **WHEN** the user runs `mnv find "x" --store <that store>`
+- **THEN** one error line names both models, no provider call is made, and the exit code is 1
