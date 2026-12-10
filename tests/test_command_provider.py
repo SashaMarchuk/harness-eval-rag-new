@@ -1,8 +1,12 @@
 import json
 import os
+import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from decimal import Decimal
 from pathlib import Path
+from threading import Barrier
 
 import httpx
 import pytest
@@ -367,6 +371,114 @@ elif action == 'invalid-utf8':
     first, second = map(Path, attempts.read_text(encoding="utf-8").splitlines())
     assert first != second
     assert not second.exists()
+
+
+@pytest.fixture
+def blocked_commands(tmp_path, offline_network):
+    script = tmp_path / "block.py"
+    script.write_text(
+        """
+import sys
+import time
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+tag = sys.stdin.read().splitlines()[1]
+(directory / f'{tag}.started').touch()
+deadline = time.monotonic() + 10
+while not (directory / 'release').exists():
+    if time.monotonic() >= deadline:
+        raise SystemExit('test did not release child')
+    time.sleep(0.01)
+print('{"summary": "Released"}')
+""",
+        encoding="utf-8",
+    )
+
+    def configure(**options):
+        return _load_models(tmp_path, answer={
+            "type": "command", "argv": [sys.executable, str(script), str(tmp_path)], **options,
+        })
+
+    def call(config, tag):
+        return chat_role_json(config, "answer", [{"role": "user", "content": tag}], SCHEMA)
+
+    return configure, call
+
+
+def _await_started(directory, count, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if len(list(directory.glob("*.started"))) >= count:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@pytest.mark.parametrize(("options", "limit"), [({}, 1), ({"max_concurrency": 2}, 2)])
+def test_command_concurrency_across_callers(tmp_path, monkeypatch, blocked_commands, options, limit):
+    configure, call = blocked_commands
+    callers = [configure(**options) for _ in range(limit + 1)]
+    barrier = Barrier(len(callers) + 1, timeout=5)
+    observed_timeouts = []
+    run = subprocess.run
+
+    def record_timeout(argv, **kwargs):
+        observed_timeouts.append(kwargs["timeout"])
+        return run(argv, **kwargs)
+
+    def request(config, caller):
+        barrier.wait()
+        return call(config, f"caller-{caller}")
+
+    monkeypatch.setattr("mnv.command_provider.subprocess.run", record_timeout)
+    with ThreadPoolExecutor(max_workers=len(callers)) as executor:
+        futures = [executor.submit(request, config, i) for i, config in enumerate(callers)]
+        try:
+            barrier.wait()
+            assert _await_started(tmp_path, limit, timeout=5)
+            assert not _await_started(tmp_path, limit + 1, timeout=0.3)
+        finally:
+            (tmp_path / "release").touch()
+        assert [future.result(timeout=5) for future in futures] == [
+            {"summary": "Released"},
+        ] * len(callers)
+    assert len(list(tmp_path.glob("*.started"))) == len(callers)
+    assert observed_timeouts == [600] * len(callers)
+
+
+def test_command_slot_wait_is_bounded(tmp_path, blocked_commands):
+    configure, call = blocked_commands
+    holder = configure(timeout_s=8)
+    waiter = configure(timeout_s=1)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(call, holder, "holder")
+        try:
+            assert _await_started(tmp_path, 1, timeout=5)
+            queued = executor.submit(call, waiter, "waiter")
+            done, _ = wait([queued], timeout=3)
+            assert queued in done, "a caller should time out while waiting for the command slot"
+            with pytest.raises(ProviderError, match="timed out waiting for a command slot"):
+                queued.result()
+            assert not (tmp_path / "waiter.started").exists()
+        finally:
+            (tmp_path / "release").touch()
+        assert first.result(timeout=5) == {"summary": "Released"}
+    assert call(waiter, "next") == {"summary": "Released"}
+
+
+def test_command_argv_reaches_child_without_shell(tmp_path, monkeypatch, offline_network):
+    monkeypatch.chdir(tmp_path)
+    token = "$(touch mnv-shell-test)"
+    config = _load_models(tmp_path, answer={
+        "type": "command", "argv": [
+            sys.executable, "-c", "import json, sys; print(json.dumps({'summary': sys.argv[1]}))",
+            token,
+        ],
+    })
+
+    assert chat_role_json(config, "answer", MESSAGES, SCHEMA) == {"summary": token}
+    assert not (tmp_path / "mnv-shell-test").exists()
 
 
 def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
