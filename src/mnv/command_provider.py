@@ -80,17 +80,28 @@ class CommandProvider:
                     except ProcessLookupError:
                         pass
                 else:
-                    taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-                    subprocess.run(
-                        [taskkill, "/F", "/T", "/PID", str(process.pid)],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-                    )
-                    process.kill()
+                    self._kill_windows_tree(process)
                 raise
             except BaseException:
                 process.kill()
                 raise
             return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+    def _kill_windows_tree(self, process: subprocess.Popen[bytes]) -> None:
+        try:
+            system_root = os.environ.get("SystemRoot")
+            if system_root:
+                taskkill = Path(system_root) / "System32" / "taskkill.exe"
+                subprocess.run(
+                    [taskkill, "/F", "/T", "/PID", str(process.pid)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=self._timeout, check=False,
+                )
+        except (OSError, subprocess.TimeoutExpired):
+            # Preserve the command timeout if the tree cleanup utility is unavailable.
+            pass
+        finally:
+            process.kill()
 
     def request(
         self, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],

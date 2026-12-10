@@ -590,3 +590,37 @@ else:
             assert queued.result(timeout=5) == {"summary": "slot free"}
         finally:
             (tmp_path / "stop").touch()
+
+
+@pytest.mark.parametrize("failure", ["missing_root", "missing_tool", "tool_timeout"])
+def test_windows_cleanup_falls_back_to_launcher_kill(monkeypatch, failure):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, Mock
+
+    from mnv import command_provider
+
+    role = RoleConfig("command", {"argv": ["launcher"], "timeout_s": 1})
+    provider = command_provider.CommandProvider("answer", role)
+    process = MagicMock(pid=123)
+    process.__enter__.return_value = process
+    timeout = subprocess.TimeoutExpired("launcher", 1)
+    process.communicate.side_effect = timeout
+    cleanup_error = subprocess.TimeoutExpired("taskkill", 1)
+    if failure == "missing_tool":
+        cleanup_error = FileNotFoundError()
+    run = Mock(side_effect=cleanup_error)
+    environ = {} if failure == "missing_root" else {"SystemRoot": "Windows"}
+    monkeypatch.setattr(command_provider, "os", SimpleNamespace(name="nt", environ=environ))
+    monkeypatch.setattr(subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(subprocess, "run", run)
+
+    with pytest.raises(subprocess.TimeoutExpired) as error:
+        provider._run(["launcher"], b"prompt")
+
+    assert error.value is timeout
+    process.kill.assert_called_once_with()
+    if failure == "missing_root":
+        run.assert_not_called()
+    else:
+        run.assert_called_once()
+        assert run.call_args.kwargs["timeout"] == 1
