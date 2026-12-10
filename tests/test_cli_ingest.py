@@ -330,6 +330,86 @@ def test_installed_ingest_selects_embedder_offline(tmp_path, environment, option
             assert "invalid choice: 'bert'" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("configured", "environment", "option"),
+    [
+        pytest.param("{type: hash}", None, [], id="configured-hash"),
+        pytest.param("off", "hash", [], id="environment-wins"),
+        pytest.param("off", "model2vec", ["--embedder", "hash"], id="option-wins"),
+    ],
+)
+def test_configured_ingest_selection(tmp_path, monkeypatch, configured, environment, option):
+    monkeypatch.delenv("MNV_EMBEDDER")
+    if environment is not None:
+        monkeypatch.setenv("MNV_EMBEDDER", environment)
+    (tmp_path / "selected.yaml").write_text(f"models: {{embed: {configured}}}\n", encoding="utf-8")
+    (tmp_path / "sample.txt").write_text("[00:00:01] Ada: synthetic billing test\n", encoding="utf-8")
+
+    result = run_mnv(tmp_path, "--config", "selected.yaml", "ingest", "sample.txt", *option)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    database = tmp_path / "index" / "layers.duckdb"
+    with duckdb.connect(str(database), read_only=True) as conn:
+        assert conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone() == (
+            HashEmbedder.name,
+        )
+
+    monkeypatch.delenv("MNV_EMBEDDER", raising=False)
+    (tmp_path / "mnv.yaml").write_text("models: {embed: off}\n", encoding="utf-8")
+    result = run_mnv(tmp_path, "semantic", "billing", "--layer", "utterance")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "sample#u0001" in result.stdout
+
+
+@pytest.mark.parametrize("models", ["{embed: off}", "{}"], ids=["off", "omitted"])
+def test_disabled_embed_role_preserves_store_state(tmp_path, monkeypatch, models):
+    monkeypatch.delenv("MNV_EMBEDDER")
+    (tmp_path / "mnv.yaml").write_text(f"models: {models}\n", encoding="utf-8")
+    source = tmp_path / "sample.txt"
+    source.write_text("[00:00:01] Ada: synthetic billing test\n", encoding="utf-8")
+    initial = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    source.write_text("[00:00:01] Ada: different synthetic billing text\n", encoding="utf-8")
+    store = tmp_path / "index"
+    before = {file.name: file.read_bytes() for file in store.iterdir()}
+
+    for directory in (store, tmp_path / "fresh"):
+        result = run_mnv(tmp_path, "ingest", source.name, "--store", directory.name)
+        assert result.returncode == 1, result.stderr
+        assert result.stdout == ""
+        assert result.stderr.splitlines() == ["mnv: error: ingest requires the embed role, which is off"]
+    assert {file.name: file.read_bytes() for file in store.iterdir()} == before
+    assert not (tmp_path / "fresh").exists()
+
+
+def test_ingest_keeps_invalid_environment_name_diagnostic(tmp_path, monkeypatch):
+    monkeypatch.setenv("MNV_EMBEDDER", "bert")
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW))
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: Unknown embedder: 'bert'"]
+    assert not (tmp_path / "index" / "layers.duckdb").exists()
+
+
+def test_ingest_does_not_treat_a_declared_credential_as_an_embedder_alias(tmp_path, monkeypatch):
+    secret = "synthetic-ingest-credential"
+    monkeypatch.setenv("MNV_EMBEDDER", secret)
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {api_key_env: MNV_EMBEDDER}}\n",
+        encoding="utf-8",
+    )
+
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW))
+
+    if secret in result.stdout or secret in result.stderr:
+        pytest.fail("the CLI disclosed the synthetic credential", pytrace=False)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+
+
 def test_ingest_defaults_to_pinned_snapshot_at_loader(tmp_path, monkeypatch, capsys):
     import huggingface_hub
 
