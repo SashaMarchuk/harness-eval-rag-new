@@ -1,6 +1,7 @@
 """Run a configured local command for a structured chat reply."""
 
 import json
+import os
 import re
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -10,7 +11,13 @@ from threading import BoundedSemaphore, Lock
 from typing import Any
 from weakref import WeakValueDictionary
 
-from mnv.config import RoleConfig, provider_fields
+from mnv.config import (
+    RoleConfig,
+    credential_values,
+    provider_fields,
+    redact_diagnostic,
+    redaction_marker,
+)
 from mnv.provider_json import with_schema_instruction
 from mnv.providers import ProviderError
 
@@ -22,8 +29,11 @@ _slots_lock = Lock()
 class CommandProvider:
     """Run the role's argv template with a private working area per reply."""
 
-    def __init__(self, role: str, config: RoleConfig):
+    def __init__(
+        self, role: str, config: RoleConfig, *, credential_names: frozenset[str] = frozenset(),
+    ):
         self.role = role
+        self._credential_names = credential_names
         fields = provider_fields(role, "command")
         options = config.options
         for name, field in fields.items():
@@ -43,6 +53,24 @@ class CommandProvider:
 
     def error(self, detail: str) -> ProviderError:
         return ProviderError(f"{self.role} command: {detail}")
+
+    def _exit_detail(self, completed: subprocess.CompletedProcess[bytes]) -> str:
+        detail = f"exited with code {completed.returncode}"
+        secrets = credential_values(self._credential_names, os.environ)
+        stderr = completed.stderr.decode("utf-8", errors="replace")
+        # Mask raw multiline values before splitting stderr into diagnostic lines.
+        marker = redaction_marker(secrets)
+        for secret in sorted(secrets, key=len, reverse=True):
+            if secret.splitlines() != [secret]:
+                masked = "".join(
+                    marker + part[len(part.splitlines()[0]):]
+                    for part in secret.splitlines(keepends=True)
+                )
+                stderr = stderr.replace(secret, masked)
+        lines = [redact_diagnostic(line, secrets) for line in stderr.splitlines()]
+        if lines:
+            detail += "\n" + "\n".join(lines[-20:])
+        return detail
 
     def request(
         self, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
@@ -73,7 +101,7 @@ class CommandProvider:
                         timeout=self._timeout, shell=False, check=False,
                     )
                 if completed.returncode:
-                    raise self.error(f"exited with code {completed.returncode}")
+                    raise self.error(self._exit_detail(completed))
                 if "{out_file}" in self._tokens:
                     return output_file.read_text(encoding="utf-8")
                 return completed.stdout.decode("utf-8")

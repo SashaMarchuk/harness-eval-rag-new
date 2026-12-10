@@ -32,7 +32,7 @@ def chat_role_json(
         with OpenAIProvider(role, declaration, transport=transport) as client:
             return chat_json(client, messages, schema, check=check)
     if declaration.provider == "command":
-        client = CommandProvider(role, declaration)
+        client = CommandProvider(role, declaration, credential_names=config.diagnostic_credential_names)
         return validated_json_reply(
             client.request, client.error, messages, schema,
             check=check, output_field=declaration.options.get("output_field"),
