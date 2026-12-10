@@ -1,8 +1,14 @@
 ---
 phase: 34-command-provider-classify-and-judge
-verified: 2026-12-10T19:40:00Z
+verified: 2026-12-10T20:03:58Z
 status: passed
-score: 10/10 named scenarios verified
+score: 10/10 named scenarios and 4/4 UTF-8 repair checks verified
+re_verification:
+  previous_status: passed
+  previous_score: 10/10 named scenarios verified
+  gaps_closed: ["Invalid UTF-8 from successful commands on stdout and in the designated file"]
+  gaps_remaining: []
+  regressions: []
 covered_files: [
     ".planning/phases/34-command-provider-classify-and-judge/34-01-PLAN.md",
     ".planning/phases/34-command-provider-classify-and-judge/34-01-SUMMARY.md",
@@ -23,7 +29,7 @@ covered_files: [
     "tests/test_config_docs.py",
     "tests/test_role_contracts.py"
   ]
-covered_digest: "v4:sha256:e86a793a13ae88daffc068bc0dd121021253ec7616764e5027abdad50ac69af6"
+covered_digest: "v4:sha256:f4dc3139f1d3c118e8679899e97fe8a8ef40b2c36772132ccbbeb7f2401cc932"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
@@ -31,7 +37,20 @@ human_verification: []
 
 # Phase 34 verification
 
-Initial verification at commit `6502902`. All three roadmap checks passed for [OpenSpec group 3](../../../openspec/changes/add-providers-and-readers/tasks.md). The ten scenario names below refer to the [provider delta spec](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md).
+Re-verified at `3ba95f3`, including repair commit `4904297`. All three roadmap checks passed for [OpenSpec group 3](../../../openspec/changes/add-providers-and-readers/tasks.md). The ten scenario names below refer to the [provider delta spec](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md).
+
+## UTF-8 repair
+
+The offline fake command ran through the configured `answer` role and recorded its actual stdin. On a successful exit, both sources return bytes to the same strict UTF-8 decoder in `provider_json._validate`. The per-call validation loop appends `Correct the previous JSON reply (reply could not be decoded as UTF-8).` to the original messages on the second attempt.
+
+| Source | Second reply | Observed result |
+| --- | --- | --- |
+| stdout | Valid JSON | Two invocations. One correction preserved the original item and the caller received `{"summary":"Recovered"}`. |
+| Designated file | Valid JSON | Two invocations. The same correction and result came from a file containing invalid bytes on the first attempt. |
+| stdout | Invalid UTF-8 | Two invocations raised an item-level provider error. The third invocation contained only the next item's prompt and returned valid JSON. |
+| Designated file | Invalid UTF-8 | The second invalid file exhausted the single correction. A third invocation with the next item's fresh prompt succeeded. |
+
+`uv run --offline --frozen pytest -q tests/test_command_provider.py -k 'invalid_utf8 or failure or timeout'` passed 11 cases. These included the four cases above, stderr tail handling on exit code 3, and timeout cleanup. A timed-out process received one invocation, released its slot, and the next command succeeded.
 
 ## Acceptance evidence
 
@@ -50,7 +69,13 @@ Initial verification at commit `6502902`. All three roadmap checks passed for [O
 
 ## Execution and wiring
 
-`uv run --offline pytest -q tests/test_command_provider.py tests/test_role_contracts.py tests/test_config_docs.py tests/test_cli_config.py` passed all 182 cases in 28.75 seconds. Tests used local Python subprocesses and an in-memory HTTP transport. The role tests exercised the production configuration loader, prompt construction and validation.
+| Current checkout command | Result |
+| --- | --- |
+| `uv run --offline --frozen pytest -q` | 1,079 passed, 4 model cases deselected (93.35 s). |
+| `uv run --offline --frozen pytest -q -m model` | All 4 cached-model cases passed (2.15 s). |
+| `uv run --offline --frozen ruff check .` | All checks passed. |
+
+The original verification at `6502902` ran 182 provider, contract, configuration and documentation cases. The current full-suite run includes those same tests. They exercise the production configuration loader, prompt construction and validation using local Python subprocesses and an in-memory HTTP transport.
 
 | Plans | Additional evidence |
 | --- | --- |
@@ -64,3 +89,7 @@ GSD's artifact query passed all seven plan entries. Its key-link query detected 
 ## Decision coverage
 
 No CONTEXT.md - nothing to check.
+
+## Advisory
+
+No additional findings or human checks.
