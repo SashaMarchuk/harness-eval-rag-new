@@ -1,5 +1,7 @@
 import json
+import sys
 from copy import deepcopy
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -155,7 +157,7 @@ def test_nested_schema_violation_is_corrected(openai_transport):
     assert _formats(fake) == ["json_schema", "json_schema"]
 
 
-@pytest.mark.parametrize("content", ["{bad", '{"summary": NaN}', '1e999'])
+@pytest.mark.parametrize("content", ["{bad", '{"summary": NaN}', 'Infinity', '-Infinity'])
 def test_invalid_json_gets_one_correction(openai_transport, content):
     fake = openai_transport(_reply(content), _reply())
     with _client(fake, model="syntax-correction", json_mode="prompt") as client:
@@ -241,9 +243,9 @@ def test_external_schema_references_fail_safely(openai_transport):
 
 @pytest.mark.parametrize(("constraint", "first", "expected", "calls"), [
     ({"maximum": 1}, "1.0000000000000001", 1, 2),
-    ({"multipleOf": 0.01}, "0.07", 0.07, 1),
+    ({"multipleOf": 0.01}, "0.07", Decimal("0.07"), 1),
     ({"type": "integer"}, "4.0", 4, 1),
-    ({"multipleOf": 0.01}, "1e100", 1e100, 1),
+    ({"multipleOf": 0.01}, "1e100", 10**100, 1),
 ])
 def test_numeric_schema_uses_wire_precision(openai_transport, constraint, first, expected, calls):
     schema = {"properties": {"score": constraint}}
@@ -253,3 +255,49 @@ def test_numeric_schema_uses_wire_precision(openai_transport, constraint, first,
     assert len(fake.requests) == calls
     if calls == 2:
         assert "maximum" in fake.requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_role_checks_exact_probability(openai_transport):
+    schema = {"properties": {"p_yes": {"type": "number"}}}
+    fake = openai_transport(_reply('{"p_yes":1.0000000000000001}'), _reply('{"p_yes":0.5}'))
+    with _client(fake) as client:
+        result = _call(client, schema=schema, check=lambda reply: 0 <= reply["p_yes"] <= 1)
+
+    assert result == {"p_yes": 0.5}
+    assert len(fake.requests) == 2
+    assert "role check" in fake.requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_returned_number_satisfies_exclusive_minimum(openai_transport):
+    schema = {"properties": {"p_yes": {"type": "number", "exclusiveMinimum": 1}}}
+    fake = openai_transport(_reply('{"p_yes":1.0000000000000001}'))
+    with _client(fake) as client:
+        result = _call(client, schema=schema)
+
+    assert result["p_yes"] == Decimal("1.0000000000000001")
+    assert len(fake.requests) == 1
+
+
+def test_equivalent_large_integers_pass_on_first_reply(openai_transport):
+    schema = {"properties": {"n": {"type": "integer", "minimum": 0}}}
+    for token in ("1e309", "1" + "0" * 309):
+        fake = openai_transport(_reply('{"n":' + token + '}'))
+        with _client(fake) as client:
+            assert _call(client, schema=schema) == {"n": 10**309}
+        assert len(fake.requests) == 1
+
+
+def test_large_number_gets_correction_for_object_schema(openai_transport):
+    fake = openai_transport(_reply("1e999"), _reply())
+    with _client(fake) as client:
+        assert _call(client) == RESULT
+    assert len(fake.requests) == 2
+    assert "constraint (type)" in fake.requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_compact_integer_respects_digit_limit(openai_transport):
+    limit = sys.get_int_max_str_digits() or sys.int_info.default_max_str_digits
+    fake = openai_transport(_reply(f"1e{limit}"), _reply("7"))
+    with _client(fake) as client:
+        assert _call(client, schema={"type": "integer"}) == 7
+    assert len(fake.requests) == 2

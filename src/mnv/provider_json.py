@@ -1,7 +1,7 @@
 """Negotiate structured output for an OpenAI-compatible chat role."""
 
 import json
-import math
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Decimal, InvalidOperation, localcontext
 from threading import Lock
@@ -74,10 +74,14 @@ def _reject_constant(_value: str) -> Never:
 
 
 def _exact_number(value: str) -> Decimal | int:
-    if not math.isfinite(float(value)):
-        raise ValueError("invalid JSON number")
     number = Decimal(value)
-    return int(number) if number == number.to_integral_value() else number
+    if number != number.to_integral_value():
+        return number
+    # Bound expansion of compact exponents just as for plain integer tokens.
+    digit_limit = sys.get_int_max_str_digits() or sys.int_info.default_max_str_digits
+    if number and number.adjusted() >= digit_limit:
+        raise ValueError("integer exceeds digit limit")
+    return int(number)
 
 
 def _validate(
@@ -102,8 +106,6 @@ def _validate(
     except RecursionError:
         return None, "JSON Schema validation exceeded the nesting limit"
 
-    # Keep ordinary JSON types at the role-check and public return boundaries.
-    result = json.loads(content)
     if check is not None and not check(result):
         return None, "role check failed"
     return result, None
@@ -116,7 +118,11 @@ def chat_json(
     *,
     check: Callable[[Any], bool] | None = None,
 ) -> Any:
-    """Return a schema-valid reply. A role check returns False to request correction."""
+    """Return the value that passed schema validation and the optional role check.
+
+    Fractional JSON numbers are Decimals so the caller receives their wire precision.
+    A role check returns False to request correction.
+    """
     schema = dict(schema)
     validation_failed = False
     try:

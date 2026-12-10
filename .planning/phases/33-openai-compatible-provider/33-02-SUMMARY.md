@@ -65,3 +65,7 @@ Both new files and the updated transport exist. All five listed task commits are
 ## Corrective execution
 
 Local schema validation now reads reply numbers and schema bounds in decimal form before returning ordinary JSON values. Offline tests check the number of calls for a value just above a maximum and for exact decimal multiples.
+
+## CFG-006 validator correction
+
+The provider now decodes the assistant content once. Schema validation, the optional role check and the caller share that value. Fractional values retain decimal precision, and integral exponent tokens become integers within the digit limit. The guarded fake reproduced both validator findings before the fix. All 36 structured-reply tests passed afterward, including the correction at the probability boundary and first-request success for both encodings of 10 to the power of 309.
