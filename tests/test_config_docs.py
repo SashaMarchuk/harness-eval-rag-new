@@ -79,9 +79,13 @@ def test_openspec_context_covers_offline_models():
         assert guidance in context
 
 
-def _load_readme_example(title, directory, environ):
+def _readme_example_section(title):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    section = readme.partition(f"\n### {title}\n")[2].split("\n##", 1)[0]
+    return readme.partition(f"\n### {title}\n")[2].split("\n##", 1)[0]
+
+
+def _load_readme_example(title, directory, environ):
+    section = _readme_example_section(title)
     block, end, _ = section.partition("\n```yaml\n")[2].partition("\n```")
     assert block and end, f"README needs a fenced YAML example for {title}"
     path = directory / "mnv.yaml"
@@ -168,3 +172,15 @@ def test_hosted_openai_readme_example(tmp_path, openai_transport, monkeypatch):
         chat_model="gpt-5.4-mini", embed_model="text-embedding-3-small",
         authorization=f"Bearer {environ['OPENAI_API_KEY']}", format_type="json_schema",
     )
+
+
+def test_codex_command_readme_example(tmp_path):
+    config = _load_readme_example("Codex CLI", tmp_path, environ={})
+    role = config.models["classify"]
+    assert role.provider == "command"
+    assert role.options == {
+        "argv": ["codex", "exec", "--output-schema", "{schema_file}", "-o", "{out_file}", "-"],
+        "timeout_s": 600,
+        "max_concurrency": 1,
+    }
+    assert "Install the Codex CLI" in _readme_example_section("Codex CLI")
