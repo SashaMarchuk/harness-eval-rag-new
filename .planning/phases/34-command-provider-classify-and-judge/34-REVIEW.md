@@ -1,9 +1,9 @@
 ---
 phase: 34
 depth: standard
-status: issues_found
-findings_fixed: 2
-findings_open: 1
+status: clean
+findings_fixed: 3
+findings_open: 0
 ---
 
 # Phase 34 code review
@@ -40,21 +40,22 @@ No new findings. WR-01 and WR-02 remain resolved.
 
 ## Review at `3025a36`
 
-**WR-03 · Open · Timeout behavior changed outside the UTF-8 repair.** The
-integration branch and this branch share merge base `90879d9`, which already
-includes the UTF-8 repair in `4904297`. At that base a command slot was
-released in a finally block. The current branch can quarantine it permanently
-when cleanup cannot be confirmed. The latest execution commit also allows
-cleanup to take up to two seconds for commands configured with a much shorter
-timeout. These changes affect later callers and timeout latency. The working
-brief assigns the timeout work to ticket 85.
+**WR-03 · Withdrawn.** The owner confirmed the timeout repair on PR #84 belongs
+to ticket 75 in this run. The earlier scope finding was based on the
+automated ticket split.
 
-Automatic fix declined. Reverting only the latest commit would leave the
-quarantine behavior in place. Restoring the base implementation would conflict
-with committed tests that specifically require the new cleanup and quarantine
-behavior. Moving those changes and their coverage onto ticket 85 is outside
-this single-ticket review.
+**WR-04 · Fixed · A confirmed exit at the deadline could quarantine a slot.**
+After a successful launcher wait, cleanup checked the clock before inspecting
+the recorded descendants. When time had run out, even an empty descendant
+list caused cleanup to report failure and withhold the slot indefinitely.
+Cleanup now checks the recorded workers once after the launcher wait. The
+remaining budget limits any subsequent sleep. The regression test advances
+the clock to the deadline and confirms that a reaped launcher with no children
+releases its slot.
 
-All four offline UTF-8 cases passed for stdout and designated files. They
-exercise success on correction and recovery on the next item after two
-decoding failures. The command exit-code check still precedes reply decoding.
+The short command timeout and cleanup budget are independent. An unconfirmed
+launcher exit or a worker still running at the deadline continues to withhold
+the slot. Review covered the shared semaphore, process cleanup and UTF-8
+correction tests. Windows cleanup uses process doubles on this macOS host.
+A worker that leaves the process group and is reparented before discovery
+remains outside the cleanup helper's documented tracking capability.

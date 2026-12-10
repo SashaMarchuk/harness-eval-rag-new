@@ -79,14 +79,17 @@ def stop_command(process: subprocess.Popen) -> bool:
     try:
         process.kill()
         process.wait(timeout=max(0, deadline - time.monotonic()))
-        while confirmed and time.monotonic() < deadline:
+        while confirmed:
             try:
                 if not any(_still_working(child) for child in descendants):
                     return True
             except (psutil.Error, OSError):
                 # A recorded worker may exit during inspection.
                 pass
-            time.sleep(0.02)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.02, remaining))
     except (OSError, subprocess.TimeoutExpired):
         pass
     return False

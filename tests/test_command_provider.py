@@ -541,6 +541,25 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     assert len(fake.requests) == 1
 
 
+def test_cleanup_confirms_reaped_launcher_at_deadline(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, Mock
+
+    from mnv import command_cleanup
+
+    process = MagicMock(pid=123)
+    root = MagicMock()
+    root.children.return_value = []
+    monkeypatch.setattr(command_cleanup.psutil, "Process", Mock(return_value=root))
+    monkeypatch.setattr(command_cleanup, "_windows_tree", Mock(return_value=True))
+    monkeypatch.setattr(command_cleanup, "_kill_group", Mock())
+    clock = Mock(side_effect=[0, 2, 2])
+    monkeypatch.setattr(command_cleanup, "time", SimpleNamespace(monotonic=clock))
+
+    assert command_cleanup.stop_command(process)
+    process.wait.assert_called_once_with(timeout=0)
+
+
 def test_short_timeout_releases_slot_for_later_calls(tmp_path, offline_network):
     script = tmp_path / "no_children.py"
     script.write_text(
