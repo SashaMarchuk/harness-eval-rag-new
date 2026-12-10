@@ -1,9 +1,12 @@
+import json
+
 import httpx
 import numpy as np
 import pytest
 
 from mnv.config import RoleConfig
 from mnv.embeddings import get_embedder
+from mnv.providers import ProviderError
 
 
 def _role(*, hosted=False, **options):
@@ -74,3 +77,167 @@ def test_probe_and_embed_through_factory(openai_transport, monkeypatch, hosted):
 def test_local_query_matches_one_document():
     backend = get_embedder("hash")
     np.testing.assert_array_equal(backend.embed_query("hello"), backend.embed(["hello"])[0])
+
+
+def test_default_batch_sizes_and_dimension(openai_transport, monkeypatch):
+    def reply(request):
+        vectors = []
+        for text in json.loads(request.content)["input"]:
+            row = [0] * 1024
+            row[int(text)] = 7
+            vectors.append(row)
+        return _vectors(*vectors)
+
+    fake = openai_transport(_vectors([7] * 1024), reply, reply, reply)
+    _use_transport(monkeypatch, fake)
+    monkeypatch.delenv("MNV_EMBEDDER")
+    backend = get_embedder(role=_role())
+    try:
+        inputs = [str(index) for index in range(70)]
+        rows = backend.embed(inputs)
+        bodies = [request["body"] for request in fake.requests]
+        assert [len(body["input"]) for body in bodies] == [1, 32, 32, 6]
+        assert [text for body in bodies[1:] for text in body["input"]] == inputs
+        assert all(body["encoding_format"] == "float" and "dimensions" not in body for body in bodies)
+        assert rows.shape == (70, 1024)
+        assert rows.dtype == np.float32
+        np.testing.assert_array_equal(rows, np.eye(70, 1024, dtype=np.float32))
+    finally:
+        backend.close()
+
+
+def test_reorders_batches_and_restores_blanks(openai_transport, monkeypatch):
+    reordered = httpx.Response(200, json={"data": [
+        {"index": 1, "embedding": [0, 1e-35, 0]},
+        {"index": 0, "embedding": [3e38, 0, 0]},
+    ]})
+    fake = openai_transport(_vectors([1, 1, 1]), reordered, _vectors([0, 0, -3]))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder(
+        "openai", role=_role(batch_size=2, dimensions=3, document_prefix="passage: ")
+    )
+    try:
+        rows = backend.embed(["", "first", " \t\n", "second", "third", ""])
+        np.testing.assert_array_equal(rows, [
+            [0, 0, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 0],
+        ])
+        assert backend.embed([]).shape == (0, 3)
+        np.testing.assert_array_equal(backend.embed_query(" "), [0, 0, 0])
+        assert backend.cut_count == 0
+    finally:
+        backend.close()
+    bodies = [request["body"] for request in fake.requests]
+    assert [body["input"] for body in bodies] == [
+        ["dimension probe"], ["passage: first", "passage: second"], ["passage: third"],
+    ]
+    assert all(body["dimensions"] == 3 for body in bodies)
+
+
+def test_default_word_limit(openai_transport, monkeypatch):
+    fake = openai_transport(*[_vectors([1, 2, 3]) for _ in range(2)])
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        backend.embed(["word " * 1000])
+        assert backend.cut_count == 1
+    finally:
+        backend.close()
+    sent = fake.requests[1]["body"]["input"][0]
+    assert sent == ("word " * 800).rstrip()
+    assert len(sent) <= 4000
+
+
+def test_final_budget_and_cut_count_with_retry(openai_transport, monkeypatch):
+    fake = openai_transport(
+        _vectors([1, 2, 3]), httpx.Response(429, headers={"Retry-After": "0"}),
+        _vectors([1, 2, 3], [1, 2, 3], [1, 2, 3]), _vectors([1, 2, 3]),
+    )
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder(
+        "openai", role=_role(max_input_chars=14, document_prefix="passage: ", query_prefix="query: ")
+    )
+    try:
+        backend.embed(["extraordinary", "abcd efg", "abcde"])
+        assert backend.cut_count == 2
+        backend.embed_query("abcdefghijklmnop")
+        assert backend.cut_count == 3
+    finally:
+        backend.close()
+    document_inputs = ["passage:", "passage: abcd", "passage: abcde"]
+    assert [request["body"]["input"] for request in fake.requests] == [
+        ["dimension probe"], document_inputs, document_inputs, ["query:"],
+    ]
+
+
+def test_no_complete_word_fits(openai_transport, monkeypatch):
+    fake = openai_transport(_vectors([1, 2, 3]), _vectors([1, 2, 3]))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role(max_input_chars=4))
+    try:
+        np.testing.assert_allclose(backend.embed_query("singlelongword"), [1, 2, 3] / np.sqrt(14))
+        assert backend.cut_count == 1
+    finally:
+        backend.close()
+    assert fake.requests[1]["body"]["input"] == [""]
+
+
+@pytest.mark.parametrize(("vector", "dimensions", "detail"), [
+    ([], None, "invalid vector dimension"),
+    ([1, 1], 3, "invalid vector dimension"),
+    ([0, 0], None, "zero vector"),
+])
+def test_invalid_probe_closes_transport(openai_transport, monkeypatch, vector, dimensions, detail):
+    fake = openai_transport(_vectors(vector))
+    _use_transport(monkeypatch, fake)
+    closed = []
+    monkeypatch.setattr(fake.transport, "close", lambda: closed.append(True))
+    role = _role() if dimensions is None else _role(dimensions=dimensions)
+    with pytest.raises(ProviderError, match=f"embed embeddings: {detail}"):
+        get_embedder("openai", role=role)
+    assert len(fake.requests) == 1
+    assert closed == [True]
+
+
+@pytest.mark.parametrize(("data", "detail"), [
+    ([], "invalid response row count"),
+    ([{"index": 0, "embedding": [1, 2]}, {"index": 0, "embedding": [1, 2]}],
+     "invalid response row index"),
+    ([{"index": 1, "embedding": [1, 2]}, {"embedding": [1, 2]}], "invalid response row index"),
+    ([{"index": 0, "embedding": [1, 2]}, {"index": 2, "embedding": [1, 2]}],
+     "invalid response row index"),
+    ([{"index": False, "embedding": [1, 2]}, {"index": 1, "embedding": [1, 2]}],
+     "invalid response row index"),
+    ([{"index": 0, "embedding": [1]}, {"index": 1, "embedding": [1, 2]}],
+     "invalid vector dimension"),
+])
+def test_invalid_response_structure(openai_transport, monkeypatch, data, detail):
+    fake = openai_transport(_vectors([1, 2]), httpx.Response(200, json={"data": data}))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        with pytest.raises(ProviderError, match=f"embed embeddings: {detail}"):
+            backend.embed(["one", "two"])
+    finally:
+        backend.close()
+
+
+@pytest.mark.parametrize(("vector", "detail"), [
+    (["untrusted value", 2], "invalid vector values"),
+    ([True, 2], "invalid vector values"),
+    ([float("nan"), 2], "nonfinite vector values"),
+    ([float("inf"), 2], "nonfinite vector values"),
+    ([10**400, 2], "nonfinite vector values"),
+    ([1e39, 2], "nonfinite float32 vector values"),
+    ([0, 0], "zero vector"),
+    ([1e-100, 0], "zero vector"),
+])
+def test_invalid_response_values(openai_transport, monkeypatch, vector, detail):
+    body = json.dumps({"data": [{"index": 0, "embedding": vector}]})
+    fake = openai_transport(_vectors([1, 2]), httpx.Response(200, content=body))
+    _use_transport(monkeypatch, fake)
+    backend = get_embedder("openai", role=_role())
+    try:
+        with pytest.raises(ProviderError, match=f"^embed embeddings: {detail}$"):
+            backend.embed(["one"])
+    finally:
+        backend.close()
