@@ -1,22 +1,13 @@
 ---
 phase: 34-command-provider-classify-and-judge
-verified: 2026-12-10T22:01:28Z
-status: gaps_found
-score: 4/5 latest ticket acceptance criteria verified, all ten OpenSpec scenarios verified
-gaps:
-  - truth: "PR #84 contains the reviewed candidate."
-    status: failed
-    reason: "The open PR still points to 90879d9. Its tree differs from reviewed candidate 294bd0a in six implementation, documentation and test files."
-    artifacts:
-      - path: "src/mnv/command_cleanup.py"
-        issue: "The candidate's worker cleanup implementation is absent from the PR head."
-    missing:
-      - "Publish the reviewed candidate to PR #84 so Linux CI and independent review can use that revision."
+verified: 2026-12-10T22:09:52Z
+status: passed
+score: 5/5 latest ticket acceptance criteria verified, all ten OpenSpec scenarios verified
 re_verification:
-  previous_status: passed
-  previous_score: 10/10 named scenarios, 4/4 UTF-8 cases and both timeout repair regressions verified
-  gaps_closed: []
-  gaps_remaining: ["Candidate publication on PR #84"]
+  previous_status: gaps_found
+  previous_score: 4/5 latest ticket acceptance criteria verified
+  gaps_closed: ["Candidate publication on PR #84"]
+  gaps_remaining: []
   regressions: []
 covered_files: [
     ".planning/phases/34-command-provider-classify-and-judge/34-01-PLAN.md",
@@ -50,7 +41,7 @@ human_verification: []
 
 # Phase 34 verification
 
-The local candidate at `294bd0ab7aabba448606fd66e42984e9311b3fb2` satisfies the command-provider checks below. Publication is the outstanding acceptance criterion. [Group 3 checklist](../../../openspec/changes/add-providers-and-readers/tasks.md) · [Provider scenarios](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md)
+PR #84 contains the reviewed implementation at `294bd0ab7aabba448606fd66e42984e9311b3fb2`. The published candidate passed Linux CI. [Group 3 checklist](../../../openspec/changes/add-providers-and-readers/tasks.md) · [Provider scenarios](../../../openspec/changes/add-providers-and-readers/specs/providers/spec.md)
 
 ## Ticket 75 acceptance checks
 
@@ -60,7 +51,7 @@ The local candidate at `294bd0ab7aabba448606fd66e42984e9311b3fb2` satisfies the 
 | Retry result and next item | Verified | Both sources recovered on valid second replies. Two invalid replies failed that item and the next request succeeded with a fresh prompt. |
 | Timeout ordering, unrelated processes and 1 ms recovery | Verified | The queued command acquired the worker's exclusive database lock immediately in all four process layouts. A concurrently started unrelated orphan remained alive. A 1 ms timeout was followed by two successful calls. |
 | Documented ownership limit | Verified | README’s “Timeout cleanup for command launchers” explains how to propagate `MNV_COMMAND_INVOCATION_ID` and when work can survive slot reuse. `test_command_launcher_readme_documents_timeout_ownership` passed. |
-| Green UTF-8 tests and candidate available on PR #84 | Failed | The tests passed locally. The open PR contains a different implementation, as detailed under Publication. |
+| Green UTF-8 tests and candidate available on PR #84 | Verified | All four local UTF-8 cases passed. The open PR contains the reviewed implementation and passed Linux CI at `efed6a2`. |
 
 ## UTF-8 repair
 
@@ -102,12 +93,12 @@ Nine simulated Windows cases checked direct launcher termination, bounded waits 
 
 | Current checkout command | Result |
 | --- | --- |
-| `uv run --offline pytest -q` | 1,098 passed, 4 model cases deselected (114.02 s). |
-| `uv run --offline pytest -q -m model` | 4 cached-model cases passed, 1,098 deselected (2.53 s). |
-| `uv run --offline pytest -q tests/test_command_provider.py tests/test_config_docs.py -k 'utf8 or timeout or cleanup or unrelated or ownership or command_failure_reports_safe_stderr_tail'` | 26 passed, 39 deselected (15.99 s). |
-| `uv run --offline ruff check .` | All checks passed. |
+| `uv run pytest -q` | 1,098 passed, 4 model cases deselected (106.17 s). |
+| `uv run pytest -q -m model` | 4 cached-model cases passed, 1,098 deselected (2.27 s). |
+| `uv run pytest -q tests/test_command_provider.py tests/test_config_docs.py -k 'utf8 or timeout or cleanup or unrelated or ownership or command_failure_reports_safe_stderr_tail'` | 26 passed, 39 deselected (15.95 s). |
+| `uv run ruff check .` | All checks passed. |
 
-The focused run used offline fake commands and subprocess doubles. The full suite also exercised the configured HTTP adapter through an in-memory transport.
+All commands ran with `UV_OFFLINE=1`, and pytest also ran with `HF_HUB_OFFLINE=1`. The focused run used offline fake commands and subprocess doubles. The full suite also exercised the configured HTTP adapter through an in-memory transport.
 
 | Plans | Additional evidence |
 | --- | --- |
@@ -124,7 +115,9 @@ No CONTEXT.md - nothing to check.
 
 ## Publication
 
-`gh pr view 84 --json state,headRefOid,statusCheckRollup,reviewDecision` showed an open PR at `90879d91311cd04ef8f0644159b3e9ab160d79e1`. The check and media jobs succeeded for that revision. Comparing it with the candidate using `git diff --stat 90879d9 HEAD -- README.md src tests` found six changed files, including the cleanup module, provider, README and regression tests. Linux CI on the candidate, independent validation and owner review remain outstanding. [PR #84](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/84)
+`gh pr view 84` showed an open, non-draft PR at `efed6a2bc316bf6070f2764597579d548e1f0003`. Both check and media jobs succeeded. `gh run view 48658288864` confirmed the same commit and a successful conclusion. The CI job ran Ruff and pytest on `ubuntu-latest`. `git diff --name-only 294bd0a efed6a2` listed only this verification report. [PR #84](https://github.com/SashaMarchuk/harness-eval-rag-new/pull/84) · [Linux CI job](https://github.com/SashaMarchuk/harness-eval-rag-new/actions/runs/48658288864/job/149551978173)
+
+The engine still needs to publish the finalization commit and confirm CI on that exact head before owner handoff. Independent validation and owner review remain pending before merge. [Owner decision](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/75#issuecomment-7601676167)
 
 ## Advisory
 
