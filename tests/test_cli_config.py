@@ -1,3 +1,4 @@
+import base64
 import subprocess
 import sys
 from pathlib import Path
@@ -284,7 +285,9 @@ models:
     assert SECRET not in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("source", ["file", "override", "numeric", "override-key"])
+@pytest.mark.parametrize(
+    "source", ["file", "override", "numeric", "hex", "binary", "override-key", "override-path"]
+)
 def test_config_check_redacts_credentials_from_unknown_key_diagnostics(tmp_path, source):
     env = {"TEST_KEY": SECRET}
     if source == "file":
@@ -295,6 +298,15 @@ def test_config_check_redacts_credentials_from_unknown_key_diagnostics(tmp_path,
     elif source == "numeric":
         config = ANSWER + ", api_key_env: TEST_KEY, 123456: harmless}}"
         env["TEST_KEY"] = "123456"
+    elif source == "hex":
+        config = ANSWER + ", api_key_env: TEST_KEY, 0x1e240: harmless}}"
+        env["TEST_KEY"] = "123456"
+    elif source == "binary":
+        encoded = base64.b64encode(SECRET.encode()).decode()
+        config = ANSWER + f", api_key_env: TEST_KEY, !!binary {encoded}: harmless}}}}"
+    elif source == "override-path":
+        config = ANSWER + ", api_key_env: TEST_KEY}}"
+        env.update(TEST_KEY="SYNTHETIC__CREDENTIAL", MNV_MODELS__ANSWER__SYNTHETIC__CREDENTIAL="ignored")
     else:
         config = ANSWER + ", api_key_env: TEST_KEY}}"
         env.update(TEST_KEY="SYNTHETIC_CREDENTIAL", MNV_MODELS__ANSWER__SYNTHETIC_CREDENTIAL="ignored")

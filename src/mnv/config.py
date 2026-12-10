@@ -3,7 +3,7 @@
 import math
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -203,28 +203,36 @@ def credential_values(names: frozenset[str], environ: Mapping[str, str]) -> set[
     return {environ[name] for name in names if environ.get(name)}
 
 
-def redact_diagnostic_name(name: str, secrets: set[str]) -> str:
+def redact_diagnostic_name(name: str, secrets: Collection[str]) -> str:
     return "<redacted>" if any(secret in name for secret in secrets) else name
 
 
-def _key_path(parent: str, key: Any) -> str:
+def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
     name = key
     if isinstance(key, _YamlScalarKey):
         name = key.spelling
-        if type(key.value) is int:
-            try:
-                str(key.value)
-            except ValueError:
-                name = "<oversized numeric key>"
+        try:
+            value = (
+                key.value.decode("utf-8", errors="surrogateescape")
+                if isinstance(key.value, bytes)
+                else str(key.value)
+            )
+        except ValueError:
+            name = "<oversized numeric key>"
+        else:
+            # A spelling such as hexadecimal or base64 may encode a credential.
+            if any(secret in value for secret in secrets):
+                return "<redacted>"
     if not isinstance(name, str) or not name.isprintable():
         name = "<invalid key>"
-    return f"{parent}.{name}" if parent else name
+    path = f"{parent}.{name}" if parent else name
+    return redact_diagnostic_name(path, secrets)
 
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name != "models":
-            key = redact_diagnostic_name(_key_path("", name), secrets)
+            key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
     if "models" not in document:
         return {"embed": {"type": ROLE_DEFAULTS["embed"]}}
@@ -233,9 +241,10 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
         raise ConfigError("models must be a mapping")
 
     for role, declaration in models.items():
-        path = _key_path("models", role)
         if role not in ROLE_DEFAULTS:
-            raise ConfigError(f"unknown key {redact_diagnostic_name(path, secrets)}")
+            key = _key_path("models", role, secrets)
+            raise ConfigError(f"unknown key {key}")
+        path = f"models.{role}"
         if not isinstance(declaration, dict):
             continue
         provider = declaration.get("type")
@@ -244,7 +253,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
         )
         for name in declaration:
             if name != "type" and name not in fields:
-                key = redact_diagnostic_name(_key_path(path, name), secrets)
+                key = _key_path(path, name, secrets)
                 raise ConfigError(f"unknown key {key}")
     return models.copy()
 
@@ -290,9 +299,13 @@ def _apply_overrides(
             or name in credentials
         ):
             continue
-        parts = name[4:].lower().split("__")
-        path = ".".join(_key_path("", part) for part in parts)
-        path = redact_diagnostic_name(path, normalized_secrets)
+        normalized_name = name.lower()
+        parts = normalized_name[4:].split("__")
+        if any(secret in normalized_name for secret in normalized_secrets):
+            path = "<redacted>"
+        else:
+            path = ".".join(_key_path("", part) for part in parts)
+            path = redact_diagnostic_name(path, normalized_secrets)
         if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
             raise ConfigError(f"unknown key {path}")
 
@@ -340,7 +353,7 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
         if name == "type":
             continue
         if name not in fields:
-            key = redact_diagnostic_name(_key_path(path, name), secrets)
+            key = _key_path(path, name, secrets)
             raise ConfigError(f"unknown key {key}")
         if not fields[name].accepts(value):
             raise ConfigError(f"{path}.{name} has an invalid value")
