@@ -1,4 +1,4 @@
-"""Negotiate structured output for an OpenAI-compatible chat role."""
+"""Negotiate and validate structured replies for chat roles."""
 
 import json
 import sys
@@ -31,6 +31,12 @@ def _with_instruction(
     return result
 
 
+def with_schema_instruction(
+    messages: Sequence[Mapping[str, str]], serialized_schema: str,
+) -> list[Mapping[str, str]]:
+    return _with_instruction(messages, f"Reply with JSON matching this schema:\n{serialized_schema}")
+
+
 def _request(
     client: OpenAIProvider, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
 ) -> str:
@@ -50,9 +56,8 @@ def _request(
                     "json_schema": {"name": "response", "schema": dict(schema)},
                 })
             else:
-                instruction = f"Reply with JSON matching this schema:\n{json.dumps(dict(schema))}"
                 content = client.chat(
-                    _with_instruction(messages, instruction),
+                    with_schema_instruction(messages, json.dumps(dict(schema))),
                     response_format={"type": "json_object"} if mode == "json_object" else None,
                 )
         except ProviderError as error:
@@ -111,8 +116,9 @@ def _validate(
     return result, None
 
 
-def chat_json(
-    client: OpenAIProvider,
+def validated_json_reply(
+    request: Callable[[Sequence[Mapping[str, str]], Mapping[str, Any]], str],
+    error: Callable[[str], ProviderError],
     messages: Sequence[Mapping[str, str]],
     schema: Mapping[str, Any],
     *,
@@ -131,21 +137,21 @@ def chat_json(
     except (SchemaError, RecursionError):
         validation_failed = True
     if validation_failed:
-        raise client.error("chat/completions", "invalid caller JSON Schema")
+        raise error("invalid caller JSON Schema")
     # With no retrieval callback, references must resolve from local schema resources.
     exact_schema = json.loads(json.dumps(schema), parse_float=_exact_number)
     validator = validator_class(exact_schema, registry=Registry())
 
     request_messages = messages
     for attempt in range(2):
-        content = _request(client, request_messages, schema)
+        content = request(request_messages, schema)
         unresolved = False
         try:
             result, detail = _validate(content, validator, check)
         except Unresolvable:
             unresolved = True
         if unresolved:
-            raise client.error("chat/completions", "unresolvable schema reference")
+            raise error("unresolvable schema reference")
         if detail is None:
             return result
         if attempt == 0:
@@ -153,4 +159,19 @@ def chat_json(
                 messages, f"Correct the previous JSON reply ({detail}).",
             )
 
-    raise client.error("chat/completions", f"invalid structured reply after one correction ({detail})")
+    raise error(f"invalid structured reply after one correction ({detail})")
+
+
+def chat_json(
+    client: OpenAIProvider,
+    messages: Sequence[Mapping[str, str]],
+    schema: Mapping[str, Any],
+    *,
+    check: Callable[[Any], bool] | None = None,
+) -> Any:
+    """Return the validated JSON value from an OpenAI-compatible chat role."""
+    return validated_json_reply(
+        lambda outgoing, schema: _request(client, outgoing, schema),
+        lambda detail: client.error("chat/completions", detail),
+        messages, schema, check=check,
+    )

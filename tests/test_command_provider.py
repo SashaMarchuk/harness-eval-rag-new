@@ -1,10 +1,10 @@
-import importlib.util
 import json
 import sys
 
 import yaml
 
 from mnv.config import load_config
+from mnv.role_chat import chat_role_json
 
 MESSAGES = [
     {"role": "system", "content": "Summarize the discussion."},
@@ -44,9 +44,6 @@ print('unrelated output')
         "type": "command",
         "argv": [sys.executable, str(script), str(capture), "{schema_file}", "{out_file}"],
     })
-
-    assert importlib.util.find_spec("mnv.role_chat") is not None, "configured chat API is missing"
-    from mnv.role_chat import chat_role_json
 
     assert chat_role_json(config, "summarize", MESSAGES, SCHEMA) == {"summary": "Release approved."}
     prompt = capture.read_text(encoding="utf-8")
