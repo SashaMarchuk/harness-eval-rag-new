@@ -444,3 +444,25 @@ def test_config_check_redacts_oversized_numeric_credential(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+
+
+def test_config_check_resolves_chained_credential_claims(tmp_path):
+    answer = "MNV_MODELS__ANSWER__API_KEY_ENV"
+    judge = "MNV_MODELS__JUDGE__API_KEY_ENV"
+    classify = "MNV_MODELS__CLASSIFY__API_KEY_ENV"
+    model = "type: openai, model: sample, base_url: local"
+    (tmp_path / "mnv.yaml").write_text(
+        f"models: {{answer: {{{model}}}, judge: {{{model}, api_key_env: {answer}}}, "
+        f"classify: {{{model}, api_key_env: {answer}}}}}",
+        encoding="utf-8",
+    )
+    secret = "synthetic credential with spaces"
+
+    result = _check(tmp_path, env={answer: judge, judge: classify, classify: secret})
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "answer: openai" in result.stdout.splitlines()
+    assert f"judge: openai (env: {classify})" in result.stdout.splitlines()
+    assert f"classify: openai (env: {answer})" in result.stdout.splitlines()
+    assert secret not in result.stdout

@@ -5,6 +5,7 @@ import os
 import re
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -298,9 +299,9 @@ def _reference_scalar(raw: str) -> str | None:
     return None
 
 
-def _effective_credentials(
-    models: dict, overrides: list[str], environ: Mapping[str, str], file_names: frozenset[str]
-) -> frozenset[str]:
+def _resolve_credentials(
+    models: dict, overrides: list[str], environ: Mapping[str, str]
+) -> tuple[frozenset[str], frozenset[str]]:
     metadata = {}
     for name in overrides:
         parts = name[4:].lower().split("__")
@@ -311,27 +312,63 @@ def _effective_credentials(
         if key in (None, "type") or (key.endswith("_env") and key in _role_fields(role)):
             metadata[name] = (role, key)
 
-    # Replay the credential-bearing metadata together. A reference can claim
-    # another candidate, or supersede a file reference and release its old name.
-    names = file_names
-    seen = set()
-    candidates = {}
-    while names not in seen:
-        seen.add(names)
+    file_names = _declared_credentials(models)
+    metadata_names = frozenset(metadata)
+    candidates: dict[str, str | None] = {}
+
+    def candidate(name: str) -> str | None:
+        if name not in candidates:
+            candidates[name] = _reference_scalar(environ[name])
+        return candidates[name]
+
+    def replay(reserved: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
         preview = models.copy()
+        diagnostic_names = set(file_names)
         for name, (role, key) in metadata.items():
-            if name in names:
+            if name in reserved:
                 continue
-            if name not in candidates:
-                candidates[name] = _reference_scalar(environ[name])
-            value = candidates[name]
+            value = candidate(name)
             if value is not None:
                 _set_override(preview, role, key, value)
+                if key is not None and key.endswith("_env") and _ENV_NAME.fullmatch(value):
+                    diagnostic_names.add(value)
         effective = _declared_credentials(preview)
-        if effective == names:
-            return effective
-        names = effective
-    raise ConfigError("ambiguous credential references in environment overrides")
+        return effective, effective | diagnostic_names
+
+    # Only reserved names which could change metadata affect the next replay.
+    reserved = file_names & metadata_names
+    seen = set()
+    while reserved not in seen:
+        seen.add(reserved)
+        effective, diagnostic_names = replay(reserved)
+        if effective & metadata_names == reserved:
+            return effective, diagnostic_names
+        reserved = effective & metadata_names
+
+    # A replay can oscillate outside a valid solution. Check the possible
+    # ownership sets, bounded by the number of credential fields in the schema.
+    possible = file_names | {
+        candidate(name)
+        for name, (_, key) in metadata.items()
+        if key is not None and key.endswith("_env")
+    }
+    claimable = sorted(possible & metadata_names)
+    slots = sum(
+        key.endswith("_env") for role in ROLE_DEFAULTS for key in _role_fields(role)
+    )
+    resolved = None
+    for size in range(min(slots, len(claimable)) + 1):
+        for claims in combinations(claimable, size):
+            reserved = frozenset(claims)
+            effective, diagnostic_names = replay(reserved)
+            if effective & metadata_names != reserved:
+                continue
+            if resolved is not None:
+                raise ConfigError("ambiguous credential references in environment overrides")
+            resolved = effective, diagnostic_names
+    if resolved is None:
+        raise ConfigError("ambiguous credential references in environment overrides")
+    return resolved
 
 
 def _apply_overrides(
@@ -415,10 +452,9 @@ def load_config(
         name for name in sorted(environ)
         if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
     ]
-    file_names = _declared_credentials(file_models)
-    credentials = _effective_credentials(file_models, overrides, environ, file_names)
-    # Superseded file references still protect diagnostics and the legacy embedder selector.
-    diagnostic_names = credentials | file_names
+    # Superseded references protect diagnostics and the legacy embedder selector,
+    # while only effective references reserve names in the scalar override namespace.
+    credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
     secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
     _apply_overrides(models, overrides, environ, credentials, secrets)

@@ -436,3 +436,21 @@ def test_ingest_defaults_to_pinned_snapshot_at_loader(tmp_path, monkeypatch, cap
     assert captured.out == ""
     assert captured.err.splitlines() == ["mnv: error: Could not load minishlab/potion-base-8M"]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_ingest_keeps_superseded_environment_credential_opaque(tmp_path, monkeypatch):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {type: openai, model: sample, base_url: local}}",
+        encoding="utf-8",
+    )
+    secret = "synthetic-opaque-embedder"
+    monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "MNV_EMBEDDER")
+    monkeypatch.setenv("MNV_models__answer", "off")
+    monkeypatch.setenv("MNV_EMBEDDER", secret)
+
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW))
+
+    if secret in result.stdout or secret in result.stderr:
+        pytest.fail("the CLI disclosed the synthetic credential", pytrace=False)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
