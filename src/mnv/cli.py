@@ -194,7 +194,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
-        return _run_eval(args, secrets)
+        return _run_eval(args, config, secrets)
     if args.command == "mcp":
         return _run_mcp(args)
     if args.command == "serve":
@@ -301,10 +301,10 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
     return 0
 
 
-def _run_eval(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
-    rates = evaluate(args.file, args.store)
+    rates = evaluate(args.file, args.store, role=config.models["embed"])
 
     _print_output(
         secrets,

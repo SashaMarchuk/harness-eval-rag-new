@@ -231,7 +231,7 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
     }
 
     backend = Mock()
-    backend.embed.side_effect = lambda texts: texts
+    backend.embed_query.side_effect = lambda question: question
     loader = Mock(return_value=backend)
 
     def search(conn, question, layer, limit):
@@ -246,7 +246,7 @@ def test_layer_cutoffs_stored_parent_and_partial_store(tmp_path, monkeypatch):
     monkeypatch.setattr(retrieval_eval, "rank_vector", search)
     assert retrieval_eval.evaluate(questions, tmp_path) == (2 / 4, 1 / 4, 3 / 4)
     loader.assert_called_once_with("hash", quiet=True)
-    assert [call.args[0] for call in backend.embed.call_args_list] == [[q] for q in rankings]
+    assert [call.args[0] for call in backend.embed_query.call_args_list] == list(rankings)
 
 
 @pytest.mark.parametrize(

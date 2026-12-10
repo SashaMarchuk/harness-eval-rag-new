@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from mnv.semantic import SemanticHit, rank_vector, store_embedder
+from mnv.config import RoleConfig
+from mnv.semantic import SemanticHit, open_store_embedder, rank_vector
 from mnv.store import STORE_FILE, StoreError, open_store_reader
 
 
@@ -51,7 +52,7 @@ def _has_hit(hits: list[SemanticHit], expected: str | None) -> bool:
     return any(hit.item_id == expected for hit in hits)
 
 
-def evaluate(path: Path, store_dir: Path) -> EvalRates:
+def evaluate(path: Path, store_dir: Path, *, role: RoleConfig | None = None) -> EvalRates:
     questions = _load_questions(path)
     database = store_dir / STORE_FILE
     if not database.exists():
@@ -59,13 +60,15 @@ def evaluate(path: Path, store_dir: Path) -> EvalRates:
     with open_store_reader(store_dir, guarded=False) as conn:
         parents = dict(conn.execute("SELECT utterance_id, segment_id FROM utterances").fetchall())
 
-        backend = store_embedder(conn, quiet=True)
         utterance_hits = segment_hits = meeting_hits = 0
-        for question, meeting_id, utterance_id in questions:
-            vector = backend.embed([question])[0]
-            utterance_hits += _has_hit(rank_vector(conn, vector, "utterance", 5), utterance_id)
-            segment_hits += _has_hit(rank_vector(conn, vector, "segment", 3), parents.get(utterance_id))
-            meeting_hits += _has_hit(rank_vector(conn, vector, "meeting", 1), meeting_id)
+        with open_store_embedder(conn, quiet=True, role=role) as backend:
+            for question, meeting_id, utterance_id in questions:
+                vector = backend.embed_query(question)
+                utterance_hits += _has_hit(rank_vector(conn, vector, "utterance", 5), utterance_id)
+                segment_hits += _has_hit(
+                    rank_vector(conn, vector, "segment", 3), parents.get(utterance_id)
+                )
+                meeting_hits += _has_hit(rank_vector(conn, vector, "meeting", 1), meeting_id)
 
     total = len(questions)
     return EvalRates(utterance_hits / total, segment_hits / total, meeting_hits / total)
