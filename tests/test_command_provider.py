@@ -258,7 +258,7 @@ def test_command_launch_failure_bypasses_correction(tmp_path, monkeypatch):
         calls.append(argv)
         raise FileNotFoundError("private executable name")
 
-    monkeypatch.setattr("mnv.command_provider.subprocess.run", fail)
+    monkeypatch.setattr("mnv.command_provider.subprocess.Popen", fail)
     config = _load_models(tmp_path, answer={"type": "command", "argv": ["private executable name"]})
     with pytest.raises(ProviderError, match="answer command:") as failure:
         chat_role_json(config, "answer", MESSAGES, SCHEMA)
@@ -473,17 +473,17 @@ def test_command_concurrency_across_callers(tmp_path, monkeypatch, blocked_comma
     callers = [configure(**options) for _ in range(limit + 1)]
     barrier = Barrier(len(callers) + 1, timeout=5)
     observed_timeouts = []
-    run = subprocess.run
+    communicate = subprocess.Popen.communicate
 
-    def record_timeout(argv, **kwargs):
+    def record_timeout(process, prompt, **kwargs):
         observed_timeouts.append(kwargs["timeout"])
-        return run(argv, **kwargs)
+        return communicate(process, prompt, **kwargs)
 
     def request(config, caller):
         barrier.wait()
         return call(config, f"caller-{caller}")
 
-    monkeypatch.setattr("mnv.command_provider.subprocess.run", record_timeout)
+    monkeypatch.setattr(subprocess.Popen, "communicate", record_timeout)
     with ThreadPoolExecutor(max_workers=len(callers)) as executor:
         futures = [executor.submit(request, config, i) for i, config in enumerate(callers)]
         try:
@@ -539,3 +539,54 @@ def test_http_transport_failure_bypasses_correction(tmp_path, openai_transport):
     with pytest.raises(ProviderError, match="answer.*HTTP 401"):
         chat_role_json(config, "answer", MESSAGES, SCHEMA, transport=fake.transport)
     assert len(fake.requests) == 1
+
+
+def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network):
+    script = tmp_path / "launcher.py"
+    script.write_text(
+        """
+import json
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+if len(sys.argv) == 3:
+    # The lock is held for the child's lifetime and released by the OS on exit.
+    db = sqlite3.connect(directory / 'work.db')
+    db.execute('BEGIN EXCLUSIVE')
+    (directory / 'child.started').touch()
+    deadline = time.monotonic() + 10
+    while not (directory / 'stop').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+elif 'first request' in sys.stdin.read():
+    subprocess.run([sys.executable, __file__, str(directory), 'child'], check=True)
+else:
+    db = sqlite3.connect(directory / 'work.db', timeout=0)
+    try:
+        db.execute('BEGIN EXCLUSIVE')
+        summary = 'slot free'
+    except sqlite3.OperationalError:
+        summary = 'child still working'
+    print(json.dumps({'summary': summary}))
+""",
+        encoding="utf-8",
+    )
+    options = {"type": "command", "argv": [sys.executable, str(script), str(tmp_path)],
+               "max_concurrency": 1}
+    holder = _load_models(tmp_path, answer={**options, "timeout_s": 2})
+    waiter = _load_models(tmp_path, answer={**options, "timeout_s": 8})
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(chat_role_json, holder, "answer",
+                                [{"role": "user", "content": "first request"}], SCHEMA)
+        try:
+            assert _await_started(tmp_path, 1, timeout=5)
+            queued = executor.submit(chat_role_json, waiter, "answer", MESSAGES, SCHEMA)
+            assert not wait([queued], timeout=0.1).done
+            with pytest.raises(ProviderError, match="^answer command: timed out$"):
+                first.result(timeout=5)
+            assert queued.result(timeout=5) == {"summary": "slot free"}
+        finally:
+            (tmp_path / "stop").touch()

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -64,6 +65,33 @@ class CommandProvider:
             detail += "\n" + "\n".join(redact_diagnostic(line, sensitive_lines) for line in tail)
         return detail
 
+    def _run(self, argv: list[str], prompt: bytes) -> subprocess.CompletedProcess[bytes]:
+        with subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            start_new_session=os.name == "posix",
+        ) as process:
+            try:
+                stdout, stderr = process.communicate(prompt, timeout=self._timeout)
+            except subprocess.TimeoutExpired:
+                # Keep the slot until the launcher's work has been terminated.
+                if os.name == "posix":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                else:
+                    taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
+                    subprocess.run(
+                        [taskkill, "/F", "/T", "/PID", str(process.pid)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                    )
+                    process.kill()
+                raise
+            except BaseException:
+                process.kill()
+                raise
+            return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
     def request(
         self, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
     ) -> bytes:
@@ -90,10 +118,7 @@ class CommandProvider:
                 if not self._slots.acquire(timeout=self._timeout):
                     raise self.error("timed out waiting for a command slot")
                 try:
-                    completed = subprocess.run(
-                        argv, input=prompt.encode("utf-8"), capture_output=True,
-                        timeout=self._timeout, shell=False, check=False,
-                    )
+                    completed = self._run(argv, prompt.encode("utf-8"))
                 finally:
                     self._slots.release()
                 if completed.returncode:
