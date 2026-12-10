@@ -156,3 +156,15 @@ def test_local_ollama_readme_example(tmp_path, openai_transport, monkeypatch):
         base_url="http://127.0.0.1:11434/v1", chat_model="qwen2.5:3b", embed_model="bge-m3",
         authorization=None, format_type=None,
     )
+
+
+def test_hosted_openai_readme_example(tmp_path, openai_transport, monkeypatch):
+    environ = {"OPENAI_API_KEY": "synthetic-readme-credential"}
+    monkeypatch.setenv("OPENAI_API_KEY", environ["OPENAI_API_KEY"])
+    config = _load_readme_example("Hosted OpenAI", tmp_path, environ)
+    _exercise_provider_example(
+        config, openai_transport, monkeypatch,
+        base_url="https://api.openai.com/v1",
+        chat_model="gpt-5.4-mini", embed_model="text-embedding-3-small",
+        authorization=f"Bearer {environ['OPENAI_API_KEY']}", format_type="json_schema",
+    )
