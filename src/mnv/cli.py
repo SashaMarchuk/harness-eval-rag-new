@@ -42,7 +42,7 @@ def _parse_limit(raw: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="mnv", description="Local search over meeting transcripts"
+        prog="mnv", description="Local search over meeting transcripts", exit_on_error=False
     )
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -51,7 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     config_commands.add_parser("check", help="check the configuration")
     index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
     index_parser.add_argument("folder", type=Path)
-    ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
+    ingest_parser = subparsers.add_parser(
+        "ingest", help="save transcript layers in DuckDB", exit_on_error=False
+    )
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     ingest_parser.add_argument("--embedder", metavar="{" + ",".join(_INGEST_EMBEDDERS) + "}")
@@ -83,7 +85,22 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
-    args, extra = parser.parse_known_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    args = argparse.Namespace()
+    try:
+        args, extra = parser.parse_known_args(arguments, namespace=args)
+    except argparse.ArgumentError as exc:
+        if getattr(args, "command", None) != "ingest":
+            parser.error(str(exc))
+        try:
+            config = load_config(args.config)
+        except ConfigError:
+            ingest_parser.error("invalid arguments")
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
+        raw_credential = any(contains_credential(arg, secrets) for arg in arguments)
+        message = "<redacted>" if raw_credential else _ingest_diagnostic(str(exc), secrets)
+        ingest_parser.error(message)
+
     unexpected = f"unrecognized arguments: {' '.join(extra)}" if extra else ""
     if unexpected and args.command != "ingest":
         parser.error(unexpected)

@@ -513,3 +513,21 @@ def test_ingest_redacts_credential_in_unrecognized_argument(tmp_path):
     assert result.stdout == ""
     assert result.stderr.splitlines()[-1] == "mnv: error: <redacted>"
     assert secret not in result.stderr
+
+
+def test_ingest_redacts_credential_in_parser_error_with_selected_config(tmp_path):
+    secret = "synthetic\nhelp-credential"
+    (tmp_path / "selected.yaml").write_text(
+        "models: {embed: {type: hash}, answer: {api_key_env: TEST_KEY}}",
+        encoding="utf-8",
+    )
+
+    result = run_mnv(
+        tmp_path, "--config", "selected.yaml", "ingest", str(PRODUCT_REVIEW),
+        f"--help={secret}", env={"TEST_KEY": secret}
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr.splitlines()[-1] == "mnv ingest: error: <redacted>"
+    assert "help-credential" not in result.stderr
