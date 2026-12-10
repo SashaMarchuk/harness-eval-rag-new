@@ -25,9 +25,8 @@ def _check(
     )
 
 
-def test_config_check_defaults(tmp_path, monkeypatch):
-    monkeypatch.delenv("MNV_CONFIG", raising=False)
-    result = _check(tmp_path)
+def test_config_check_defaults(tmp_path, monkeypatch, capsys):
+    result = _check(tmp_path, env={})
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
@@ -38,6 +37,29 @@ def test_config_check_defaults(tmp_path, monkeypatch):
         "judge: off",
         "classify: off",
     ]
+
+    monkeypatch.chdir(tmp_path)
+    with (
+        patch.dict("os.environ", {}, clear=True),
+        patch("subprocess.Popen", side_effect=AssertionError("unexpected command")),
+    ):
+        assert main(["config", "check"]) == 0
+    assert capsys.readouterr() == (result.stdout, result.stderr)
+
+
+@pytest.mark.parametrize("declaration", [
+    "{type: command}",
+    '{type: command, argv: ["unused"], output_field: structured_output}',
+])
+def test_config_check_rejects_command_embedder(tmp_path, declaration):
+    (tmp_path / "mnv.yaml").write_text(
+        f"models: {{embed: {declaration}}}", encoding="utf-8",
+    )
+    result = _check(tmp_path, env={})
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: models.embed does not accept command"]
 
 
 def test_config_check_explicit_hash(tmp_path):

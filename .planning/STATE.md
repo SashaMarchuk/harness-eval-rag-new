@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 33
-current_phase_name: OpenAI-compatible provider
-status: Phase 33 verified, ready for pull request
-stopped_at: Completed phase 33 review, verification and UI check
-last_updated: "2026-12-10T18:38:02Z"
-last_activity: 2026-12-10
-last_activity_desc: Prepared ticket 74 for pull request
-state_head: 449fc2ad5f9ff91efd1e3e62c691a88c91f5ecd8
+current_phase: 34
+current_phase_name: Command provider, classify and judge
+status: Phase 34 verified, ready for pull request
+stopped_at: Completed phase 34 review, verification and UI check
+last_updated: "2026-12-10T20:07:30Z"
+last_activity: 2026-12-11
+last_activity_desc: Prepared ticket 75 for pull request
+state_head: bef993e8ae0cf99e3b93c7160179e8bd61dbfcb5
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 17
-  completed_plans: 17
+  total_plans: 21
+  completed_plans: 21
   percent: 20
 ---
 
@@ -22,14 +22,14 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 33 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 34 of v6.0.
 
 ## Current Position
 
-Phase: 33 (OpenAI-compatible provider) — VERIFIED
-Plan: 33-07 (7 of 7 complete)
-Status: Phase 33 verified, ready for pull request
-Last activity: 2026-12-10 — Prepared ticket #74 for pull request.
+Phase: 34 (Command provider, classify and judge) — VERIFIED
+Plan: 34-03 (4 of 4 complete)
+Status: Phase 34 verified, ready for pull request
+Last activity: 2026-12-11 — Prepared ticket #75 for pull request.
 
 ## Accumulated Context
 
@@ -156,11 +156,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T18:38:02Z
-Stopped at: Completed phase 33 review, verification and UI check
-Resume file: .planning/phases/33-openai-compatible-provider/33-VERIFICATION.md
+Last session: 2026-12-10T20:07:30Z
+Stopped at: Completed phase 34 review, verification and UI check
+Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VERIFICATION.md
 
 ## Operator Next Steps
+
+- Ticket #75 is ready for engine validation and PR creation. The phase 34 verification report covers all ten provider scenarios and the UTF-8 repair in `4904297`. Offline tests exercised one correction and next-item recovery for both stdout and output files.
 
 - Ticket #74 is ready for independent validation and PR creation by the engine. Verification at `bf29fec` confirmed that concurrent MCP searches shared one embed slot across four requests, including both dimension probes. The default suite passed 988 tests, the cached-model suite passed four, and Ruff passed.
 

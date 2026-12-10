@@ -112,6 +112,7 @@ _COMMAND_FIELDS = {
     "max_concurrency": Field(_positive_int, default=1),
     "output_field": Field(_nonempty),
 }
+_EMBED_COMMAND_ERROR = "models.embed does not accept command"
 
 
 def provider_fields(role: str, provider: str) -> dict[str, Field]:
@@ -296,6 +297,8 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
         )
         for name in declaration:
             if name != "type" and name not in fields:
+                if role == "embed" and provider == "command" and name in _COMMAND_FIELDS:
+                    raise ConfigError(_EMBED_COMMAND_ERROR)
                 key = _key_path(path, name, secrets)
                 raise ConfigError(f"unknown key {key}")
     return models.copy()
@@ -454,7 +457,7 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
     provider = declaration.get("type")
     if "type" in declaration and provider not in _providers(role):
         if role == "embed" and provider == "command":
-            raise ConfigError("models.embed does not accept command")
+            raise ConfigError(_EMBED_COMMAND_ERROR)
         raise ConfigError(f"{path}.type has an invalid provider")
 
     fields = _role_fields(role) if provider is None else provider_fields(role, provider)

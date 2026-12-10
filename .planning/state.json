@@ -6,7 +6,7 @@
   "next": {
     "command": "$gsd-progress",
     "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "reason": "Ticket 75 including the UTF-8 repair is verified and ready for engine validation and PR creation"
   },
-  "updated_at": "2026-12-10T14:53:56.518Z"
+  "updated_at": "2026-12-10T20:07:30Z"
 }

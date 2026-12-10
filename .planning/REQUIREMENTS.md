@@ -6,9 +6,9 @@
 - [ ] **CFG-004**: OpenAI-compatible provider — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [ ] **CFG-005**: OpenAI-compatible embeddings — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [ ] **CFG-006**: JSON replies — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-007**: Command provider — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-008**: Classify contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-009**: Judge contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- [x] **CFG-007**: Command provider — openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- [x] **CFG-008**: Classify contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- [x] **CFG-009**: Judge contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [ ] **EMB-001**: Embedders — openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
 - [ ] **ING-001**: Read plain-text transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - [ ] **ING-002**: Read WebVTT transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
