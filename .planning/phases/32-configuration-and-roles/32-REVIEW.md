@@ -1,14 +1,13 @@
 ---
 phase: 32-configuration-and-roles
-reviewed: 2026-12-10T13:22:18Z
+reviewed: 2026-12-10T13:39:35Z
 depth: standard
-files_reviewed: 5
+files_reviewed: 4
 files_reviewed_list:
   - src/mnv/cli.py
   - src/mnv/config.py
   - tests/test_cli_config.py
   - tests/test_cli_ingest.py
-  - tests/test_config.py
 findings:
   critical: 0
   warning: 0
@@ -16,7 +15,7 @@ findings:
   total: 0
   necessity: 0
 status: clean
-reviewed_commit: 4ea63f9b0c8bfe6232bc1d475a46bc5331b17258
+reviewed_commit: b5e5c2391196a5bf9d33a2dd9f5334d222a04168
 ---
 
 ## Narrative Findings (AI reviewer)
@@ -40,3 +39,9 @@ The initial review of `e030c5e` found credential masking gaps for hexadecimal ke
 Reviewed exact source commit `4ea63f9b0c8bfe6232bc1d475a46bc5331b17258` in a separate GSD reviewer session. Scope was the five correction files in `f4c1adf..4ea63f9`.
 
 Review of `817ca7a` reproduced two issues. A chain with one valid credential resolution could oscillate, and a superseded environment reference could expose a credential through the legacy ingest selector. Commit `4ea63f9` fixes both. The reviewer confirmed resolution in either environment order and a generic error for a genuinely ambiguous cycle. All 15 selected offline regressions passed. No open blockers or warnings remain in the reviewed scope.
+
+### Independent re-review after plan 32-08
+
+Reviewed exact source commit `b5e5c2391196a5bf9d33a2dd9f5334d222a04168` in a separate GSD reviewer session. Scope was the four correction files in `997ec48..b5e5c23`.
+
+Review of `8e47cce` reproduced an early ingest argument error that could echo a configured credential. Commit `b5e5c23` closes the bypass. The reviewer reran 13 selected offline cases and directly checked ordinary help, ordinary usage diagnostics, and rejection of credential-bearing options. No open blockers or warnings remain in the reviewed scope.
