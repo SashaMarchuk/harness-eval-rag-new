@@ -266,9 +266,13 @@ def test_command_launch_failure_bypasses_correction(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_command_failure_reports_safe_stderr_tail(tmp_path, monkeypatch, caplog, offline_network):
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+def test_command_failure_reports_safe_stderr_tail(
+    tmp_path, monkeypatch, caplog, offline_network, line_ending,
+):
     credential_parts = ("synthetic-key-head", "synthetic-key-tail")
     monkeypatch.setenv("TEST_ANSWER_KEY", "\n".join(credential_parts))
+    monkeypatch.setenv("TEST_STDERR_LINE_ENDING", line_ending)
     script = tmp_path / "command.py"
     script.write_text(
         """
@@ -283,7 +287,8 @@ else:
     marker.touch()
     print('private stdout')
     print('old stderr', file=sys.stderr)
-    print(os.environ['TEST_ANSWER_KEY'], file=sys.stderr)
+    print(os.environ['TEST_STDERR_LINE_ENDING'].join(os.environ['TEST_ANSWER_KEY'].splitlines()),
+          file=sys.stderr)
     for i in range(18):
         print(f'diagnostic {i}', file=sys.stderr)
     print('boom', file=sys.stderr)

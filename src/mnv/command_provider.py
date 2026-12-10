@@ -16,7 +16,6 @@ from mnv.config import (
     credential_values,
     provider_fields,
     redact_diagnostic,
-    redaction_marker,
 )
 from mnv.provider_json import with_schema_instruction
 from mnv.providers import ProviderError
@@ -58,18 +57,11 @@ class CommandProvider:
         detail = f"exited with code {completed.returncode}"
         secrets = credential_values(self._credential_names, os.environ)
         stderr = completed.stderr.decode("utf-8", errors="replace")
-        # Mask raw multiline values before splitting stderr into diagnostic lines.
-        marker = redaction_marker(secrets)
-        for secret in sorted(secrets, key=len, reverse=True):
-            if secret.splitlines() != [secret]:
-                masked = "".join(
-                    marker + part[len(part.splitlines()[0]):]
-                    for part in secret.splitlines(keepends=True)
-                )
-                stderr = stderr.replace(secret, masked)
-        lines = [redact_diagnostic(line, secrets) for line in stderr.splitlines()]
-        if lines:
-            detail += "\n" + "\n".join(lines[-20:])
+        # Children can normalize line endings or emit only part of a multiline value.
+        sensitive_lines = secrets | {line for value in secrets for line in value.splitlines() if line}
+        tail = stderr.splitlines()[-20:]
+        if tail:
+            detail += "\n" + "\n".join(redact_diagnostic(line, sensitive_lines) for line in tail)
         return detail
 
     def request(
