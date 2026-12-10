@@ -4,9 +4,9 @@
   "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-discuss-phase 32",
-    "label": "Discuss Phase 32",
-    "reason": "Milestone v6.0 is ready to plan"
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 5 · 0% · executing"
   },
-  "updated_at": "2026-12-10T11:31:26.732Z"
+  "updated_at": "2026-12-10T11:52:38.834Z"
 }
