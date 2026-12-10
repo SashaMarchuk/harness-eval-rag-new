@@ -106,10 +106,13 @@ def stop_command(process: subprocess.Popen, timeout: float) -> bool:
         process.wait(timeout=max(0, deadline - time.monotonic()))
         if confirmed:
             while time.monotonic() < deadline:
-                if not any(_still_working(child) for child in descendants) and not _unaccounted_work(
-                    started, deadline,
-                ):
-                    return True
+                try:
+                    live_child = any(_still_working(child) for child in descendants)
+                    if not live_child and not _unaccounted_work(started, deadline):
+                        return True
+                except (psutil.Error, OSError):
+                    # A process can disappear or become inaccessible during a census.
+                    pass
                 time.sleep(0.02)
     except (psutil.Error, OSError, subprocess.TimeoutExpired):
         pass

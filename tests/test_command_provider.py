@@ -599,7 +599,7 @@ else:
 
 
 @pytest.mark.parametrize("failure", [
-    "missing_root", "missing_tool", "tool_timeout", "nonzero", "unconfirmed", "live_child", "launcher_wait", "confirmed",
+    "missing_root", "missing_tool", "tool_timeout", "nonzero", "unconfirmed", "live_child", "launcher_wait", "transient", "confirmed",
 ])
 def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failure):
     from types import SimpleNamespace
@@ -626,7 +626,10 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
     child.is_running.return_value = failure == "live_child"
     root.children.return_value = [child]
     monkeypatch.setattr(command_cleanup.psutil, "Process", Mock(return_value=root))
-    monkeypatch.setattr(command_cleanup, "_unaccounted_work", lambda *_: failure == "unconfirmed")
+    inspect = Mock(return_value=failure == "unconfirmed")
+    if failure == "transient":
+        inspect.side_effect = [command_cleanup.psutil.NoSuchProcess(321), False]
+    monkeypatch.setattr(command_cleanup, "_unaccounted_work", inspect)
     launch = Mock(return_value=process)
     monkeypatch.setattr(subprocess, "Popen", launch)
     monkeypatch.setattr(subprocess, "run", run)
@@ -643,7 +646,7 @@ def test_windows_timeout_requires_confirmed_cleanup(tmp_path, monkeypatch, failu
         run.assert_called_once()
         assert run.call_args.kwargs["timeout"] == 1
 
-    if failure == "confirmed":
+    if failure in {"confirmed", "transient"}:
         process.communicate.side_effect = None
         process.communicate.return_value = (b"done", b"")
         process.returncode = 0
