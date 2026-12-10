@@ -50,6 +50,7 @@ class OpenAIEmbedder:
         limit = self._max_input_chars
         for start in range(0, len(indices), self._batch_size):
             batch = indices[start:start + self._batch_size]
+            submitted = []
             inputs = []
             cuts = 0
             for index in batch:
@@ -61,10 +62,13 @@ class OpenAIEmbedder:
                             end -= 1
                     text = text[:end].rstrip()
                     cuts += 1
-                inputs.append(text)
+                if text:
+                    submitted.append(index)
+                    inputs.append(text)
             with self._cut_lock:
                 self._cut_count += cuts
-            rows[batch] = self._request(inputs, self.dimension)
+            if inputs:
+                rows[submitted] = self._request(inputs, self.dimension)
         return rows
 
     def _request(self, texts: list[str], dimension: int | None) -> np.ndarray:

@@ -174,11 +174,15 @@ def test_no_complete_word_fits(openai_transport, monkeypatch):
     _use_transport(monkeypatch, fake)
     backend = get_embedder("openai", role=_role(max_input_chars=4))
     try:
-        np.testing.assert_allclose(backend.embed_query("singlelongword"), [1, 2, 3] / np.sqrt(14))
+        np.testing.assert_array_equal(backend.embed_query("singlelongword"), np.zeros(3))
         assert backend.cut_count == 1
+        mixed = backend.embed(["toolong", "ok", "alsotoolong"])
+        np.testing.assert_array_equal(mixed[[0, 2]], np.zeros((2, 3)))
+        np.testing.assert_allclose(mixed[1], [1, 2, 3] / np.sqrt(14))
+        assert backend.cut_count == 3
     finally:
         backend.close()
-    assert fake.requests[1]["body"]["input"] == [""]
+    assert [entry["body"]["input"] for entry in fake.requests] == [["dimension probe"], ["ok"]]
 
 
 @pytest.mark.parametrize(("vector", "dimensions", "detail"), [
