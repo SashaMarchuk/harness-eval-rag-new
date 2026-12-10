@@ -6,10 +6,10 @@ current_phase: 34
 current_phase_name: Command provider, classify and judge
 status: Phase 34 verified, ready for pull request
 stopped_at: Completed phase 34 review, verification and UI check
-last_updated: "2026-12-10T19:43:47Z"
+last_updated: "2026-12-10T20:07:30Z"
 last_activity: 2026-12-11
 last_activity_desc: Prepared ticket 75 for pull request
-state_head: f68dc1df3cc6d25b90c831e21b9338f93a6d9c47
+state_head: bef993e8ae0cf99e3b93c7160179e8bd61dbfcb5
 progress:
   total_phases: 5
   completed_phases: 1
@@ -156,13 +156,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T19:43:47Z
+Last session: 2026-12-10T20:07:30Z
 Stopped at: Completed phase 34 review, verification and UI check
 Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Ticket #75 is ready for engine validation and PR creation. The phase 34 verification report covers all ten provider scenarios.
+- Ticket #75 is ready for engine validation and PR creation. The phase 34 verification report covers all ten provider scenarios and the UTF-8 repair in `4904297`. Offline tests exercised one correction and next-item recovery for both stdout and output files.
 
 - Ticket #74 is ready for independent validation and PR creation by the engine. Verification at `bf29fec` confirmed that concurrent MCP searches shared one embed slot across four requests, including both dimension probes. The default suite passed 988 tests, the cached-model suite passed four, and Ruff passed.
 
