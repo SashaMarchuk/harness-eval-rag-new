@@ -1,35 +1,35 @@
 ---
 gsd_state_version: "1.0"
-milestone: v5.0
-milestone_name: MCP retrieval
-status: Awaiting next milestone
-stopped_at: Milestone v5.0 completed and archived
-last_updated: "2026-12-09T18:05:53.139Z"
+milestone: v6.0
+milestone_name: Providers and readers
+current_phase: 32
+current_phase_name: Configuration and roles
+status: Ready to plan
+stopped_at: Milestone v6.0 initialized
+last_updated: "2026-12-10T11:31:26.732Z"
 last_activity: 2026-12-10
-last_activity_desc: Milestone v5.0 completed and archived
-state_head: 1fe57a5e8ed5b793fc520fe99b43bc4978063e84
+last_activity_desc: Milestone v6.0 initialized
+state_head: 39897412502c7fa8c757e63a218d423be229b8d3
 progress:
   total_phases: 5
-  completed_phases: 5
-  total_plans: 9
-  completed_plans: 9
-  percent: 100
-current_phase: 31
-current_phase_name: Retrieval eval (ticket 62, EVAL-001)
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is planning the next milestone.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 32 of v6.0.
 
 ## Current Position
 
-Phase: Milestone v5.0 complete
+Phase: 32 (Configuration and roles)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-10 — Milestone v5.0 completed and archived
+Status: Ready to plan
+Last activity: 2026-12-10 — Milestone v6.0 initialized
 
 ## Accumulated Context
 
@@ -155,12 +155,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-**Last session:** 2026-12-10
-**Stopped at:** Milestone v5.0 completed and archived
-**Resume file:** None
+Last session: 2026-12-10T11:31:26.732Z
+Stopped at: Milestone v6.0 initialized
+Resume file: None
 
 ## Operator Next Steps
 
-
-
-- Start the next milestone with $gsd-new-milestone
+- Start the harness after operator approval. Begin with Phase 32 (ticket #73).

@@ -7,3 +7,123 @@
 - ✅ **v3.0 Search result limit** — Phase 20 (shipped 2026-12-06) — [archive](milestones/v3.0-ROADMAP.md)
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 - ✅ **v5.0 MCP retrieval** — Phases 27–31 (shipped 2026-12-10) — [archive](milestones/v5.0-ROADMAP.md)
+
+- 🚧 **v6.0 Providers and readers** — Phases 32–36 (active)
+
+## v6.0 Phases
+
+Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-providers-and-readers/tasks.md).
+
+- [ ] Phase 32: Configuration and roles (ticket #73)
+- [ ] Phase 33: OpenAI-compatible provider (ticket #74)
+- [ ] Phase 34: Command provider, classify and judge (ticket #75)
+- [ ] Phase 35: Readers (ticket #76)
+- [ ] Phase 36: Sources and the manifest (ticket #77)
+
+## Phase Details
+
+### Phase 32: Configuration and roles
+
+**Goal:** Deliver [OpenSpec task group 1](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #73](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/73)).
+**Depends on:** Phase 31
+**Requirements**: CFG-001, CFG-002, CFG-003
+**Success Criteria**:
+  1. Verify the [CFG-001 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-001-configuration-file).
+  2. Verify the [CFG-002 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-002-model-roles).
+  3. Verify the [CFG-003 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-003-secrets).
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>
+
+### Phase 33: OpenAI-compatible provider
+
+**Goal:** Deliver [OpenSpec task group 2](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #74](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/74)).
+**Depends on:** Phase 32
+**Requirements**: CFG-004, CFG-005, CFG-006, EMB-001
+**Success Criteria**:
+  1. Verify the [CFG-004 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-004-openai-compatible-provider).
+  2. Verify the [CFG-005 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-005-openai-compatible-embeddings).
+  3. Verify the [CFG-006 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-006-json-replies).
+  4. Verify the [EMB-001 scenarios](../openspec/changes/add-providers-and-readers/specs/embeddings/spec.md#requirement-emb-001-embedders).
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>
+
+### Phase 34: Command provider, classify and judge
+
+**Goal:** Deliver [OpenSpec task group 3](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #75](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/75)).
+**Depends on:** Phase 33
+**Requirements**: CFG-007, CFG-008, CFG-009
+**Success Criteria**:
+  1. Verify the [CFG-007 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-007-command-provider).
+  2. Verify the [CFG-008 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-008-classify-contract).
+  3. Verify the [CFG-009 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-009-judge-contract).
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>
+
+### Phase 35: Readers
+
+**Goal:** Deliver [OpenSpec task group 4](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #76](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/76)).
+**Depends on:** Phase 34
+**Requirements**: SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002
+**Success Criteria**:
+  1. Verify the [SRC-005 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-005-reader-choice).
+  2. Verify the [SRC-006 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-006-speaker-lines).
+  3. Verify the [SRC-007 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-007-no-lost-text).
+  4. Verify the [SRC-008 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-008-header-title-and-date).
+  5. Verify the [SRC-009 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-009-parse-report).
+  6. Verify the [ING-001 scenarios](../openspec/changes/add-providers-and-readers/specs/ingest/spec.md#requirement-ing-001-read-plain-text-transcripts).
+  7. Verify the [ING-002 scenarios](../openspec/changes/add-providers-and-readers/specs/ingest/spec.md#requirement-ing-002-read-webvtt-transcripts).
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>
+
+### Phase 36: Sources and the manifest
+
+**Goal:** Deliver [OpenSpec task group 5](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #77](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/77)).
+**Depends on:** Phase 35
+**Requirements**: SRC-001, SRC-002, SRC-003, SRC-004
+**Success Criteria**:
+  1. Verify the [SRC-001 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-001-configured-sources).
+  2. Verify the [SRC-002 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-002-accepted-files).
+  3. Verify the [SRC-003 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-003-sync-and-the-manifest).
+  4. Verify the [SRC-004 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-004-upload-and-meeting-ids).
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>

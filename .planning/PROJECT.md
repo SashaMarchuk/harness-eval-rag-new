@@ -21,9 +21,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Next milestone
+## Current Milestone: v6.0 Providers and readers
 
-Awaiting milestone planning.
+Canonical scope: [OpenSpec proposal](../openspec/changes/add-providers-and-readers/proposal.md). See [ROADMAP.md](ROADMAP.md) for the implementation sequence.
 
 ## Context
 
@@ -34,4 +34,4 @@ Awaiting milestone planning.
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-10 after milestone v5.0*
+*Last updated: 2026-12-10 for milestone v6.0*

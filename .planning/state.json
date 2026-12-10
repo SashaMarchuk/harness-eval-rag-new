@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v5.0 — MCP retrieval",
+  "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-new-milestone",
-    "label": "Plan the next milestone",
-    "reason": "Milestone v5.0 is complete and archived"
+    "command": "$gsd-discuss-phase 32",
+    "label": "Discuss Phase 32",
+    "reason": "Milestone v6.0 is ready to plan"
   },
-  "updated_at": "2026-12-09T18:06:31.319Z"
+  "updated_at": "2026-12-10T11:31:26.732Z"
 }
