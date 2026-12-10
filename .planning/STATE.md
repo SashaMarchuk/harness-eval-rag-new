@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 33
-current_phase_name: OpenAI-compatible provider
-status: Phase 33 verified, ready for pull request
-stopped_at: Completed phase 33 review, verification and UI check
-last_updated: "2026-12-10T18:38:02Z"
-last_activity: 2026-12-10
-last_activity_desc: Prepared ticket 74 for pull request
-state_head: 449fc2ad5f9ff91efd1e3e62c691a88c91f5ecd8
+current_phase: 34
+current_phase_name: Command provider, classify and judge
+status: Phase 34 planned and ready for execution
+stopped_at: Verified four phase 34 plans
+last_updated: "2026-12-10T19:11:58.167Z"
+last_activity: 2026-12-11
+last_activity_desc: Planned ticket 75
+state_head: 56841c914561809fd5f6b44f0968fdad580756d4
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 17
+  total_plans: 21
   completed_plans: 17
   percent: 20
 ---
@@ -22,14 +22,14 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 33 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 34 of v6.0.
 
 ## Current Position
 
-Phase: 33 (OpenAI-compatible provider) — VERIFIED
-Plan: 33-07 (7 of 7 complete)
-Status: Phase 33 verified, ready for pull request
-Last activity: 2026-12-10 — Prepared ticket #74 for pull request.
+Phase: 34 (Command provider, classify and judge) — READY TO EXECUTE
+Plan: 34-01 (0 of 4 complete)
+Status: Phase 34 planned and ready for execution
+Last activity: 2026-12-11 — Planned ticket #75.
 
 ## Accumulated Context
 
@@ -157,7 +157,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-10T18:38:02Z
-Stopped at: Completed phase 33 review, verification and UI check
+Stopped at: Verified four phase 34 plans
 Resume file: .planning/phases/33-openai-compatible-provider/33-VERIFICATION.md
 
 ## Operator Next Steps

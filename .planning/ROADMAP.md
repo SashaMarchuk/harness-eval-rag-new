@@ -68,6 +68,15 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 3](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #75](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/75)).
 **Depends on:** Phase 33
 **Requirements**: CFG-007, CFG-008, CFG-009
+**Plans:** 4 plans
+**Wave 1**
+- [ ] 34-01-PLAN.md — Dispatch configured structured chat calls to command and HTTP providers.
+- [ ] 34-04-PLAN.md — Validate both documented CLI configurations and privacy guidance.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 34-02-PLAN.md — Verify process failures, resource limits and role restrictions.
+- [ ] 34-03-PLAN.md — Implement and verify classify and judge through both adapters.
+
 **Success Criteria**:
   1. Verify the [CFG-007 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-007-command-provider).
   2. Verify the [CFG-008 scenarios](../openspec/changes/add-providers-and-readers/specs/providers/spec.md#requirement-cfg-008-classify-contract).
