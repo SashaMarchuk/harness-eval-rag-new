@@ -1,13 +1,13 @@
 ---
 phase: 32-configuration-and-roles
-reviewed: 2026-12-10T13:39:35Z
+reviewed: 2026-12-10T13:59:50Z
 depth: standard
 files_reviewed: 4
 files_reviewed_list:
   - src/mnv/cli.py
   - src/mnv/config.py
   - tests/test_cli_config.py
-  - tests/test_cli_ingest.py
+  - tests/test_cli_serve.py
 findings:
   critical: 0
   warning: 0
@@ -15,7 +15,7 @@ findings:
   total: 0
   necessity: 0
 status: clean
-reviewed_commit: b5e5c2391196a5bf9d33a2dd9f5334d222a04168
+reviewed_commit: 560883f9642aba0c9a43ead4296d099556755b9d
 ---
 
 ## Narrative Findings (AI reviewer)
@@ -45,3 +45,15 @@ Review of `817ca7a` reproduced two issues. A chain with one valid credential res
 Reviewed exact source commit `b5e5c2391196a5bf9d33a2dd9f5334d222a04168` in a separate GSD reviewer session. Scope was the four correction files in `997ec48..b5e5c23`.
 
 Review of `8e47cce` reproduced an early ingest argument error that could echo a configured credential. Commit `b5e5c23` closes the bypass. The reviewer reran 13 selected offline cases and directly checked ordinary help, ordinary usage diagnostics, and rejection of credential-bearing options. No open blockers or warnings remain in the reviewed scope.
+
+### Independent re-review after plan 32-09
+
+Reviewed exact source commit `560883f9642aba0c9a43ead4296d099556755b9d` in a separate GSD reviewer session. Scope was the four correction files in `26ac880..560883f`.
+
+Review of `74f0767` identified Uvicorn's delegated bind diagnostic, interrupted config selection, and mixed-control YAML keys. The reviewer verified all three fixes, including recovery of numeric config filenames, and confirmed that ordinary bind errors retain their details and exit code. All 29 targeted offline tests and the changed-file Ruff check passed. No open blockers or warnings remain in the reviewed scope.
+
+### Independent re-review after plan 32-09
+
+Reviewed exact source commit `560883f9642aba0c9a43ead4296d099556755b9d` in a separate GSD reviewer session. Scope was the four source and test files in `26ac880..560883f`.
+
+Review of the initial repair reproduced Uvicorn bind-error disclosure, interrupted config selection in usage errors, and loss of mixed-control YAML key identity. The reviewer confirmed all three corrections on final source, including the native serve bind-error exit code, ordinary diagnostic detail, and early recovery of numeric config filenames. All 29 targeted offline tests passed. No open blockers or warnings remain in the reviewed scope.
