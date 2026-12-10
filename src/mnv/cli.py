@@ -34,7 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mnv", description="Local search over meeting transcripts"
     )
+    parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
     subparsers = parser.add_subparsers(dest="command", required=True)
+    config_parser = subparsers.add_parser("config", help="inspect configuration")
+    config_commands = config_parser.add_subparsers(dest="config_command", required=True)
+    config_commands.add_parser("check", help="check the configuration")
     index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
     index_parser.add_argument("folder", type=Path)
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
@@ -71,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.command == "config":
+        return _run_config_check(args)
     if args.command == "semantic":
         if not args.query.strip():
             semantic_parser.error("query must not be blank")
@@ -90,6 +96,20 @@ def main(argv: list[str] | None = None) -> int:
             serve_parser.error("--port must be between 0 and 65535")
         return _run_serve(args)
     return _run_index(args)
+
+
+def _run_config_check(args: argparse.Namespace) -> int:
+    from mnv.config import ConfigError, load_config
+
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(f"mnv: error: {exc}", file=sys.stderr)
+        return 1
+
+    for role, declaration in config.models.items():
+        print(f"{role}: {declaration.provider}")
+    return 0
 
 
 def _run_ingest(args: argparse.Namespace) -> int:
