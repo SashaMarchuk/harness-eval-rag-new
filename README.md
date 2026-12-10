@@ -114,6 +114,24 @@ models:
     argv: [codex, exec, --output-schema, "{schema_file}", -o, "{out_file}", "-"]
 ```
 
+### Claude CLI
+
+Install the Claude CLI and sign in before using this example. Save the YAML as `claude.yaml` and run `uv run mnv --config claude.yaml config check`. Claude reads the prompt from stdin and returns the schema-matched reply inside `structured_output`. [Claude CLI setup](https://code.claude.com/docs/en/quickstart) [Structured output](https://code.claude.com/docs/en/headless#get-structured-output)
+
+```yaml
+models:
+  classify:
+    type: command
+    argv: [claude, -p, --output-format, json, --json-schema, "{schema}"]
+    output_field: structured_output
+```
+
+### Where meeting text goes
+
+The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
+
+To keep meeting text on your infrastructure, point every enabled role that uses a server at a local server, such as the Ollama endpoint above. The built-in `model2vec` and `hash` embedders process text locally.
+
 ## Connect a local MCP client
 
 Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:
