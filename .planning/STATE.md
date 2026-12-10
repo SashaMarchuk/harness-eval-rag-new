@@ -4,12 +4,12 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 33
 current_phase_name: OpenAI-compatible provider
-status: Phase 33 execution complete, awaiting code review
-stopped_at: Completed all seven phase 33 execution plans
-last_updated: "2026-12-10T15:46:49Z"
+status: Phase 33 verified, ready for pull request
+stopped_at: Completed phase 33 review, verification and UI check
+last_updated: "2026-12-10T16:33:56Z"
 last_activity: 2026-12-10
-last_activity_desc: Executed ticket 74 and passed the repository gates
-state_head: 9742a1907de1c122f6f254f49fdc74379b3585cf
+last_activity_desc: Prepared ticket 74 for pull request
+state_head: 59184cf18006e606ba7091f78b0756b6d8c682af
 progress:
   total_phases: 5
   completed_phases: 1
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 33 (OpenAI-compatible provider) — EXECUTED
+Phase: 33 (OpenAI-compatible provider) — VERIFIED
 Plan: 33-06 (7 of 7 complete)
-Status: Phase 33 execution complete, awaiting code review
-Last activity: 2026-12-10 — Executed ticket #74 and passed the repository gates.
+Status: Phase 33 verified, ready for pull request
+Last activity: 2026-12-10 — Prepared ticket #74 for pull request.
 
 ## Accumulated Context
 
@@ -156,12 +156,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-10T15:46:49Z
-Stopped at: Completed all seven phase 33 execution plans
-Resume file: .planning/phases/33-openai-compatible-provider/33-06-SUMMARY.md
+Last session: 2026-12-10T16:33:56Z
+Stopped at: Completed phase 33 review, verification and UI check
+Resume file: .planning/phases/33-openai-compatible-provider/33-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Ticket #74 is ready for code review. The default suite passed 965 tests, the cache-only suite passed four, and Ruff passed.
+- Ticket #74 is ready for the engine to open its pull request. The default suite passed 965 tests, the cache-only suite passed four, and Ruff passed.
 
 - Requeue ticket #73 for independent validation of the reviewed correction in draft PR #79. The dependency files match the owner's approval at `d94716d`. The owner controls the merge.
