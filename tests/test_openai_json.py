@@ -68,7 +68,9 @@ def test_object_format_is_reused_across_clients(openai_transport):
 
     assert _formats(fake) == ["json_schema", "json_object", "json_object"]
     assert all(not request["authorized"] for request in fake.requests)
-    assert "JSON" in json.dumps(fake.requests[1]["body"]["messages"])
+    for entry in fake.requests[1:]:
+        instruction = entry["body"]["messages"][-1]["content"]
+        assert "JSON" in instruction and json.dumps(SCHEMA) in instruction
 
 
 def test_prompt_format_reuses_schema_in_fresh_messages(openai_transport):

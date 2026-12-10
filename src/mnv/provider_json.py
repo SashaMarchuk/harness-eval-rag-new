@@ -48,14 +48,12 @@ def _request(
                     "type": "json_schema",
                     "json_schema": {"name": "response", "schema": dict(schema)},
                 })
-            elif mode == "json_object":
-                content = client.chat(
-                    _with_instruction(messages, "Reply with a JSON object."),
-                    response_format={"type": "json_object"},
-                )
             else:
                 instruction = f"Reply with JSON matching this schema:\n{json.dumps(dict(schema))}"
-                content = client.chat(_with_instruction(messages, instruction))
+                content = client.chat(
+                    _with_instruction(messages, instruction),
+                    response_format={"type": "json_object"} if mode == "json_object" else None,
+                )
         except ProviderError as error:
             if error.status_code != 400 or mode == "prompt":
                 raise
@@ -140,7 +138,7 @@ def chat_json(
             return result
         if attempt == 0:
             request_messages = _with_instruction(
-                messages, f"The previous reply failed validation ({detail}). Reply with corrected JSON.",
+                messages, f"Correct the previous JSON reply ({detail}).",
             )
 
     raise client.error("chat/completions", f"invalid structured reply after one correction ({detail})")
