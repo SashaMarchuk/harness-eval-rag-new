@@ -95,6 +95,11 @@ def test_override_creates_an_undeclared_source(tmp_path, monkeypatch):
         ("MNV_DATA_DIR", "", "data_dir has an invalid value"),
         ("MNV_DATA_DIR", "5", "data_dir has an invalid value"),
         ("MNV_DATA_DIR__X", "store", "unknown key data_dir.x"),
+        (
+            "MNV_SOURCES__TEAM__FOLDER_IDS",
+            "root",
+            "sources.team.folder_ids does not accept a scalar override",
+        ),
     ],
 )
 def test_invalid_source_override_names_the_key(tmp_path, name, value, message):
@@ -280,3 +285,21 @@ def test_superseded_source_credential_reference_releases_scalar_override(tmp_pat
     assert config.sources["drive"].credentials_env == "NEW_KEY"
     assert config.models["judge"].options["timeout_s"] == 30
     assert type(config.models["judge"].options["timeout_s"]) is int
+
+
+@pytest.mark.parametrize("source_type", ["folder", "s3"])
+def test_source_name_holding_a_credential_is_redacted(tmp_path, source_type):
+    path = _write_config(
+        tmp_path,
+        "models: {answer: {type: openai, base_url: local, model: example, api_key_env: TEST_KEY}}",
+    )
+    environ = {
+        "TEST_KEY": "SYNTHETIC_CREDENTIAL",
+        "MNV_SOURCES__SYNTHETIC_CREDENTIAL__TYPE": source_type,
+    }
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path, environ=environ).validate_sources()
+
+    assert str(error.value) == "invalid source name <redacted>"
+    assert "synthetic_credential" not in str(error.value).lower()
