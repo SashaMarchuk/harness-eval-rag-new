@@ -139,11 +139,15 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
 
 
 def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
+    # SRC-006: a TXT speaker label must be a name, so "Ann\x1b[31m\x7f:" is no longer a speaker
+    # line. The control-character speaker now comes from a WebVTT voice tag, which has no
+    # label rule; the expected output is unchanged.
     work = enter_work(tmp_path, monkeypatch)
     data = work / "data"
     data.mkdir()
-    (data / "incident retro\x9b31m.txt").write_text(
-        "[00:00:04] Ann\x1b[31m\x7f: the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
+    (data / "incident retro\x9b31m.vtt").write_text(
+        "WEBVTT\n\n00:00:04.000 --> 00:00:05.000\n"
+        "<v Ann\x1b[31m\x7f>the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
         encoding="utf-8",
     )
     assert main(["index", "data"]) == 0

@@ -149,14 +149,26 @@ def read_vtt(path: str | os.PathLike[str]) -> Transcript:
     return parse_vtt(Path(path).read_text(encoding="utf-8-sig"))
 
 
-def read_transcript(path: str | os.PathLike[str]) -> Transcript:
-    """Read a .txt or .vtt transcript, chosen by the file suffix (case-sensitive)."""
-    suffix = Path(path).suffix
-    if suffix == ".txt":
-        return read_txt(path)
-    if suffix == ".vtt":
-        return read_vtt(path)
-    raise ValueError(f"unsupported transcript suffix {suffix!r}: expected .txt or .vtt")
+def read_transcript(
+    path: str | os.PathLike[str],
+    *,
+    format: str | None = None,
+    meeting_id: str | None = None,
+    drive_created_time: datetime.datetime | None = None,
+) -> Transcript:
+    """Read one transcript file by content through parse_transcript_bytes (SRC-005).
+
+    Raises OSError when the file cannot be read, and the ValueError (including
+    EmptyTranscriptError) of parse_transcript_bytes.
+    """
+    path = Path(path)
+    return parse_transcript_bytes(
+        path.read_bytes(),
+        filename=path.name,
+        format=format,
+        meeting_id=meeting_id,
+        drive_created_time=drive_created_time,
+    )
 
 
 # ---------------------------------------------------------------------------------------------

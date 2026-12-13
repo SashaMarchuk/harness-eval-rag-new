@@ -67,9 +67,10 @@ def test_read_transcript_passes_meeting_id_and_format(tmp_path):
 
     lines = tmp_path / "lines.vtt"
     lines.write_text("[00:00:04] Priya: Hi.\n", encoding="utf-8")
-    assert read_transcript(lines, format="speaker-lines").report.reader == "speaker-lines"
-    with pytest.raises(ValueError):
-        read_transcript(lines, format="webvtt")
+    assert read_transcript(lines).report.reader == "speaker-lines"
+    forced = read_transcript(lines, format="paragraphs")
+    assert forced.report.reader == "paragraphs"
+    assert forced.utterances == [Utterance(None, None, "[00:00:04] Priya: Hi.")]
 
 
 def test_txt_and_vtt_give_the_same_shape(tmp_path):
