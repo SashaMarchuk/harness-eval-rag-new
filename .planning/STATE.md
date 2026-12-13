@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-05-PLAN.md
-last_updated: "2026-12-13T17:05:53.234Z"
+stopped_at: Completed 35-06-PLAN.md
+last_updated: "2026-12-13T17:25:19.818Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: 08c18be5028e14a0f2aa26b5b56d6f245007979b
+state_head: 3e03a9023b2e89a5724bae75cd91e4f42f9235dd
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 26
+  completed_plans: 27
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -92,6 +92,8 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-05: index_folder passes meeting_id=path.stem; a zero-utterance file stops mnv index with 'cannot read <file>: no utterances' and exit 1 (SRC-009, 35-D07)
 - [Phase 35]: 35-05: the BM25 index stores the meeting id as title where it stored null; FORMAT_VERSION stays 2
 - [Phase 35]: 35-05: requirement IDs left unticked in REQUIREMENTS.md; plans 35-06 to 35-08 share them
+- [Phase 35]: [Phase 35]: 35-06: store.py reads through parse_transcript_bytes; DuckDB keeps NULL speakers and times; older stores drop NOT NULL in place inside the write transaction, FORMAT_VERSION stays 1 (35-D17)
+- [Phase 35]: [Phase 35]: 35-06: build_layers sorts by start only when every kept utterance is timed; MeetingItem.date comes from Transcript.date, else the meeting-id prefix
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -178,11 +180,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P03 | 7min | 2 tasks | 7 files |
 | Phase 35 P04 | 13 min | 3 tasks | 10 files |
 | Phase 35 P05 | 7min | 2 tasks | 9 files |
+| Phase 35 P06 | 9min | 3 tasks | 9 files |
 
 ## Session
 
-Last session: 2026-12-13T17:05:53.104Z
-Stopped at: Completed 35-05-PLAN.md
+Last session: 2026-12-13T17:25:19.672Z
+Stopped at: Completed 35-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
