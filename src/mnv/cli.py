@@ -1,4 +1,4 @@
-"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003, SRC-004).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).

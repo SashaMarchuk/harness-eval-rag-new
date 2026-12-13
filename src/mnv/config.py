@@ -1,4 +1,4 @@
-"""Read model role declarations for configuration inspection."""
+"""Read model role declarations, `data_dir` and `sources` (SRC-001) for configuration inspection."""
 
 import math
 import os

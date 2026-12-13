@@ -4,11 +4,11 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
-status: verifying
-stopped_at: Completed 36-05-PLAN.md
-last_updated: "2026-12-13T16:31:25.066Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 36 execution started
+status: Phase 36 verified, ready for pull request
+stopped_at: Completed phase 36 review, verification and UI check
+last_updated: "2026-12-14T00:00:00Z"
+last_activity: 2026-12-14
+last_activity_desc: Prepared ticket 77 for pull request
 state_head: f5845c350ae415a5f5ab05bf4303a23453eace02
 progress:
   total_phases: 5
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 36 (Sources and the manifest) — EXECUTING
+Phase: 36 (Sources and the manifest) — VERIFIED
 Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 36 execution started
+Status: Phase 36 verified (54/55, one edge gap deferred), ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #77 for pull request.
 
 ## Accumulated Context
 
@@ -140,6 +140,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read | blocked by #76 | 2026-12-13 | v6.0 |
+| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, follow-up ticket | 2026-12-14 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
