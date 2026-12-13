@@ -3,6 +3,7 @@
 The requirement text lives in openspec/specs/web/spec.md.
 """
 
+import re
 import shutil
 from collections import Counter
 from html import escape
@@ -14,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, MEETING_NOT_FOUND, create_app
 from mnv.chunking import chunk_utterances
-from mnv.index import build_index, index_folder, save_index
+from mnv.index import IndexBuildError, build_index, index_folder, save_index
 from mnv.ingest import Utterance, read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -191,34 +192,52 @@ def test_index_unavailable_returns_html_503(tmp_path, contents):
 
 
 def test_transcript_markup_is_shown_as_text(tmp_path):
+    """SRC-006: `<b>Eve</b>` is not a TXT speaker name, so the markup speaker now comes from a
+    WebVTT voice tag (v.vtt). x.txt keeps the markup title and text. Both pages escape it."""
     folder = tmp_path / "t"
     folder.mkdir()
     write(
         folder / "x.txt",
         [
             "# <i>T</i> & co",
-            "[00:00:01] <b>Eve</b>: <script>alert(1)</script> & \"q\" 'a'",
+            "[00:00:01] Eve: <b>Eve</b> <script>alert(1)</script> & \"q\" 'a'",
         ],
     )
-    transcript = read_transcript(folder / "x.txt")
-    speaker, text = transcript.utterances[0].speaker, transcript.utterances[0].text
+    write(
+        folder / "v.vtt",
+        [
+            "WEBVTT",
+            "",
+            "00:00:01.000 --> 00:00:02.000",
+            "<v &lt;b&gt;Eve&lt;/b&gt;>&lt;script&gt;alert(1)&lt;/script&gt; &amp; \"q\" 'a'",
+        ],
+    )
+    client = client_for(folder, tmp_path)
+    assert read_transcript(folder / "v.vtt").utterances[0].speaker == "<b>Eve</b>"
 
-    response = client_for(folder, tmp_path).get("/meetings/x")
+    for meeting_id in ("x", "v"):
+        transcript = read_transcript(next(folder.glob(f"{meeting_id}.*")))
+        speaker, text = transcript.utterances[0].speaker, transcript.utterances[0].text
+        assert "<script>alert(1)</script>" in text
 
-    assert response.status_code == 200
-    body = response.text
-    assert "<script>alert(1)</script>" not in body
-    assert "<b>" not in body
-    assert "<i>" not in body
-    assert escape(speaker) in body
-    assert escape(text) in body
-    assert body.count(escape(transcript.title)) == 2
-    page = parse(response)
-    assert page.title == transcript.title
-    assert page.h1 == transcript.title
-    assert page.utterances == [(1, "00:00:01", speaker, text)]
-    assert "b" not in page.tags
-    assert "i" not in page.tags
+        response = client.get(f"/meetings/{meeting_id}")
+
+        assert response.status_code == 200
+        body = response.text
+        assert "<script>alert(1)</script>" not in body
+        assert "<b>" not in body
+        assert "<i>" not in body
+        assert escape(speaker) in body
+        assert escape(text) in body
+        page = parse(response)
+        assert page.title == transcript.title
+        assert page.h1 == transcript.title
+        assert page.utterances == [(1, "00:00:01", speaker, text)]
+        assert "b" not in page.tags
+        assert "i" not in page.tags
+        if meeting_id == "x":
+            assert transcript.title == "<i>T</i> & co"
+            assert body.count(escape(transcript.title)) == 2
 
 
 def test_meeting_id_in_fallback_title_is_escaped(tmp_path):
@@ -310,14 +329,29 @@ def test_same_second_utterances_stay_separate_in_file_order(tmp_path):
     ]
 
 
-def test_title_only_meeting_shows_no_lines(tmp_path):
+def title_only_client(tmp_path: Path) -> TestClient:
+    """SRC-009: mnv index refuses a title-only file, so the page still renders an index row
+    without utterances, but that row is now built directly with build_index."""
     folder = tmp_path / "t"
     folder.mkdir()
-    # a.txt gives the folder one chunk, so index_folder accepts it.
     write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
     write(folder / "e.txt", ["# Only title"])
+    with pytest.raises(IndexBuildError, match=re.escape("cannot read e.txt: no utterances")):
+        index_folder(folder, tmp_path / "refused")
 
-    response = client_for(folder, tmp_path).get("/meetings/e")
+    hello = [Utterance("Ann", 1, "Hello")]
+    index = build_index(
+        [("a.txt", chunk_utterances(hello, "a")), ("e.txt", [])],
+        {"a.txt": "A", "e.txt": "Only title"},
+        {"a.txt": hello},
+    )
+    save_index(index, tmp_path / "index")
+    return TestClient(create_app(tmp_path / "index"))
+
+
+def test_title_only_meeting_shows_no_lines(tmp_path):
+    # SRC-009: the title-only meeting comes from build_index; see title_only_client.
+    response = title_only_client(tmp_path).get("/meetings/e")
 
     assert response.status_code == 200
     page = parse(response)
@@ -448,11 +482,8 @@ def test_target_line_is_highlighted_and_kept_clear_of_the_top_edge(client):
 
 
 def test_single_utterance_and_title_only_meetings(tmp_path):
-    folder = tmp_path / "t"
-    folder.mkdir()
-    write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
-    write(folder / "e.txt", ["# Only title"])
-    client = client_for(folder, tmp_path)
+    # SRC-009: the title-only meeting comes from build_index; see title_only_client.
+    client = title_only_client(tmp_path)
 
     assert li_ids(parse(client.get("/meetings/a"))) == ["t-1"]
     empty = client.get("/meetings/e")
@@ -521,3 +552,55 @@ def test_untimed_utterances_have_no_anchor_and_show_unknown_and_dashes(tmp_path)
     ]
     assert response.text.count('id="t-') == 1
     assert "00:00:00" not in response.text
+
+
+def test_real_reader_nulls_show_unknown_and_dashes_on_the_pages(tmp_path):
+    """ING-002: real reader output with no speaker or time shows Unknown and --:--:--, and an
+    untimed line gets no anchor on the meeting page and no #t- fragment in the result link."""
+    folder = tmp_path / "t"
+    folder.mkdir()
+    (folder / "retro.vtt").write_text(
+        "WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nJust text\n", encoding="utf-8"
+    )
+    write(
+        folder / "notes.txt",
+        ["The budget review moved to Friday.", "", "We agreed to ship the dashboard next sprint."],
+    )
+    client = client_for(folder, tmp_path)
+
+    meeting = client.get("/meetings/notes")
+    assert meeting.status_code == 200
+    assert "--:--:--" in meeting.text
+    assert "Unknown" in meeting.text
+    assert 'id="t-' not in meeting.text
+    page = UtteranceItems()
+    page.feed(meeting.text)
+    page.close()
+    assert page.items == [
+        {
+            "id": None,
+            "seconds": None,
+            "time": "--:--:--",
+            "speaker": "Unknown",
+            "text": "The budget review moved to Friday.",
+        },
+        {
+            "id": None,
+            "seconds": None,
+            "time": "--:--:--",
+            "speaker": "Unknown",
+            "text": "We agreed to ship the dashboard next sprint.",
+        },
+    ]
+
+    search = client.get("/", params={"q": "budget"})
+    assert search.status_code == 200
+    assert 'href="/meetings/notes"' in search.text
+    assert "#t-" not in search.text
+    assert "--:--:--" in search.text
+    assert "Unknown" in search.text
+
+    cue = client.get("/", params={"q": "just text"})
+    assert 'href="/meetings/retro#t-5"' in cue.text
+    assert "00:00:05" in cue.text
+    assert "Unknown" in cue.text

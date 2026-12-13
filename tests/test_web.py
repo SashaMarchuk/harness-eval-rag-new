@@ -192,11 +192,19 @@ def test_no_match_shows_message(client, q):
 
 
 def test_transcript_text_is_escaped(tmp_path):
+    """SRC-006: `<b>Ann</b> & Co` is not a TXT speaker name, so the HTML-looking speaker now
+    comes from a WebVTT voice tag (v.vtt). x.txt keeps the HTML-looking title and text."""
     source = tmp_path / "in"
     source.mkdir()
     (source / "x.txt").write_text(
         '# <script>alert(1)</script> & "T"\n'
-        '[00:00:01] <b>Ann</b> & Co: zebra <img src=x onerror=alert(1)> "quoted" & more\n',
+        '[00:00:01] Ann: zebra <img src=x onerror=alert(1)> "quoted" & more\n',
+        encoding="utf-8",
+    )
+    (source / "v.vtt").write_text(
+        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n"
+        '<v &lt;b&gt;Ann&lt;/b&gt; &amp; Co>zebra &lt;img src=x onerror=alert(1)&gt; "quoted" '
+        "&amp; more\n",
         encoding="utf-8",
     )
     index_folder(source, tmp_path / "index")
@@ -216,13 +224,19 @@ def test_transcript_text_is_escaped(tmp_path):
     assert page.tags["script"] == 0
     assert page.tags["img"] == 0
     assert page.tags["b"] == 0
-    assert page.results == [
+    assert sorted(page.results, key=lambda result: result["title"]) == [
         {
             "title": '<script>alert(1)</script> & "T"',
+            "speaker": "Ann",
+            "time": "00:00:01",
+            "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
+        },
+        {
+            "title": "v",
             "speaker": "<b>Ann</b> & Co",
             "time": "00:00:01",
             "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
-        }
+        },
     ]
 
 

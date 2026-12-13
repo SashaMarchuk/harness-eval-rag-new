@@ -4,6 +4,7 @@ The requirement text lives in openspec/specs/api/spec.md.
 """
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
 from mnv.chunking import chunk_utterances
-from mnv.index import build_index, index_folder, save_index
+from mnv.index import IndexBuildError, build_index, index_folder, save_index
 from mnv.ingest import Utterance, read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -65,13 +66,24 @@ def test_no_such_meeting_returns_404(client, meeting_id):
 
 
 def test_meeting_without_utterances_returns_empty_list(tmp_path):
+    """SRC-009: mnv index refuses a title-only file, so the API still serves an index row
+    without utterances, but that row is now built directly with build_index."""
     folder = tmp_path / "t"
     folder.mkdir()
-    # a.txt gives the folder one chunk, so index_folder accepts it.
     write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
     write(folder / "e.txt", ["# Only title"])
+    with pytest.raises(IndexBuildError, match=re.escape("cannot read e.txt: no utterances")):
+        index_folder(folder, tmp_path / "refused")
 
-    response = client_for(folder, tmp_path).get("/api/meetings/e")
+    hello = [Utterance("Ann", 1, "Hello")]
+    index = build_index(
+        [("a.txt", chunk_utterances(hello, "a")), ("e.txt", [])],
+        {"a.txt": "A", "e.txt": "Only title"},
+        {"a.txt": hello},
+    )
+    save_index(index, tmp_path / "index")
+
+    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/e")
 
     assert response.status_code == 200
     assert response.json() == {"meeting_id": "e", "title": "Only title", "utterances": []}
@@ -227,3 +239,65 @@ def test_utterance_with_wrong_speaker_or_start_type_returns_503(tmp_path, field,
 
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
+
+
+def write_speakerless_folder(folder: Path) -> Path:
+    """A WebVTT cue without a voice tag and a TXT file with plain paragraphs (ING-002)."""
+    folder.mkdir()
+    (folder / "retro.vtt").write_text(
+        "WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nJust text\n", encoding="utf-8"
+    )
+    write(
+        folder / "notes.txt",
+        ["The budget review moved to Friday.", "", "We agreed to ship the dashboard next sprint."],
+    )
+    return folder
+
+
+def test_real_reader_nulls_show_unknown_and_dashes(tmp_path):
+    """ING-002: real reader output with no speaker or time reaches the API as Unknown,
+    start_seconds null and --:--:--; a cue keeps its time."""
+    index_folder(write_speakerless_folder(tmp_path / "t"), tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    cue = client.get("/api/search", params={"q": "just text"})
+    assert cue.status_code == 200
+    assert cue.json() == [
+        {
+            "meeting_id": "retro",
+            "title": "retro",
+            "speaker": "Unknown",
+            "start_seconds": 5,
+            "time": "00:00:05",
+            "snippet": "Just text",
+        }
+    ]
+
+    (paragraph,) = client.get("/api/search", params={"q": "budget"}).json()
+    assert paragraph["meeting_id"] == "notes"
+    assert (paragraph["speaker"], paragraph["start_seconds"], paragraph["time"]) == (
+        "Unknown",
+        None,
+        "--:--:--",
+    )
+
+    meeting = client.get("/api/meetings/notes")
+    assert meeting.status_code == 200
+    assert meeting.json() == {
+        "meeting_id": "notes",
+        "title": "notes",
+        "utterances": [
+            {
+                "speaker": "Unknown",
+                "start_seconds": None,
+                "time": "--:--:--",
+                "text": "The budget review moved to Friday.",
+            },
+            {
+                "speaker": "Unknown",
+                "start_seconds": None,
+                "time": "--:--:--",
+                "text": "We agreed to ship the dashboard next sprint.",
+            },
+        ],
+    }

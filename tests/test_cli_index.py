@@ -218,6 +218,23 @@ def test_no_utterances_is_a_clear_error(tmp_path, monkeypatch, capsys):
     assert not (work / "index").exists()
 
 
+@pytest.mark.parametrize(
+    "contents",
+    [pytest.param("\n\n   \n", id="blank_lines"), pytest.param("# Title only\n", id="title_only")],
+)
+def test_zero_utterance_file_is_refused_by_name(tmp_path, monkeypatch, capsys, contents):
+    """SRC-009 (35-D07): a file with zero utterances stops mnv index with one named error."""
+    work = enter_work(tmp_path, monkeypatch)
+    folder = make_folder(tmp_path)
+    (folder / "empty.txt").write_text(contents, encoding="utf-8")
+
+    assert main(["index", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == "mnv: error: cannot read empty.txt: no utterances\n"
+    assert captured.out == ""
+    assert not (work / "index").exists()
+
+
 def test_duplicate_meeting_id_is_an_error(tmp_path, monkeypatch, capsys):
     work = enter_work(tmp_path, monkeypatch)
     folder = make_folder(tmp_path)
