@@ -18,3 +18,19 @@ Out-of-scope findings logged during execution. They are not fixed in this phase.
   targeted re-runs and in the next full run (1478 passed). It uses a 0.001 s timeout against a
   child that sleeps 2 s, then needs a free slot within a 1 s timeout. Plan 35-07 did not touch
   provider code. The same candidate ticket covers it.
+
+## From the phase 35 code review
+
+- **A third timing-sensitive test in the same file.**
+  `tests/test_command_provider.py::test_timed_out_invocation_preserves_other_active_slot`
+  failed once in the full run after the review fixes (1 failed, 1504 passed). It also failed once
+  in 5 targeted runs of the file and passed in the other 4. This branch does not change
+  `src/mnv/command_provider.py` or `tests/test_command_provider.py`. The same candidate ticket
+  covers it.
+- **Review follow-ups out of this ticket's scope (from 35-REVIEW-FIX.md).** A lone surrogate
+  escape in Whisper JSON text fails the whole store ingest without naming the file.
+  `huggingface_hub`, `pydantic` and `referencing` are imported in `src/mnv` but not declared.
+- **A prose caption line shaped like a broken timing line is still dropped.** After the WR-02
+  fix, a line such as `3 --> 2 comeback` still matches the broken-timing rule from plan
+  decision 35-D15 and is dropped as syntax. Telling it apart from a damaged timing line needs a
+  rule the requirements do not give. Candidate new ticket.
