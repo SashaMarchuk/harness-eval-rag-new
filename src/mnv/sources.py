@@ -204,6 +204,43 @@ def _modified_time(path: Path) -> str:
     return datetime.fromtimestamp(mtime, UTC).isoformat(timespec="seconds")
 
 
+def _mark_error(conn: sqlite3.Connection, source: str, key: str) -> None:
+    """A file that exists but cannot be read keeps its sha256, cache copy and id."""
+    conn.execute(
+        "UPDATE files SET status = 'error', last_sync = ?"
+        " WHERE source = ? AND source_file_id = ? AND status != 'removed'",
+        (now_utc(), source, key),
+    )
+
+
+def _remove_missing(
+    conn: sqlite3.Connection, data_dir: Path, source: str, present: set[str]
+) -> list[str]:
+    """Mark synced rows whose file is gone `removed` and delete their cache copies.
+
+    Rows added with `mnv add` (origin 'add') are never touched here.
+    """
+    rows = conn.execute(
+        "SELECT source_file_id, meeting_id, cache_path FROM files"
+        " WHERE source = ? AND origin = 'sync' AND status != 'removed'",
+        (source,),
+    ).fetchall()
+    lines = []
+    for row in sorted(rows, key=lambda row: row["source_file_id"]):
+        key = row["source_file_id"]
+        if key in present:
+            continue
+        conn.execute(
+            "UPDATE files SET status = 'removed', last_sync = ?, cache_path = NULL"
+            " WHERE source = ? AND source_file_id = ?",
+            (now_utc(), source, key),
+        )
+        if row["cache_path"] is not None:
+            (data_dir / row["cache_path"]).unlink(missing_ok=True)
+        lines.append(format_line("removed", source, key, row["meeting_id"]))
+    return lines
+
+
 def _sync_folder(
     conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult
 ) -> None:
@@ -214,12 +251,21 @@ def _sync_folder(
         result.errors.append(f"source {name}: {exc}")
         return
 
+    # Accepted keys still in the source, including files that failed to read.
+    present: set[str] = set()
     for label, path in listing.entries:
         part = label.rstrip("/").rsplit("/", 1)[-1]
         if path is None or not accepted(part, source.suffixes):
             result.lines.append(format_line("skipped", name, label))
             continue
-        content = path.read_bytes()
+        present.add(label)
+        try:
+            content = path.read_bytes()
+            modified_time = _modified_time(path)
+        except OSError as exc:
+            result.lines.append(format_line("error", name, label, exc.strerror or "cannot read"))
+            _mark_error(conn, name, label)
+            continue
         status, meeting_id = record_entry(
             conn,
             data_dir,
@@ -227,12 +273,18 @@ def _sync_folder(
             key=label,
             name=part,
             content=content,
-            modified_time=_modified_time(path),
+            modified_time=modified_time,
             origin="sync",
             format=source.format,
             cache_suffix=PurePosixPath(label).suffix,
         )
         result.lines.append(format_line(status, name, label, meeting_id))
+
+    if not listing.complete:
+        # A partial listing must never wipe rows: report it and remove nothing.
+        result.errors.extend(f"source {name}: {problem}" for problem in listing.problems)
+        return
+    result.lines.extend(_remove_missing(conn, data_dir, name, present))
 
 
 def sync(config: Config, selected: str | None = None) -> SyncResult:
