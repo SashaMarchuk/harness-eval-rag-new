@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, MEETING_NOT_FOUND, create_app
-from mnv.index import index_folder
-from mnv.ingest import read_transcript
+from mnv.chunking import chunk_utterances
+from mnv.index import build_index, index_folder, save_index
+from mnv.ingest import Utterance, read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 HTML = "text/html; charset=utf-8"
@@ -458,3 +459,65 @@ def test_single_utterance_and_title_only_meetings(tmp_path):
     assert empty.status_code == 200
     assert "li" not in parse(empty).tags
     assert 'id="t-' not in empty.text
+
+
+class UtteranceItems(HTMLParser):
+    """Collect each utterance item as (id, data-seconds, time, speaker, text); absent is None."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.items: list[dict] = []
+        self._field: str | None = None
+
+    def handle_starttag(self, tag, attrs):
+        attr_map = dict(attrs)
+        classes = (attr_map.get("class") or "").split()
+        if tag == "li" and "utterance" in classes:
+            self.items.append({"id": attr_map.get("id"), "seconds": attr_map.get("data-seconds")})
+        elif tag == "span" and self.items:
+            self._field = next((c for c in ("time", "speaker", "text") if c in classes), None)
+            if self._field is not None:
+                self.items[-1][self._field] = ""
+
+    def handle_endtag(self, tag):
+        if tag == "span":
+            self._field = None
+
+    def handle_data(self, data):
+        if self._field is not None:
+            self.items[-1][self._field] += data
+
+
+def test_untimed_utterances_have_no_anchor_and_show_unknown_and_dashes(tmp_path):
+    """ING-002: an untimed item gets no id and no data-seconds; it shows --:--:-- and Unknown.
+
+    Timed items keep the WEB-003 rule: only the first utterance of each second has the id.
+    """
+    utterances = [
+        Utterance("Anna", 5, "first"),
+        Utterance(None, None, "second"),
+        Utterance("Omar", None, "third"),
+        Utterance("Bo", 5, "fourth"),
+    ]
+    index = build_index(
+        [("mixed.txt", chunk_utterances(utterances, "mixed"))],
+        {"mixed.txt": "Mixed"},
+        {"mixed.txt": utterances},
+    )
+    save_index(index, tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"), raise_server_exceptions=False)
+
+    response = client.get("/meetings/mixed")
+
+    assert response.status_code == 200
+    page = UtteranceItems()
+    page.feed(response.text)
+    page.close()
+    assert page.items == [
+        {"id": "t-5", "seconds": "5", "time": "00:00:05", "speaker": "Anna", "text": "first"},
+        {"id": None, "seconds": None, "time": "--:--:--", "speaker": "Unknown", "text": "second"},
+        {"id": None, "seconds": None, "time": "--:--:--", "speaker": "Omar", "text": "third"},
+        {"id": None, "seconds": "5", "time": "00:00:05", "speaker": "Bo", "text": "fourth"},
+    ]
+    assert response.text.count('id="t-') == 1
+    assert "00:00:00" not in response.text

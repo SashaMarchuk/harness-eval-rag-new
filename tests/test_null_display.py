@@ -121,3 +121,29 @@ def test_first_named_speaker_is_cited_even_with_a_null_after_it(tmp_path, monkey
     page = client.get("/", params={"q": "zebra"}).text
     assert '<span class="speaker">Anna</span>' in page
     assert 'href="/meetings/m#t-7"' in page
+
+
+def null_hit_index() -> dict:
+    """An index with one speakerless, untimed chunk, built by hand."""
+    return build_index([("m.txt", [Chunk("m", [None], None, "zebra crossing notes")])])
+
+
+def test_search_returns_a_hit_with_null_speaker_and_start():
+    """ING-002: search() keeps a missing speaker and start as None in the Hit."""
+    hits = search_module.search(null_hit_index(), "zebra")
+
+    assert [(hit.meeting_id, hit.speaker, hit.start_seconds) for hit in hits] == [("m", None, None)]
+
+
+def test_format_hit_shows_unknown_and_dashes_for_a_null_hit():
+    """ING-002: format_hit shows a null speaker as Unknown and a null time as --:--:--."""
+    hit = search_module.search(null_hit_index(), "zebra")[0]
+
+    assert search_module.format_hit(1, hit) == "1. m, Unknown, --:--:--\n   zebra crossing notes"
+
+
+def test_format_hit_still_replaces_control_characters_in_a_speaker():
+    """ING-002 display mapping keeps the control-character rule for named speakers."""
+    hit = search_module.Hit("m", "Ann\x1b[31m\x9b", None, "zebra", 1.0)
+
+    assert search_module.format_hit(1, hit) == "1. m, Ann [31m , --:--:--\n   zebra"

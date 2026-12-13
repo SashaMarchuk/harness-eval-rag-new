@@ -446,3 +446,22 @@ def test_unavailable_index_returns_503(tmp_path, damage):
     assert page.results == []
     for forbidden in ("Errno", "SECRET", tmp_path.as_posix()):
         assert forbidden not in response.text
+
+
+def test_untimed_hit_with_markup_speaker_is_escaped_and_links_without_fragment(tmp_path):
+    """ING-002 with T-35-01: an untimed hit keeps its speaker escaped and has no #t- link."""
+    chunk = Chunk("x y", ["<b>Ann</b> & Co"], None, "zebra")
+    save_index(build_index([("x y.txt", [chunk])]), tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/", params={"q": "zebra"})
+
+    assert response.status_code == 200
+    body = response.text
+    assert '<span class="speaker">&lt;b&gt;Ann&lt;/b&gt; &amp; Co</span>' in body
+    assert "<b>Ann</b>" not in body
+    page = parse_page(body)
+    assert page.results == [
+        {"title": "x y", "speaker": "<b>Ann</b> & Co", "time": "--:--:--", "snippet": "zebra"}
+    ]
+    assert [attributes["href"] for _, attributes in page.links] == ["/meetings/x%20y"]
