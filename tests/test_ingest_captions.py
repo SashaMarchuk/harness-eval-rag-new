@@ -547,3 +547,22 @@ def test_a_prose_line_with_an_arrow_is_kept_and_reported(raw, line):
 
     assert transcript.utterances == [Utterance(None, 1, "hi prices --> up today", 2.0)]
     assert transcript.report.appended_lines == (line,)
+
+
+@pytest.mark.parametrize(
+    ("payload", "text"),
+    [
+        ("x <i love you> y", "x <i love you> y"),
+        ("<b careful here> now", "<b careful here> now"),
+        ("<u turn> ahead", "<u turn> ahead"),
+        ("<font size up> please", "<font size up> please"),
+        ("<i>a</i> <b>b</b> <u>c</u>", "a b c"),
+        ('<font color="#ffcc00">d</font> <font face=Arial size="2">e</font>', "d e"),
+    ],
+)
+def test_srt_removes_only_tag_shaped_text(payload, text):
+    """IN-02, SRC-007: SRT does not escape <, so <i words> stays as typed; real tags go."""
+    transcript = _read(_caption_file("srt", (1000, 2000, payload)))
+
+    assert transcript.report.reader == "srt"
+    assert transcript.utterances == [Utterance(None, 1, text, 2.0)]

@@ -311,7 +311,9 @@ _VTT_TAG_RE = re.compile(
     r"|<(?:[0-9]{2,9}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3}>"
 )
 
-_SRT_TAG_RE = re.compile(r"</?(?:i|b|u|font)(?:\s[^<>]*)?>")
+# SRT does not escape <, so only bare <i>, <b>, <u> and a <font> with attribute syntax are tags;
+# "<i love you>" is text (IN-02).
+_SRT_TAG_RE = re.compile(r"</?(?:i|b|u)>|</font>|<font(?:\s+[A-Za-z-]+=[^<>]*)?>")
 
 # 35-D18: complete, semicolon-terminated references only, with bounded digit and name lengths.
 _REFERENCE_RE = re.compile(
