@@ -81,19 +81,22 @@ def meeting_href(meeting_id: str, seconds: int | None) -> str:
 def render_meeting(meeting: dict) -> str:
     """The meeting page: the title and every utterance in the given order, text in full.
 
-    Only the first utterance of each second, in the given order, carries an id.
+    Only the first utterance of each second, in the given order, carries an id. An untimed
+    utterance (start None) has neither an id nor a data-seconds attribute (ING-002).
     """
     title = meeting["title"]
     seen: set[int] = set()
     lines = []
     for u in meeting["utterances"]:
-        seconds = int(u["start_seconds"])
-        anchor = ""
-        if seconds not in seen:
-            seen.add(seconds)
-            anchor = f' id="{utterance_anchor(seconds)}"'
+        attributes = ""
+        if u["start_seconds"] is not None:
+            seconds = int(u["start_seconds"])
+            if seconds not in seen:
+                seen.add(seconds)
+                attributes = f' id="{utterance_anchor(seconds)}"'
+            attributes += f' data-seconds="{seconds}"'
         lines.append(
-            f'<li class="utterance"{anchor} data-seconds="{seconds}">'
+            f'<li class="utterance"{attributes}>'
             f'<span class="time">{escape(u["time"])}</span> '
             f'<span class="speaker">{escape(u["speaker"])}</span> '
             f'<span class="text">{escape(u["text"])}</span>'
