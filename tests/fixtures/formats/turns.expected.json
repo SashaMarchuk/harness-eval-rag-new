@@ -1,0 +1,22 @@
+{
+  "reader": "speaker-lines",
+  "utterance_count": 5,
+  "first_speaker": "Lena",
+  "first_start_seconds": 4,
+  "speakers": ["Lena", "SPEAKER_00", "Tomas", "Lena", "Ravi"],
+  "starts": [4, null, null, 75, 90],
+  "title": "Launch sync",
+  "date": "2026-11-10",
+  "header": ["Launch sync", "2026-11-10", "Duration: 42 min"],
+  "appended_lines": [7],
+  "missing_speaker": 0,
+  "missing_time": 2,
+  "words": [
+    "Welcome", "back,", "the", "launch", "checklist", "comes", "first.",
+    "The", "staging", "build", "passed", "last", "night.",
+    "Release", "notes", "still", "need", "one", "more", "review.",
+    "and", "one", "more", "thing",
+    "Then", "we", "ship", "on", "Thursday.",
+    "Thursday", "works", "for", "the", "support", "team."
+  ]
+}
