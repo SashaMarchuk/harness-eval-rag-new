@@ -153,7 +153,7 @@ def record_entry(
     digest = hashlib.sha256(content).hexdigest()
     target = (PurePosixPath("cache") / source / cache_name(key, cache_suffix)).as_posix()
     now = now_utc()
-    written = stale = None
+    written = stale = previous = None
     row = None
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -184,6 +184,10 @@ def record_entry(
                 meeting_id = row["meeting_id"]
                 if row["cache_path"] not in (None, target):
                     stale = row["cache_path"]
+                elif row["cache_path"] == target:
+                    # The committed copy is overwritten: keep it to put back on failure.
+                    with suppress(OSError):
+                        previous = (data_dir / target).read_bytes()
             write_cache(data_dir / target, content)
             written = target
             if row is None:
@@ -211,8 +215,12 @@ def record_entry(
     except BaseException:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
-        # A cache file that no committed row points at is removed again.
-        if written is not None and (row is None or row["cache_path"] != written):
+        if written is not None and previous is not None:
+            # The committed row points at this copy, so it gets its old bytes back.
+            with suppress(OSError):
+                write_cache(data_dir / written, previous)
+        elif written is not None and (row is None or row["cache_path"] != written):
+            # A cache file that no committed row points at is removed again.
             (data_dir / written).unlink(missing_ok=True)
         raise
     if stale is not None:

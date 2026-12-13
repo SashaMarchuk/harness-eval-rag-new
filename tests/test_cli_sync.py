@@ -9,13 +9,14 @@ import os
 import pathlib
 import sqlite3
 import stat
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
 
 import mnv.sources
 from mnv.cli import main
+from mnv.manifest import open_manifest
 
 MANIFEST_COLUMNS = (
     "source",
@@ -817,3 +818,39 @@ def test_sync_source_option_checks_only_that_source(tmp_path, monkeypatch, capsy
 
     assert _sync(capsys, "--source", "a") == (0, ["new\ta\tx.txt\tx"], [])
     assert _sync(capsys) == (1, [], ["mnv: error: missing required key sources.b.path"])
+
+
+class _FailingCommit:
+    """A manifest connection whose COMMIT fails; sqlite3.Connection cannot be patched."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def execute(self, sql, *args):
+        if sql == "COMMIT":
+            raise sqlite3.OperationalError("disk I/O error")
+        return self._conn.execute(sql, *args)
+
+    @property
+    def in_transaction(self) -> bool:
+        return self._conn.in_transaction
+
+
+def test_failed_commit_keeps_the_committed_cache_copy(tmp_path):
+    data_dir = tmp_path / ".mnv"
+    fields = {
+        "source": "team", "key": "a.txt", "name": "a.txt", "modified_time": None,
+        "origin": "sync", "format": None, "cache_suffix": ".txt",
+    }
+    with closing(open_manifest(data_dir)) as conn:
+        assert mnv.sources.record_entry(conn, data_dir, content=b"first\n", **fields) == (
+            "new", "a"
+        )
+        with pytest.raises(sqlite3.OperationalError):
+            mnv.sources.record_entry(
+                _FailingCommit(conn), data_dir, content=b"second\n", **fields
+            )
+        row = conn.execute("SELECT sha256, cache_path FROM files").fetchone()
+
+    assert row["sha256"] == hashlib.sha256(b"first\n").hexdigest()
+    assert (data_dir / row["cache_path"]).read_bytes() == b"first\n"
