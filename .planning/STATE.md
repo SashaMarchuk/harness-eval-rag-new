@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
 status: executing
-stopped_at: Completed 36-02-PLAN.md
-last_updated: "2026-12-13T15:49:31.113Z"
+stopped_at: Completed 36-03-PLAN.md
+last_updated: "2026-12-13T16:07:40.638Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 36 execution started
-state_head: 7f2130d459a306d8a38709294927f400d822718e
+state_head: 7803bcba52097fbb847d2731ae52c0145b37ea40
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 26
-  completed_plans: 23
+  completed_plans: 24
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 36 (Sources and the manifest) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 36 execution started
 
@@ -77,6 +77,7 @@ Last activity: 2026-12-13 — Phase 36 execution started
 - [Phase 36]: 36-01: The removal pass runs only after a complete folder listing and touches only origin sync rows; errored keys count as present
 - [Phase 36]: 36-02: source values are validated after overrides merge (_build_sources re-checks keys against the effective type), so the environment wins over a bad file value, as for models
 - [Phase 36]: 36-02: sources.*.credentials_env is a credential reference like api_key_env; mnv sync on a gdrive source stays unsupported until 36-05 (see deferred-items.md)
+- [Phase 36]: 36-03: walk_folder(exclude=data_dir.resolve()) skips a data folder inside a source folder; it prints one skipped <name>/ line and is not entered
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -160,11 +161,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 | Phase 36 P01 | 11 min | 2 tasks | 5 files |
 | Phase 36 P02 | 7min | 3 tasks | 6 files |
+| Phase 36 P03 | 7 min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-13T15:49:31.002Z
-Stopped at: Completed 36-02-PLAN.md
+Last session: 2026-12-13T16:07:40.520Z
+Stopped at: Completed 36-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
