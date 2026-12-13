@@ -502,3 +502,32 @@ def test_timing_line_with_thousands_of_hour_digits_is_kept_as_text():
     transcript = _read(raw)
 
     assert transcript.utterances == [Utterance(None, None, "kept words")]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        (
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nAnna: Hello\nagain\n"
+            "00:03.000 --> 00:04.000\nBob: World\n"
+        ),
+        (
+            "1\n00:00:01,000 --> 00:00:02,000\nAnna: Hello\nagain\n"
+            "2\n00:00:03,000 --> 00:00:04,000\nBob: World\n"
+        ),
+    ],
+    ids=["webvtt", "srt"],
+)
+def test_a_cue_without_a_blank_line_before_it_starts_a_new_cue(raw):
+    """WR-01, SRC-006, ING-002: every valid timing line in a block starts its own cue.
+
+    The second cue keeps its own speaker and times. In SRT the digits-only line before the
+    second timing line is that cue's number, not text of the first cue.
+    """
+    transcript = _read(raw)
+
+    assert transcript.utterances == [
+        Utterance("Anna", 1, "Hello again", 2.0),
+        Utterance("Bob", 3, "World", 4.0),
+    ]
+    assert transcript.report.appended_lines == ()

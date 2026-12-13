@@ -447,10 +447,8 @@ def _read_captions(
         ):
             continue
         file_header = index == 0 and dialect.webvtt and _is_webvtt_signature(first)
-        at = next(
-            (k for k, (_, line) in enumerate(block) if dialect.timing.fullmatch(line)), None
-        )
-        if at is None:
+        timing_rows = [k for k, (_, line) in enumerate(block) if dialect.timing.fullmatch(line)]
+        if not timing_rows:
             if file_header:
                 continue
             if not seen_content and not header and first.startswith("#"):
@@ -460,6 +458,7 @@ def _read_captions(
             add_stray(block)
             continue
         seen_content = True
+        at = timing_rows[0]
         if file_header:
             before: list[tuple[int, str]] = []
         elif at > 0 and dialect.identifier.fullmatch(block[at - 1][1]):
@@ -467,11 +466,22 @@ def _read_captions(
         else:
             before = block[:at]
         add_stray(before)
-        start_ms, end_ms = _timing_ms(dialect.timing.fullmatch(block[at][1]))
-        payload = [line for _, line in block[at + 1 :]]
-        speaker, text = _cue_payload(payload, dialect)
-        if text:
-            cues.append(_Cue(speaker, start_ms, end_ms, text))
+        # Every valid timing line starts a new cue, even without a blank line before it, as
+        # WebVTT cue text ends at a timing line. In SRT, a digits-only line right before a later
+        # timing line is that cue's number.
+        for row, at in enumerate(timing_rows):
+            end = timing_rows[row + 1] if row + 1 < len(timing_rows) else len(block)
+            if (
+                row + 1 < len(timing_rows)
+                and not dialect.webvtt
+                and dialect.identifier.fullmatch(block[end - 1][1])
+            ):
+                end -= 1
+            start_ms, end_ms = _timing_ms(dialect.timing.fullmatch(block[at][1]))
+            payload = [line for _, line in block[at + 1 : end]]
+            speaker, text = _cue_payload(payload, dialect)
+            if text:
+                cues.append(_Cue(speaker, start_ms, end_ms, text))
     return header, _merge_cues(cues), appended
 
 
