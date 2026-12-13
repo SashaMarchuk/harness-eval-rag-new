@@ -652,8 +652,24 @@ def test_a_prose_line_with_an_arrow_is_kept_and_reported(raw, line):
             "hi --> 3 people left",
             (6,),
         ),
+        (
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 00:02.000 then Bob left\n",
+            "hi --> 00:02.000 then Bob left",
+            (6,),
+        ),
+        (
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 00:02.000 align:start line:0\n",
+            "hi",
+            (),
+        ),
     ],
-    ids=["webvtt-end-only", "srt-end-only-with-settings", "prose-after-arrow"],
+    ids=[
+        "webvtt-end-only",
+        "srt-end-only-with-settings",
+        "prose-after-arrow",
+        "prose-after-clock",
+        "webvtt-end-only-with-settings",
+    ],
 )
 def test_a_timing_line_without_a_start_time_is_dropped_but_prose_is_kept(raw, text, appended):
     """IN-01 (review iteration 2), 35-D15: an arrow followed by a full clock is broken timing.
