@@ -98,11 +98,24 @@ def test_add_refuses_missing_file_directory_and_symlink(tmp_path, monkeypatch, c
     target = _transcript(tmp_path, "real.txt", "secret: never cached\n")
     (tmp_path / "folder.txt").mkdir()
     (tmp_path / "link.txt").symlink_to(target)
+    (tmp_path / "loop.txt").symlink_to(tmp_path / "loop.txt")
 
-    for name in ("missing.txt", "folder.txt", "link.txt"):
+    for name in ("missing.txt", "folder.txt", "link.txt", "loop.txt"):
         code, out, err = _add(capsys, name)
         _assert_refused(tmp_path, code, out, err)
         assert "not a regular file" in err[0]
+    assert not (tmp_path / ".mnv").exists()
+
+
+def test_add_refuses_a_path_that_is_not_utf8(tmp_path, monkeypatch, capsys):
+    # Linux hands such a name to Python with a surrogate escape; it cannot be
+    # hashed, stored or printed as UTF-8, so it is refused before any file access.
+    monkeypatch.chdir(tmp_path)
+
+    code, out, err = _add(capsys, "caf\udce9.txt")
+
+    _assert_refused(tmp_path, code, out, err)
+    assert err == ["mnv: error: caf\\xe9.txt: the path is not valid UTF-8"]
     assert not (tmp_path / ".mnv").exists()
 
 

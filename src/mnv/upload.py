@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.manifest import open_manifest
 from mnv.search import strip_control_chars
-from mnv.sources import SourceError, accepted, format_line, record_entry
+from mnv.sources import SourceError, accepted, format_line, record_entry, safe_name
 
 UPLOAD_SOURCE = "upload"
 
@@ -30,7 +30,16 @@ def add_file(
     Every check runs before the manifest is opened, so a refused file creates nothing.
     `format` is stored as given; reader names are not checked here.
     """
-    label = strip_control_chars(str(path))
+    label = strip_control_chars(safe_name(str(path)))
+    try:
+        # The resolved path is the source file id: it is hashed, stored and printed.
+        key = str(path.resolve())
+        key.encode("utf-8")
+    except UnicodeEncodeError:
+        raise SourceError(f"{label}: the path is not valid UTF-8") from None
+    except (OSError, RuntimeError):
+        # Python 3.11 and 3.12 raise RuntimeError for a symlink loop.
+        raise SourceError(f"{label}: not a regular file") from None
     if not SOURCE_NAME.fullmatch(source):
         raise SourceError(f"invalid source name {strip_control_chars(source)}")
     if source in config.sources:
@@ -51,7 +60,6 @@ def add_file(
     except OSError as exc:
         raise SourceError(f"cannot read {label}: {exc.strerror or 'read failed'}") from None
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")
-    key = str(path.resolve())
 
     with closing(open_manifest(config.data_dir)) as conn:
         status, meeting_id = record_entry(
