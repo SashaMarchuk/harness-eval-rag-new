@@ -604,3 +604,14 @@ def test_simultaneous_searches_share_role_limit(tmp_path, remote_ingest, monkeyp
     assert sorted(request["body"]["input"][0] for request in fake.requests) == [
         "billing", "budget", "dimension probe", "dimension probe",
     ]
+
+
+def test_file_of_only_unicode_whitespace_is_refused_by_the_reader(tmp_path):
+    """WR-03, SRC-009: a file holding only NBSP and U+3000 fails as a file with no utterances."""
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a.txt").write_text("Ann: Hello there\n", encoding="utf-8")
+    (batch / "b.txt").write_text(" \n　\n", encoding="utf-8")
+
+    with pytest.raises(store.StoreError, match="cannot read b.txt: no utterances"):
+        store.ingest(batch, tmp_path / "store", "hash")

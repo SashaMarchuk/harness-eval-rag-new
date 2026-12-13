@@ -131,7 +131,8 @@ def _decode(raw: bytes) -> str:
 
 
 def _blank(line: str) -> bool:
-    return not line.strip(" \t")
+    # Any Unicode whitespace is blank, so a line of NBSP or U+3000 holds no text (SRC-009).
+    return not line.strip()
 
 
 # SRC-006 reserved words, compared on the casefolded last word and last two words of a name.
@@ -815,6 +816,8 @@ def parse_transcript_bytes(
             lines = _numbered_lines(text)
             reader = format if format is not None else _choose_reader(lines)
             header, utterances, appended = _read_lines(reader, lines)
+    # SRC-009: an utterance whose text is only whitespace holds no words, so it does not count.
+    utterances = [utterance for utterance in utterances if utterance.text.strip()]
     if not utterances:
         raise EmptyTranscriptError()
     if meeting_id is None and filename is not None:

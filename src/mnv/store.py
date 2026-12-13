@@ -173,8 +173,9 @@ def _insert_transcript(
     try:
         utterances, segments, meeting = build_meeting_layers(source.stem, transcript, embedder)
     except (ValueError, RuntimeError) as exc:
-        detail = "cannot build layers" if transcript.utterances else "no nonblank utterances"
-        raise StoreError(f"{source.name}: {detail}") from exc
+        # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
+        # layer build failure.
+        raise StoreError(f"{source.name}: cannot build layers") from exc
 
     conn.execute(
         "INSERT INTO meetings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

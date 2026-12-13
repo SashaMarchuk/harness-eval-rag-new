@@ -282,3 +282,15 @@ def test_index_folder_saves_transcript_titles(tmp_path):
     # SRC-008: an empty "#" line is not a title, and a file without a title falls back to
     # its meeting id (the file stem that index_folder passes).
     assert [m["title"] for m in saved["meetings"]] == ["Meeting a", "b", "c", "d"]
+
+
+def test_file_of_only_unicode_whitespace_is_not_an_empty_meeting(tmp_path):
+    """WR-03, SRC-009: a file holding only NBSP and U+3000 is refused, not indexed."""
+    folder = tmp_path / "in"
+    folder.mkdir()
+    write_txt(folder / "a.txt", ["[00:00:01] Ann: Hello there"])
+    (folder / "b.txt").write_text(" \n　\n", encoding="utf-8")
+
+    with pytest.raises(IndexBuildError, match=re.escape("cannot read b.txt: no utterances")):
+        index_folder(folder, tmp_path / "out")
+    assert not (tmp_path / "out").exists()

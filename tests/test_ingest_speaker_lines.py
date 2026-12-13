@@ -396,3 +396,22 @@ def test_backwards_times_keep_file_order():
     transcript = _read("[00:01:02] Anna: Later.", "[00:00:05] Omar: Earlier.")
 
     assert [u.start_seconds for u in transcript.utterances] == [62, 5]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [" \n", "　\n", " \n \n　\n", " Anna: 　\n"],
+    ids=["nbsp", "ideographic-space", "mixed", "speaker-with-blank-text"],
+)
+def test_file_of_only_unicode_whitespace_is_an_error(text):
+    """WR-03, SRC-009: NBSP and other Unicode whitespace are blank, so no meeting is empty."""
+    with pytest.raises(ingest.EmptyTranscriptError):
+        ingest.parse_transcript_bytes(text.encode("utf-8"), filename="blank.txt")
+
+
+def test_line_of_only_unicode_whitespace_is_blank():
+    """WR-03, SRC-007: a line of NBSP or U+3000 is never appended and never numbered as stray."""
+    transcript = _read("Anna: hi", " ", "Omar: ok", "　  ", "Anna: bye")
+
+    assert [u.text for u in transcript.utterances] == ["hi", "ok", "bye"]
+    assert transcript.report.appended_lines == ()
