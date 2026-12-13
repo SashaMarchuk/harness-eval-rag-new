@@ -377,7 +377,11 @@ def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
     assert code == 1
     assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
     assert err == ["mnv: error: source drive: cannot list folder sub1: boom"]
-    assert [row["status"] for row in _rows(tmp_path)] == ["unchanged", "unchanged"]
+    # The Doc was not listed this time: its row keeps the status of the last full sync.
+    assert {row["source_file_id"]: row["status"] for row in _rows(tmp_path)} == {
+        "d1": "new",
+        "v1": "unchanged",
+    }
     assert doc_cache.is_file()
 
     # A complete listing without the Doc does remove it, by its Drive name.
@@ -404,7 +408,11 @@ def test_drive_incomplete_search_removes_nothing(fake_drive, tmp_path, capsys):
     assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
     assert len(err) == 1
     assert err[0].startswith("mnv: error: source drive: ")
-    assert [row["status"] for row in _rows(tmp_path)] == ["unchanged", "unchanged"]
+    # The Doc was not listed this time: its row keeps the status of the last full sync.
+    assert {row["source_file_id"]: row["status"] for row in _rows(tmp_path)} == {
+        "d1": "new",
+        "v1": "unchanged",
+    }
     assert all(cache.is_file() for cache in caches)
 
 
