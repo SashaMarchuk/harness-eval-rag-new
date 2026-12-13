@@ -418,6 +418,38 @@ def test_line_of_only_unicode_whitespace_is_blank():
 
 
 @pytest.mark.parametrize(
+    "line",
+    [
+        "\xa0Anna: again",
+        "\u3000Anna: again",
+        "[\xa0Anna\xa0]: again",
+        "Anna\u3000\xa0: again",
+        "(00:05) \xa0Anna: again",
+        "Anna\xa0Smith: again",
+    ],
+    ids=[
+        "leading-nbsp",
+        "leading-ideographic-space",
+        "nbsp-in-brackets",
+        "trailing-mixed",
+        "after-time-mark",
+        "nbsp-inside",
+    ],
+)
+def test_unicode_whitespace_in_a_speaker_name_is_not_a_new_speaker(line):
+    """IN-02 (review iteration 2), SRC-006: NBSP or U+3000 in a name is a plain space.
+
+    Runs of spaces and tabs inside a name stay as typed; test_web_meeting pins "Ann  Lee".
+    """
+    speaker = "Anna Smith" if "Smith" in line else "Anna"
+    transcript = _read(f"{speaker}: hi", line)
+
+    assert [u.speaker for u in transcript.utterances] == [speaker, speaker]
+    assert [u.text for u in transcript.utterances] == ["hi", "again"]
+    assert transcript.report.appended_lines == ()
+
+
+@pytest.mark.parametrize(
     "raw",
     [
         codecs.BOM_UTF32_LE + "Anna: hi\n".encode("utf-32-le"),

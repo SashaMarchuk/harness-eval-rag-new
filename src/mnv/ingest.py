@@ -165,6 +165,8 @@ _COLON_SPACE_RE = re.compile(r":[ \t]")
 # keeps the cost linear on long lines, and a name is at most 40 characters anyway.
 _NAME_SEARCH_LIMIT = 45
 _MAX_LABEL = 60
+# Any whitespace character except space and tab.
+_OTHER_WHITESPACE_RE = re.compile(r"[^\S \t]")
 
 
 def _mark_seconds(mark: str) -> int:
@@ -183,7 +185,9 @@ def _name_word(word: str) -> bool:
 
 def _speaker_name(label: str) -> str | None:
     """SRC-006: SPEAKER_<digits>, or 1 to 4 words, at most 40 characters, with a letter."""
-    name = label.strip(" \t")
+    # Whitespace other than space and tab (NBSP, U+3000) becomes a space, so " Anna" and
+    # "Anna" are one speaker. Runs of spaces and tabs stay as typed (the meeting page shows them).
+    name = _OTHER_WHITESPACE_RE.sub(" ", label).strip(" \t")
     if _SPEAKER_ID_RE.fullmatch(name):
         return name
     words = name.split()
