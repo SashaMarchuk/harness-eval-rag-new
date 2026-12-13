@@ -139,7 +139,8 @@ SOURCE_TYPES = tuple(SOURCE_TYPE_FIELDS)
 
 def source_fields(source_type: Any) -> dict[str, Field]:
     """Return the option schema of a source type, or every source field for an unknown type."""
-    if source_type in SOURCE_TYPE_FIELDS:
+    # Tuple membership, so an unhashable raw value counts as an unknown type.
+    if source_type in SOURCE_TYPES:
         return SOURCE_COMMON_FIELDS | SOURCE_TYPE_FIELDS[source_type]
     fields = SOURCE_COMMON_FIELDS.copy()
     for type_fields in SOURCE_TYPE_FIELDS.values():
@@ -369,10 +370,19 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     return models.copy()
 
 
-def _file_sources(document: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
-    data_dir = document.get("data_dir", DATA_DIR_DEFAULT)
-    if not _nonempty(data_dir):
-        raise ConfigError("data_dir has an invalid value")
+def _check_source_keys(name: str, declaration: dict, secrets: Collection[str]) -> None:
+    path = f"sources.{name}"
+    source_type = declaration.get("type")
+    if "type" in declaration and source_type not in SOURCE_TYPES:
+        raise ConfigError(f"{path}.type has an invalid type")
+    fields = source_fields(source_type)
+    for key in declaration:
+        if key != "type" and key not in fields:
+            raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+
+
+def _file_sources(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `data_dir` and `sources`, and return their raw values."""
     declared = document.get("sources", {})
     if not isinstance(declared, dict):
         raise ConfigError("sources must be a mapping")
@@ -381,12 +391,25 @@ def _file_sources(document: dict, secrets: set[str]) -> tuple[Path, dict[str, So
     for name, declaration in declared.items():
         if not isinstance(name, str) or not SOURCE_NAME.fullmatch(name):
             raise ConfigError("invalid source name " + _key_path("sources", name, secrets))
-        path = f"sources.{name}"
         if not isinstance(declaration, dict):
-            raise ConfigError(f"{path} must be a mapping")
+            raise ConfigError(f"sources.{name} must be a mapping")
+        _check_source_keys(name, declaration, secrets)
+        sources[name] = declaration.copy()
+    return {"data_dir": document.get("data_dir", DATA_DIR_DEFAULT), "sources": sources}
+
+
+def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
+    """Check values and apply defaults once file values and overrides are merged."""
+    data_dir = raw["data_dir"]
+    if not _nonempty(data_dir):
+        raise ConfigError("data_dir has an invalid value")
+
+    sources = {}
+    for name, declaration in raw["sources"].items():
+        # An override may change the type, so the keys are checked again.
+        _check_source_keys(name, declaration, secrets)
+        path = f"sources.{name}"
         source_type = declaration.get("type")
-        if "type" in declaration and source_type not in SOURCE_TYPES:
-            raise ConfigError(f"{path}.type has an invalid type")
         fields = source_fields(source_type)
         options = {
             key: description.default for key, description in fields.items()
@@ -395,8 +418,6 @@ def _file_sources(document: dict, secrets: set[str]) -> tuple[Path, dict[str, So
         for key, value in declaration.items():
             if key == "type":
                 continue
-            if key not in fields:
-                raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
             if not fields[key].accepts(value):
                 raise ConfigError(f"{path}.{key} has an invalid value")
             options[key] = tuple(value) if isinstance(value, list) else value
@@ -513,8 +534,57 @@ def _resolve_credentials(
     return resolved
 
 
+def _scalar_override(raw: str, path: str) -> Any:
+    value = _parse_yaml(raw, f"YAML scalar for {path}")
+    if type(value) not in (str, int, float, bool, type(None)):
+        raise ConfigError(f"{path} must be a YAML scalar")
+    return value
+
+
+def _model_override(parts: list[str], path: str) -> tuple[str, str | None]:
+    if len(parts) not in (2, 3) or parts[1] not in ROLE_DEFAULTS:
+        raise ConfigError(f"unknown key {path}")
+    role = parts[1]
+    key = parts[2] if len(parts) == 3 else None
+    if key not in (None, "type"):
+        description = _role_fields(role).get(key)
+        if description is None:
+            raise ConfigError(f"unknown key {path}")
+        if not description.scalar:
+            raise ConfigError(f"{path} does not accept a scalar override")
+    return role, key
+
+
+def _source_override(parts: list[str], path: str, source_path: str) -> tuple[str, str]:
+    if len(parts) == 1:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    name = parts[1]
+    if not SOURCE_NAME.fullmatch(name):
+        raise ConfigError(f"invalid source name {source_path}")
+    if len(parts) == 2:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    if len(parts) != 3:
+        raise ConfigError(f"unknown key {path}")
+    key = parts[2]
+    if key != "type":
+        # Every source field: a type override may follow this one in name order.
+        description = source_fields(None).get(key)
+        if description is None:
+            raise ConfigError(f"unknown key {path}")
+        if not description.scalar:
+            raise ConfigError(f"{path} does not accept a scalar override")
+    return name, key
+
+
+def _override_path(parts: list[str], normalized_name: str, normalized_secrets: set[str]) -> str:
+    if any(secret in normalized_name for secret in normalized_secrets):
+        return redaction_marker(normalized_secrets)
+    path = ".".join(_key_path("", part) for part in parts)
+    return redact_diagnostic(path, normalized_secrets)
+
+
 def _apply_overrides(
-    models: dict, overrides: list[str], environ: Mapping[str, str],
+    models: dict, settings: dict, overrides: list[str], environ: Mapping[str, str],
     credentials: frozenset[str], secrets: set[str],
 ) -> None:
     # Environment override paths are case-normalized before they are displayed.
@@ -524,27 +594,19 @@ def _apply_overrides(
             continue
         normalized_name = name.lower()
         parts = normalized_name[4:].split("__")
-        if any(secret in normalized_name for secret in normalized_secrets):
-            path = redaction_marker(normalized_secrets)
+        path = _override_path(parts, normalized_name, normalized_secrets)
+        if parts[0] == "models":
+            role, key = _model_override(parts, path)
+            _set_override(models, role, key, _scalar_override(environ[name], path))
+        elif parts == ["data_dir"]:
+            settings["data_dir"] = _scalar_override(environ[name], path)
+        elif parts[0] == "sources":
+            source_path = _override_path(parts[:2], normalized_name, normalized_secrets)
+            source, key = _source_override(parts, path, source_path)
+            value = _scalar_override(environ[name], path)
+            _set_override(settings["sources"], source, key, value)
         else:
-            path = ".".join(_key_path("", part) for part in parts)
-            path = redact_diagnostic(path, normalized_secrets)
-        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
             raise ConfigError(f"unknown key {path}")
-
-        role = parts[1]
-        key = parts[2] if len(parts) == 3 else None
-        if key not in (None, "type"):
-            description = _role_fields(role).get(key)
-            if description is None:
-                raise ConfigError(f"unknown key {path}")
-            if not description.scalar:
-                raise ConfigError(f"{path} does not accept a scalar override")
-
-        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
-        if type(value) not in (str, int, float, bool, type(None)):
-            raise ConfigError(f"{path} must be a YAML scalar")
-        _set_override(models, role, key, value)
 
 
 def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
@@ -599,7 +661,8 @@ def load_config(
     credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
     secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
-    data_dir, sources = _file_sources(document, secrets)
-    _apply_overrides(models, overrides, environ, credentials, secrets)
+    settings = _file_sources(document, secrets)
+    _apply_overrides(models, settings, overrides, environ, credentials, secrets)
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
+    data_dir, sources = _build_sources(settings, secrets)
     return Config(roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources)
