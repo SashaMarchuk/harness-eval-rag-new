@@ -294,7 +294,8 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         raise ConfigError("no sources configured")
     if args.source is not None and args.source not in config.sources:
         raise ConfigError(f"unknown source {args.source}")
-    config.validate_sources()
+    # `--source NAME` syncs that one source, so only that one must be complete.
+    config.validate_sources(None if args.source is None else [args.source])
     result = sync(config, args.source)
     if result.lines:
         _print_output(secrets, *result.lines)

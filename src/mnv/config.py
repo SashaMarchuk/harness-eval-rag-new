@@ -258,9 +258,9 @@ class Config:
                 if description.required and name not in declaration.options:
                     raise ConfigError(f"missing required key models.{role}.{name}")
 
-    def validate_sources(self) -> None:
-        """Require each source's type and its mandatory options before a sync."""
-        for name in sorted(self.sources):
+    def validate_sources(self, names: Collection[str] | None = None) -> None:
+        """Require the type and mandatory options of each named source (default: all)."""
+        for name in sorted(self.sources if names is None else names):
             source = self.sources[name]
             if source.type is None:
                 raise ConfigError(f"missing required key sources.{name}.type")

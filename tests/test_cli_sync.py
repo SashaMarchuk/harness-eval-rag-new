@@ -805,3 +805,15 @@ def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch,
             1, [], [f"mnv: error: source team: folder {folder} lies inside data_dir"]
         )
     assert _cache_files(tmp_path) == [tmp_path / ".mnv" / "cache" / "a.txt"]
+
+
+def test_sync_source_option_checks_only_that_source(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(
+        tmp_path, "sources:\n  a:\n    type: folder\n    path: src\n  b:\n    type: folder\n"
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "x.txt").write_text("Anna: hello\n", encoding="utf-8")
+
+    assert _sync(capsys, "--source", "a") == (0, ["new\ta\tx.txt\tx"], [])
+    assert _sync(capsys) == (1, [], ["mnv: error: missing required key sources.b.path"])
