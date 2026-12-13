@@ -639,6 +639,34 @@ def test_a_prose_line_with_an_arrow_is_kept_and_reported(raw, line):
 
 
 @pytest.mark.parametrize(
+    ("raw", "text", "appended"),
+    [
+        ("WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 00:02.000\n", "hi", ()),
+        (
+            "1\n00:00:01,000 --> 00:00:02,000\nhi\n\n--> 00:00:02,000 align:start\n",
+            "hi",
+            (),
+        ),
+        (
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 3 people left\n",
+            "hi --> 3 people left",
+            (6,),
+        ),
+    ],
+    ids=["webvtt-end-only", "srt-end-only-with-settings", "prose-after-arrow"],
+)
+def test_a_timing_line_without_a_start_time_is_dropped_but_prose_is_kept(raw, text, appended):
+    """IN-01 (review iteration 2), 35-D15: an arrow followed by a full clock is broken timing.
+
+    An arrow followed by anything else is prose, which is kept and reported (SRC-007, SRC-009).
+    """
+    transcript = _read(raw)
+
+    assert transcript.utterances == [Utterance(None, 1, text, 2.0)]
+    assert transcript.report.appended_lines == appended
+
+
+@pytest.mark.parametrize(
     ("payload", "text"),
     [
         ("x <i love you> y", "x <i love you> y"),

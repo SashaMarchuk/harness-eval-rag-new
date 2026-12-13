@@ -321,8 +321,12 @@ _REFERENCE_RE = re.compile(
 )
 
 # Applied with fullmatch to a stripped line that is not a valid timing line: time-like tokens
-# around the arrow, with optional settings after them, make it a broken timing line (35-D15).
-_BROKEN_TIMING_RE = re.compile(r"[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?(?:[ \t].*)?")
+# around the arrow, or an arrow then a full clock (no start time), with optional settings after
+# them, make it a broken timing line (35-D15). "--> 3 people left" stays prose.
+_BROKEN_TIMING_RE = re.compile(
+    r"(?:[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?"
+    r"|-->[ \t]*(?:[0-9]{1,9}:)?[0-9]{2}:[0-9]{2}[.,][0-9]{3})(?:[ \t].*)?"
+)
 
 # An SRT cue number longer than this is never compared, so int() stays far from Python's
 # digit limit for str-to-int conversion.
