@@ -197,12 +197,18 @@ def _damaged_docx(compression: int, damage) -> bytes:
     return bytes(raw)
 
 
-def _flip(*offsets):
-    def damage(raw, local, central, data):
-        for offset in offsets:
-            raw[data + offset] ^= 0xFF
+# Each stream damage below breaks the stream's format, not bytes of compressed output, so the
+# error does not depend on the zlib, bzip2 or liblzma build.
+def _reserved_deflate_block(raw, local, central, data):
+    raw[data] |= 0x06  # BTYPE 11 is reserved in deflate (RFC 1951)
 
-    return damage
+
+def _bad_bzip2_signature(raw, local, central, data):
+    raw[data] = ord("X")  # a bzip2 stream starts with "BZh"
+
+
+def _bad_lzma_properties(raw, local, central, data):
+    raw[data + 4] = 0xFF  # the lc/lp/pb byte after the 4-byte zip LZMA header; at most 224
 
 
 def _set_method(method):
@@ -220,11 +226,11 @@ def _set_encrypted(raw, local, central, data):
 @pytest.mark.parametrize(
     ("compression", "damage", "raised"),
     [
-        (zipfile.ZIP_DEFLATED, _flip(0, 1), zlib.error),
+        (zipfile.ZIP_DEFLATED, _reserved_deflate_block, zlib.error),
         (zipfile.ZIP_DEFLATED, _set_method(99), NotImplementedError),
         (zipfile.ZIP_DEFLATED, _set_encrypted, RuntimeError),
-        (zipfile.ZIP_BZIP2, _flip(0), OSError),
-        (zipfile.ZIP_LZMA, _flip(20), lzma.LZMAError),
+        (zipfile.ZIP_BZIP2, _bad_bzip2_signature, OSError),
+        (zipfile.ZIP_LZMA, _bad_lzma_properties, lzma.LZMAError),
     ],
     ids=[
         "damaged-deflate-stream",
