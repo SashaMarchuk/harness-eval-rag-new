@@ -10,6 +10,7 @@ import datetime
 import html
 import os
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -224,7 +225,11 @@ def _mark_seconds(mark: str) -> int:
 
 
 def _name_word(word: str) -> bool:
-    return word[0].isalnum() and all(c.isalnum() or c in ".'’-_" for c in word[1:])
+    # A word starts with a letter or digit; later characters may also be combining marks
+    # (a decomposed accent) or . ' ’ - _ (35-D05).
+    return word[0].isalnum() and all(
+        c.isalnum() or c in ".'’-_" or unicodedata.category(c).startswith("M") for c in word[1:]
+    )
 
 
 def _speaker_name(label: str) -> str | None:
@@ -305,6 +310,31 @@ def _read_speaker_lines(
     return header, utterances, appended
 
 
+def _read_paragraphs(
+    numbered: list[tuple[int, str]],
+) -> tuple[list[str], list[Utterance], list[int]]:
+    """35-D19: a first # line is the header; each blank-line-separated block is one utterance.
+
+    The blocks have no speaker and no time, and nothing is reported as appended.
+    """
+    header: list[str] = []
+    if numbered and numbered[0][1].startswith("#"):
+        header.append(numbered[0][1])
+        numbered = numbered[1:]
+    utterances: list[Utterance] = []
+    block: list[str] = []
+    previous_number = None
+    for number, line in numbered:
+        if block and number != previous_number + 1:
+            utterances.append(Utterance(None, None, " ".join(block)))
+            block = []
+        block.append(line)
+        previous_number = number
+    if block:
+        utterances.append(Utterance(None, None, " ".join(block)))
+    return header, utterances, []
+
+
 def _choose_reader(lines: list[tuple[int, str]]) -> str:
     """SRC-005 for text: speaker lines when at least half of all non-blank lines are."""
     speaker_lines = sum(1 for _, line in lines if _speaker_line(line) is not None)
@@ -365,9 +395,7 @@ _LETTER_RUN_RE = re.compile(r"[^\W\d_]+")
 
 def _is_date_or_duration(line: str) -> bool:
     """SRC-008 with ticket comment 78: True when the line may never be the title."""
-    return all(
-        word.casefold() in _DATE_OR_DURATION_WORDS for word in _LETTER_RUN_RE.findall(line)
-    )
+    return all(word.casefold() in _DATE_OR_DURATION_WORDS for word in _LETTER_RUN_RE.findall(line))
 
 
 _ISO_DATE_RE = re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])")
@@ -457,7 +485,7 @@ def parse_transcript_bytes(
     if reader == "speaker-lines":
         header, utterances, appended = _read_speaker_lines(lines)
     else:
-        header, utterances, appended = [], [], []
+        header, utterances, appended = _read_paragraphs(lines)
     if not utterances:
         raise EmptyTranscriptError()
     if meeting_id is None and filename is not None:
