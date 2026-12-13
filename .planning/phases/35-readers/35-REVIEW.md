@@ -1,179 +1,136 @@
 ---
 phase: 35-readers
-reviewed: 2026-12-13T18:30:07Z
+reviewed: 2026-12-13T19:46:31Z
 depth: standard
-files_reviewed: 18
+iteration: 3
+files_reviewed: 5
 files_reviewed_list:
-  - src/mnv/ingest.py
   - src/mnv/docx_text.py
-  - src/mnv/web.py
-  - src/mnv/api.py
-  - src/mnv/search.py
-  - src/mnv/index.py
-  - src/mnv/chunking.py
-  - src/mnv/layers.py
-  - src/mnv/semantic.py
-  - src/mnv/store.py
-  - pyproject.toml
-  - tests/fixtures/formats/teams.vtt
-  - tests/fixtures/formats/teams.expected.json
-  - tests/fixtures/formats/numbered.srt
-  - tests/test_ingest_formats.py
-  - tests/test_ingest_speaker_lines.py
+  - src/mnv/ingest.py
+  - tests/test_docx_text.py
   - tests/test_ingest_captions.py
-  - tests/test_ingest_vtt.py
+  - tests/test_ingest_speaker_lines.py
 findings:
   critical: 0
-  warning: 5
-  info: 5
-  total: 10
+  warning: 1
+  info: 0
+  total: 1
   necessity: 0
-status: issues_found
+status: issues_found  # WR-01 fixed in 194c464, see 35-REVIEW-FIX.md
 ---
 
-# Phase 35: Code Review Report
+# Phase 35: Code Review Report (iteration 3)
 
-**Reviewed:** 2026-12-13T18:30:07Z
+**Reviewed:** 2026-12-13T19:46:31Z
 **Depth:** standard
-**Files Reviewed:** 18
-**Status:** issues_found
+**Files Reviewed:** 5
+**Status:** issues_found (one Warning)
 
 ## Summary
 
-Scope: the transcript readers in `src/mnv/ingest.py` and `src/mnv/docx_text.py`, and the null speaker and time display path through `index.py`, `search.py`, `api.py`, `web.py`, `layers.py`, `semantic.py` and `store.py`. The full test suite passes (1478 passed). Every Warning was reproduced by calling `parse_transcript_bytes`, `docx_lines`, `index_folder` or `store.ingest` directly.
+This review checks only the iteration-2 fix commits, `git diff 8909108..8520ced`. Iteration 2 is kept in `35-REVIEW.iter2.md`. In this report, `WR-01` means this iteration's finding. "Iteration-2 WR-01" means the finding that a fix commit answers.
 
-The main risks are lost or misattributed text in edge cases that the tests do not cover:
-- caption cues with no blank line between them;
-- prose lines that contain `-->`;
-- whitespace-only files.
+Method:
+- Each claim was reproduced by calling `parse_transcript_bytes` or `docx_lines` with synthetic input.
+- Old behaviour was checked by running the same input against `src/mnv` from `8909108`, which was extracted to a scratch directory.
+- The proposed fix for WR-01 was applied to a scratch copy of `src/` and tested there. A session hook confirmed that pytest imported the patched module.
+- `uv run pytest -q`: 1524 passed, 4 deselected (the model tests). `uv run ruff check .`: all checks passed.
+- I read the full test diff. It removes no line, so no test was weakened. Each new case asserts the behaviour that the fix report describes.
+  - The DOCX stream cases damage the format itself: a reserved deflate block type, a bad bzip2 magic and an invalid LZMA properties byte. So the `__cause__` type checks do not depend on the zlib, bzip2 or liblzma build.
+- Necessity was checked against `necessity-review.md`, and it gives no finding. The 9-digit cue-number guard is needed, because the SRT identifier `[0-9]+` has no length bound and Python's `int()` has a 4300-digit limit. The `OSError` catch is reachable, because a damaged bzip2 stream raises `OSError`.
+- This repository has no project skills (`.claude/skills` and `.agents/skills` do not exist).
 
-`docx_text.py` also breaks its own "raises ValueError" contract on malformed packages.
+Three of the four fixes work with no regression. The fourth (iteration-2 IN-01) adds one new silent text loss, see WR-01.
 
-No XSS was found in `web.py`. The page escapes every value (title, speaker, time, text, snippet and the echoed query). `data-seconds` holds a validated non-negative int. `meeting_href` quotes the id with `safe=''` and the result is escaped again in the attribute. `Unknown` and `--:--:--` are produced only in display code (`search.display_speaker` and `format_time`), and the data keeps null, as ING-002 requires.
+- **Iteration-2 WR-01 (DOCX zip errors):** I mutated 24,000 packages at random, in four groups: deflate, stored, bzip2 and LZMA. None let an exception other than `ValueError` escape. I also tested targeted header damage for each of the four methods. These cases were:
+  - an oversized compressed size (`0xFFFFFFF0` and 4 times the file size);
+  - a ZIP64 marker with no extra field;
+  - a bad extra-field length;
+  - flag bit 5 (patched data) and flag bit 6 (strong encryption).
 
-Reachability: `mnv index` and `mnv ingest` collect only `.txt` and `.vtt` files (`src/mnv/index.py:29`). The reader is then chosen by content. So the WebVTT, SRT, Whisper JSON, speaker-lines and paragraphs readers can all be reached today through a `.txt` or `.vtt` file. Only the DOCX reader cannot, because it is chosen by the `.docx` name. The brief puts the source commands (ticket #77) out of scope.
+  Each case ends as `ValueError("cannot read the file as DOCX")`. Its cause is `BadZipFile` or `NotImplementedError`. A valid package still reads.
+  - **Module-level `import lzma` (the fix report asked a person to check it):** this is not a defect for this project. The uv-managed CPython that the project uses includes `_lzma`. `mnv.ingest` imports `docx_text` only inside `_read_docx`. So a Python built without liblzma could still read every text format. Only a DOCX read would fail, with `ImportError`.
+- **Iteration-2 WR-02 (SRT digits-only line):** the review's `42` input now gives Anna `The answer is 42`, and line 4 is reported. Other checks:
+  - Real cue numbers in a chain (1, 2, 3) are still dropped, and nothing is reported.
+  - Zero-padded numbers (`0001`, `0002`) are still dropped.
+  - The normal blank-line form is unchanged.
+  - Stray text before the first cue stays its own utterance.
+  - A 5000-digit number does not crash.
+  - The 2-second merge still works: `Hello again` is merged, and `late`, 5 s later, stays separate. A kept digits-only line does not block the merge (`Hello 7 again`).
+  - The gap case (cue numbers 1, 2, 4, 5 with no blank lines) keeps `4` and `5` as reported text. The fixer disclosed this. No text is lost, and no rule can tell a skipped cue number from a spoken number, so this is not a finding.
+- **Iteration-2 IN-01 (broken timing with no start time):** these work as intended:
+  - `--> 00:02.000` and `--> 00:00:02,000 align:start` are dropped.
+  - `--> 3 people left` and a bare `-->` stay as reported text.
+  - Stray lines with an arrow in a URL stay as reported text. Both `see https://x.com/?q=a-->b&t=1` and `--> https://x.com/?t=00:02.000` are kept, because a URL is not a clock.
 
-Removed assertions in the pre-existing tests were checked. Each one was replaced by an assertion of the new ING-002 null semantics. No test was skipped or weakened. OpenAI provider code in `store.py` and `semantic.py` belongs to other phases and was reviewed only on the null-display paths. The listed test files were sampled for pinned behaviour, not read line by line.
+  But prose after a full clock is now dropped silently, see WR-01.
+- **Iteration-2 IN-02 (Unicode whitespace in names):** these work as intended:
+  - A leading NBSP and a U+3000 around a name give one speaker.
+  - NBSP inside brackets gives one speaker.
+  - `Anna<NBSP>Smith` becomes `Anna Smith`.
+  - `Ann  Lee`, with two ASCII spaces, is kept as typed.
+  - `Bob: <U+3000>` alone still raises `EmptyTranscriptError`, so the iteration-1 WR-03 rule holds.
+  - VT, U+0085 and U+2028 inside a name also become a space, and none of them crashes.
+
+Protected rules re-checked on the new code:
+- WebVTT `Date: cue-one` and `#cue-two` after a blank line are dropped.
+- The literal URL query text `?a=1&b=2` is kept in a cue. The stray-line URL cases above are also kept.
+- `10:30: meeting starts` in a cue and `10:30: we begin` in speaker lines are not speakers.
+- The 2-second same-speaker merge holds.
+
+Checked and not counted, because the old code (`8909108`) gives the same result:
+- The NBSP fix covers the name only. NBSP as a separator still blocks a speaker line:
+  - `[Anna<NBSP>10:30] hi`: `_TRAIL_MARK_RE` needs a space or tab before the time.
+  - `Anna:<NBSP>hi`: `_COLON_SPACE_RE` needs a space or tab after the colon.
+- So the line becomes header text, or text appended to the previous speaker. Iteration 2 did not ask for this, and this diff does not change it. If it matters, it belongs in a new ticket.
 
 ## Narrative Findings (AI reviewer)
 
 ## Warnings
 
-### WR-01: A second cue without a blank line before it is merged into the previous cue, so the speaker and time are wrong
+### WR-01: The new "no start time" branch drops prose after the clock, and the report does not show it
 
-**File:** `src/mnv/ingest.py:450-474`
-**Issue:** `_read_captions` uses only the first timing line in a block (`at = next(...)`) and takes every later line of the block as payload (`block[at + 1 :]`). When two cues are not separated by a blank line, the second cue's timing line, its SRT number and its `Name:` prefix all become text of the first cue. Results:
-- the second speaker's words are attributed to the first speaker;
-- the second cue's start and end times are lost;
-- the timing syntax is indexed as words.
+**File:** `src/mnv/ingest.py:330-333` (`_BROKEN_TIMING_RE`), used at `src/mnv/ingest.py:456` (`add_stray`)
+**Issue:** The new second branch ends with the same `(?:[ \t].*)?` tail as the first branch. So any words after the end time count as cue settings, and the whole line is dropped as broken timing. Input:
 
-Reproduced:
-- `WEBVTT\n\n00:01.000 --> 00:02.000\nAnna: Hello\n00:03.000 --> 00:04.000\nBob: World` gives one utterance, `Utterance('Anna', 1, 'Hello 00:03.000 --> 00:04.000 Bob: World', 2.0)`.
-- The SRT equivalent gives `'Hello 2 00:00:03,000 --> 00:00:04,000 World'`.
+`WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 00:02.000 then Bob left\n`
 
-The SRT case is reachable today: a `.txt` file whose first lines are `1` and an SRT timing line is read with the SRT reader. The WebVTT parsing algorithm ends cue text at any line that contains `-->`, so the WebVTT input above is two cues. The code is also inconsistent with itself: `add_stray` drops `-->` lines as syntax, but the payload path keeps a valid timing line as words.
-**Fix:** Split each block at every line that fullmatches `dialect.timing`, not only at the first one. For SRT, treat a digits-only line directly before a later timing line as that cue's number. Sketch:
-```python
-timing_rows = [k for k, (_, line) in enumerate(block) if dialect.timing.fullmatch(line)]
-for i, at in enumerate(timing_rows):
-    end = timing_rows[i + 1] if i + 1 < len(timing_rows) else len(block)
-    if (i + 1 < len(timing_rows) and not dialect.webvtt
-            and dialect.identifier.fullmatch(block[end - 1][1])):
-        end -= 1  # the SRT number of the next cue
-    payload = [line for _, line in block[at + 1 : end]]
-    ...
-```
-Add a test for both dialects.
+- `8909108` gave `'hi --> 00:02.000 then Bob left'` with `appended=(6,)`.
+- `8520ced` gives `'hi'` with `appended=()`.
 
-### WR-02: A prose line that contains `-->` is silently dropped and not reported (SRC-007, SRC-009)
+The words `then Bob left` are lost, and nothing reports them. SRC-007 says "every word of every cue text ... appears in some utterance".
 
-**File:** `src/mnv/ingest.py:427-433`
-**Issue:** `add_stray` drops every stray line where `"-->" in line`. Plan decision 35-D15 meant to drop broken timing lines, and the tests pin only timing-shaped lines (`tests/test_ingest_captions.py:322`, `tests/test_ingest_vtt.py:448`). But the check also removes ordinary prose. `WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\nprices --> up today\n` gives `[Utterance(None, 1, 'hi', 2.0)]` with `appended_lines == ()`. The words `prices up today` are gone, and the parse report does not show it. The SRT reader behaves the same. SRC-007 says such a line SHALL be appended. SRC-009 says it SHALL be listed. A plan decision cannot override that. The same text inside a cue payload (`A --> B`) is kept, so the behaviour depends on where the line happens to be.
-**Fix:** Drop a stray line only when it looks like a timing line, for example when time-like tokens sit around the arrow:
-```python
-_BROKEN_TIMING_RE = re.compile(r"[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?(?:[ \t].*)?")
-... if not _BROKEN_TIMING_RE.fullmatch(line) and (text := _caption_text(line, dialect))
-```
-Keep every other line as stray text and report its number. The existing malformed-timing tests stay green, because all their dropped lines are timing-shaped. Add a test with a prose `-->` line.
+This text loss is new in this diff, so it is a Warning, as iteration 2 rated the new `42` loss. It is the same class as the deferred `3 --> 2 comeback` item in `deferred-items.md`. That item is about the first branch, and this fix does not touch the first branch.
 
-### WR-03: A file with only Unicode whitespace is accepted as a meeting with blank text (SRC-009)
-
-**File:** `src/mnv/ingest.py:133-134` (also `225-231`, `263-285`); downstream `src/mnv/index.py:179-186` and `src/mnv/store.py:176`
-**Issue:** `_blank` strips only space and tab. A line that holds only U+00A0 (NBSP), U+3000 or other Unicode whitespace therefore counts as non-blank. The paragraphs reader then makes an utterance whose text is only whitespace, so `EmptyTranscriptError` is never raised. `parse_transcript_bytes(" \n　\n".encode())` returns `Utterance(None, None, '\xa0 　')`.
-
-This was reproduced with `index_folder` on a folder holding `a.txt` (one real line) and such a `b.txt`. The index has a meeting `b` with 0 chunks. `GET /api/meetings/b` returns 200 with one utterance of blank text, and the web page renders it. That is the "empty meeting" that SRC-009 forbids.
-
-In `store.py`, `build_layers` raises later. Line 176 is `detail = "cannot build layers" if transcript.utterances else "no nonblank utterances"`. Readers now always return at least one utterance, so the `else` branch can no longer be reached, and the user sees the misleading "cannot build layers". In speaker-lines files the same lines are appended as whitespace and listed in `appended_lines`.
-**Fix:** After reading, drop every utterance whose `text.strip()` is empty, and raise `EmptyTranscriptError` when none remain. Alternatively, define blank as `not line.strip()`. Line numbers do not change, because `_numbered_lines` numbers lines before it filters them. Then simplify `store.py:176`. Add tests for NBSP-only and U+3000-only files.
-
-### WR-04: Malformed DOCX packages raise AttributeError instead of the promised ValueError
-
-**File:** `src/mnv/docx_text.py:30-40`
-**Issue:** The docstring and `parse_transcript_bytes` promise `ValueError("cannot read the file as DOCX")` for bytes that are not a readable DOCX. The `except` tuple misses errors that python-docx raises on well-formed XML with the wrong structure. Reproduced with a valid package:
-- `word/document.xml` as `<w:document/>` (no `w:body`) raises `AttributeError: 'NoneType' object has no attribute 'p_lst'`;
-- a root that is not `w:document` raises `AttributeError: 'lxml.etree._Element' object has no attribute 'body'`.
-
-Callers catch only `ValueError` and `OSError` (`src/mnv/index.py:172-178`, `src/mnv/store.py:164-171`). The CLI catches only the error types listed at `src/mnv/cli.py:183`. A crafted `.docx` therefore ends in a traceback. No shipped command reads `.docx` yet, which is why this is a Warning and not Critical. It becomes reachable as soon as ticket #77 wires sources.
+The new branch can be made narrow on its own. Only `name:value` settings may follow the clock. WebVTT cue settings always have this form, for example `align:start`, `line:0` and `position:10%`.
 **Fix:**
 ```python
-    except (
-        zipfile.BadZipFile, KeyError, ValueError, AttributeError, TypeError,
-        etree.XMLSyntaxError, PackageNotFoundError,
-    ) as error:
-        raise ValueError(_NOT_DOCX) from error
+_BROKEN_TIMING_RE = re.compile(
+    r"(?:[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?(?:[ \t].*)?"
+    r"|-->[ \t]*(?:[0-9]{1,9}:)?[0-9]{2}:[0-9]{2}[.,][0-9]{3}(?:[ \t]+[^\s:]+:[^\s]*)*[ \t]*)"
+)
 ```
-Add a test for a `document.xml` with no body.
+Checked on a scratch copy of `src/`:
+- The 268 tests in `test_ingest_captions`, `test_ingest_vtt`, `test_ingest_formats` and `test_ingest_speaker_lines` pass. The `webvtt-end-only` and `srt-end-only-with-settings` cases are among them.
+- These are still dropped: `--> 00:02.000`, `--> 00:00:02,000 align:start` and `--> 00:02.000 align:start line:0`.
+- `--> 00:02.000 then Bob left` is now kept and reported (`appended=(6,)`).
+- `--> 3 people left`, `prices --> up`, a bare `-->` and both stray URL lines are still kept.
+- The deferred first branch is unchanged: `3 --> 2 comeback` still matches.
+- Inputs of 50,000 to 120,000 characters run in about 3 ms.
 
-### WR-05: Whisper times have no upper bound, so one bad segment fails the whole store ingest
+Add `("WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\n--> 00:02.000 then Bob left\n", "hi --> 00:02.000 then Bob left", (6,))` to `test_a_timing_line_without_a_start_time_is_dropped_but_prose_is_kept`. If the owner prefers the current behaviour, add this shape to the deferred item instead.
 
-**File:** `src/mnv/ingest.py:531-546`
-**Issue:** `_json_ms` accepts any finite non-negative float. The WebVTT and SRT readers bound hours to 9 digits on purpose (lines 291-300), but JSON has no bound. Content-based choice routes a `.txt` file that holds Whisper JSON to the Whisper reader, so `mnv index` and `mnv ingest` reach this path today. Reproduced with `{"segments":[{"text":"hello there","start":1e300,"end":1e300}]}` in `a.txt`:
-- `store.ingest` fails with `StoreError: cannot write layer store ...`. The cause is DuckDB `InvalidInputException: Python integer too large for 128-bit integer type`. The whole transaction is rolled back, and the message does not name the bad file.
-- `index_folder` succeeds and stores a start of about 10^300. `/api/search` then returns a 300-digit `start_seconds` and an equally long `time`.
-**Fix:** Treat times above a cap that matches the caption readers as bad times (the text is kept, with no time):
-```python
-_MAX_SECONDS = 999_999_999 * 3600  # same bound as the 9-digit caption hours
-...
-if not math.isfinite(milliseconds) or seconds < 0 or seconds > _MAX_SECONDS:
-    return None
-```
+## Declined (carried over)
 
-## Info
+These items are not counted in `findings`. Each was declined with a reason in an earlier iteration, and this review does not re-raise them.
 
-### IN-01: A UTF-32 BOM is decoded as UTF-16 and gives garbage text
-
-**File:** `src/mnv/ingest.py:126-130`
-**Issue:** The UTF-32-LE BOM `FF FE 00 00` starts with the UTF-16-LE BOM. A UTF-32 file therefore decodes "successfully" as UTF-16 into text full of NUL characters. `"Anna: hi\n".encode("utf-32")` gives a paragraphs utterance `'\x00A\x00n\x00n\x00a...'`. The docstring says anything else is strict UTF-8 and should raise.
-**Fix:** Check `codecs.BOM_UTF32_LE` and `codecs.BOM_UTF32_BE` first, and either decode as `utf-32` or raise `ValueError`.
-
-### IN-02: The SRT tag pattern removes free text that looks like a tag with words
-
-**File:** `src/mnv/ingest.py:309`
-**Issue:** `_SRT_TAG_RE` (`</?(?:i|b|u|font)(?:\s[^<>]*)?>`) matches `<i love you>` or `<b careful here>`. SRT does not escape `<`, so the words inside are lost: `x <i love you> y` becomes `x y`. The tests pin `1<2` and autolinks as kept, but not this shape.
-**Fix:** For SRT, accept only bare `<i>`, `<b>` and `<u>`, and `<font ...>` with attribute syntax (`\s+[a-z]+=`).
-
-### IN-03: In a DOCX, one late `Label: text` paragraph turns all earlier prose into header, and nothing stores the header
-
-**File:** `src/mnv/ingest.py:753-768`
-**Issue:** `_read_docx` runs the speaker-lines rule when at least one speaker line exists, with no at-least-half threshold. `35-07-SUMMARY.md` records this as a deliberate deviation from 35-D13, because the threshold would break the `document.docx` oracle. The code follows the literal SRC-008 text: the lines before the first speaker line are header.
-
-But `index.py` and `store.py` never read `transcript.header`, so the header text never reaches search, the API or the meeting page. Reproduced: a DOCX with 10 prose paragraphs and a final `Next steps: Anna sends the contract.` gives a 10-line `header`, one utterance (`speaker='Next steps'`), and a title equal to the first prose paragraph. Meeting-notes documents that end with "Next steps:", "Owner:" or "Decision:" would lose nearly all their content from search. No shipped command reads `.docx` yet.
-**Fix:** This needs an owner decision or a new ticket, not a code change in this phase. Either persist `header` in the index and the store (SRC-008 says it is "stored as metadata"), or change the DOCX header rule in the spec.
-
-### IN-04: DOCX tables and tracked insertions are dropped with no sign in the parse report
-
-**File:** `src/mnv/docx_text.py:9-10, 31-32`
-**Issue:** Decision 35-D16 documents this limitation. It was reproduced: a table cell `Bob: table text` and a run inside `w:ins` both disappear. The parse report gives no hint that content was skipped, which makes the SRC-007 guarantee hard to trust for DOCX.
-**Fix:** Track it in a new ticket, as the plan suggests. Meanwhile, consider counting the skipped table and `w:ins` paragraphs and showing the count in the report.
-
-### IN-05: `lxml` is imported directly but is not a declared dependency
-
-**File:** `src/mnv/docx_text.py:18`, `pyproject.toml:7-19`
-**Issue:** `from lxml import etree` relies on `lxml` arriving through `python-docx`. `uv.lock` pins it only by transitive resolution. If python-docx changes that dependency, the import breaks.
-**Fix:** Add `lxml` to `[project] dependencies`.
+- **IN-03 (iterations 1 and 2): In a DOCX, one late `Label: text` paragraph turns all earlier prose into header, and nothing stores the header.** This is in `src/mnv/ingest.py`, `_read_docx`. Declined: the code follows the SRC-008 header rule. Changing it, or storing `header`, needs an owner decision or a new ticket.
+- **IN-04 (iterations 1 and 2): DOCX tables and tracked insertions are dropped with no sign in the parse report.** This is in `src/mnv/docx_text.py:9-10`. Declined: decision 35-D16 documents the limitation. Track it in a new ticket.
+- **Iteration-2 WR-02, WebVTT part: a WebVTT cue id with no blank line before it stays text of the previous cue.** Declined: with no blank line before it, a cue id cannot be told apart from speech, because the identifier pattern is `.+`. Which rule wins is an owner decision.
 
 ---
 
-_Reviewed: 2026-12-13T18:30:07Z_
+_Reviewed: 2026-12-13T19:46:31Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+_Iteration: 3_
