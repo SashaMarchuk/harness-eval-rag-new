@@ -59,7 +59,7 @@ key-decisions:
 patterns-established:
   - "Fixture oracles (*.expected.json) sit next to the fixture and are compared field by field; they are never computed with ingest code"
 
-requirements-completed: []  # SRC-005..SRC-009 and ING-001 held by the shared-ID gate: plans 35-03 to 35-07 also declare them
+requirements-completed: [SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001]  # text readers only; REQUIREMENTS.md tick held by the shared-ID gate (plans 35-03 to 35-07 also declare them)
 
 coverage:
   - id: D1
