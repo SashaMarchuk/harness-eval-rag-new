@@ -8,6 +8,7 @@ also runs under the `offline_network` guard.
 """
 
 import sqlite3
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -19,6 +20,8 @@ from mnv.cli import main
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 FOLDER = "application/vnd.google-apps.folder"
 DOC = "application/vnd.google-apps.document"
+SHORTCUT = "application/vnd.google-apps.shortcut"
+SHEET = "application/vnd.google-apps.spreadsheet"
 DRIVE_CONFIG = (
     "sources:\n"
     "  drive:\n"
@@ -89,7 +92,7 @@ class FakeFiles:
 @pytest.fixture
 def fake_drive(monkeypatch, tmp_path, offline_network):
     """Fake Google client modules; the test fills `tree` (pages per folder id) and `blobs`."""
-    state = types.SimpleNamespace(tree={}, blobs={}, calls=[], scopes=[])
+    state = types.SimpleNamespace(tree={}, blobs={}, calls=[], scopes=[], loaders=[])
 
     def module(name, **attrs):
         mod = types.ModuleType(name)
@@ -100,11 +103,16 @@ def fake_drive(monkeypatch, tmp_path, offline_network):
     class Credentials:
         @classmethod
         def from_service_account_file(cls, filename, **kwargs):
+            # Like google-auth, a key without its fields fails with the file name inside.
+            if "broken" in Path(filename).read_text(encoding="utf-8"):
+                raise ValueError(f"No key could be detected in {filename}")
+            state.loaders.append("service_account")
             state.scopes.append(tuple(kwargs["scopes"]))
             return cls()
 
         @classmethod
         def from_authorized_user_file(cls, filename, scopes=None):
+            state.loaders.append("authorized_user")
             state.scopes.append(tuple(scopes))
             return cls()
 
@@ -203,3 +211,267 @@ def test_drive_source_exports_doc_and_downloads_vtt(fake_drive, tmp_path, capsys
         assert row["source"] == "drive"
         assert row["origin"] == "sync"
         assert (tmp_path / ".mnv" / row["cache_path"]).read_bytes() == fake_drive.blobs[file_id]
+
+
+def _cache(tmp_path: Path, row: sqlite3.Row) -> Path:
+    return tmp_path / ".mnv" / row["cache_path"]
+
+
+def test_drive_rename_keeps_row_and_meeting_id(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    before = _rows(tmp_path)
+
+    fake_drive.tree["root1"] = [
+        {"files": [_file("sub1", "Meetings", FOLDER), _file("v1", "meeting.vtt")]}
+    ]
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "unchanged\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        "unchanged\tdrive\tmeeting.vtt\tcall",
+    ]
+    rows = _rows(tmp_path)
+    assert len(rows) == len(before) == 2
+    renamed = {row["source_file_id"]: row for row in rows}["v1"]
+    assert renamed["meeting_id"] == "call"
+    assert renamed["name"] == "meeting.vtt"
+    assert renamed["status"] == "unchanged"
+    assert renamed["first_sync"] == before[1]["first_sync"]
+
+
+def test_drive_rename_with_new_suffix_replaces_cache_copy(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    old_cache = _cache(tmp_path, {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"])
+    assert old_cache.suffix == ".vtt"
+
+    fake_drive.tree["root1"] = [
+        {"files": [_file("sub1", "Meetings", FOLDER), _file("v1", "call.srt", "application/x-subrip")]}
+    ]
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert "unchanged\tdrive\tcall.srt\tcall" in out
+    row = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
+    assert row["name"] == "call.srt"
+    assert row["meeting_id"] == "call"
+    assert row["cache_path"].endswith(".srt")
+    assert not old_cache.exists()
+    assert _cache(tmp_path, row).read_bytes() == fake_drive.blobs["v1"]
+
+
+def test_drive_authorized_user_credentials_use_readonly_scope(fake_drive, tmp_path, capsys):
+    fake_drive.key.write_text('{"type": "authorized_user"}', encoding="utf-8")
+    _meeting_tree(fake_drive)
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert len(out) == 2
+    assert fake_drive.loaders == ["authorized_user"]
+    assert fake_drive.scopes == [(SCOPE,)]
+
+
+def test_drive_skips_shortcuts_other_google_files_and_unaccepted_names(
+    fake_drive, tmp_path, capsys
+):
+    fake_drive.tree["root1"] = [
+        {
+            "files": [
+                _file("s1", "link.vtt", SHORTCUT),
+                _file("g1", "Budget", SHEET),
+                _file("p1", "notes.pdf", "application/pdf"),
+                _file("d2", ".draft", DOC),
+                _file("h1", ".hidden", FOLDER),
+                _file("v1", "call.vtt"),
+            ]
+        }
+    ]
+    fake_drive.tree["h1"] = [{"files": [_file("v2", "secret.vtt")]}]
+    for file_id in ("s1", "g1", "p1", "d2", "v1", "v2"):
+        fake_drive.blobs[file_id] = b"Anna: hi\n"
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tdrive\t.draft",
+        "skipped\tdrive\t.hidden/",
+        "skipped\tdrive\tBudget",
+        "new\tdrive\tcall.vtt\tcall",
+        "skipped\tdrive\tlink.vtt",
+        "skipped\tdrive\tnotes.pdf",
+    ]
+    fetched = [kwargs["fileId"] for method, kwargs in fake_drive.calls if method != "list"]
+    assert fetched == ["v1"]
+    listed = [kwargs["q"].split("'")[1] for method, kwargs in fake_drive.calls if method == "list"]
+    assert listed == ["root1"]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["v1"]
+
+
+def test_drive_file_listed_twice_is_one_row(fake_drive, tmp_path, capsys):
+    (tmp_path / "mnv.yaml").write_text(
+        DRIVE_CONFIG.replace("[root1]", "[root1, root2]"), encoding="utf-8"
+    )
+    fake_drive.tree["root1"] = [{"files": [_file("v1", "call.vtt")]}]
+    # root2 holds the same file and, through a second parent, root1 itself.
+    fake_drive.tree["root2"] = [{"files": [_file("v1", "call.vtt"), _file("root1", "Again", FOLDER)]}]
+    fake_drive.blobs["v1"] = b"WEBVTT\n"
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == ["new\tdrive\tcall.vtt\tcall"]
+    media = [kwargs["fileId"] for method, kwargs in fake_drive.calls if method == "get_media"]
+    assert media == ["v1"]
+    listed = [kwargs["q"].split("'")[1] for method, kwargs in fake_drive.calls if method == "list"]
+    assert listed == ["root1", "root2"]
+    assert len(_rows(tmp_path)) == 1
+
+
+def test_drive_download_error_is_an_error_line(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    good = fake_drive.blobs["v1"]
+    fake_drive.blobs["v1"] = fake_drive.HttpError("boom")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == [
+        "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        "error\tdrive\tcall.vtt\tboom",
+    ]
+    rows = _rows(tmp_path)
+    assert [row["source_file_id"] for row in rows] == ["d1"]
+    assert _cache(tmp_path, rows[0]).read_bytes() == fake_drive.blobs["d1"]
+
+    # A synced file that fails later keeps its row and cache copy; it is not removed.
+    fake_drive.blobs["v1"] = good
+    assert _sync(capsys)[0] == 0
+    fake_drive.blobs["v1"] = fake_drive.HttpError("boom")
+    code, out, err = _sync(capsys)
+    assert code == 1
+    assert "error\tdrive\tcall.vtt\tboom" in out
+    assert not any(line.startswith("removed") for line in out)
+    row = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
+    assert row["status"] == "error"
+    assert _cache(tmp_path, row).read_bytes() == good
+
+
+def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    doc_cache = _cache(tmp_path, _rows(tmp_path)[0])
+
+    fake_drive.tree["sub1"] = [fake_drive.HttpError("boom")]
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert err == ["mnv: error: source drive: cannot list folder sub1: boom"]
+    assert [row["status"] for row in _rows(tmp_path)] == ["unchanged", "unchanged"]
+    assert doc_cache.is_file()
+
+    # A complete listing without the Doc does remove it, by its Drive name.
+    fake_drive.tree["sub1"] = [{"files": []}]
+    code, out, err = _sync(capsys)
+    assert code == 0
+    assert err == []
+    assert out == [
+        "unchanged\tdrive\tcall.vtt\tcall",
+        "removed\tdrive\tQ3 plan v2.1\tq3-plan-v2-1",
+    ]
+    assert not doc_cache.exists()
+
+
+def test_drive_incomplete_search_removes_nothing(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    caches = [_cache(tmp_path, row) for row in _rows(tmp_path)]
+
+    fake_drive.tree["root1"] = [{"files": [_file("v1", "call.vtt")], "incompleteSearch": True}]
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert len(err) == 1
+    assert err[0].startswith("mnv: error: source drive: ")
+    assert [row["status"] for row in _rows(tmp_path)] == ["unchanged", "unchanged"]
+    assert all(cache.is_file() for cache in caches)
+
+
+def test_drive_without_extra_is_one_error_line(fake_drive, tmp_path, monkeypatch, capsys):
+    for name in GOOGLE_MODULES:
+        monkeypatch.setitem(sys.modules, name, None)
+    (tmp_path / "mnv.yaml").write_text(
+        DRIVE_CONFIG + "  team:\n    type: folder\n    path: notes\n", encoding="utf-8"
+    )
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "a.txt").write_text("Anna: hi\n", encoding="utf-8")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == ["new\tteam\ta.txt\ta"]
+    assert len(err) == 1
+    assert err[0].startswith("mnv: error: source drive: ")
+    assert "uv sync --extra gdrive" in err[0]
+    assert fake_drive.calls == []
+
+
+def test_drive_unset_credentials_variable_is_one_error_line(
+    fake_drive, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.delenv("TEST_DRIVE_KEY")
+    _meeting_tree(fake_drive)
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == []
+    assert err == ["mnv: error: source drive: environment variable TEST_DRIVE_KEY is not set"]
+    assert fake_drive.scopes == []
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("{not json", "cannot read the credentials file"),
+        ("[1]", "credentials type must be service_account or authorized_user"),
+        ('{"type": "external_account"}', "credentials type must be service_account or authorized_user"),
+        ('{"type": "service_account", "broken": true}', "cannot load the credentials"),
+    ],
+)
+def test_drive_bad_credentials_file_never_prints_its_path(
+    fake_drive, tmp_path, capsys, content, message
+):
+    fake_drive.key.write_text(content, encoding="utf-8")
+    _meeting_tree(fake_drive)
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == []
+    assert err == [f"mnv: error: source drive: {message}"]
+    assert str(fake_drive.key) not in "\n".join(out + err)
+    assert fake_drive.calls == []
+
+
+def test_importing_cli_loads_no_google_module():
+    code = (
+        "import sys, mnv.cli\n"
+        "roots = {'google', 'googleapiclient', 'httplib2'}\n"
+        "print(sorted(name for name in sys.modules if name.split('.')[0] in roots))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
