@@ -90,8 +90,24 @@ def test_paragraphs_become_lines_with_soft_breaks_and_empty_paragraphs():
         b"plain text",
         _stored_zip([("notes.txt", b"hello")]),
         _build_docx(f'<w:document xmlns:w="{W_NS}"><w:body><w:p>'),
+        _stored_zip(
+            [
+                (
+                    "[Content_Types].xml",
+                    CONTENT_TYPES_XML.replace(
+                        "wordprocessingml.document.main+xml",
+                        "presentationml.presentation.main+xml",
+                    ).encode("utf-8"),
+                ),
+                ("_rels/.rels", RELS_XML.encode("utf-8")),
+                (
+                    "word/document.xml",
+                    f'<w:document xmlns:w="{W_NS}"><w:body/></w:document>'.encode(),
+                ),
+            ]
+        ),
     ],
-    ids=["plain-text", "zip-without-document", "malformed-document-xml"],
+    ids=["plain-text", "zip-without-document", "malformed-document-xml", "not-a-word-package"],
 )
 def test_bytes_that_are_not_a_docx_package_raise_one_clear_error(raw):
     with pytest.raises(ValueError, match=f"^{NOT_DOCX}$"):
