@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-06-PLAN.md
-last_updated: "2026-12-13T17:25:19.818Z"
+stopped_at: Completed 35-07-PLAN.md
+last_updated: "2026-12-13T17:56:23.197Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: 3e03a9023b2e89a5724bae75cd91e4f42f9235dd
+state_head: 5a2346243ebadf6d7a8e11ac7ce16efe3823036c
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 27
+  completed_plans: 28
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 7 of 8
+Plan: 8 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -94,6 +94,11 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-05: requirement IDs left unticked in REQUIREMENTS.md; plans 35-06 to 35-08 share them
 - [Phase 35]: 35-06: store.py reads through parse_transcript_bytes; DuckDB keeps NULL speakers and times; older stores drop NOT NULL in place inside the write transaction, FORMAT_VERSION stays 1 (35-D17)
 - [Phase 35]: 35-06: build_layers sorts by start only when every kept utterance is timed; MeetingItem.date comes from Transcript.date, else the meeting-id prefix
+- [Phase 35]: 35-07: 35-D02 READERS is the final six-id tuple (docx, whisper, webvtt, srt, speaker-lines, paragraphs)
+- [Phase 35]: 35-07: 35-D13 DOCX uses the speaker-lines rule when it has at least one speaker line, else paragraphs (the 35-D12 threshold would break the document.docx oracle)
+- [Phase 35]: 35-07: speaker-lines with no speaker line at all falls back to the paragraphs rule and keeps its reader id (SRC-007, SRC-008)
+- [Phase 35]: 35-07: an explicit format wins over the .docx name; DOCX is read for format=docx or (no format and a .docx name)
+- [Phase 35]: 35-07: 35-D09 old helpers are thin wrappers (parse_txt, parse_vtt with format=webvtt, read_txt/read_vtt = read_transcript, read_txt_dir keeps its file selection); old regex readers removed
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -181,11 +186,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P04 | 13 min | 3 tasks | 10 files |
 | Phase 35 P05 | 7min | 2 tasks | 9 files |
 | Phase 35 P06 | 9min | 3 tasks | 9 files |
+| Phase 35 P07 | 22min | 3 tasks | 7 files |
 
 ## Session
 
-Last session: 2026-12-13T17:25:19.672Z
-Stopped at: Completed 35-06-PLAN.md
+Last session: 2026-12-13T17:56:23.020Z
+Stopped at: Completed 35-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

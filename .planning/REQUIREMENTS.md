@@ -10,14 +10,14 @@
 - [x] **CFG-008**: Classify contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [x] **CFG-009**: Judge contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [ ] **EMB-001**: Embedders — openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
-- [ ] **ING-001**: Read plain-text transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- [x] **ING-001**: Read plain-text transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - [ ] **ING-002**: Read WebVTT transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - [ ] **SRC-001**: Configured sources — openspec/changes/add-providers-and-readers/specs/sources/spec.md
 - [ ] **SRC-002**: Accepted files — openspec/changes/add-providers-and-readers/specs/sources/spec.md
 - [ ] **SRC-003**: Sync and the manifest — openspec/changes/add-providers-and-readers/specs/sources/spec.md
 - [ ] **SRC-004**: Upload and meeting ids — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [ ] **SRC-005**: Reader choice — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [ ] **SRC-006**: Speaker lines — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [ ] **SRC-007**: No lost text — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [ ] **SRC-008**: Header, title and date — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [ ] **SRC-009**: Parse report — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [x] **SRC-005**: Reader choice — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [x] **SRC-006**: Speaker lines — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [x] **SRC-007**: No lost text — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [x] **SRC-008**: Header, title and date — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [x] **SRC-009**: Parse report — openspec/changes/add-providers-and-readers/specs/sources/spec.md
