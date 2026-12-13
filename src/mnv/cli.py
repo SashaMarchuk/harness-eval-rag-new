@@ -230,6 +230,7 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
     missing = config.missing_environment(os.environ)
     if not missing:
         config.validate_complete()
+        config.validate_sources()
         return 0
 
     for role, name in missing:

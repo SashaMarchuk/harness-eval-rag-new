@@ -26,6 +26,8 @@ DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
 # a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
 SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 _SUFFIX = re.compile(r"\.[^./\\]+")
+# Drive ids go into a Drive query string, so a quote must never reach it.
+_DRIVE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class ConfigError(Exception):
@@ -129,11 +131,30 @@ def _suffixes(value: Any) -> bool:
     )
 
 
+def _drive_ids(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and _DRIVE_ID.fullmatch(item) for item in value)
+    )
+
+
+def _env_name(value: Any) -> bool:
+    return isinstance(value, str) and bool(_ENV_NAME.fullmatch(value))
+
+
 SOURCE_COMMON_FIELDS = {
     "format": Field(_nonempty),
     "suffixes": Field(_suffixes, default=DEFAULT_SUFFIXES, scalar=False),
 }
-SOURCE_TYPE_FIELDS = {"folder": {"path": Field(_nonempty, required=True)}}
+SOURCE_TYPE_FIELDS = {
+    "folder": {"path": Field(_nonempty, required=True)},
+    "gdrive": {
+        "folder_ids": Field(_drive_ids, required=True, scalar=False),
+        # Names the variable that holds the key-file path; it is a credential (CFG-003).
+        "credentials_env": Field(_env_name, required=True),
+    },
+}
 SOURCE_TYPES = tuple(SOURCE_TYPE_FIELDS)
 
 
@@ -198,6 +219,14 @@ class SourceConfig:
     @property
     def suffixes(self) -> tuple[str, ...]:
         return tuple(self.options.get("suffixes", DEFAULT_SUFFIXES))
+
+    @property
+    def folder_ids(self) -> tuple[str, ...]:
+        return tuple(self.options.get("folder_ids", ()))
+
+    @property
+    def credentials_env(self) -> str | None:
+        return self.options.get("credentials_env")
 
 
 @dataclass(frozen=True)
@@ -425,7 +454,7 @@ def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, Source
     return Path(data_dir), sources
 
 
-def _declared_credentials(models: dict) -> frozenset[str]:
+def _declared_credentials(models: dict, sources: dict) -> frozenset[str]:
     names = set()
     for role in ROLE_DEFAULTS:
         declaration = models.get(role)
@@ -436,6 +465,13 @@ def _declared_credentials(models: dict) -> frozenset[str]:
             provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
         )
         for key, description in fields.items():
+            if key.endswith("_env") and description.accepts(declaration.get(key)):
+                names.add(declaration[key])
+    for declaration in sources.values():
+        if not isinstance(declaration, dict):
+            continue
+        # An unknown or missing type gets every source field, like a role without a provider.
+        for key, description in source_fields(declaration.get("type")).items():
             if key.endswith("_env") and description.accepts(declaration.get(key)):
                 names.add(declaration[key])
     return frozenset(names)
@@ -462,20 +498,31 @@ def _reference_scalar(raw: str) -> str | None:
     return None
 
 
-def _resolve_credentials(
-    models: dict, overrides: list[str], environ: Mapping[str, str]
-) -> tuple[frozenset[str], frozenset[str]]:
-    metadata = {}
-    for name in overrides:
-        parts = name[4:].lower().split("__")
-        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
-            continue
+def _credential_metadata(name: str) -> tuple[str, str, str | None] | None:
+    """Return (section, entry, key) for an override that can change a credential reference."""
+    parts = name[4:].lower().split("__")
+    if parts[0] == "models" and len(parts) in (2, 3) and parts[1] in ROLE_DEFAULTS:
         role = parts[1]
         key = parts[2] if len(parts) == 3 else None
         if key in (None, "type") or (key.endswith("_env") and key in _role_fields(role)):
-            metadata[name] = (role, key)
+            return "models", role, key
+    if parts[0] == "sources" and len(parts) == 3 and SOURCE_NAME.fullmatch(parts[1]):
+        key = parts[2]
+        if key == "type" or (key.endswith("_env") and key in source_fields(None)):
+            return "sources", parts[1], key
+    return None
 
-    file_names = _declared_credentials(models)
+
+def _resolve_credentials(
+    models: dict, sources: dict, overrides: list[str], environ: Mapping[str, str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    metadata = {}
+    for name in overrides:
+        entry = _credential_metadata(name)
+        if entry is not None:
+            metadata[name] = entry
+
+    file_names = _declared_credentials(models, sources)
     metadata_names = frozenset(metadata)
     candidates: dict[str, str | None] = {}
 
@@ -485,17 +532,17 @@ def _resolve_credentials(
         return candidates[name]
 
     def replay(reserved: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
-        preview = models.copy()
+        preview = {"models": models.copy(), "sources": sources.copy()}
         diagnostic_names = set(file_names)
-        for name, (role, key) in metadata.items():
+        for name, (section, entry, key) in metadata.items():
             if name in reserved:
                 continue
             value = candidate(name)
             if value is not None:
-                _set_override(preview, role, key, value)
+                _set_override(preview[section], entry, key, value)
                 if key is not None and key.endswith("_env") and _ENV_NAME.fullmatch(value):
                     diagnostic_names.add(value)
-        effective = _declared_credentials(preview)
+        effective = _declared_credentials(preview["models"], preview["sources"])
         return effective, effective | diagnostic_names
 
     # Only reserved names which could change metadata affect the next replay.
@@ -512,13 +559,16 @@ def _resolve_credentials(
     # ownership sets, bounded by the number of credential fields in the schema.
     possible = file_names | {
         candidate(name)
-        for name, (_, key) in metadata.items()
+        for name, (_, _, key) in metadata.items()
         if key is not None and key.endswith("_env")
     }
     claimable = sorted(possible & metadata_names)
+    source_names = set(sources) | {
+        entry for section, entry, _ in metadata.values() if section == "sources"
+    }
     slots = sum(
         key.endswith("_env") for role in ROLE_DEFAULTS for key in _role_fields(role)
-    )
+    ) + len(source_names) * sum(key.endswith("_env") for key in source_fields(None))
     resolved = None
     for size in range(min(slots, len(claimable)) + 1):
         for claims in combinations(claimable, size):
@@ -652,13 +702,17 @@ def load_config(
     )
     declared_models = document.get("models")
     file_models = declared_models if isinstance(declared_models, dict) else {}
+    declared_sources = document.get("sources")
+    file_sources = declared_sources if isinstance(declared_sources, dict) else {}
     overrides = [
         name for name in sorted(environ)
         if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
     ]
     # Superseded references protect diagnostics and the legacy embedder selector,
     # while only effective references reserve names in the scalar override namespace.
-    credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
+    credentials, diagnostic_names = _resolve_credentials(
+        file_models, file_sources, overrides, environ
+    )
     secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
     settings = _file_sources(document, secrets)
