@@ -364,7 +364,9 @@ def test_index_with_null_speakers_and_starts_is_served(tmp_path):
     response = client.get("/api/search", params={"q": "alpha"})
 
     assert response.status_code == 200
-    cited = {r["meeting_id"]: (r["speaker"], r["start_seconds"], r["time"]) for r in response.json()}
+    cited = {
+        r["meeting_id"]: (r["speaker"], r["start_seconds"], r["time"]) for r in response.json()
+    }
     assert cited == {"a": ("Unknown", None, "--:--:--"), "b": ("Bo", 3, "00:00:03")}
 
 

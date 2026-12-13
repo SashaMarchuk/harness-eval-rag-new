@@ -154,10 +154,20 @@ def _search_results(index_dir: Path, q: str, limit: int) -> list[dict]:
 
 
 def _format_utterance(row: dict) -> dict:
+    """One API-002 utterance; a null speaker is Unknown and a null start stays null (ING-002)."""
     speaker, start, text = row["speaker"], row["start_seconds"], row["text"]
-    if not isinstance(speaker, str) or type(start) is not int or not isinstance(text, str):
+    if (
+        not (speaker is None or isinstance(speaker, str))
+        or not (start is None or _nonnegative_int(start))
+        or not isinstance(text, str)
+    ):
         raise SearchError("invalid utterance fields")
-    return {"speaker": speaker, "start_seconds": start, "time": format_time(start), "text": text}
+    return {
+        "speaker": display_speaker(speaker),
+        "start_seconds": start,
+        "time": format_time(start),
+        "text": text,
+    }
 
 
 def _load_meeting(index_dir: Path, meeting_id: str) -> dict:

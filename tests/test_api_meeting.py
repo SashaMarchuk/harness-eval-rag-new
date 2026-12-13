@@ -11,11 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
-from mnv.index import index_folder
 from mnv.chunking import chunk_utterances
-from mnv.index import build_index, save_index
-from mnv.ingest import Utterance
-from mnv.ingest import read_transcript
+from mnv.index import build_index, index_folder, save_index
+from mnv.ingest import Utterance, read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
