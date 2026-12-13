@@ -900,3 +900,13 @@ def test_sync_manifest_failure_in_one_source_keeps_lines_and_other_sources(
     assert _sync(capsys) == (
         1, ["new\ta\ta.txt\ta", "new\tb\tb.txt\tb"], ["mnv: error: source a: database is locked"]
     )
+
+
+def test_sync_source_path_in_a_symlink_loop_is_one_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, "sources:\n  team:\n    type: folder\n    path: loop\n")
+    (tmp_path / "loop").symlink_to("loop")
+
+    assert _sync(capsys) == (
+        1, [], ["mnv: error: source team: folder loop is not a readable directory"]
+    )

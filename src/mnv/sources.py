@@ -317,7 +317,12 @@ def _sync_folder(
 ) -> None:
     name = source.name
     data = data_dir.resolve()
-    root = Path(source.path).resolve()
+    try:
+        root = Path(source.path).resolve()
+    except (OSError, RuntimeError):
+        # Python 3.11 and 3.12 raise RuntimeError for a symlink loop.
+        result.errors.append(f"source {name}: folder {source.path} is not a readable directory")
+        return
     if root == data or data in root.parents:
         # The cache would be synced into itself, under new keys on every run.
         result.errors.append(f"source {name}: folder {source.path} lies inside data_dir")
