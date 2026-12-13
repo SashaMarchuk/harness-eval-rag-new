@@ -213,15 +213,17 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     elif case == "no-utterances":
         source = batch / "empty.txt"
         source.write_text("# private transcript body\n", encoding="utf-8")
-        detail = "no nonblank utterances"
+        # SRC-009: the reader refuses a file with zero utterances and names it.
+        detail = "cannot read empty.txt: no utterances"
     else:
         source = batch
         shutil.copyfile(INCIDENT_RETRO, batch / "a-valid.vtt")
         if case == "database":
-            # The parser accepts variable-length hours. This value exceeds the store's BIGINT.
+            # 35-D15 bounds WebVTT hours to 9 digits, so a cue can no longer overflow. Whisper
+            # JSON is read from any file (SRC-005) and takes any start: 1e19 s exceeds BIGINT.
             (batch / "z-invalid.vtt").write_text(
-                "WEBVTT\n\n10000000000000000:00:00.000 --> 10000000000000000:00:01.000\n"
-                "<v A>private transcript body\n",
+                '{"segments": [{"start": 10000000000000000000, "end": 10000000000000000001, '
+                '"speaker": "A", "text": "private transcript body"}]}\n',
                 encoding="utf-8",
             )
             detail = "cannot write layer store"
@@ -265,6 +267,34 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     rows = snapshot(tmp_path / "index" / "layers.duckdb")
     assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
     assert len(rows["utterances"]) == 15
+
+
+def test_ingest_reads_utf16_with_bom(tmp_path):
+    """SRC-007: a UTF-16 file with a byte order mark is read like UTF-8."""
+    source = tmp_path / "sync.txt"
+    source.write_bytes("[00:00:04] Ada: budget review\n".encode("utf-16"))
+
+    result = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "sync: 1 utterances, 1 segments\nsaved: index/layers.duckdb\n"
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        assert conn.execute("SELECT speaker, start_seconds, text FROM utterances").fetchall() == [
+            ("Ada", 4, "budget review")
+        ]
+
+
+def test_blank_only_file_is_refused_by_name(tmp_path):
+    """SRC-009: zero utterances is an error that names the file (35-D07)."""
+    source = tmp_path / "blank.txt"
+    source.write_text("\n   \n\t\n", encoding="utf-8")
+
+    result = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == ["mnv: error: cannot read blank.txt: no utterances"]
+    assert not (tmp_path / "index" / "layers.duckdb").exists()
 
 
 @pytest.mark.parametrize(("key", "value"), [("dimension", "42"), ("format_version", "2")])
