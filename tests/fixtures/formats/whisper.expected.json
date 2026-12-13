@@ -1,0 +1,22 @@
+{
+  "reader": "whisper",
+  "utterance_count": 3,
+  "first_speaker": "SPEAKER_00",
+  "first_start_seconds": 0,
+  "first_end_seconds": 6.25,
+  "speakers": ["SPEAKER_00", "SPEAKER_01", "SPEAKER_00"],
+  "starts": [0, 7, 12],
+  "ends": [6.25, 9.8, 15.0],
+  "title": "whisper",
+  "date": null,
+  "header": [],
+  "appended_lines": [],
+  "missing_speaker": 0,
+  "missing_time": 0,
+  "words": [
+    "Good", "afternoon,", "this", "is", "the", "vendor", "review.",
+    "We", "compare", "three", "offers", "today.",
+    "The", "second", "offer", "is", "cheaper.",
+    "Then", "we", "pick", "the", "second", "one."
+  ]
+}

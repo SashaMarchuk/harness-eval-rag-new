@@ -342,3 +342,53 @@ def test_bad_q_is_checked_before_k(client):
 
     assert response.status_code == 400
     assert response.json() == {"detail": BAD_QUERY}
+
+
+def save_null_chunks(index_dir: Path) -> dict:
+    """Save one chunk with a null speaker and start, and one with a name then a null speaker."""
+    index = build_index(
+        [
+            ("a.txt", [Chunk("a", [None], None, "alpha")]),
+            ("b.txt", [Chunk("b", ["Bo", None], 3, "alpha beta")]),
+        ]
+    )
+    save_index(index, index_dir)
+    return index
+
+
+def test_index_with_null_speakers_and_starts_is_served(tmp_path):
+    """ING-002: null speakers and null starts in the saved chunks are valid, not a 503."""
+    save_null_chunks(tmp_path / "index")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": "alpha"})
+
+    assert response.status_code == 200
+    cited = {
+        r["meeting_id"]: (r["speaker"], r["start_seconds"], r["time"]) for r in response.json()
+    }
+    assert cited == {"a": ("Unknown", None, "--:--:--"), "b": ("Bo", 3, "00:00:03")}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("speakers", [5]),
+        ("speakers", []),
+        ("start_seconds", "5"),
+        ("start_seconds", -1),
+        ("start_seconds", True),
+    ],
+    ids=["number-speaker", "empty-speakers", "string-start", "negative-start", "bool-start"],
+)
+def test_chunk_with_wrong_speaker_or_start_type_returns_503(tmp_path, field, value):
+    """ING-002 allows only null as a missing speaker or start; other wrong values give 503."""
+    index = save_null_chunks(tmp_path / "index")
+    index["chunks"][0][field] = value
+    (tmp_path / "index" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    client = TestClient(create_app(tmp_path / "index"))
+
+    response = client.get("/api/search", params={"q": "alpha"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}

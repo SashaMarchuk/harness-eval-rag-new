@@ -269,3 +269,58 @@ def test_transcript_control_characters(store, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 3
     assert all(line.split("\t")[5:] == ["one two three", "a b c d"] for line in lines)
+
+
+def _rows_by_id(out):
+    return {fields[2]: fields for fields in (line.split("\t") for line in out.splitlines())}
+
+
+def test_reader_nulls_flow_from_ingest_to_semantic(tmp_path, monkeypatch, capsys):
+    """ING-002: a speakerless cue and untimed paragraphs are stored as NULL, never as the
+    display word or a fake 0, and mnv semantic shows them as Unknown and --:--:--."""
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    (folder / "retro.vtt").write_text(
+        "WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nJust text\n", encoding="utf-8"
+    )
+    (folder / "notes.txt").write_text(
+        "Quarterly zebra budget planning.\n\nHiring roadmap for zebra teams.\n", encoding="utf-8"
+    )
+
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+
+    assert main(["semantic", "just text", "--layer", "utterance", "--limit", "1"]) == 0
+    (line,) = capsys.readouterr().out.splitlines()
+    assert line.split("\t")[1:3] == ["utterance", "retro#u0001"]
+    assert line.split("\t")[4:] == ["00:00:05", "Unknown", "Just text"]
+
+    assert main(["semantic", "zebra", "--layer", "utterance", "--limit", "20"]) == 0
+    rows = _rows_by_id(capsys.readouterr().out)
+    for item_id, text in [
+        ("notes#u0001", "Quarterly zebra budget planning."),
+        ("notes#u0002", "Hiring roadmap for zebra teams."),
+    ]:
+        assert rows[item_id][4:] == ["--:--:--", "Unknown", text]
+
+    assert main(["semantic", "zebra", "--layer", "segment", "--limit", "20"]) == 0
+    rows = _rows_by_id(capsys.readouterr().out)
+    assert rows["notes#s01"][4:6] == ["--:--:--", "Unknown"]
+    assert rows["retro#s01"][4:6] == ["00:00:05", "Unknown"]
+
+    with duckdb.connect(str(tmp_path / "index" / STORE_FILE), read_only=True) as conn:
+        assert conn.execute(
+            "SELECT utterance_id, speaker, start_seconds FROM utterances ORDER BY 1"
+        ).fetchall() == [
+            ("notes#u0001", None, None),
+            ("notes#u0002", None, None),
+            ("retro#u0001", None, 5),
+        ]
+        assert conn.execute(
+            "SELECT segment_id, start_seconds, last_start_seconds, speakers FROM segments "
+            "ORDER BY 1"
+        ).fetchall() == [("notes#s01", None, None, [None]), ("retro#s01", 5, 5, [None])]
+        assert conn.execute(
+            "SELECT meeting_id, participants, duration_seconds FROM meetings ORDER BY 1"
+        ).fetchall() == [("notes", [None], None), ("retro", [None], 5)]

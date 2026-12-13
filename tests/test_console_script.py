@@ -25,10 +25,14 @@ def test_entry_point_declared():
         "fastapi>=0.165.2",
         "httpx==0.29.0",
         "jsonschema==4.26.0",
+        # lxml: imported directly by mnv.docx_text (phase 35 review IN-05).
+        "lxml>=6.2.1",
         "mcp>=2.3,<3",
         "model2vec==0.12.1",
         "numpy>=2.4.6",
         "psutil>=6",
+        # python-docx: openspec/changes/add-providers-and-readers/tasks.md group 4.
+        "python-docx==1.2.0",
         "pyyaml==6.0.4",
         "uvicorn>=0.55.0",
     ]

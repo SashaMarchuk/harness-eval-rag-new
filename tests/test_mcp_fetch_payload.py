@@ -25,8 +25,11 @@ def quoted_transcript_store(tmp_path):
     source = tmp_path / f"{meeting_id}.vtt"
     cue_times = [30, 10, 20, 33, 31, 32, 36, 34, 35, 39, 37, 38, 40]
     long_text = "The quarterly review covered priorities for deployment and support. " * 4
+    # SRC-007 merges consecutive same-speaker cues under 2 s apart, so speakers alternate
+    # to keep all 13 cues as separate utterances.
     cues = [
-        f"00:00:{start:02}.000 --> 00:00:{start:02}.500\n<v Omar>{long_text}Turn {n}"
+        f"00:00:{start:02}.000 --> 00:00:{start:02}.500\n"
+        f"<v {'Omar' if n % 2 else 'Priya'}>{long_text}Turn {n}"
         for n, start in enumerate(cue_times, start=1)
     ]
     source.write_text("WEBVTT\n\n" + "\n\n".join(cues), encoding="utf-8")
@@ -90,6 +93,26 @@ def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
         assert len(item[text_field]) > 160
         assert "\n" in item[text_field]
         assert fetch_payload(store, item["id"]) == {"item": item, "parent": None, "children": []}
+
+
+def test_fetch_payload_returns_null_speaker_and_time(tmp_path):
+    """ING-002, 35-D04: MCP fetch returns the stored nulls, not the display words."""
+    source = tmp_path / "notes.txt"
+    source.write_text(
+        "Budget planning for the quarter.\n\nHiring roadmap for the team.\n", encoding="utf-8"
+    )
+    store = tmp_path / "store"
+    ingest(source, store, embedder_name="hash")
+
+    utterance = fetch_payload(store, "notes#u0001", "parent")
+    assert utterance["item"]["speaker"] is None
+    assert utterance["item"]["start_seconds"] is None
+    assert utterance["parent"]["speakers"] == [None]
+    assert utterance["parent"]["start_seconds"] is None
+    assert utterance["parent"]["last_start_seconds"] is None
+    meeting = fetch_payload(store, "notes")["item"]
+    assert meeting["participants"] == [None]
+    assert meeting["duration_seconds"] is None
 
 
 def test_fetch_payload_errors(retrieval_store, tmp_path):

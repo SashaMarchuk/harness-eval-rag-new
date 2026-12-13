@@ -132,3 +132,19 @@ def test_long_meeting_chooses_lowest_legal_gap():
     scores[13] = 0.9  # Cut at 14, then split its oversized left side.
     scores[6] = 0.95
     assert _boundaries(scores) == [0, 7, 14, 19]
+
+
+def test_any_untimed_utterance_keeps_source_order():
+    """ING-002: an untimed utterance has no place in time, so the source order is kept."""
+    transcript = Transcript(None, [
+        Utterance("Ana", 30, "later"),
+        Utterance(None, None, "untimed"),
+        Utterance("Mo", 5, "earlier"),
+    ])
+    items, segments = build_layers("m", transcript, get_embedder("hash"))
+    assert [(i.position, i.speaker, i.start_seconds) for i in items] == [
+        (1, "Ana", 30), (2, None, None), (3, "Mo", 5),
+    ]
+    assert [(s.start_seconds, s.last_start_seconds, s.speakers) for s in segments] == [
+        (30, 5, ["Ana", None, "Mo"])
+    ]

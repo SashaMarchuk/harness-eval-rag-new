@@ -16,6 +16,10 @@ from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
 MAX_RESULTS = 5
 SNIPPET_CHARS = 160
 NO_MATCH_MESSAGE = "no matches found"
+# ING-002 display text for a missing speaker and a missing time. The data keeps null;
+# only display code shows these strings.
+UNKNOWN_SPEAKER = "Unknown"
+NO_TIME = "--:--:--"
 # C0 (U+0000-U+001F), DEL (U+007F) and C1 (U+0080-U+009F): exactly Unicode category Cc.
 CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
@@ -27,8 +31,8 @@ class SearchError(Exception):
 @dataclass(frozen=True)
 class Hit:
     meeting_id: str
-    speaker: str
-    start_seconds: int
+    speaker: str | None
+    start_seconds: int | None
     snippet: str
     score: float
 
@@ -80,11 +84,12 @@ def search(index: dict, query: str, limit: int = MAX_RESULTS) -> list[Hit]:
     hits = []
     for chunk_index, score in ranked:
         row = chunks[chunk_index]
+        start = row["start_seconds"]
         hits.append(
             Hit(
                 meeting_id=row["meeting_id"],
                 speaker=row["speakers"][0],
-                start_seconds=int(row["start_seconds"]),
+                start_seconds=None if start is None else int(start),
                 snippet=make_snippet(row["text"]),
                 score=score,
             )
@@ -92,11 +97,18 @@ def search(index: dict, query: str, limit: int = MAX_RESULTS) -> list[Hit]:
     return hits
 
 
-def format_time(seconds: int) -> str:
-    """Format seconds as hh:mm:ss; hours are not capped."""
+def format_time(seconds: int | None) -> str:
+    """Format seconds as hh:mm:ss; hours are not capped. A missing time is NO_TIME (ING-002)."""
+    if seconds is None:
+        return NO_TIME
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def display_speaker(speaker: str | None) -> str:
+    """The speaker as shown to a person: a missing speaker is UNKNOWN_SPEAKER (ING-002)."""
+    return UNKNOWN_SPEAKER if speaker is None else speaker
 
 
 def make_snippet(text: str) -> str:
@@ -112,7 +124,8 @@ def strip_control_chars(text: str) -> str:
 def format_hit(rank: int, hit: Hit) -> str:
     """The citation header, then the snippet on the next line."""
     meeting_id, speaker, snippet = (
-        strip_control_chars(value) for value in (hit.meeting_id, hit.speaker, hit.snippet)
+        strip_control_chars(value)
+        for value in (hit.meeting_id, display_speaker(hit.speaker), hit.snippet)
     )
     header = f"{rank}. {meeting_id}, {speaker}, {format_time(hit.start_seconds)}"
     return f"{header}\n   {snippet}"

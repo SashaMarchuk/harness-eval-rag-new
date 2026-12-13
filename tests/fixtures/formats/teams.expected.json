@@ -1,0 +1,24 @@
+{
+  "reader": "webvtt",
+  "utterance_count": 5,
+  "first_speaker": "Lena Ortiz",
+  "first_start_seconds": 1,
+  "first_end_seconds": 6.0,
+  "speakers": ["Lena Ortiz", "Tomas Berg", "Ravi", null, "Tomas Berg"],
+  "starts": [1, 7, 12, 15, 62],
+  "ends": [6.0, 9.75, 14.0, 18.0, 65.0],
+  "title": "teams",
+  "date": null,
+  "header": [],
+  "appended_lines": [],
+  "missing_speaker": 1,
+  "missing_time": 0,
+  "words": [
+    "Good", "morning,", "everyone.",
+    "Let", "us", "review", "the", "release", "plan.",
+    "The", "R&D", "build", "is", "green", "since", "Monday.",
+    "I", "will", "update", "the", "checklist.",
+    "Thanks", "for", "joining.",
+    "See", "you", "on", "Thursday."
+  ]
+}

@@ -179,7 +179,8 @@ def test_unchanged_ingest_does_not_parse_construct_or_write(tmp_path, monkeypatc
 
     monkeypatch.setattr(duckdb, "connect", ConnectionSpy)
     monkeypatch.setattr(HashEmbedder, "__init__", unexpected_call)
-    monkeypatch.setattr(store, "parse_txt", unexpected_call)
+    # 35-D09: store.py reads every transcript through parse_transcript_bytes.
+    monkeypatch.setattr(store, "parse_transcript_bytes", unexpected_call)
     monkeypatch.setattr(store, "build_meeting_layers", unexpected_call)
 
     assert store.ingest(PRODUCT_REVIEW, tmp_path, "hash") == [
@@ -272,8 +273,168 @@ def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     (diagnostic,) = captured.err.splitlines()
-    assert "z-invalid.txt: no nonblank utterances" in diagnostic
+    # SRC-009: a file with zero utterances is refused by the reader, before the layers.
+    assert "cannot read z-invalid.txt: no utterances" in diagnostic
     assert _stored_rows(destination) == before
+
+
+# The schema of stores made before phase 35: every speaker and time column is NOT NULL.
+PRE_PHASE_DDL = """
+    CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
+    CREATE TABLE meetings (
+        meeting_id VARCHAR PRIMARY KEY,
+        title VARCHAR NOT NULL,
+        date VARCHAR,
+        participants VARCHAR[] NOT NULL,
+        duration_seconds BIGINT NOT NULL,
+        summary VARCHAR NOT NULL,
+        segment_ids VARCHAR[] NOT NULL,
+        source_file VARCHAR NOT NULL,
+        source_sha256 VARCHAR NOT NULL,
+        embedding FLOAT[{dimension}] NOT NULL
+    );
+    CREATE TABLE segments (
+        segment_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        start_seconds BIGINT NOT NULL,
+        last_start_seconds BIGINT NOT NULL,
+        speakers VARCHAR[] NOT NULL,
+        utterance_ids VARCHAR[] NOT NULL,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[{dimension}] NOT NULL
+    );
+    CREATE TABLE utterances (
+        utterance_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        segment_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        speaker VARCHAR NOT NULL,
+        start_seconds BIGINT NOT NULL,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[{dimension}] NOT NULL
+    );
+"""
+NULLABLE_COLUMNS = [
+    ("meetings", "duration_seconds"),
+    ("segments", "last_start_seconds"),
+    ("segments", "start_seconds"),
+    ("utterances", "speaker"),
+    ("utterances", "start_seconds"),
+]
+
+
+def _pre_phase_store(tmp_path, monkeypatch):
+    """A store as mnv ingest wrote it before phase 35, holding the product review."""
+
+    def create_pre_phase_schema(conn, name, dimension):
+        conn.execute(PRE_PHASE_DDL.format(dimension=dimension))
+        conn.executemany(
+            "INSERT INTO store_info VALUES (?, ?)",
+            [("format_version", "1"), ("embedder", name), ("dimension", str(dimension))],
+        )
+
+    destination = tmp_path / "old-store"
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_create_schema", create_pre_phase_schema)
+        store.ingest(PRODUCT_REVIEW, destination, "hash")
+    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "NO")
+    return destination
+
+
+def _nullable(store_dir):
+    with duckdb.connect(str(store_dir / store.STORE_FILE), read_only=True) as conn:
+        rows = conn.execute(
+            "SELECT table_name, column_name, is_nullable FROM information_schema.columns"
+        ).fetchall()
+    return {(t, c): n for t, c, n in rows if (t, c) in NULLABLE_COLUMNS}
+
+
+def test_pre_phase_store_accepts_null_rows_without_a_format_change(tmp_path, monkeypatch):
+    """ING-002, 35-D17: the next ingest relaxes an old store in place, and the format stays 1."""
+    destination = _pre_phase_store(tmp_path, monkeypatch)
+    before = _stored_rows(destination)
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, batch / PRODUCT_REVIEW.name)
+    (batch / "notes.txt").write_text(
+        "Budget planning for the quarter.\n\nHiring roadmap for the team.\n", encoding="utf-8"
+    )
+
+    assert store.ingest(batch, destination, "hash") == [
+        f"{PRODUCT_REVIEW.stem}: unchanged",
+        "notes: 2 utterances, 1 segments",
+        f"saved: {destination / store.STORE_FILE}",
+    ]
+
+    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "YES")
+    after = _stored_rows(destination)
+    assert after["store_info"] == before["store_info"]
+    assert ("format_version", "1") in after["store_info"]
+    with duckdb.connect(str(destination / store.STORE_FILE), read_only=True) as conn:
+        assert conn.execute(
+            "SELECT speaker, start_seconds FROM utterances WHERE meeting_id = 'notes'"
+        ).fetchall() == [(None, None), (None, None)]
+        assert conn.execute(
+            "SELECT start_seconds, last_start_seconds, speakers FROM segments "
+            "WHERE meeting_id = 'notes'"
+        ).fetchall() == [(None, None, [None])]
+        assert conn.execute(
+            "SELECT participants, duration_seconds FROM meetings WHERE meeting_id = 'notes'"
+        ).fetchall() == [([None], None)]
+        old_rows = conn.execute(
+            "SELECT * FROM utterances WHERE meeting_id != 'notes' ORDER BY 1"
+        ).fetchall()
+    assert old_rows == before["utterances"]
+
+
+def test_failed_ingest_leaves_a_pre_phase_store_unchanged(tmp_path, monkeypatch, capsys):
+    """ING-002 interrupted write: the relax and the rows roll back together (T-35-13)."""
+    destination = _pre_phase_store(tmp_path, monkeypatch)
+    before = _stored_rows(destination)
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a-notes.txt").write_text(
+        "Budget planning for the quarter.\n\nHiring roadmap for the team.\n", encoding="utf-8"
+    )
+    (batch / "z-invalid.txt").write_bytes(b"[00:00:01] Ada: broken \xff bytes\n")
+
+    assert main(["ingest", str(batch), "--store", str(destination), "--embedder", "hash"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "cannot read z-invalid.txt: invalid UTF-8" in diagnostic
+    assert _stored_rows(destination) == before
+    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "NO")
+
+
+def test_relaxed_store_does_no_schema_work(tmp_path, monkeypatch):
+    """35-D17: a store whose columns already allow NULL is not altered again."""
+    destination = tmp_path / "index"
+    store.ingest(PRODUCT_REVIEW, destination, "hash")
+    real_connect = duckdb.connect
+    statements = []
+
+    class ConnectionSpy:
+        def __init__(self, database):
+            self.connection = real_connect(database)
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+        def execute(self, sql, *args):
+            statements.append(sql)
+            return self.connection.execute(sql, *args)
+
+    monkeypatch.setattr(duckdb, "connect", ConnectionSpy)
+    edited = tmp_path / PRODUCT_REVIEW.name
+    shutil.copyfile(PRODUCT_REVIEW, edited)
+    _remove_product_review_utterance(edited)
+    store.ingest(edited, destination, "hash")
+
+    assert statements
+    assert not [sql for sql in statements if "ALTER" in sql.upper()]
 
 
 def _embedding_response(vector=None):
@@ -443,3 +604,39 @@ def test_simultaneous_searches_share_role_limit(tmp_path, remote_ingest, monkeyp
     assert sorted(request["body"]["input"][0] for request in fake.requests) == [
         "billing", "budget", "dimension probe", "dimension probe",
     ]
+
+
+def test_file_of_only_unicode_whitespace_is_refused_by_the_reader(tmp_path):
+    """WR-03, SRC-009: a file holding only NBSP and U+3000 fails as a file with no utterances."""
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a.txt").write_text("Ann: Hello there\n", encoding="utf-8")
+    (batch / "b.txt").write_text(" \n　\n", encoding="utf-8")
+
+    with pytest.raises(store.StoreError, match="cannot read b.txt: no utterances"):
+        store.ingest(batch, tmp_path / "store", "hash")
+
+
+def test_whisper_times_past_the_caption_hour_bound_do_not_fail_the_ingest(tmp_path):
+    """WR-05: a huge Whisper time is a bad time, and a time at the bound fits the store."""
+    bound = 999_999_999 * 3600
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a.txt").write_text(
+        '{"segments": [{"text": "hello there", "start": 1e300, "end": 1e300}]}',
+        encoding="utf-8",
+    )
+    (batch / "b.txt").write_text(
+        f'{{"segments": [{{"text": "general kenobi", "start": {bound}, "end": {bound}}}]}}',
+        encoding="utf-8",
+    )
+
+    store.ingest(batch, tmp_path / "store", "hash")
+
+    rows = _stored_rows(tmp_path / "store")
+    with duckdb.connect(str(tmp_path / "store" / store.STORE_FILE), read_only=True) as conn:
+        starts = conn.execute(
+            "SELECT meeting_id, start_seconds FROM utterances ORDER BY meeting_id"
+        ).fetchall()
+    assert len(rows["meetings"]) == 2
+    assert starts == [("a", None), ("b", bound)]
