@@ -5,12 +5,14 @@ and openspec/changes/add-providers-and-readers/specs/providers/spec.md
 """
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from mnv.cli import main
-from mnv.config import ConfigError, load_config
+from mnv.config import DEFAULT_SUFFIXES, ConfigError, load_config
 
 
 def _write_config(tmp_path: Path, text: str) -> Path:
@@ -103,3 +105,178 @@ def test_invalid_source_override_names_the_key(tmp_path, name, value, message):
 
     assert str(error.value) == message
     assert len(str(error.value).splitlines()) == 1
+
+
+DRIVE = "sources: {drive: {type: gdrive, folder_ids: [root1, abc_DEF-9], credentials_env: MNV_DRIVE_KEY"
+
+
+def test_drive_source_fields_load(tmp_path):
+    path = _write_config(tmp_path, DRIVE + "}}")
+    key_file = str(tmp_path / "key.json")
+
+    config = load_config(path, environ={"MNV_DRIVE_KEY": key_file})
+
+    drive = config.sources["drive"]
+    assert drive.type == "gdrive"
+    assert drive.folder_ids == ("root1", "abc_DEF-9")
+    assert drive.credentials_env == "MNV_DRIVE_KEY"
+    assert drive.suffixes == DEFAULT_SUFFIXES
+    assert "MNV_DRIVE_KEY" in config.credential_names
+    assert "MNV_DRIVE_KEY" in config.diagnostic_credential_names
+    config.validate_sources()
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (
+            "sources: {drive: {type: gdrive, folder_ids: []}}",
+            "sources.drive.folder_ids has an invalid value",
+        ),
+        (
+            "sources: {drive: {type: gdrive, folder_ids: [\"a'b\"]}}",
+            "sources.drive.folder_ids has an invalid value",
+        ),
+        (
+            "sources: {drive: {type: gdrive, folder_ids: abc}}",
+            "sources.drive.folder_ids has an invalid value",
+        ),
+        (
+            "sources: {drive: {type: gdrive, credentials_env: 'bad name'}}",
+            "sources.drive.credentials_env has an invalid value",
+        ),
+        ("sources: {drive: {type: gdrive, path: notes}}", "unknown key sources.drive.path"),
+        ("sources: {team: {type: folder, folder_ids: [a]}}", "unknown key sources.team.folder_ids"),
+        (
+            "sources: {team: {type: folder, credentials_env: KEY}}",
+            "unknown key sources.team.credentials_env",
+        ),
+        ("sources: {team: {type: folder, suffixes: []}}", "sources.team.suffixes has an invalid value"),
+        (
+            "sources: {team: {type: folder, suffixes: [txt]}}",
+            "sources.team.suffixes has an invalid value",
+        ),
+        (
+            "sources: {team: {type: folder, suffixes: [.a/b]}}",
+            "sources.team.suffixes has an invalid value",
+        ),
+        ("sources: {team: {type: folder, format: ''}}", "sources.team.format has an invalid value"),
+        ("sources: {team: {type: folder, path: ''}}", "sources.team.path has an invalid value"),
+        ("sources: {team: {type: s3}}", "sources.team.type has an invalid type"),
+        ("sources: {team: {type: folder, pth: notes}}", "unknown key sources.team.pth"),
+        ("sources: [a]", "sources must be a mapping"),
+        ("sources: {team: notes}", "sources.team must be a mapping"),
+        ("data_dir: 5", "data_dir has an invalid value"),
+    ],
+)
+def test_invalid_source_values_name_the_key(tmp_path, text, message):
+    path = _write_config(tmp_path, text)
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path, environ={})
+
+    assert str(error.value) == message
+    assert len(str(error.value).splitlines()) == 1
+
+
+@pytest.mark.parametrize("name", ["Team", "a/b", "a__b", "a.b", "-a", "a-", "a--b", "''", "1"])
+def test_source_name_rule(tmp_path, name):
+    path = _write_config(tmp_path, f"sources: {{{name}: {{type: folder, path: notes}}}}")
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path, environ={})
+
+    shown = {"''": "<invalid key>"}.get(name, name)
+    assert str(error.value) == f"invalid source name sources.{shown}"
+
+
+def test_source_defaults(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    defaults = load_config(environ={})
+    assert defaults.sources == {}
+    assert defaults.data_dir == Path(".mnv")
+
+    path = _write_config(tmp_path, "sources: {team: {type: folder, path: notes}}")
+    team = load_config(path, environ={}).sources["team"]
+    assert team.suffixes == DEFAULT_SUFFIXES
+    assert team.format is None
+    assert team.folder_ids == ()
+    assert team.credentials_env is None
+
+
+@pytest.mark.parametrize(
+    ("declaration", "missing"),
+    [
+        ("{path: notes}", "type"),
+        ("{type: folder}", "path"),
+        ("{type: gdrive, credentials_env: KEY}", "folder_ids"),
+        ("{type: gdrive, folder_ids: [root]}", "credentials_env"),
+    ],
+)
+def test_validate_sources_reports_missing_keys(tmp_path, declaration, missing):
+    path = _write_config(tmp_path, f"sources: {{team: {declaration}}}")
+    config = load_config(path, environ={})
+
+    with pytest.raises(ConfigError) as error:
+        config.validate_sources()
+
+    assert str(error.value) == f"missing required key sources.team.{missing}"
+
+
+def test_config_check_reports_incomplete_source(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _clear_mnv_environment(monkeypatch)
+    _write_config(tmp_path, "sources: {team: {type: folder}}")
+
+    code = main(["config", "check"])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [
+        "embed: model2vec",
+        "summarize: off",
+        "answer: off",
+        "judge: off",
+        "classify: off",
+    ]
+    assert captured.err == "mnv: error: missing required key sources.team.path\n"
+    assert code == 1
+
+
+def test_drive_credential_value_is_redacted(tmp_path):
+    secret = str(tmp_path / "synthetic-drive-key.json")
+    (tmp_path / "mnv.yaml").write_text(DRIVE + f', "{secret}": harmless}}}}', encoding="utf-8")
+
+    result = subprocess.run(
+        [str(Path(sys.executable).with_name("mnv")), "config", "check"],
+        cwd=tmp_path,
+        env={"MNV_DRIVE_KEY": secret},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert secret not in result.stdout
+    assert secret not in result.stderr
+
+
+def test_superseded_source_credential_reference_releases_scalar_override(tmp_path):
+    path = _write_config(
+        tmp_path,
+        "models: {judge: {type: openai, base_url: local, model: example}}\n"
+        "sources: {drive: {type: gdrive, folder_ids: [root], "
+        "credentials_env: MNV_MODELS__JUDGE__TIMEOUT_S}}\n",
+    )
+    environ = {
+        "MNV_MODELS__JUDGE__TIMEOUT_S": "30",
+        "MNV_SOURCES__DRIVE__CREDENTIALS_ENV": "'NEW_KEY'",
+        "NEW_KEY": "synthetic-credential",
+    }
+
+    config = load_config(path, environ=environ)
+
+    assert config.credential_names == {"NEW_KEY"}
+    assert config.sources["drive"].credentials_env == "NEW_KEY"
+    assert config.models["judge"].options["timeout_s"] == 30
+    assert type(config.models["judge"].options["timeout_s"]) is int
