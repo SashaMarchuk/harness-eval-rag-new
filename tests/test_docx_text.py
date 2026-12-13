@@ -6,7 +6,9 @@ SRC-007: Ukrainian text in a DOCX paragraph comes back unchanged.
 """
 
 import io
+import json
 import zipfile
+from pathlib import Path
 
 import docx
 import pytest
@@ -14,6 +16,10 @@ import pytest
 from mnv.docx_text import docx_lines
 
 NOT_DOCX = "cannot read the file as DOCX"
+
+FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
+FIXTURE = FORMATS / "document.docx"
+ORACLE = FORMATS / "document.expected.json"
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
@@ -59,6 +65,39 @@ def _build_docx(document_xml: str) -> bytes:
             ("word/document.xml", document_xml.encode("utf-8")),
         ]
     )
+
+
+# Synthetic content for tests/fixtures/formats/document.docx (35-D21). Line 4 holds a soft
+# break, so the 7 paragraphs give 8 physical lines.
+DOCUMENT_XML = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    f'<w:document xmlns:w="{W_NS}"><w:body>\n'
+    "<w:p><w:r><w:t>Planning sync</w:t></w:r></w:p>\n"
+    "<w:p><w:r><w:t>2026-11-10</w:t></w:r></w:p>\n"
+    "<w:p><w:r><w:t>Duration: 42 min</w:t></w:r></w:p>\n"
+    "<w:p><w:r><w:t>[0:05] Anna: Починаємо зустріч.</w:t><w:br/>"
+    "<w:t>Check the notes.</w:t></w:r></w:p>\n"
+    "<w:p/>\n"
+    "<w:p><w:r><w:t>Keep this reminder.</w:t></w:r></w:p>\n"
+    "<w:p><w:r><w:t>Omar: I will send the draft.</w:t></w:r></w:p>\n"
+    "</w:body></w:document>\n"
+)
+
+FIXTURE_LINES = [
+    "Planning sync",
+    "2026-11-10",
+    "Duration: 42 min",
+    "[0:05] Anna: Починаємо зустріч.",
+    "Check the notes.",
+    "",
+    "Keep this reminder.",
+    "Omar: I will send the draft.",
+]
+
+
+def _fixture_bytes() -> bytes:
+    assert FIXTURE.is_file(), f"missing fixture {FIXTURE.name}"
+    return FIXTURE.read_bytes()
 
 
 def test_paragraphs_become_lines_with_soft_breaks_and_empty_paragraphs():
@@ -127,3 +166,24 @@ def test_external_entities_are_not_resolved(tmp_path):
         assert str(error) == NOT_DOCX
     else:
         assert marker not in "\n".join(lines)
+
+
+def test_fixture_is_rebuilt_byte_for_byte_from_the_xml_in_this_file():
+    assert _build_docx(DOCUMENT_XML) == _fixture_bytes()
+
+
+def test_fixture_reads_as_eight_physical_lines():
+    assert docx_lines(_fixture_bytes()) == FIXTURE_LINES
+
+
+def test_oracle_header_and_appended_lines_point_at_the_fixture_lines():
+    # The oracle is hand-written for plan 35-07; this only checks that it names real lines.
+    assert ORACLE.is_file(), f"missing oracle {ORACLE.name}"
+    oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
+
+    assert oracle["reader"] == "docx"
+    assert oracle["header"] == FIXTURE_LINES[:3]
+    assert [FIXTURE_LINES[n - 1] for n in oracle["appended_lines"]] == [
+        "Check the notes.",
+        "Keep this reminder.",
+    ]
