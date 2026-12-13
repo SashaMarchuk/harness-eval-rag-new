@@ -534,6 +534,95 @@ def test_a_cue_without_a_blank_line_before_it_starts_a_new_cue(raw):
 
 
 @pytest.mark.parametrize(
+    ("raw", "utterances", "appended"),
+    [
+        (
+            (
+                "1\n00:00:01,000 --> 00:00:02,000\nAnna: The answer is\n42\n"
+                "00:00:03,000 --> 00:00:04,000\nBob: World\n"
+            ),
+            [Utterance("Anna", 1, "The answer is 42", 2.0), Utterance("Bob", 3, "World", 4.0)],
+            (4,),
+        ),
+        (
+            # The second cue shows no number, so it counts as cue 2 and "3" is cue 3's number.
+            (
+                "1\n00:00:01,000 --> 00:00:02,000\nAnna: The answer is\n42\n"
+                "00:00:03,000 --> 00:00:04,000\nBob: World\n3\n"
+                "00:00:05,000 --> 00:00:06,000\nCara: Done\n"
+            ),
+            [
+                Utterance("Anna", 1, "The answer is 42", 2.0),
+                Utterance("Bob", 3, "World", 4.0),
+                Utterance("Cara", 5, "Done", 6.0),
+            ],
+            (4,),
+        ),
+        (
+            # The block's first cue has no number, so no later digits-only line is a number.
+            (
+                "1\n00:00:01,000 --> 00:00:02,000\nhi\n\n"
+                "00:00:03,000 --> 00:00:04,000\nAnna: Room\n3\n"
+                "00:00:05,000 --> 00:00:06,000\nBob: World\n"
+            ),
+            [
+                Utterance(None, 1, "hi", 2.0),
+                Utterance("Anna", 3, "Room 3", 4.0),
+                Utterance("Bob", 5, "World", 6.0),
+            ],
+            (7,),
+        ),
+        (
+            (
+                "1\n00:00:01,000 --> 00:00:02,000\nAnna: one\n2\n"
+                "00:00:03,000 --> 00:00:04,000\nBob: two\n3\n"
+                "00:00:05,000 --> 00:00:06,000\nCara: three\n"
+            ),
+            [
+                Utterance("Anna", 1, "one", 2.0),
+                Utterance("Bob", 3, "two", 4.0),
+                Utterance("Cara", 5, "three", 6.0),
+            ],
+            (),
+        ),
+        (
+            # A number longer than 9 digits is never compared, so it stays text.
+            (
+                "1\n00:00:01,000 --> 00:00:02,000\nAnna: Call\n"
+                + "2" * 5000
+                + "\n00:00:03,000 --> 00:00:04,000\nBob: World\n"
+            ),
+            [
+                Utterance("Anna", 1, "Call " + "2" * 5000, 2.0),
+                Utterance("Bob", 3, "World", 4.0),
+            ],
+            (4,),
+        ),
+    ],
+    ids=[
+        "not-the-next-number",
+        "count-continues-past-a-missing-number",
+        "no-first-number",
+        "chain",
+        "huge-number",
+    ],
+)
+def test_srt_drops_a_digits_only_line_before_a_timing_line_only_as_the_next_cue_number(
+    raw, utterances, appended
+):
+    """WR-02 (review iteration 2), SRC-007, SRC-009: a digits-only line right before a later
+    timing line is the cue number only when it is the previous cue's number + 1.
+
+    Any other digits-only line is text of the previous cue, and its line number is reported,
+    because the reader cannot tell a wrong cue number from a spoken number.
+    """
+    transcript = _read(raw)
+
+    assert transcript.utterances == utterances
+    assert transcript.report.appended_lines == appended
+
+
+@pytest.mark.parametrize(
     ("raw", "line"),
     [
         ("WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\nprices --> up today\n", 6),

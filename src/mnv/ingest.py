@@ -324,6 +324,10 @@ _REFERENCE_RE = re.compile(
 # around the arrow, with optional settings after them, make it a broken timing line (35-D15).
 _BROKEN_TIMING_RE = re.compile(r"[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?(?:[ \t].*)?")
 
+# An SRT cue number longer than this is never compared, so int() stays far from Python's
+# digit limit for str-to-int conversion.
+_MAX_CUE_NUMBER_DIGITS = 9
+
 # A cue's start and end in integer milliseconds (35-D03); None for text without a time.
 _CUE_MERGE_GAP_MS = 2000
 
@@ -471,24 +475,39 @@ def _read_captions(
             continue
         seen_content = True
         at = timing_rows[0]
+        cue_number = None
         if file_header:
             before: list[tuple[int, str]] = []
         elif at > 0 and dialect.identifier.fullmatch(block[at - 1][1]):
             before = block[: at - 1]
+            if not dialect.webvtt and len(block[at - 1][1]) <= _MAX_CUE_NUMBER_DIGITS:
+                cue_number = int(block[at - 1][1])
         else:
             before = block[:at]
         add_stray(before)
         # Every valid timing line starts a new cue, even without a blank line before it, as
         # WebVTT cue text ends at a timing line. In SRT, a digits-only line right before a later
-        # timing line is that cue's number.
+        # timing line is that cue's number only when it is the previous cue's number + 1. Any
+        # other such line stays text of the previous cue and is reported, as it may be speech.
         for row, at in enumerate(timing_rows):
             end = timing_rows[row + 1] if row + 1 < len(timing_rows) else len(block)
+            last_number, last = block[end - 1]
             if (
                 row + 1 < len(timing_rows)
                 and not dialect.webvtt
-                and dialect.identifier.fullmatch(block[end - 1][1])
+                and dialect.identifier.fullmatch(last)
             ):
-                end -= 1
+                if (
+                    cue_number is not None
+                    and len(last) <= _MAX_CUE_NUMBER_DIGITS
+                    and int(last) == cue_number + 1
+                ):
+                    end -= 1
+                else:
+                    appended.append(last_number)
+            if cue_number is not None:
+                # The next cue counts as the next number even when its number line is missing.
+                cue_number += 1
             start_ms, end_ms = _timing_ms(dialect.timing.fullmatch(block[at][1]))
             payload = [line for _, line in block[at + 1 : end]]
             speaker, text = _cue_payload(payload, dialect)
