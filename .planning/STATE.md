@@ -92,8 +92,8 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-05: index_folder passes meeting_id=path.stem; a zero-utterance file stops mnv index with 'cannot read <file>: no utterances' and exit 1 (SRC-009, 35-D07)
 - [Phase 35]: 35-05: the BM25 index stores the meeting id as title where it stored null; FORMAT_VERSION stays 2
 - [Phase 35]: 35-05: requirement IDs left unticked in REQUIREMENTS.md; plans 35-06 to 35-08 share them
-- [Phase 35]: [Phase 35]: 35-06: store.py reads through parse_transcript_bytes; DuckDB keeps NULL speakers and times; older stores drop NOT NULL in place inside the write transaction, FORMAT_VERSION stays 1 (35-D17)
-- [Phase 35]: [Phase 35]: 35-06: build_layers sorts by start only when every kept utterance is timed; MeetingItem.date comes from Transcript.date, else the meeting-id prefix
+- [Phase 35]: 35-06: store.py reads through parse_transcript_bytes; DuckDB keeps NULL speakers and times; older stores drop NOT NULL in place inside the write transaction, FORMAT_VERSION stays 1 (35-D17)
+- [Phase 35]: 35-06: build_layers sorts by start only when every kept utterance is timed; MeetingItem.date comes from Transcript.date, else the meeting-id prefix
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
