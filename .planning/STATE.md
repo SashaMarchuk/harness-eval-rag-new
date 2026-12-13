@@ -110,6 +110,7 @@ Last activity: 2026-12-13 — Phase 36 execution started
 ### Blockers/Concerns
 
 - The owner checkpoint closed with commit `e1bf095` and its context test in `fd79420`.
+- Ticket #77 (phase 36) caches bytes and stores `format` only. Three checks wait for the readers of ticket #76 (see `pending_checks` in Deferred Items). The work that wires readers into `mnv sync` and `mnv add` adds their tests.
 
 ### Quick Tasks Completed
 
@@ -132,6 +133,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| pending_checks | SRC-005: a source format reaches the reader through mnv sync (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
+| pending_checks | SRC-005: mnv add --format selects the reader (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
+| pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read | blocked by #76 | 2026-12-13 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
