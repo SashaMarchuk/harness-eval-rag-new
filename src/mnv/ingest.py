@@ -313,6 +313,10 @@ _REFERENCE_RE = re.compile(
     r"&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})|([A-Za-z][A-Za-z0-9]{0,31}));"
 )
 
+# Applied with fullmatch to a stripped line that is not a valid timing line: time-like tokens
+# around the arrow, with optional settings after them, make it a broken timing line (35-D15).
+_BROKEN_TIMING_RE = re.compile(r"[0-9:.,]+[ \t]*-->(?:[ \t]*[0-9:.,]+)?(?:[ \t].*)?")
+
 # A cue's start and end in integer milliseconds (35-D03); None for text without a time.
 _CUE_MERGE_GAP_MS = 2000
 
@@ -425,11 +429,12 @@ def _read_captions(
     seen_content = False
 
     def add_stray(numbered: list[tuple[int, str]]) -> None:
-        # 35-D15: a line holding --> that is not a valid timing line is dropped as syntax.
+        # 35-D15: a broken timing line is dropped as syntax. Any other line, even one that
+        # holds -->, is stray text and is kept (SRC-007).
         parts = [
             (number, text)
             for number, line in numbered
-            if "-->" not in line and (text := _caption_text(line, dialect))
+            if not _BROKEN_TIMING_RE.fullmatch(line) and (text := _caption_text(line, dialect))
         ]
         if not parts:
             return

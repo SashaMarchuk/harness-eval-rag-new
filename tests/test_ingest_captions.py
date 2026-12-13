@@ -531,3 +531,19 @@ def test_a_cue_without_a_blank_line_before_it_starts_a_new_cue(raw):
         Utterance("Bob", 3, "World", 4.0),
     ]
     assert transcript.report.appended_lines == ()
+
+
+@pytest.mark.parametrize(
+    ("raw", "line"),
+    [
+        ("WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n\nprices --> up today\n", 6),
+        ("1\n00:00:01,000 --> 00:00:02,000\nhi\n\nprices --> up today\n", 5),
+    ],
+    ids=["webvtt", "srt"],
+)
+def test_a_prose_line_with_an_arrow_is_kept_and_reported(raw, line):
+    """WR-02, SRC-007, SRC-009: only timing-shaped --> lines are syntax; prose is appended."""
+    transcript = _read(raw)
+
+    assert transcript.utterances == [Utterance(None, 1, "hi prices --> up today", 2.0)]
+    assert transcript.report.appended_lines == (line,)
