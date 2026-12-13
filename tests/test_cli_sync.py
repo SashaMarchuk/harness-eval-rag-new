@@ -12,6 +12,8 @@ import stat
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+import pytest
+
 import mnv.sources
 from mnv.cli import main
 
@@ -789,3 +791,17 @@ def test_sync_restores_a_missing_cache_copy_of_an_unchanged_file(tmp_path, monke
     assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta"], [])
     assert cache.read_bytes() == b"Anna: hello\n"
     assert tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"] == cache
+
+
+@pytest.mark.parametrize("folder", [".mnv", ".mnv/cache", "./.mnv/../.mnv"])
+def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch, capsys, folder):
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, f"sources:\n  team:\n    type: folder\n    path: {folder}\n")
+    (tmp_path / ".mnv" / "cache").mkdir(parents=True)
+    (tmp_path / ".mnv" / "cache" / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+
+    for _ in range(2):
+        assert _sync(capsys) == (
+            1, [], [f"mnv: error: source team: folder {folder} lies inside data_dir"]
+        )
+    assert _cache_files(tmp_path) == [tmp_path / ".mnv" / "cache" / "a.txt"]

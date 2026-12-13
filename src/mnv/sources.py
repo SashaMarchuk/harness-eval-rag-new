@@ -308,8 +308,14 @@ def _sync_folder(
     conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult
 ) -> None:
     name = source.name
+    data = data_dir.resolve()
+    root = Path(source.path).resolve()
+    if root == data or data in root.parents:
+        # The cache would be synced into itself, under new keys on every run.
+        result.errors.append(f"source {name}: folder {source.path} lies inside data_dir")
+        return
     try:
-        listing = walk_folder(Path(source.path), exclude=data_dir.resolve())
+        listing = walk_folder(Path(source.path), exclude=data)
     except SourceError as exc:
         result.errors.append(f"source {name}: {exc}")
         return
