@@ -418,7 +418,12 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
 
     sources = {}
     for name, declaration in declared.items():
-        if not isinstance(name, str) or not SOURCE_NAME.fullmatch(name):
+        # A valid name reaches later diagnostics, so it must not hold a credential.
+        if (
+            not isinstance(name, str)
+            or not SOURCE_NAME.fullmatch(name)
+            or contains_credential(name, secrets)
+        ):
             raise ConfigError("invalid source name " + _key_path("sources", name, secrets))
         if not isinstance(declaration, dict):
             raise ConfigError(f"sources.{name} must be a mapping")

@@ -303,3 +303,22 @@ def test_source_name_holding_a_credential_is_redacted(tmp_path, source_type):
 
     assert str(error.value) == "invalid source name <redacted>"
     assert "synthetic_credential" not in str(error.value).lower()
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    ["[]", "{type: ftp}", "{type: folder, path: ''}"],
+    ids=["not-a-mapping", "invalid-type", "invalid-value"],
+)
+def test_file_source_name_holding_a_credential_is_redacted(tmp_path, declaration):
+    path = _write_config(
+        tmp_path,
+        "models: {answer: {type: openai, base_url: local, model: example, api_key_env: TEST_KEY}}\n"
+        f"sources:\n  sekret-value-1: {declaration}\n",
+    )
+    environ = {"TEST_KEY": "sekret-value-1"}
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path, environ=environ)
+
+    assert str(error.value) == "invalid source name <redacted>"
