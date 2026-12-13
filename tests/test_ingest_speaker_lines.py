@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-import mnv.ingest as ingest
+from mnv import ingest
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "formats"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
