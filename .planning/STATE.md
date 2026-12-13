@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-02-PLAN.md
-last_updated: "2026-12-13T16:11:31.651Z"
+stopped_at: Completed 35-03-PLAN.md
+last_updated: "2026-12-13T16:26:12.278Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: fd76899fd11ed1d22cede4f00bfc4806e385633b
+state_head: 139a518ac8651d437a3f275fd804848e55ebbecd
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 23
+  completed_plans: 24
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -81,6 +81,9 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-D11: comment 78 title rule is a closed English word scan; ISO date-time T/Z are separators (A1: 2026-11-10T14:00:00Z never the title); and is not in the set (A2: 1 hr and 30 may be the title)
 - [Phase 35]: 35-D12/35-D19: speaker-lines when 2*speaker >= all non-blank lines; paragraphs take only a first # line as header, one utterance per blank-line block
 - [Phase 35]: 35-D08/35-D10: format_parse_report prints timed=k/n exactly; title falls back to meeting_id, else the SRC-004 id of the file name; naive Drive time is UTC
+- [Phase 35]: 35-D20: python-docx==1.2.0 pinned and locked without a human checkpoint (tasks.md group 4 names it; exact pin, committed uv.lock hashes, offline install)
+- [Phase 35]: 35-D16: docx_lines reads Document.paragraphs only; table cells and tracked changes are not read (candidate new ticket)
+- [Phase 35]: 35-03: docx_lines maps BadZipFile, KeyError, ValueError, XMLSyntaxError and PackageNotFoundError to ValueError('cannot read the file as DOCX')
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -164,11 +167,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 | Phase 35 P01 | 9min | 3 tasks | 9 files |
 | Phase 35 P02 | 17min | 3 tasks | 8 files |
+| Phase 35 P03 | 7min | 2 tasks | 7 files |
 
 ## Session
 
-Last session: 2026-12-13T16:11:31.565Z
-Stopped at: Completed 35-02-PLAN.md
+Last session: 2026-12-13T16:26:12.165Z
+Stopped at: Completed 35-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
