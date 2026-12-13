@@ -1,0 +1,9 @@
+Launch sync
+2026-11-10
+Duration: 42 min
+[00:00:04] Lena: Welcome back, the launch checklist comes first.
+[SPEAKER_00]: The staging build passed last night.
+Tomas: Release notes still need one more review.
+and one more thing
+(01:15) Lena: Then we ship on Thursday.
+[Ravi 1:30] Thursday works for the support team.

@@ -17,7 +17,7 @@ from mnv.embeddings import (
     select_embedder,
 )
 from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
-from mnv.ingest import parse_txt, parse_vtt
+from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
 from mnv.layers import build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -79,6 +79,7 @@ def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConne
 
 
 def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -> None:
+    # A missing speaker or time is stored as NULL (ING-002); only display code shows Unknown.
     conn.execute(f"""
         CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
         CREATE TABLE meetings (
@@ -86,7 +87,7 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             title VARCHAR NOT NULL,
             date VARCHAR,
             participants VARCHAR[] NOT NULL,
-            duration_seconds BIGINT NOT NULL,
+            duration_seconds BIGINT,
             summary VARCHAR NOT NULL,
             segment_ids VARCHAR[] NOT NULL,
             source_file VARCHAR NOT NULL,
@@ -97,8 +98,8 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             segment_id VARCHAR PRIMARY KEY,
             meeting_id VARCHAR NOT NULL,
             position INTEGER NOT NULL,
-            start_seconds BIGINT NOT NULL,
-            last_start_seconds BIGINT NOT NULL,
+            start_seconds BIGINT,
+            last_start_seconds BIGINT,
             speakers VARCHAR[] NOT NULL,
             utterance_ids VARCHAR[] NOT NULL,
             text VARCHAR NOT NULL,
@@ -109,8 +110,8 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             meeting_id VARCHAR NOT NULL,
             segment_id VARCHAR NOT NULL,
             position INTEGER NOT NULL,
-            speaker VARCHAR NOT NULL,
-            start_seconds BIGINT NOT NULL,
+            speaker VARCHAR,
+            start_seconds BIGINT,
             text VARCHAR NOT NULL,
             embedding FLOAT[{dimension}] NOT NULL
         );
@@ -125,6 +126,34 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
     )
 
 
+# Columns that hold NULL for a missing speaker or time (ING-002). Stores made before phase 35
+# declared them NOT NULL.
+_NULLABLE_COLUMNS = (
+    ("meetings", "duration_seconds"),
+    ("segments", "start_seconds"),
+    ("segments", "last_start_seconds"),
+    ("utterances", "speaker"),
+    ("utterances", "start_seconds"),
+)
+
+
+def _relax_null_columns(conn: duckdb.DuckDBPyConnection) -> None:
+    """35-D17: let an older store hold NULL speakers and times; FORMAT_VERSION stays "1".
+
+    Runs inside the caller's write transaction, so a failed ingest rolls the change back.
+    A store whose columns already allow NULL is not altered.
+    """
+    required = set(
+        conn.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = 'main' AND is_nullable = 'NO'"
+        ).fetchall()
+    )
+    for table, column in _NULLABLE_COLUMNS:
+        if (table, column) in required:
+            conn.execute(f"ALTER TABLE {table} ALTER COLUMN {column} DROP NOT NULL")
+
+
 def _insert_transcript(
     conn: duckdb.DuckDBPyConnection,
     source: Path,
@@ -132,9 +161,10 @@ def _insert_transcript(
     digest: str,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> str:
-    parse = parse_txt if source.suffix == ".txt" else parse_vtt
     try:
-        transcript = parse(raw.decode("utf-8-sig"))
+        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
+    except EmptyTranscriptError as exc:
+        raise StoreError(f"cannot read {source.name}: no utterances") from exc
     except UnicodeError as exc:
         raise StoreError(f"cannot read {source.name}: invalid UTF-8") from exc
     except ValueError as exc:
@@ -143,8 +173,9 @@ def _insert_transcript(
     try:
         utterances, segments, meeting = build_meeting_layers(source.stem, transcript, embedder)
     except (ValueError, RuntimeError) as exc:
-        detail = "cannot build layers" if transcript.utterances else "no nonblank utterances"
-        raise StoreError(f"{source.name}: {detail}") from exc
+        # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
+        # layer build failure.
+        raise StoreError(f"{source.name}: cannot build layers") from exc
 
     conn.execute(
         "INSERT INTO meetings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -258,6 +289,7 @@ def _write_store(
                 raise StoreError("unsupported layer store format version")
             if remote_role is None and metadata.get("dimension") != str(backend.dimension):
                 raise StoreError(f"cannot add layers for {backend.name} to this store")
+            _relax_null_columns(conn)
 
         lines = []
         for source in sources:

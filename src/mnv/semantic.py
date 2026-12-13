@@ -12,6 +12,7 @@ from mnv.config import RoleConfig
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
+from mnv.search import display_speaker
 from mnv.store import (
     STORE_FILE,
     StoreError,
@@ -21,11 +22,12 @@ from mnv.store import (
 )
 
 _PROJECTIONS = {
-    "segment": "SELECT segment_id, start_seconds, array_to_string(speakers, ', '), text, "
+    # Speaker labels are built in Python: a SQL list join would drop NULL speakers (35-D04).
+    "segment": "SELECT segment_id, start_seconds, NULL, text, "
     "embedding, meeting_id, meeting_id, NULL, speakers FROM segments",
     "meeting": "SELECT meeting_id, 0, title, summary, embedding, meeting_id, NULL, NULL, "
     "participants FROM meetings",
-    "utterance": "SELECT utterance_id, start_seconds, speaker, text, embedding, meeting_id, "
+    "utterance": "SELECT utterance_id, start_seconds, NULL, text, embedding, meeting_id, "
     "segment_id, speaker, NULL FROM utterances",
 }
 _BACKENDS = {HashEmbedder.name: "hash", Model2VecEmbedder.name: "model2vec"}
@@ -36,13 +38,13 @@ class SemanticHit:
     layer: str
     item_id: str
     score: float
-    start_seconds: int
+    start_seconds: int | None
     label: str
     text: str
     meeting_id: str
     parent_id: str | None
     speaker: str | None
-    speakers: list[str] | None
+    speakers: list[str | None] | None
 
 
 def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
@@ -117,6 +119,10 @@ def rank_vector(
             rows = conn.execute(sql + predicate, parameters).fetchall()
             for item_id, start, label, text, vector, meeting, parent, speaker, speakers in rows:
                 score = float(np.dot(vector, query_vector))
+                if name == "segment":
+                    label = ", ".join(display_speaker(s) for s in speakers)
+                elif name == "utterance":
+                    label = display_speaker(speaker)
                 hits.append(
                     SemanticHit(
                         name,

@@ -1,0 +1,19 @@
+1
+00:00:02,000 --> 00:00:04,500
+<i>Hello</i> and welcome to the planning call.
+
+2
+00:00:05,000 --> 00:00:07,000
+Mira: The <b>budget</b> review is done.
+
+3
+00:00:08,250 --> 00:00:10,000
+<font color="#ffcc00">We still need the vendor quotes.</font>
+
+4
+01:02:03,400 --> 01:02:05,900
+Jonas: I will send them by Friday.
+
+5
+01:02:06,100 --> 01:02:08,000
+Jonas: And the contract draft too.

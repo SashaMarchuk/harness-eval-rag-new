@@ -1,0 +1,17 @@
+{
+  "reader": "docx",
+  "utterance_count": 2,
+  "first_speaker": "Anna",
+  "first_start_seconds": 5,
+  "title": "Planning sync",
+  "date": "2026-11-10",
+  "header": ["Planning sync", "2026-11-10", "Duration: 42 min"],
+  "appended_lines": [5, 7],
+  "missing_speaker": 0,
+  "missing_time": 1,
+  "words": [
+    "Починаємо", "зустріч.", "Check", "the", "notes.",
+    "Keep", "this", "reminder.",
+    "I", "will", "send", "the", "draft."
+  ]
+}

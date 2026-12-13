@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
-from mnv.ingest import Utterance, read_transcript
+from mnv.ingest import EmptyTranscriptError, Utterance, read_transcript
 
 K1 = 1.5
 B = 0.75
@@ -167,7 +167,11 @@ def index_folder(
     utterances: dict[str, list[Utterance]] = {}
     for path in paths:
         try:
-            transcript = read_transcript(path)
+            # The meeting id is the file stem (ING-003); it is also the SRC-008 fallback title.
+            transcript = read_transcript(path, meeting_id=path.stem)
+        except EmptyTranscriptError as exc:
+            # SRC-009: zero utterances is an error, not an empty meeting (35-D07).
+            raise IndexBuildError(f"cannot read {path.name}: no utterances") from exc
         except OSError as exc:
             raise IndexBuildError(f"cannot read {path.name}: {exc}") from exc
         except ValueError as exc:
