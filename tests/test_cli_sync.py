@@ -373,3 +373,185 @@ def test_sync_never_writes_to_the_source_folder(tmp_path, monkeypatch, capsys):
     assert code == 0
     assert "removed\tteam\tgone.txt\tgone" in out
     assert _snapshot(source) == before
+
+
+TEAM_CONFIG = "sources:\n  team:\n    type: folder\n    path: src\n"
+
+
+def _cache_files(tmp_path: Path, data_dir: str = ".mnv") -> list[Path]:
+    cache = tmp_path / data_dir / "cache"
+    return sorted(path for path in cache.rglob("*") if path.is_file()) if cache.exists() else []
+
+
+def _not_accepted_folder(tmp_path: Path, monkeypatch) -> Path:
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+    (source / "README.md").write_text("# Notes\n", encoding="utf-8")
+    (source / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
+    (source / "notes.pdf").write_bytes(b"%PDF-1.4\n")
+    return source
+
+
+def test_sync_skips_files_that_are_not_accepted(tmp_path, monkeypatch, capsys):
+    _not_accepted_folder(tmp_path, monkeypatch)
+
+    code, out, err = _sync(capsys)
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tteam\t.DS_Store",
+        "skipped\tteam\tREADME.md",
+        "new\tteam\ta.txt\ta",
+        "skipped\tteam\tnotes.pdf",
+    ]
+    rows = _rows(tmp_path)
+    assert [row["source_file_id"] for row in rows] == ["a.txt"]
+    assert [path.read_bytes() for path in _cache_files(tmp_path)] == [b"Anna: hello\n"]
+
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt, .md]\n")
+    code, out, err = _sync(capsys)
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tteam\t.DS_Store",
+        "new\tteam\tREADME.md\treadme",
+        "unchanged\tteam\ta.txt\ta",
+        "skipped\tteam\tnotes.pdf",
+    ]
+    rows = _rows(tmp_path)
+    assert [row["source_file_id"] for row in rows] == ["README.md", "a.txt"]
+    assert len(_cache_files(tmp_path)) == 2
+
+
+def test_sync_no_longer_accepted_file_is_removed(tmp_path, monkeypatch, capsys):
+    _not_accepted_folder(tmp_path, monkeypatch)
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt, .md]\n")
+    assert _sync(capsys)[0] == 0
+    readme_cache = tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"]
+    assert readme_cache.read_bytes() == b"# Notes\n"
+
+    _write_config(tmp_path, TEAM_CONFIG)
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tteam\t.DS_Store",
+        "skipped\tteam\tREADME.md",
+        "unchanged\tteam\ta.txt\ta",
+        "skipped\tteam\tnotes.pdf",
+        "removed\tteam\tREADME.md\treadme",
+    ]
+    readme = _rows(tmp_path)[0]
+    assert readme["status"] == "removed"
+    assert readme["meeting_id"] == "readme"
+    assert readme["cache_path"] is None
+    assert not readme_cache.exists()
+
+
+def test_sync_skips_symlinks_without_reading_targets(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    secret = b"TOP-SECRET-7f3a91\n"
+    dir_secret = b"DIR-SECRET-c2d804\n"
+    (tmp_path / "outside" / "dir").mkdir(parents=True)
+    (tmp_path / "outside" / "secret.txt").write_bytes(secret)
+    (tmp_path / "outside" / "dir" / "x.txt").write_bytes(dir_secret)
+    os.symlink("../outside/secret.txt", source / "link.txt")
+    os.symlink("../outside/dir", source / "linkdir", target_is_directory=True)
+    (source / "real.txt").write_text("Anna: hello\n", encoding="utf-8")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tteam\tlink.txt",
+        "skipped\tteam\tlinkdir",
+        "new\tteam\treal.txt\treal",
+    ]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["real.txt"]
+    cached = _cache_files(tmp_path)
+    assert len(cached) == 1
+    for path in cached:
+        content = path.read_bytes()
+        assert secret not in content
+        assert dir_secret not in content
+
+
+def test_sync_skips_dot_folders_and_special_files(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / ".git").mkdir()
+    (source / ".git" / "config.txt").write_text("[core]\n", encoding="utf-8")
+    pipe = source / "pipe.txt"
+    os.mkfifo(pipe)
+
+    # Reading a FIFO with no writer blocks, so fail loudly instead of hanging.
+    real_read_bytes = pathlib.Path.read_bytes
+    read = []
+
+    def read_bytes(self):
+        read.append(self.name)
+        if self.name in ("pipe.txt", "config.txt"):
+            raise AssertionError(f"sync opened {self}")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(pathlib.Path, "read_bytes", read_bytes)
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == ["skipped\tteam\t.git/", "skipped\tteam\tpipe.txt"]
+    assert read == []
+    assert _rows(tmp_path) == []
+
+
+def test_sync_skips_the_data_dir_inside_a_source(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, "data_dir: src/store\n" + TEAM_CONFIG)
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta", "skipped\tteam\tstore/"], [])
+    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta", "skipped\tteam\tstore/"], [])
+
+    rows = _rows(tmp_path, "src/store")
+    assert [row["source_file_id"] for row in rows] == ["a.txt"]
+    assert [path.read_bytes() for path in _cache_files(tmp_path, "src/store")] == [
+        b"Anna: hello\n"
+    ]
+
+
+def test_sync_suffix_edges(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / ".txt").write_text("dot name\n", encoding="utf-8")
+    (source / "a.tar.txt").write_text("Anna: hello\n", encoding="utf-8")
+    (source / "README").write_text("no suffix\n", encoding="utf-8")
+    (source / "empty.txt").write_bytes(b"")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "skipped\tteam\t.txt",
+        "skipped\tteam\tREADME",
+        "new\tteam\ta.tar.txt\ta-tar",
+        "new\tteam\tempty.txt\tempty",
+    ]
+    rows = {row["source_file_id"]: row for row in _rows(tmp_path)}
+    assert sorted(rows) == ["a.tar.txt", "empty.txt"]
+    assert rows["empty.txt"]["size"] == 0
+    assert rows["empty.txt"]["sha256"] == hashlib.sha256(b"").hexdigest()
+    assert (tmp_path / ".mnv" / rows["empty.txt"]["cache_path"]).read_bytes() == b""
+
+
+def test_sync_suffix_case_is_exact(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "MEETING.TXT").write_text("Anna: hello\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["skipped\tteam\tMEETING.TXT"], [])
+    assert _rows(tmp_path) == []
+
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.TXT]\n")
+    assert _sync(capsys) == (0, ["new\tteam\tMEETING.TXT\tmeeting"], [])
