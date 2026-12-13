@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-01-PLAN.md
-last_updated: "2026-12-13T15:49:57.745Z"
+stopped_at: Completed 35-02-PLAN.md
+last_updated: "2026-12-13T16:11:31.651Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: 4f20d45c11f917fd0a80fd8a00f2fff7a93dae58
+state_head: fd76899fd11ed1d22cede4f00bfc4806e385633b
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 22
+  completed_plans: 23
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -75,6 +75,12 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-01: null speaker/time stays null in data; display shows Unknown and --:--:-- (mnv.search.display_speaker, format_time(None)); API start_seconds null, never 0; untimed items get no anchor and untimed links no #t- fragment
 - [Phase 35]: 35-01: API-002 utterance start must be null or a non-negative int (negative start now 503); index validation allows None only for chunk start, speakers-list elements, utterance speaker and start
 - [Phase 35]: 35-01: ING-002 left unticked in REQUIREMENTS.md; only its display part is done, plans 35-04 to 35-08 finish it
+- [Phase 35]: 35-D02: READERS holds the implemented reader ids in SRC-005 order (speaker-lines, paragraphs now); unknown format raises ValueError
+- [Phase 35]: 35-D03: Utterance.start_seconds stays int or None; end_seconds float|None is the new last field
+- [Phase 35]: 35-D05: a speaker name needs a letter; words may start with a digit and hold combining marks
+- [Phase 35]: 35-D11: comment 78 title rule is a closed English word scan; ISO date-time T/Z are separators (A1: 2026-11-10T14:00:00Z never the title); and is not in the set (A2: 1 hr and 30 may be the title)
+- [Phase 35]: 35-D12/35-D19: speaker-lines when 2*speaker >= all non-blank lines; paragraphs take only a first # line as header, one utterance per blank-line block
+- [Phase 35]: 35-D08/35-D10: format_parse_report prints timed=k/n exactly; title falls back to meeting_id, else the SRC-004 id of the file name; naive Drive time is UTC
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -157,11 +163,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 29 P01 | 7min | 3 tasks | 2 files |
 | Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
 | Phase 35 P01 | 9min | 3 tasks | 9 files |
+| Phase 35 P02 | 17min | 3 tasks | 8 files |
 
 ## Session
 
-Last session: 2026-12-13T15:49:57.660Z
-Stopped at: Completed 35-01-PLAN.md
+Last session: 2026-12-13T16:11:31.565Z
+Stopped at: Completed 35-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
