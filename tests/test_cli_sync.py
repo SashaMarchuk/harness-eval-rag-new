@@ -777,3 +777,15 @@ def test_sync_name_that_is_not_utf8_gets_a_safe_label(tmp_path, monkeypatch, cap
     assert err == []
     assert out == ["skipped\tteam\tcaf\\xe9.md", "new\tteam\tcaf\\xe9.txt\tcaf-xe9"]
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["caf\\xe9.txt"]
+
+
+def test_sync_restores_a_missing_cache_copy_of_an_unchanged_file(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+    assert _sync(capsys)[0] == 0
+    cache = tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"]
+    cache.unlink()
+
+    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta"], [])
+    assert cache.read_bytes() == b"Anna: hello\n"
+    assert tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"] == cache

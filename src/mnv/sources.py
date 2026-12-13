@@ -163,10 +163,12 @@ def record_entry(
         if row is not None and row["status"] != "removed" and row["sha256"] == digest:
             status, meeting_id = "unchanged", row["meeting_id"]
             cache_path = row["cache_path"]
-            if cache_path != target:
-                # The cache name follows the suffix (a Drive rename from .vtt to .srt).
+            if cache_path != target or not (data_dir / target).is_file():
+                # The cache name follows the suffix (a Drive rename from .vtt to .srt),
+                # and a cache copy deleted outside mnv is written again.
                 write_cache(data_dir / target, content)
-                written, stale, cache_path = target, cache_path, target
+                stale = cache_path if cache_path != target else None
+                written, cache_path = target, target
             conn.execute(
                 "UPDATE files SET name = ?, modified_time = ?, last_sync = ?, status = ?,"
                 " format = ?, created_time = ?, cache_path = ?"
