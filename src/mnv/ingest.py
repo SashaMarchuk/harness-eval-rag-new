@@ -161,7 +161,7 @@ def read_transcript(path: str | os.PathLike[str]) -> Transcript:
 # Byte-level reader entry point (SRC-005 to SRC-009, ING-001).
 
 # SRC-005 reader ids, in the SRC-005 choice order, limited to the readers implemented so far.
-READERS = ("webvtt", "speaker-lines", "paragraphs")
+READERS = ("webvtt", "srt", "speaker-lines", "paragraphs")
 
 
 class EmptyTranscriptError(ValueError):
@@ -347,12 +347,18 @@ def _read_paragraphs(
 _VTT_TIME = r"(?:([0-9]{2,9}):)?([0-9]{2}):([0-9]{2})\.([0-9]{3})"
 _VTT_TIMING_RE = re.compile(_VTT_TIME + r"[ \t]+-->[ \t]+" + _VTT_TIME + r"(?:[ \t].*)?")
 
+# SRT: hh:mm:ss,mmm with 1 to 9 hour digits, settings after the end ignored, no range check.
+_SRT_TIME = r"([0-9]{1,9}):([0-9]{2}):([0-9]{2}),([0-9]{3})"
+_SRT_TIMING_RE = re.compile(_SRT_TIME + r"[ \t]+-->[ \t]+" + _SRT_TIME + r"(?:[ \t].*)?")
+
 # 35-D15: only known caption tags are removed; any other <...> text stays as typed. A WebVTT tag
 # name is followed by a class (.x), an annotation (whitespace) or the closing >.
 _VTT_TAG_RE = re.compile(
     r"</?(?:c|i|b|u|v|ruby|rt|lang)(?:[.\s][^<>]*)?>"
     r"|<(?:[0-9]{2,9}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3}>"
 )
+
+_SRT_TAG_RE = re.compile(r"</?(?:i|b|u|font)(?:\s[^<>]*)?>")
 
 # 35-D18: complete, semicolon-terminated references only, with bounded digit and name lengths.
 _REFERENCE_RE = re.compile(
@@ -381,6 +387,8 @@ class _CaptionDialect:
 
 
 _WEBVTT = _CaptionDialect(_VTT_TIMING_RE, _VTT_TAG_RE, re.compile(r".+"), webvtt=True)
+# In SRT only a digits-only line before the timing line is syntax (the cue number).
+_SRT = _CaptionDialect(_SRT_TIMING_RE, _SRT_TAG_RE, re.compile(r"[0-9]+"), webvtt=False)
 
 
 def _decode_references(text: str) -> str:
@@ -546,9 +554,16 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
 
 
 def _choose_reader(lines: list[tuple[int, str]]) -> str:
-    """SRC-005: WebVTT by its signature; for text, speaker lines when at least half are."""
+    """SRC-005: WebVTT and SRT by their signatures; then speaker lines when at least half are."""
     if lines and _is_webvtt_signature(lines[0][1]):
         return "webvtt"
+    if (
+        len(lines) > 1
+        and _SRT.identifier.fullmatch(lines[0][1])
+        and lines[1][0] == lines[0][0] + 1
+        and _SRT_TIMING_RE.fullmatch(lines[1][1])
+    ):
+        return "srt"
     speaker_lines = sum(1 for _, line in lines if _speaker_line(line) is not None)
     return "speaker-lines" if lines and 2 * speaker_lines >= len(lines) else "paragraphs"
 
@@ -710,6 +725,8 @@ def parse_transcript_bytes(
     reader = format if format is not None else _choose_reader(lines)
     if reader == "webvtt":
         header, utterances, appended = _read_captions(lines, _WEBVTT)
+    elif reader == "srt":
+        header, utterances, appended = _read_captions(lines, _SRT)
     elif reader == "speaker-lines":
         header, utterances, appended = _read_speaker_lines(lines)
     else:
