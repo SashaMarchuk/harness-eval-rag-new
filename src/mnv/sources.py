@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
+from mnv import gdrive
 from mnv.config import Config, SourceConfig
 from mnv.manifest import assign_meeting_id, now_utc, open_manifest
 from mnv.search import strip_control_chars
@@ -292,11 +293,51 @@ def _sync_folder(
     result.lines.extend(_remove_missing(conn, data_dir, name, present))
 
 
+def _sync_drive(
+    conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult
+) -> None:
+    """Sync a `gdrive` source; the Drive file id is the source file id (SRC-001, SRC-004)."""
+    name = source.name
+    credentials_path = os.environ.get(source.credentials_env or "")
+    service = gdrive.open_drive(credentials_path)
+    listing = gdrive.list_tree(service, source.folder_ids)
+
+    for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
+        if item.mime_type == gdrive.DOC_MIME:
+            # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
+            cache_suffix, strip_suffix = ".txt", False
+        elif accepted(item.name, source.suffixes):
+            cache_suffix, strip_suffix = PurePosixPath(item.name).suffix, True
+        else:
+            result.lines.append(format_line("skipped", name, item.label))
+            continue
+        content = gdrive.fetch(service, item)
+        status, meeting_id = record_entry(
+            conn,
+            data_dir,
+            source=name,
+            key=item.id,
+            name=item.name,
+            content=content,
+            modified_time=item.modified_time,
+            created_time=item.created_time,
+            origin="sync",
+            format=source.format,
+            cache_suffix=cache_suffix,
+            strip_suffix=strip_suffix,
+        )
+        result.lines.append(format_line(status, name, item.label, meeting_id))
+
+
 def sync(config: Config, selected: str | None = None) -> SyncResult:
     """Sync one source, or every configured source in name order (SRC-003)."""
     result = SyncResult()
     names = [selected] if selected is not None else sorted(config.sources)
     with closing(open_manifest(config.data_dir)) as conn:
         for name in names:
-            _sync_folder(conn, config.data_dir, config.sources[name], result)
+            source = config.sources[name]
+            if source.type == "gdrive":
+                _sync_drive(conn, config.data_dir, source, result)
+            else:
+                _sync_folder(conn, config.data_dir, source, result)
     return result
