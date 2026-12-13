@@ -48,12 +48,12 @@ key-files:
 key-decisions:
   - "35-D01 applied: a null speaker or time stays null in data; display shows Unknown and --:--:--; the API returns start_seconds null, never 0; untimed items get no anchor and untimed links no #t- fragment"
   - "An API-002 utterance start must be null or a non-negative int; a negative start now gives 503 (T-35-02)"
-  - "ING-002 is not ticked complete in REQUIREMENTS.md: this plan covers only its display part; plans 35-04 to 35-08 finish it"
+  - "ING-002 stays unticked in REQUIREMENTS.md: requirements.ready-ids blocks it (shared with plans 35-04 to 35-08, which have no SUMMARY yet); this plan covers only its display part"
 
 patterns-established:
   - "Display mapping: call display_speaker() before strip_control_chars() so the control-character rule still applies"
 
-requirements-completed: []
+requirements-completed: [ING-002]  # display part only; REQUIREMENTS.md tick held by the shared-ID gate
 
 coverage:
   - id: D1
@@ -154,12 +154,12 @@ Each task has a `test(35-01)` commit followed by a `feat(35-01)` commit. The RED
 
 ### Not done by design
 
-- `requirements.mark-complete ING-002` was skipped. This plan delivers only ING-002's display rule. The reader part (a null speaker for a cue with no voice tag) comes in plans 35-04 to 35-07.
+- ING-002 was not ticked in REQUIREMENTS.md. The shared-ID gate (`requirements.ready-ids`) returned it as blocked, because plans 35-04 to 35-08 also declare it and have no SUMMARY yet. This plan delivers only ING-002's display rule. The reader part (a null speaker for a cue with no voice tag) comes in plans 35-04 to 35-07.
 
 ## Notes for later plans
 
 - **PRC-001:** `src/mnv/web.py` changed (search-result link and meeting-page items). Plan 35-08 must capture the screenshot for the PR description.
-- `tests/test_web_meeting.py` already fails `ruff format --check` at line 378, in code this plan did not write. CI does not run the formatter, so it is out of scope here.
+- `tests/test_web_meeting.py` already fails `ruff format --check` at line 378, in code this plan did not write. CI (`.github/workflows/ci.yml`) runs only `ruff check` and `pytest`, not the formatter, so it is out of scope here.
 - `mcp_search.py` and `cli._run_semantic` still pass `hit.start_seconds` to `format_time`, which now handles `None`. The semantic-side null handling belongs to plan 35-06.
 
 ## Self-Check: PASSED
