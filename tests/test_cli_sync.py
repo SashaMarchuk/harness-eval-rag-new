@@ -854,3 +854,49 @@ def test_failed_commit_keeps_the_committed_cache_copy(tmp_path):
 
     assert row["sha256"] == hashlib.sha256(b"first\n").hexdigest()
     assert (data_dir / row["cache_path"]).read_bytes() == b"first\n"
+
+
+def test_sync_manifest_failure_on_a_read_error_does_not_stop_the_others(
+    tmp_path, monkeypatch, capsys
+):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "good.txt").write_text("Anna: hello\n", encoding="utf-8")
+    bad = source / "bad.txt"
+    bad.write_text("Marco: hi\n", encoding="utf-8")
+
+    def mark_error(conn, source, key):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(mnv.sources, "_mark_error", mark_error)
+    with _unreadable(bad, monkeypatch):
+        code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == ["error\tteam\tbad.txt\tPermission denied", "new\tteam\tgood.txt\tgood"]
+
+
+def test_sync_manifest_failure_in_one_source_keeps_lines_and_other_sources(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    _write_config(
+        tmp_path,
+        "sources:\n  a:\n    type: folder\n    path: src-a\n"
+        "  b:\n    type: folder\n    path: src-b\n",
+    )
+    for name in ("a", "b"):
+        (tmp_path / f"src-{name}").mkdir()
+        (tmp_path / f"src-{name}" / f"{name}.txt").write_text(f"{name}\n", encoding="utf-8")
+    real_remove_missing = mnv.sources._remove_missing
+
+    def remove_missing(conn, data_dir, source, present, **kwargs):
+        if source == "a":
+            raise sqlite3.OperationalError("database is locked")
+        return real_remove_missing(conn, data_dir, source, present, **kwargs)
+
+    monkeypatch.setattr(mnv.sources, "_remove_missing", remove_missing)
+
+    assert _sync(capsys) == (
+        1, ["new\ta\ta.txt\ta", "new\tb\tb.txt\tb"], ["mnv: error: source a: database is locked"]
+    )

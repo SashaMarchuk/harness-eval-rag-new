@@ -341,7 +341,8 @@ def _sync_folder(
             modified_time = _modified_time(path)
         except OSError as exc:
             result.lines.append(format_line("error", name, label, exc.strerror or "cannot read"))
-            _mark_error(conn, name, label)
+            with suppress(sqlite3.Error):
+                _mark_error(conn, name, label)
             continue
         _record(
             conn,
@@ -404,7 +405,8 @@ def _sync_drive(
             content = gdrive.fetch(service, item)
         except gdrive.DriveError as exc:
             result.lines.append(format_line("error", name, item.label, str(exc)))
-            _mark_error(conn, name, item.id)
+            with suppress(sqlite3.Error):
+                _mark_error(conn, name, item.id)
             continue
         _record(
             conn,
@@ -438,8 +440,10 @@ def sync(config: Config, selected: str | None = None) -> SyncResult:
     with closing(open_manifest(config.data_dir)) as conn:
         for name in names:
             source = config.sources[name]
-            if source.type == "gdrive":
-                _sync_drive(conn, config.data_dir, source, result)
-            else:
-                _sync_folder(conn, config.data_dir, source, result)
+            sync_source = _sync_drive if source.type == "gdrive" else _sync_folder
+            try:
+                sync_source(conn, config.data_dir, source, result)
+            except RECORD_ERRORS as exc:
+                # The lines gathered so far are kept, and the other sources still sync.
+                result.errors.append(f"source {name}: {_write_reason(exc)}")
     return result
