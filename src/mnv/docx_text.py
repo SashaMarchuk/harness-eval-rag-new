@@ -34,6 +34,10 @@ def docx_lines(raw: bytes) -> list[str]:
         zipfile.BadZipFile,
         KeyError,
         ValueError,
+        # python-docx raises these on well-formed XML with the wrong structure, such as a
+        # w:document without a w:body or a root element that is not w:document.
+        AttributeError,
+        TypeError,
         etree.XMLSyntaxError,
         PackageNotFoundError,
     ) as error:

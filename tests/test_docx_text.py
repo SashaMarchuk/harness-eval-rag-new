@@ -148,6 +148,20 @@ def test_bytes_that_are_not_a_docx_package_raise_one_clear_error(raw):
         docx_lines(raw)
 
 
+@pytest.mark.parametrize(
+    "document_xml",
+    [
+        f'<w:document xmlns:w="{W_NS}"/>',
+        f'<w:notdocument xmlns:w="{W_NS}"><w:body/></w:notdocument>',
+    ],
+    ids=["document-without-body", "wrong-root-element"],
+)
+def test_well_formed_xml_with_the_wrong_structure_raises_the_same_clear_error(document_xml):
+    """WR-04: python-docx's AttributeError on a wrong structure becomes the promised error."""
+    with pytest.raises(ValueError, match=f"^{NOT_DOCX}$"):
+        docx_lines(_build_docx(document_xml))
+
+
 def test_external_entities_are_not_resolved(tmp_path):
     marker = "XXE-MARKER-5e1f0c"
     secret = tmp_path / "secret.txt"
