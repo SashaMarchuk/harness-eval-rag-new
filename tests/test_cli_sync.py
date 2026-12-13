@@ -806,7 +806,7 @@ def test_sync_restores_a_missing_cache_copy_of_an_unchanged_file(tmp_path, monke
     assert tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"] == cache
 
 
-@pytest.mark.parametrize("folder", [".mnv", ".mnv/cache", "./.mnv/../.mnv"])
+@pytest.mark.parametrize("folder", [".mnv", ".mnv/cache", ".mnv/cache/team", "./.mnv/../.mnv"])
 def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch, capsys, folder):
     monkeypatch.chdir(tmp_path)
     _write_config(tmp_path, f"sources:\n  team:\n    type: folder\n    path: {folder}\n")
@@ -818,6 +818,17 @@ def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch,
             1, [], [f"mnv: error: source team: folder {folder} lies inside data_dir"]
         )
     assert _cache_files(tmp_path) == [tmp_path / ".mnv" / "cache" / "a.txt"]
+
+
+def test_sync_reads_a_source_folder_beside_the_cache_in_the_data_dir(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, "data_dir: meetings\nsources:\n  team:\n    type: folder\n    path: meetings/raw\n")
+    (tmp_path / "meetings" / "raw").mkdir(parents=True)
+    (tmp_path / "meetings" / "raw" / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
+    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta"], [])
+    assert len(_rows(tmp_path, "meetings")) == 1
 
 
 def test_sync_source_option_checks_only_that_source(tmp_path, monkeypatch, capsys):
