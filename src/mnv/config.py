@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from mnv.gdrive import DRIVE_ID
+
 ROLE_DEFAULTS = {
     "embed": "model2vec",
     "summarize": "off",
@@ -26,8 +28,6 @@ DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
 # a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
 SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 _SUFFIX = re.compile(r"\.[^./\\]+")
-# Drive ids go into a Drive query string, so a quote must never reach it.
-_DRIVE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class ConfigError(Exception):
@@ -135,7 +135,7 @@ def _drive_ids(value: Any) -> bool:
     return (
         isinstance(value, list)
         and bool(value)
-        and all(isinstance(item, str) and _DRIVE_ID.fullmatch(item) for item in value)
+        and all(isinstance(item, str) and DRIVE_ID.fullmatch(item) for item in value)
     )
 
 

@@ -24,7 +24,8 @@ LIST_FIELDS = (
     "nextPageToken, incompleteSearch, files(id, name, mimeType, modifiedTime, createdTime, size)"
 )
 # Folder ids go into the `q` query string, so only this alphabet is let in.
-_DRIVE_ID = re.compile(r"[A-Za-z0-9_-]+")
+# config.py checks configured folder ids with the same pattern.
+DRIVE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class DriveError(Exception):
@@ -118,7 +119,7 @@ def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveLis
         if folder_id in visited:
             return
         visited.add(folder_id)
-        if not _DRIVE_ID.fullmatch(folder_id):
+        if not DRIVE_ID.fullmatch(folder_id):
             listing.complete = False
             listing.problems.append(f"folder {prefix or 'root'} has an invalid id")
             return
