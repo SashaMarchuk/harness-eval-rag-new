@@ -331,6 +331,24 @@ def test_drive_stale_cache_delete_failure_keeps_the_committed_line(
     assert row["cache_path"].endswith(".srt")
     assert _cache(tmp_path, row).read_bytes() == fake_drive.blobs["v1"]
 
+
+def test_drive_name_holding_a_slash_keeps_it_in_the_meeting_id(fake_drive, tmp_path, capsys):
+    fake_drive.tree["root1"] = [
+        {"files": [_file("v1", "2026/11 sync.vtt"), _file("v2", "2025/11 sync.vtt")]}
+    ]
+    fake_drive.blobs["v1"] = b"WEBVTT\n"
+    fake_drive.blobs["v2"] = b"WEBVTT\n\n"
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "new\tdrive\t2025/11 sync.vtt\t2025-11-sync",
+        "new\tdrive\t2026/11 sync.vtt\t2026-11-sync",
+    ]
+    assert all(row["cache_path"].endswith(".vtt") for row in _rows(tmp_path))
+
 def test_drive_authorized_user_credentials_use_readonly_scope(fake_drive, tmp_path, capsys):
     fake_drive.key.write_text('{"type": "authorized_user"}', encoding="utf-8")
     _meeting_tree(fake_drive)

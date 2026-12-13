@@ -46,6 +46,11 @@ def _insert(conn: sqlite3.Connection, key: str, meeting_id: str, status: str = "
         ("___.txt", True, "meeting"),
         ("a__b--c.txt", True, "a-b--c"),
         ("Q3 plan v2.1", False, "q3-plan-v2-1"),
+        # A Drive name may hold "/": it is one name, not a path.
+        ("2026/11 sync.vtt", True, "2026-11-sync"),
+        ("v1.0/notes", True, "v1-0-notes"),
+        ("a.", True, "a"),
+        (".hidden", True, "hidden"),
     ],
 )
 def test_meeting_slug_rule(name, strip_suffix, expected):

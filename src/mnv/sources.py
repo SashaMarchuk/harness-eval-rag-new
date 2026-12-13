@@ -18,7 +18,7 @@ from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
 from mnv.config import Config, SourceConfig
-from mnv.manifest import ManifestError, assign_meeting_id, now_utc, open_manifest
+from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
 from mnv.search import strip_control_chars
 
 
@@ -49,7 +49,7 @@ class SyncResult:
 
 def accepted(name: str, suffixes: Collection[str]) -> bool:
     """SRC-002: no leading dot, and an exact (case-sensitive) suffix match."""
-    return not name.startswith(".") and PurePosixPath(name).suffix in suffixes
+    return not name.startswith(".") and name_suffix(name) in suffixes
 
 
 def format_line(status: str, source: str, label: str, detail: str | None = None) -> str:
@@ -387,7 +387,7 @@ def _sync_drive(
             accept = False
         else:
             accept = accepted(item.name, source.suffixes)
-            cache_suffix, strip_suffix = PurePosixPath(item.name).suffix, True
+            cache_suffix, strip_suffix = name_suffix(item.name), True
         if not accept:
             result.lines.append(format_line("skipped", name, item.label))
             continue

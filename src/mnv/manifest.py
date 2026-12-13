@@ -11,7 +11,7 @@ import re
 import sqlite3
 import unicodedata
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 MANIFEST_FILE = "manifest.sqlite"
 SCHEMA_VERSION = 1
@@ -60,9 +60,21 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
     return conn
 
 
+def name_suffix(name: str) -> str:
+    """Return the suffix of one file name, as `PurePosixPath(name).suffix` would.
+
+    A Drive name may hold `/`, so the name is not read as a path: `2026/11 sync.vtt`
+    has the suffix `.vtt`, and a dot followed by a `/` starts no suffix.
+    """
+    dot = name.rfind(".")
+    if 0 < dot < len(name) - 1 and "/" not in name[dot:]:
+        return name[dot:]
+    return ""
+
+
 def meeting_slug(name: str, *, strip_suffix: bool = True) -> str:
     """Apply the SRC-004 id rule to a file name: `Weekly Sync.txt` gives `weekly-sync`."""
-    stem = PurePosixPath(name).stem if strip_suffix else name
+    stem = name[: len(name) - len(name_suffix(name))] if strip_suffix else name
     # NFC first: macOS can report decomposed names whose combining marks are not \w.
     stem = unicodedata.normalize("NFC", stem).lower()
     return _SEPARATORS.sub("-", stem).strip("-") or "meeting"
