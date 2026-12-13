@@ -16,11 +16,11 @@ provides:
 affects: [36-03, 36-04, 36-05]
 
 actuals:
-  tokens: 5185
+  tokens: 5471
   tasks: 3
-  commits: 4
+  commits: 8
 plan_head_before: e919bcf42d317fed58cf0bbd03e5c0a773853266
-plan_head_after: 38657e07c1b1be902a28bc1dc5452b3b25d3dcd9
+plan_head_after: efaee0fcbd2f8802354b0d70a8c5110b2bdc51ef
 
 tech-stack:
   added: []
@@ -44,6 +44,7 @@ key-decisions:
   - "`source_fields()` tests membership in the `SOURCE_TYPES` tuple. So an unhashable raw `type`, seen by credential resolution before validation, counts as an unknown type instead of raising `TypeError`."
   - "The credential slot bound adds one slot per distinct source name, from the file or from credential-relevant overrides, times the number of `_env` source fields (one today)."
   - "`mnv sync` on a `gdrive` source is left to plan 36-05. The fix belongs in `sources.py`, outside this plan's files (see deferred-items.md)."
+  - "An override source name that holds a credential value is refused with `invalid source name <redacted>`. A valid name is printed by later diagnostics, and the CLI's exact-case redaction misses the lower-cased form."
 
 patterns-established:
   - "Override errors for sources: `invalid source name sources.<name>`, `sources[.<name>[.<field>]] does not accept a scalar override`, `unknown key <path>`, all through `_override_path`, so they get the same redaction as `models` paths"
@@ -66,7 +67,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D2
-    description: "Bad overrides give one error line that names the key: typo, scalar on a list field or mapping, bad source name, bad value, non-scalar value, bad type, extra path parts, empty or numeric `MNV_DATA_DIR`, `MNV_DATA_DIR__X`"
+    description: "Bad overrides give one error line that names the key: typo, scalar on `suffixes`, `folder_ids` or a mapping, bad source name, bad value, non-scalar value, bad type, extra path parts, empty or numeric `MNV_DATA_DIR`, `MNV_DATA_DIR__X`"
     requirement: SRC-001
     verification:
       - kind: unit
@@ -103,6 +104,9 @@ coverage:
       - kind: unit
         ref: "tests/test_sources_config.py#test_superseded_source_credential_reference_releases_scalar_override"
         status: pass
+      - kind: unit
+        ref: "tests/test_sources_config.py#test_source_name_holding_a_credential_is_redacted"
+        status: pass
     human_judgment: false
   - id: D5
     description: "`validate_sources()` reports a missing `type`, `path`, `folder_ids` or `credentials_env`; `mnv config check` prints the five role lines, then exactly `mnv: error: missing required key sources.team.path`, and exits 1"
@@ -132,7 +136,7 @@ coverage:
     human_judgment: true
     rationale: "Prose quality is a reading judgment; the docs test checks only the table rows"
 
-duration: 7min
+duration: 15min
 completed: 2026-12-13
 status: complete
 ---
@@ -143,9 +147,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** about 7 min
+- **Duration:** about 15 min
 - **Started:** 2026-12-13T15:41:43Z
-- **Completed:** 2026-12-13T15:48:19Z
+- **Completed:** 2026-12-13T15:56:50Z
 - **Tasks:** 3
 - **Files modified:** 6 (2 created, 4 modified)
 
@@ -155,6 +159,7 @@ status: complete
 - File values and override values go through one `_build_sources` step. It re-checks keys against the effective type, then checks values, applies defaults and turns lists into tuples. A `__TYPE` override therefore works whatever its place in name order.
 - `gdrive` sources accept `folder_ids` and `credentials_env`. Each folder id must fully match `[A-Za-z0-9_-]+`, so a quote cannot reach the Drive query in 36-05 (T-36-06).
 - `sources.*.credentials_env` takes part in credential resolution: the file scan, the override metadata, the replay and the slot bound. A key-file variable named `MNV_DRIVE_KEY` is therefore not read as an override. Its value is redacted by `_print_output` and `_command_error` (T-36-05, T-36-08).
+- An override whose source name holds a credential value is refused with `invalid source name <redacted>`. Without this guard, `MNV_SOURCES__SYNTHETIC_CREDENTIAL__TYPE=s3` printed the lower-cased credential value in the type error.
 - `mnv config check` calls `validate_sources()` after `validate_complete()`. The five role lines do not change.
 - The README `## Configuration` section has eight new rows and one paragraph. `tests/test_config_docs.py` builds the expected source rows from the loader's constants. A mutation check confirmed it: deleting the `credentials_env` row made the test fail.
 
@@ -165,8 +170,11 @@ status: complete
    - RED `c5d07c2` (test)
    - GREEN `b59c8bc` (feat)
 3. **Task 3: Document data_dir and sources in the README reference table**: `38657e0` (docs)
+4. **Final review follow-up** (after the first SUMMARY):
+   - RED `836b2c4` (test): the `folder_ids` scalar-override case, and a source name holding a credential
+   - GREEN `efaee0f` (fix): refuse that source name
 
-No refactor commit was needed.
+Plan metadata: `7f2130d` (first SUMMARY) and `fab1bb9` (STATE and ROADMAP). No refactor commit was needed.
 
 ## Test Counts (observed)
 
@@ -175,7 +183,9 @@ No refactor commit was needed.
 - Task 2 RED: `tests/test_sources_config.py` gave 12 failed and 38 passed.
 - Task 2 GREEN: the four-file verify gave 177 passed.
 - Task 3: `tests/test_config_docs.py` gave 9 passed.
-- Wave gate: `uv run --offline --frozen pytest` gave 1163 passed and 4 deselected (the `model` tests). `uv run --offline --frozen ruff check .` passed.
+- Follow-up RED: `tests/test_sources_config.py` gave 2 failed (both cases of the credential-name test) and 51 passed. The new `folder_ids` case passed at once, because Task 1 already checks the `scalar` flag.
+- Follow-up GREEN: the five config and sync test files gave 189 passed.
+- Wave gate on HEAD `efaee0f`: `uv run --offline --frozen pytest` gave 1166 passed and 4 deselected (the `model` tests). `tests/test_no_local_paths.py` passed. `uv run --offline --frozen ruff check .` passed.
 
 ## TDD Gate Compliance
 
@@ -190,7 +200,7 @@ No refactor commit was needed.
 
 - `src/mnv/config.py`: `_DRIVE_ID`, `_drive_ids`, `_env_name`, `SOURCE_TYPE_FIELDS["gdrive"]`, `SourceConfig.folder_ids`, `SourceConfig.credentials_env`, `_check_source_keys`, `_build_sources`, `_scalar_override`, `_model_override`, `_source_override`, `_override_path` and `_credential_metadata`. It also extends `_file_sources`, `_declared_credentials`, `_resolve_credentials`, `_apply_overrides` and `load_config`.
 - `src/mnv/cli.py`: `_run_config_check` calls `config.validate_sources()`.
-- `tests/test_sources_config.py` (new): the 12 tests named in Tasks 1 and 2, 51 cases in all.
+- `tests/test_sources_config.py` (new): the 12 tests named in Tasks 1 and 2, and `test_source_name_holding_a_credential_is_redacted`. That makes 13 tests and 53 cases.
 - `README.md`: one paragraph and eight table rows.
 - `tests/test_config_docs.py`: `_documented_default`, plus source rows derived from the schema constants. The models rows use the same helper with the same output.
 - `.planning/phases/36-sources-and-the-manifest/deferred-items.md` (new): the `gdrive` sync gap for 36-05.
@@ -214,21 +224,30 @@ No refactor commit was needed.
 - **Verification:** the full suite passes. `type: s3` still gives `sources.team.type has an invalid type`.
 - **Committed in:** `ad6f529`
 
-**2. [Rule 2 - Test coverage] Extra cases beyond the plan's minimum**
+**2. [Rule 2 - Security] An override source name could print a lower-cased credential value**
+- **Found during:** the final review, after the first SUMMARY commit
+- **Issue:** Override names are lower-cased. A valid source name such as `synthetic_credential` passes the override checks. The type error and the missing-key error then print it, and the CLI redacts only the exact-case value `SYNTHETIC_CREDENTIAL`. The models equivalent (`test_config_check_redacts_credentials_from_unknown_key_diagnostics`, case `override-key`) gives `unknown key <redacted>`.
+- **Fix:** `_apply_overrides` refuses a sources override whose name segment holds a credential value. The error is `invalid source name <redacted>`.
+- **Files modified:** `src/mnv/config.py`, `tests/test_sources_config.py`
+- **Verification:** `test_source_name_holding_a_credential_is_redacted` (`folder` and `s3`) and a CLI probe. A file-declared name was probed as well and was already safe: a YAML key keeps its case, so exact-case redaction covers it, and an upper-case credential cannot be a valid source name.
+- **Committed in:** `836b2c4` (test), `efaee0f` (fix)
+
+**3. [Rule 2 - Test coverage] Extra cases beyond the plan's minimum**
 - **Found during:** Tasks 1 and 2
 - **Issue:** The plan lists minimum cases.
-- **Fix:** Six more override cases were added: a bad source name, a bad value, a non-scalar value, a bad type, extra path parts and a numeric `MNV_DATA_DIR`. More file and name-rule cases were added too: `folder_ids: abc`, `credentials_env` on a folder source, `pth`, `a.b`, `-a`, `a-`, `a--b`, an empty name and `1`.
+- **Fix:** Seven more override cases were added: a bad source name, a bad value, a non-scalar value, a bad type, extra path parts, a numeric `MNV_DATA_DIR`, and `MNV_SOURCES__TEAM__FOLDER_IDS` (must-have truth 6 names `folder_ids`). More file and name-rule cases were added too: `folder_ids: abc`, `credentials_env` on a folder source, `pth`, `a.b`, `-a`, `a-`, `a--b`, an empty name and `1`.
 - **Files modified:** `tests/test_sources_config.py`
-- **Committed in:** `ad6f529` and `c5d07c2`
+- **Committed in:** `ad6f529`, `c5d07c2` and `836b2c4`
 
 ---
 
-**Total deviations:** 2 auto-fixed (1 Rule 1, 1 Rule 2).
-**Impact on plan:** Both are small guards inside the planned functions and tests. No scope was added.
+**Total deviations:** 3 auto-fixed (1 Rule 1, 2 Rule 2).
+**Impact on plan:** All are small guards inside the planned functions and tests. No scope was added.
 
 ## Issues Encountered
 
 - The first RED capture ran the command from a zsh variable without word splitting (exit 127). The report was missing, and the classifier returned `unreadable_record`. It was re-run through `bash -c`, and the new report returned `RED_EVIDENCE_OK`. No GREEN code existed at either run.
+- The gsd-tools metadata commit `fab1bb9` has no `Co-Authored-By` trailer. History is not rewritten, so it stays as it is. Every other plan commit carries the trailer.
 
 ## Known Stubs
 
@@ -249,12 +268,13 @@ None. No external service configuration is required.
 ## Next Phase Readiness
 
 - Plan 36-03 can rely on `SourceConfig.suffixes` and the unchanged sync path.
-- Plan 36-05 has `SourceConfig.folder_ids`, `SourceConfig.credentials_env` and the credential redaction. It must route `gdrive` sources away from `_sync_folder`.
+- Plan 36-05 has `SourceConfig.folder_ids`, `SourceConfig.credentials_env` and the credential redaction. Its plan adds "the Drive branch in `src/mnv/sources.py`", which must route `gdrive` sources away from `_sync_folder`.
+- SRC-001 (configured sources) stays open in REQUIREMENTS.md. `requirements.ready-ids` reports it blocked, because later plans in this phase also declare it.
 
 ## Self-Check: PASSED
 
 - FOUND: `src/mnv/config.py`, `src/mnv/cli.py`, `tests/test_sources_config.py`, `README.md`, `tests/test_config_docs.py`, `deferred-items.md`.
-- FOUND commits: `ad6f529`, `c5d07c2`, `b59c8bc`, `38657e0`. Each is an ancestor of HEAD.
+- FOUND commits: `ad6f529`, `c5d07c2`, `b59c8bc`, `38657e0`, `836b2c4`, `efaee0f`. Each is an ancestor of HEAD. `check evaluation-scope --plan 36-02 --commits-only` resolves them from the plan subjects.
 - The key-link patterns are present: `validate_sources()` in cli.py, `SOURCE_COMMON_FIELDS` and `SOURCE_TYPE_FIELDS` in test_config_docs.py, and `credentials_env` in config.py. The `credentials_env` names flow into `diagnostic_credential_names`.
 - No local user folder path appears in the changed files.
 - All acceptance criteria were re-run and pass, and so does the wave gate (pytest and ruff).
