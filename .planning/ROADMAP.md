@@ -121,9 +121,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 5](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #77](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/77)).
 **Depends on:** Phase 35
 **Requirements**: SRC-001, SRC-002, SRC-003, SRC-004
-**Plans:** 5 plans
+**Plans:** 1/5 plans executed
 **Wave 1**
-- [ ] 36-01-PLAN.md — Sync one folder source end to end: WAL manifest, cache, new, unchanged, changed, removed and error lines, `--source`.
+- [x] 36-01-PLAN.md — Sync one folder source end to end: WAL manifest, cache, new, unchanged, changed, removed and error lines, `--source`.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 36-02-PLAN.md — Complete the `data_dir` and `sources` config: overrides, Drive fields, `credentials_env` as a credential, README table.

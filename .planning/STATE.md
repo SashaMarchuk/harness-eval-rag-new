@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
 status: executing
-stopped_at: Completed phase 34 review, verification and UI check
-last_updated: "2026-12-13T15:20:30.232Z"
+stopped_at: Completed 36-01-PLAN.md
+last_updated: "2026-12-13T15:33:51.156Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 36 execution started
-state_head: 667556b20467cd7848cc2244eed289eea3620bab
+state_head: d428ecb089c10870acc10a2d17dca4739c63ec8f
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 26
-  completed_plans: 21
+  completed_plans: 22
   percent: 20
 ---
 
@@ -27,8 +27,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 36 (Sources and the manifest) — EXECUTING
-Plan: 1 of 5
-Status: Executing Phase 36
+Plan: 2 of 5
+Status: Ready to execute
 Last activity: 2026-12-13 — Phase 36 execution started
 
 ## Accumulated Context
@@ -72,6 +72,9 @@ Last activity: 2026-12-13 — Phase 36 execution started
 - [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
 - [Phase 29]: Resolve the store's embedder alias on the guarded query connection and load the backend on its first invocation.
 - [Phase 29]: Keep a single run_query registration in the server factory for ticket 59 to reuse.
+- [Phase 36]: 36-01: An unreadable file whose manifest row is already removed stays removed, so every non-removed row has a cache copy
+- [Phase 36]: 36-01: record_entry writes the new cache file before COMMIT, deletes the stale one after it, and on rollback deletes a cache file no committed row points at
+- [Phase 36]: 36-01: The removal pass runs only after a complete folder listing and touches only origin sync rows; errored keys count as present
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -153,12 +156,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 | Phase 29 P01 | 7min | 3 tasks | 2 files |
 | Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
+| Phase 36 P01 | 11 min | 2 tasks | 5 files |
 
 ## Session
 
-Last session: 2026-12-10T20:07:30Z
-Stopped at: Completed phase 34 review, verification and UI check
-Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VERIFICATION.md
+Last session: 2026-12-13T15:33:51.054Z
+Stopped at: Completed 36-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
