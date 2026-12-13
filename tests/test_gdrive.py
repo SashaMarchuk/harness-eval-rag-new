@@ -41,6 +41,7 @@ GOOGLE_MODULES = (
     "googleapiclient",
     "googleapiclient.discovery",
     "googleapiclient.errors",
+    "httplib2",
 )
 # The keyword sets of the 2.204.1 discovery document; the real client raises
 # TypeError for any other keyword (googleapiclient/discovery.py).
@@ -121,7 +122,16 @@ def fake_drive(monkeypatch, tmp_path, offline_network):
     class GoogleAuthError(Exception):
         pass
 
-    class HttpError(Exception):
+    class ApiClientError(Exception):
+        pass
+
+    class HttpError(ApiClientError):
+        pass
+
+    class HttpLib2Error(Exception):
+        pass
+
+    class ServerNotFoundError(HttpLib2Error):
         pass
 
     service = types.SimpleNamespace(files=lambda: FakeFiles(state))
@@ -132,9 +142,13 @@ def fake_drive(monkeypatch, tmp_path, offline_network):
     auth = module("google.auth", exceptions=exceptions)
     module("google", oauth2=oauth2, auth=auth)
     discovery = module("googleapiclient.discovery", build=lambda *args, **kwargs: service)
-    errors = module("googleapiclient.errors", HttpError=HttpError)
+    errors = module("googleapiclient.errors", Error=ApiClientError, HttpError=HttpError)
     module("googleapiclient", discovery=discovery, errors=errors)
+    module("httplib2", HttpLib2Error=HttpLib2Error, ServerNotFoundError=ServerNotFoundError)
     state.HttpError = HttpError
+    state.ApiClientError = ApiClientError
+    state.ServerNotFoundError = ServerNotFoundError
+    state.discovery = discovery
 
     key = tmp_path / "key.json"
     key.write_text('{"type": "service_account"}', encoding="utf-8")
@@ -418,6 +432,43 @@ def test_drive_download_error_is_an_error_line(fake_drive, tmp_path, capsys):
     assert row["status"] == "error"
     assert _cache(tmp_path, row).read_bytes() == good
 
+
+
+def test_drive_transport_errors_are_error_lines(fake_drive, tmp_path, capsys):
+    """httplib2 and other client errors are not HttpError or OSError."""
+    _meeting_tree(fake_drive)
+    fake_drive.blobs["v1"] = fake_drive.ServerNotFoundError("Unable to find the server")
+    fake_drive.blobs["d1"] = fake_drive.ApiClientError("unknown api")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == [
+        "error\tdrive\tMeetings/Q3 plan v2.1\tunknown api",
+        "error\tdrive\tcall.vtt\tUnable to find the server",
+    ]
+
+    fake_drive.tree["root1"] = [fake_drive.ServerNotFoundError("Unable to find the server")]
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == []
+    assert err == ["mnv: error: source drive: cannot list folder root1: Unable to find the server"]
+
+
+def test_drive_client_build_failure_is_one_error_line(fake_drive, tmp_path, capsys):
+    def build(*args, **kwargs):
+        raise fake_drive.ServerNotFoundError("Unable to find the server")
+
+    fake_drive.discovery.build = build
+    _meeting_tree(fake_drive)
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == []
+    assert err == ["mnv: error: source drive: cannot open the Drive client"]
 
 def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
     _meeting_tree(fake_drive)

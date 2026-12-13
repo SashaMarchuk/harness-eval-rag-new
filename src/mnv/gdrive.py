@@ -54,11 +54,16 @@ def _reason(exc: BaseException) -> str:
 
 
 def _call_errors() -> tuple[type[BaseException], ...]:
-    """The errors a Drive request raises; imported late, like every Google module."""
-    from google.auth.exceptions import GoogleAuthError
-    from googleapiclient.errors import HttpError
+    """The errors a Drive request raises; imported late, like every Google module.
 
-    return HttpError, GoogleAuthError, OSError
+    The client sends requests through httplib2, whose transport errors (a DNS
+    failure, for example) derive from neither `OSError` nor the client's errors.
+    """
+    import httplib2
+    from google.auth.exceptions import GoogleAuthError
+    from googleapiclient.errors import Error as ApiClientError
+
+    return ApiClientError, GoogleAuthError, httplib2.HttpLib2Error, OSError
 
 
 def open_drive(credentials_path: str) -> Any:
@@ -68,6 +73,8 @@ def open_drive(credentials_path: str) -> Any:
         from google.oauth2 import credentials as user_credentials
         from google.oauth2 import service_account
         from googleapiclient.discovery import build
+
+        errors = _call_errors()
     except ImportError:
         raise DriveError("needs the gdrive extra (uv sync --extra gdrive)") from None
 
@@ -90,7 +97,10 @@ def open_drive(credentials_path: str) -> Any:
             raise DriveError("credentials type must be service_account or authorized_user")
     except (GoogleAuthError, ValueError, OSError):
         raise DriveError("cannot load the credentials") from None
-    return build("drive", "v3", credentials=creds)
+    try:
+        return build("drive", "v3", credentials=creds)
+    except errors:
+        raise DriveError("cannot open the Drive client") from None
 
 
 def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveListing:
