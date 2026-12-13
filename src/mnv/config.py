@@ -20,6 +20,12 @@ ROLE_DEFAULTS = {
     "classify": "off",
 }
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+DATA_DIR_DEFAULT = ".mnv"
+DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
+# Lower case (overrides are lower-cased) and no "/", "." or "__": the name becomes
+# a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
+SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+_SUFFIX = re.compile(r"\.[^./\\]+")
 
 
 class ConfigError(Exception):
@@ -62,7 +68,7 @@ class _ConfigLoader(yaml.SafeLoader):
 @dataclass(frozen=True)
 class Field:
     accepts: Callable[[Any], bool]
-    default: str | int | None = None
+    default: str | int | tuple[str, ...] | None = None
     required: bool = False
     scalar: bool = True
 
@@ -115,6 +121,32 @@ _COMMAND_FIELDS = {
 _EMBED_COMMAND_ERROR = "models.embed does not accept command"
 
 
+def _suffixes(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and _SUFFIX.fullmatch(item) for item in value)
+    )
+
+
+SOURCE_COMMON_FIELDS = {
+    "format": Field(_nonempty),
+    "suffixes": Field(_suffixes, default=DEFAULT_SUFFIXES, scalar=False),
+}
+SOURCE_TYPE_FIELDS = {"folder": {"path": Field(_nonempty, required=True)}}
+SOURCE_TYPES = tuple(SOURCE_TYPE_FIELDS)
+
+
+def source_fields(source_type: Any) -> dict[str, Field]:
+    """Return the option schema of a source type, or every source field for an unknown type."""
+    if source_type in SOURCE_TYPE_FIELDS:
+        return SOURCE_COMMON_FIELDS | SOURCE_TYPE_FIELDS[source_type]
+    fields = SOURCE_COMMON_FIELDS.copy()
+    for type_fields in SOURCE_TYPE_FIELDS.values():
+        fields.update(type_fields)
+    return fields
+
+
 def provider_fields(role: str, provider: str) -> dict[str, Field]:
     """Return the option schema for a supported provider and role."""
     if provider == "openai":
@@ -147,10 +179,33 @@ class RoleConfig:
 
 
 @dataclass(frozen=True)
+class SourceConfig:
+    """One named entry of the `sources` section (SRC-001)."""
+
+    name: str
+    type: str | None
+    options: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def path(self) -> str | None:
+        return self.options.get("path")
+
+    @property
+    def format(self) -> str | None:
+        return self.options.get("format")
+
+    @property
+    def suffixes(self) -> tuple[str, ...]:
+        return tuple(self.options.get("suffixes", DEFAULT_SUFFIXES))
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
     diagnostic_credential_names: frozenset[str]
+    data_dir: Path = Path(DATA_DIR_DEFAULT)
+    sources: dict[str, SourceConfig] = field(default_factory=dict)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -172,6 +227,16 @@ class Config:
             for name, description in provider_fields(role, declaration.provider).items():
                 if description.required and name not in declaration.options:
                     raise ConfigError(f"missing required key models.{role}.{name}")
+
+    def validate_sources(self) -> None:
+        """Require each source's type and its mandatory options before a sync."""
+        for name in sorted(self.sources):
+            source = self.sources[name]
+            if source.type is None:
+                raise ConfigError(f"missing required key sources.{name}.type")
+            for key, description in source_fields(source.type).items():
+                if description.required and key not in source.options:
+                    raise ConfigError(f"missing required key sources.{name}.{key}")
 
 
 def _parse_yaml(text: str, context: str) -> Any:
@@ -275,7 +340,7 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
-        if name != "models":
+        if name not in ("models", "data_dir", "sources"):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
     if "models" not in document:
@@ -302,6 +367,41 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
                 key = _key_path(path, name, secrets)
                 raise ConfigError(f"unknown key {key}")
     return models.copy()
+
+
+def _file_sources(document: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
+    data_dir = document.get("data_dir", DATA_DIR_DEFAULT)
+    if not _nonempty(data_dir):
+        raise ConfigError("data_dir has an invalid value")
+    declared = document.get("sources", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("sources must be a mapping")
+
+    sources = {}
+    for name, declaration in declared.items():
+        if not isinstance(name, str) or not SOURCE_NAME.fullmatch(name):
+            raise ConfigError("invalid source name " + _key_path("sources", name, secrets))
+        path = f"sources.{name}"
+        if not isinstance(declaration, dict):
+            raise ConfigError(f"{path} must be a mapping")
+        source_type = declaration.get("type")
+        if "type" in declaration and source_type not in SOURCE_TYPES:
+            raise ConfigError(f"{path}.type has an invalid type")
+        fields = source_fields(source_type)
+        options = {
+            key: description.default for key, description in fields.items()
+            if source_type is not None and description.default is not None
+        }
+        for key, value in declaration.items():
+            if key == "type":
+                continue
+            if key not in fields:
+                raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+            if not fields[key].accepts(value):
+                raise ConfigError(f"{path}.{key} has an invalid value")
+            options[key] = tuple(value) if isinstance(value, list) else value
+        sources[name] = SourceConfig(name, source_type, options)
+    return Path(data_dir), sources
 
 
 def _declared_credentials(models: dict) -> frozenset[str]:
@@ -499,6 +599,7 @@ def load_config(
     credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
     secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
+    data_dir, sources = _file_sources(document, secrets)
     _apply_overrides(models, overrides, environ, credentials, secrets)
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
-    return Config(roles, credentials, diagnostic_names)
+    return Config(roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources)

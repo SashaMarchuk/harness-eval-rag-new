@@ -1,15 +1,18 @@
-"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).
 
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
 openspec/specs/.
+
+mnv sync (SRC-003) is specified in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
 """
 
 import argparse
 import os
 import re
+import sqlite3
 import sys
 from copy import deepcopy
 from logging import LogRecord
@@ -31,7 +34,9 @@ from mnv.config import (
 )
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
+from mnv.manifest import ManifestError
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.sources import SourceError, sync
 from mnv.store import StoreError
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
@@ -144,6 +149,10 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     mcp_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    sync_parser = subparsers.add_parser(
+        "sync", help="copy source files into the cache and record them"
+    )
+    sync_parser.add_argument("--source", metavar="NAME", help="sync only this source")
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -180,7 +189,10 @@ def main(argv: list[str] | None = None) -> int:
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
     try:
         return _dispatch(args, config, secrets)
-    except (ConfigError, IndexBuildError, SearchError, StoreError, EvalError, duckdb.Error, OSError) as exc:
+    except (
+        ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
+        ManifestError, duckdb.Error, sqlite3.Error, OSError,
+    ) as exc:
         return _command_error(str(exc), secrets)
 
 
@@ -199,6 +211,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_mcp(args, config)
     if args.command == "serve":
         return _run_serve(args, secrets)
+    if args.command == "sync":
+        return _run_sync(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -251,6 +265,20 @@ def _run_mcp(args: argparse.Namespace, config: Config) -> int:
 
     create_server(args.store, config=config).run(transport="stdio")
     return 0
+
+
+def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    if not config.sources:
+        raise ConfigError("no sources configured")
+    if args.source is not None and args.source not in config.sources:
+        raise ConfigError(f"unknown source {args.source}")
+    config.validate_sources()
+    result = sync(config, args.source)
+    if result.lines:
+        _print_output(secrets, *result.lines)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return 1 if result.failed else 0
 
 
 def _run_index(args: argparse.Namespace, secrets: set[str]) -> int:

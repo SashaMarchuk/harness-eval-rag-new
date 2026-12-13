@@ -1,0 +1,245 @@
+"""Sync configured sources into the cache and the manifest (SRC-001, SRC-002, SRC-003).
+
+Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+
+A sync never writes inside a source folder: it reads files and writes only under
+`<data_dir>/cache/` and the manifest.
+"""
+
+import hashlib
+import os
+import sqlite3
+from collections.abc import Collection
+from contextlib import closing
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+from tempfile import NamedTemporaryFile
+
+from mnv.config import Config, SourceConfig
+from mnv.manifest import assign_meeting_id, now_utc, open_manifest
+from mnv.search import strip_control_chars
+
+
+class SourceError(Exception):
+    """A whole source cannot be listed; the sync reports it and goes on."""
+
+
+@dataclass
+class FolderListing:
+    entries: list[tuple[str, Path | None]]
+    complete: bool = True
+    problems: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SyncResult:
+    lines: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def failed(self) -> bool:
+        return bool(self.errors) or any(line.startswith("error\t") for line in self.lines)
+
+
+def accepted(name: str, suffixes: Collection[str]) -> bool:
+    """SRC-002: no leading dot, and an exact (case-sensitive) suffix match."""
+    return not name.startswith(".") and PurePosixPath(name).suffix in suffixes
+
+
+def format_line(status: str, source: str, label: str, detail: str | None = None) -> str:
+    fields = (status, source, label) if detail is None else (status, source, label, detail)
+    # A name holding a tab or a newline must not split or forge an output line.
+    return "\t".join(strip_control_chars(value) for value in fields)
+
+
+def cache_name(source_file_id: str, suffix: str) -> str:
+    """Untrusted names never become path parts: the cache file is named by a hash."""
+    return hashlib.sha256(source_file_id.encode("utf-8")).hexdigest()[:16] + suffix
+
+
+def write_cache(path: Path, content: bytes) -> None:
+    """Write atomically so an interrupted sync never leaves a partial cache file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", delete=False) as staged:
+            temp = Path(staged.name)
+            staged.write(content)
+        os.replace(temp, path)
+        temp = None
+    finally:
+        if temp is not None:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                # Keep the original write or replace error if cleanup also fails.
+                pass
+
+
+def walk_folder(root: Path) -> FolderListing:
+    """List a folder recursively without following symlinks (SRC-001).
+
+    Each entry is (relative POSIX label, path); path None means the entry is skipped.
+    """
+    listing = FolderListing([])
+
+    def visit(directory: Path, prefix: str) -> None:
+        with os.scandir(directory) as scanned:
+            children = list(scanned)
+        for entry in children:
+            label = prefix + entry.name
+            if entry.is_symlink():
+                listing.entries.append((label, None))
+            elif entry.name.startswith("."):
+                is_dir = entry.is_dir(follow_symlinks=False)
+                listing.entries.append((label + "/" if is_dir else label, None))
+            elif entry.is_dir(follow_symlinks=False):
+                try:
+                    visit(Path(entry.path), label + "/")
+                except OSError as exc:
+                    listing.complete = False
+                    listing.problems.append(f"cannot read folder {label}: {exc.strerror}")
+            elif entry.is_file(follow_symlinks=False):
+                listing.entries.append((label, Path(entry.path)))
+            else:
+                listing.entries.append((label, None))
+
+    try:
+        if not root.is_dir():
+            raise NotADirectoryError(root)
+        visit(root, "")
+    except OSError:
+        raise SourceError(f"folder {root} is not a readable directory") from None
+    listing.entries.sort(key=lambda item: item[0])
+    return listing
+
+
+def record_entry(
+    conn: sqlite3.Connection,
+    data_dir: Path,
+    *,
+    source: str,
+    key: str,
+    name: str,
+    content: bytes,
+    modified_time: str | None,
+    origin: str,
+    format: str | None,
+    cache_suffix: str,
+    created_time: str | None = None,
+    strip_suffix: bool = True,
+) -> tuple[str, str]:
+    """Copy one file into the cache and record it; return (status, meeting id)."""
+    digest = hashlib.sha256(content).hexdigest()
+    target = (PurePosixPath("cache") / source / cache_name(key, cache_suffix)).as_posix()
+    now = now_utc()
+    written = stale = None
+    row = None
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute(
+            "SELECT * FROM files WHERE source = ? AND source_file_id = ?", (source, key)
+        ).fetchone()
+        if row is not None and row["status"] != "removed" and row["sha256"] == digest:
+            status, meeting_id = "unchanged", row["meeting_id"]
+            cache_path = row["cache_path"]
+            if cache_path != target:
+                # The cache name follows the suffix (a Drive rename from .vtt to .srt).
+                write_cache(data_dir / target, content)
+                written, stale, cache_path = target, cache_path, target
+            conn.execute(
+                "UPDATE files SET name = ?, modified_time = ?, last_sync = ?, status = ?,"
+                " format = ?, created_time = ?, cache_path = ?"
+                " WHERE source = ? AND source_file_id = ?",
+                (name, modified_time, now, status, format, created_time, cache_path, source, key),
+            )
+        else:
+            if row is None:
+                status = "new"
+                meeting_id = assign_meeting_id(conn, source, key, name, strip_suffix=strip_suffix)
+            else:
+                status = "new" if row["status"] == "removed" else "changed"
+                meeting_id = row["meeting_id"]
+                if row["cache_path"] not in (None, target):
+                    stale = row["cache_path"]
+            write_cache(data_dir / target, content)
+            written = target
+            if row is None:
+                conn.execute(
+                    "INSERT INTO files (source, source_file_id, name, modified_time, size,"
+                    " sha256, first_sync, last_sync, status, meeting_id, origin, format,"
+                    " cache_path, created_time)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        source, key, name, modified_time, len(content), digest, now, now,
+                        status, meeting_id, origin, format, target, created_time,
+                    ),
+                )
+            else:
+                conn.execute(
+                    "UPDATE files SET name = ?, modified_time = ?, size = ?, sha256 = ?,"
+                    " last_sync = ?, status = ?, format = ?, cache_path = ?, created_time = ?"
+                    " WHERE source = ? AND source_file_id = ?",
+                    (
+                        name, modified_time, len(content), digest, now, status, format,
+                        target, created_time, source, key,
+                    ),
+                )
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        # A cache file that no committed row points at is removed again.
+        if written is not None and (row is None or row["cache_path"] != written):
+            (data_dir / written).unlink(missing_ok=True)
+        raise
+    if stale is not None:
+        (data_dir / stale).unlink(missing_ok=True)
+    return status, meeting_id
+
+
+def _modified_time(path: Path) -> str:
+    mtime = path.stat().st_mtime
+    return datetime.fromtimestamp(mtime, UTC).isoformat(timespec="seconds")
+
+
+def _sync_folder(
+    conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult
+) -> None:
+    name = source.name
+    try:
+        listing = walk_folder(Path(source.path))
+    except SourceError as exc:
+        result.errors.append(f"source {name}: {exc}")
+        return
+
+    for label, path in listing.entries:
+        part = label.rstrip("/").rsplit("/", 1)[-1]
+        if path is None or not accepted(part, source.suffixes):
+            result.lines.append(format_line("skipped", name, label))
+            continue
+        content = path.read_bytes()
+        status, meeting_id = record_entry(
+            conn,
+            data_dir,
+            source=name,
+            key=label,
+            name=part,
+            content=content,
+            modified_time=_modified_time(path),
+            origin="sync",
+            format=source.format,
+            cache_suffix=PurePosixPath(label).suffix,
+        )
+        result.lines.append(format_line(status, name, label, meeting_id))
+
+
+def sync(config: Config, selected: str | None = None) -> SyncResult:
+    """Sync one source, or every configured source in name order (SRC-003)."""
+    result = SyncResult()
+    names = [selected] if selected is not None else sorted(config.sources)
+    with closing(open_manifest(config.data_dir)) as conn:
+        for name in names:
+            _sync_folder(conn, config.data_dir, config.sources[name], result)
+    return result
