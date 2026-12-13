@@ -652,6 +652,10 @@ def _apply_overrides(
             settings["data_dir"] = _scalar_override(environ[name], path)
         elif parts[0] == "sources":
             source_path = _override_path(parts[:2], normalized_name, normalized_secrets)
+            name_parts = parts[1:2]
+            if name_parts and _override_path(name_parts, parts[1], normalized_secrets) != parts[1]:
+                # A valid name reaches later diagnostics, so it must not hold a credential.
+                raise ConfigError(f"invalid source name {source_path}")
             source, key = _source_override(parts, path, source_path)
             value = _scalar_override(environ[name], path)
             _set_override(settings["sources"], source, key, value)
