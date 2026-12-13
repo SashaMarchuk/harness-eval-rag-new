@@ -121,7 +121,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 5](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #77](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/77)).
 **Depends on:** Phase 35
 **Requirements**: SRC-001, SRC-002, SRC-003, SRC-004
-**Plans:** 3/5 plans executed
+**Plans:** 4/5 plans executed
 **Wave 1**
 - [x] 36-01-PLAN.md — Sync one folder source end to end: WAL manifest, cache, new, unchanged, changed, removed and error lines, `--source`.
 
@@ -130,7 +130,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 - [x] 36-03-PLAN.md — Accepted files, links and dot folders skipped, stable meeting ids and the clash rule, `format` stored.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 36-04-PLAN.md — `mnv add` with refusals and `--format`, plus the #76 pending checks in STATE.md.
+- [x] 36-04-PLAN.md — `mnv add` with refusals and `--format`, plus the #76 pending checks in STATE.md.
 - [ ] 36-05-PLAN.md — Google Drive source through fakes, the `gdrive` package extra and the regenerated `uv.lock`.
 
 **Success Criteria**:

@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
 status: executing
-stopped_at: Completed 36-03-PLAN.md
-last_updated: "2026-12-13T16:07:40.638Z"
+stopped_at: Completed 36-04-PLAN.md
+last_updated: "2026-12-13T16:17:38.803Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 36 execution started
-state_head: 7803bcba52097fbb847d2731ae52c0145b37ea40
+state_head: c3363468171e34232b683d589b2662f869efc048
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 26
-  completed_plans: 24
+  completed_plans: 25
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 36 (Sources and the manifest) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 36 execution started
 
@@ -78,6 +78,8 @@ Last activity: 2026-12-13 — Phase 36 execution started
 - [Phase 36]: 36-02: source values are validated after overrides merge (_build_sources re-checks keys against the effective type), so the environment wins over a bad file value, as for models
 - [Phase 36]: 36-02: sources.*.credentials_env is a credential reference like api_key_env; mnv sync on a gdrive source stays unsupported until 36-05 (see deferred-items.md)
 - [Phase 36]: 36-03: walk_folder(exclude=data_dir.resolve()) skips a data folder inside a source folder; it prints one skipped <name>/ line and is not entered
+- [Phase 36]: 36-04: mnv add keys a file by its resolved absolute path and takes its meeting id from the file name; rows get origin add, so no sync removes them
+- [Phase 36]: 36-04: a missing file gives the same one-line not-a-regular-file refusal as a directory or a symlink; every check runs before the manifest opens
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -166,11 +168,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 36 P01 | 11 min | 2 tasks | 5 files |
 | Phase 36 P02 | 7min | 3 tasks | 6 files |
 | Phase 36 P03 | 7 min | 2 tasks | 3 files |
+| Phase 36 P04 | 8 min | 3 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-13T16:07:40.520Z
-Stopped at: Completed 36-03-PLAN.md
+Last session: 2026-12-13T16:17:38.663Z
+Stopped at: Completed 36-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
