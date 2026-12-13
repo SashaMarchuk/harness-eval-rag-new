@@ -8,7 +8,10 @@ SRC-007: Ukrainian text in a DOCX paragraph comes back unchanged.
 import io
 import zipfile
 
+import docx
 import pytest
+
+from mnv.docx_text import docx_lines
 
 NOT_DOCX = "cannot read the file as DOCX"
 
@@ -58,15 +61,7 @@ def _build_docx(document_xml: str) -> bytes:
     )
 
 
-def _docx_lines(raw: bytes) -> list[str]:
-    from mnv.docx_text import docx_lines
-
-    return docx_lines(raw)
-
-
 def test_paragraphs_become_lines_with_soft_breaks_and_empty_paragraphs():
-    import docx
-
     document = docx.Document()
     run = document.add_paragraph().add_run("Anna: first")
     run.add_break()
@@ -76,7 +71,7 @@ def test_paragraphs_become_lines_with_soft_breaks_and_empty_paragraphs():
     buffer = io.BytesIO()
     document.save(buffer)
 
-    assert _docx_lines(buffer.getvalue()) == [
+    assert docx_lines(buffer.getvalue()) == [
         "Anna: first",
         "second line",
         "",
@@ -111,7 +106,7 @@ def test_paragraphs_become_lines_with_soft_breaks_and_empty_paragraphs():
 )
 def test_bytes_that_are_not_a_docx_package_raise_one_clear_error(raw):
     with pytest.raises(ValueError, match=f"^{NOT_DOCX}$"):
-        _docx_lines(raw)
+        docx_lines(raw)
 
 
 def test_external_entities_are_not_resolved(tmp_path):
@@ -127,7 +122,7 @@ def test_external_entities_are_not_resolved(tmp_path):
     )
 
     try:
-        lines = _docx_lines(_build_docx(document_xml))
+        lines = docx_lines(_build_docx(document_xml))
     except ValueError as error:
         assert str(error) == NOT_DOCX
     else:
