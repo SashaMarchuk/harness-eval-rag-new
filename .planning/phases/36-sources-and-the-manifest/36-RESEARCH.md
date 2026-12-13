@@ -2,7 +2,7 @@
 
 **Researched:** 2026-12-13
 **Domain:** Python CLI (argparse), strict YAML config loader extension, SQLite (WAL) manifest, recursive folder walk without symlinks, Google Drive v3 through an optional extra, offline fakes
-**Confidence:** MEDIUM. In-repo facts were read this session, and stdlib behaviour was probed on CPython 3.11.18. Drive facts come from the 2.204.1 wheel source and the official docs. Schema, cache layout and output lines are design recommendations. Both Google packages are SUS and need a human check.
+**Confidence:** MEDIUM. In-repo facts were read this session, and stdlib behaviour was probed on CPython 3.11.18. Drive facts come from the 2.204.1 wheel source and the official docs. Schema, cache layout and output lines are design recommendations. Both Google packages are SUS. Superseded at planning: no human check is planned, because the owner approved both packages in the OpenSpec proposal (see "Package Legitimacy Audit").
 
 <user_constraints>
 ## User Constraints
@@ -98,8 +98,8 @@ Extend `config.py` with a declarative source field schema, so the loader, the ov
 ### Optional extra `gdrive`
 | Library | Latest on PyPI | Purpose |
 |---------|----------------|---------|
-| `google-api-python-client` [WARNING: flagged as suspicious — verify before using.] | 2.204.1, uploaded 2026-12-10, `requires_python >=3.10`. Earlier: 2.203.0 (2026-12-03), 2.204.0 (2026-12-08) [CITED: PyPI JSON API] | `build("drive", "v3")`, `files().list / get_media / export_media` |
-| `google-auth` [WARNING: flagged as suspicious — verify before using.] | 2.63.5, uploaded 2026-12-10, `requires_python >=3.10`. Earlier: 2.63.3 (2026-12-04), 2.63.4 (2026-12-08) [CITED: PyPI JSON API] | Service-account and authorized-user credentials |
+| `google-api-python-client` [WARNING: flagged as suspicious — verify before using.] (planning: owner-approved in the OpenSpec proposal, no checkpoint; see Package Legitimacy Audit) | 2.204.1, uploaded 2026-12-10, `requires_python >=3.10`. Earlier: 2.203.0 (2026-12-03), 2.204.0 (2026-12-08) [CITED: PyPI JSON API] | `build("drive", "v3")`, `files().list / get_media / export_media` |
+| `google-auth` [WARNING: flagged as suspicious — verify before using.] (planning: owner-approved in the OpenSpec proposal, no checkpoint; see Package Legitimacy Audit) | 2.63.5, uploaded 2026-12-10, `requires_python >=3.10`. Earlier: 2.63.3 (2026-12-04), 2.63.4 (2026-12-08) [CITED: PyPI JSON API] | Service-account and authorized-user credentials |
 
 The package names come from the OpenSpec proposal: "the Google API client (`google-api-python-client`, `google-auth`) as an optional extra `gdrive`" [CITED: openspec/changes/add-providers-and-readers/proposal.md]. `google-api-python-client` 2.204.1 already requires `google-auth!=2.24.0,!=2.25.0,<3.0.0,>=1.32.0`, `google-auth-httplib2`, `httplib2`, `google-api-core` and `uritemplate` [CITED: PyPI requires_dist]. List both packages in the extra anyway, as the proposal says.
 
@@ -112,11 +112,11 @@ gdrive = [
 ]
 ```
 ```bash
-uv lock                 # needs PyPI once; run after the human checkpoint
+uv lock                 # needs PyPI once; plan 36-05 Task 3 runs it, no human checkpoint
 uv sync --locked        # CI does exactly this; it installs no extras
 uv sync --extra gdrive  # local manual use only
 ```
-- **Version choice is the human checkpoint's call.** No `exclude-newer` exists in `pyproject.toml` or `uv.lock` [VERIFIED: grep, no match]. A bare floor therefore locks the newest release, which is three days old today. One option is to pin `==` releases at least seven days old: 2.203.0 and 2.63.3. That is a supply-chain caution, not a requirement [ASSUMED].
+- **Version choice** (research text said: the human checkpoint's call). **Superseded at planning:** there is no human checkpoint. The owner approved the two package names in the OpenSpec proposal (`proposal.md`, section "Impact"). The locked decision says to pin current versions, so plan 36-05 Task 3 pins `google-api-python-client==2.204.1` and `google-auth==2.63.5`, the wheels this research read. The seven-day option below (A15) is not adopted. No `exclude-newer` exists in `pyproject.toml` or `uv.lock` [VERIFIED: grep, no match]. A bare floor therefore locks the newest release, which is three days old today. One option is to pin `==` releases at least seven days old: 2.203.0 and 2.63.3. That is a supply-chain caution, not a requirement [ASSUMED].
 - `uv.lock` must be regenerated with `uv lock`. Otherwise CI's `uv sync --locked` (`.github/workflows/ci.yml`, step "Sync dependencies") fails. #76 also edits `pyproject.toml` (`python-docx`) and `uv.lock`. If both are in flight, re-run `uv lock` after the merge; never hand-merge the lock.
 
 ## Package Legitimacy Audit
@@ -125,11 +125,13 @@ Seam: `gsd-tools query package-legitimacy check --ecosystem pypi google-api-pyth
 
 | Package | Registry | Age (latest) | Downloads | Source Repo | Verdict | Disposition |
 |---------|----------|--------------|-----------|-------------|---------|-------------|
-| google-api-python-client | PyPI | 2.204.1 published 2026-12-10 (3 days); monthly releases | seam: unknown | github.com/googleapis/google-api-python-client | [SUS] (`too-new`, `unknown-downloads`) | Flagged: the planner adds `checkpoint:human-verify` before `uv lock` |
-| google-auth | PyPI | 2.63.5 published 2026-12-10 (3 days) | seam: unknown | github.com/googleapis/google-cloud-python/tree/main/packages/google-auth | [SUS] (`too-new`, `unknown-downloads`) | Flagged: same checkpoint |
+| google-api-python-client | PyPI | 2.204.1 published 2026-12-10 (3 days); monthly releases | seam: unknown | github.com/googleapis/google-api-python-client | [SUS] (`too-new`, `unknown-downloads`) | Flagged; no checkpoint: owner approval in the OpenSpec proposal replaces it (locked decision, plan 36-05) |
+| google-auth | PyPI | 2.63.5 published 2026-12-10 (3 days) | seam: unknown | github.com/googleapis/google-cloud-python/tree/main/packages/google-auth | [SUS] (`too-new`, `unknown-downloads`) | Flagged; no checkpoint: same owner approval (plan 36-05) |
 
 **Packages removed due to [SLOP] verdict:** none.
 **Packages flagged as suspicious [SUS]:** `google-api-python-client` and `google-auth`. The signals are recency and a missing download count only. The names match the OpenSpec proposal and the official Google repositories. PyPI wheels have no postinstall hook. CI never installs the extra.
+
+**Planning resolution (2026-12-13): owner approval in the OpenSpec proposal replaces the human checkpoint.** The `[SUS]` verdicts above stay as the seam reported them. The owner chose both packages in `openspec/changes/add-providers-and-readers/proposal.md` (section "Impact"), so the locked decision removes the `checkpoint:human-verify`; the plans run unattended. That approval covers the package names only. The versions follow the locked "pin current versions": plan 36-05 Task 3 pins `google-api-python-client==2.204.1` and `google-auth==2.63.5` and runs `uv lock`. Threat `T-36-SC` in plan 36-05 records the remaining controls: exact pins, lock regenerated by `uv lock`, no extras in CI and lazy imports. Every other mention of a human checkpoint in this file is superseded by this note.
 
 ## Architecture Patterns
 
@@ -510,7 +512,7 @@ Not a rename or migration phase. New state is created only under `<data_dir>`. `
 `test_readme_configuration_table_matches_loader` builds `expected` only from `models`. New rows make `documented != expected`. **Avoid it:** extend the test in the same plan, deriving the source rows from the new schema constants.
 
 ### Pitfall 2: `uv.lock` and CI
-Adding `[project.optional-dependencies]` without regenerating the lock breaks `uv sync --locked`. Run `uv lock` once, with network, after the SUS checkpoint, and commit `uv.lock`. `tests/test_console_script.py::test_entry_point_declared` asserts `data["project"]["dependencies"] == [...]` exactly [VERIFIED: read]. The extra stays out of that list. Add an assertion on `optional-dependencies`.
+Adding `[project.optional-dependencies]` without regenerating the lock breaks `uv sync --locked`. Run `uv lock` once, with network, and commit `uv.lock`. (Research said "after the SUS checkpoint"; superseded: plan 36-05 Task 3 runs it with no checkpoint, see Package Legitimacy Audit.) `tests/test_console_script.py::test_entry_point_declared` asserts `data["project"]["dependencies"] == [...]` exactly [VERIFIED: read]. The extra stays out of that list. Add an assertion on `optional-dependencies`.
 
 ### Pitfall 3: an `MNV_`-named credentials variable is parsed as an override
 With `credentials_env: MNV_DRIVE_KEY`, every `MNV_*` name is parsed as an override today, giving `unknown key drive.key`. Teach `_declared_credentials` and `_resolve_credentials` about `sources.*.credentials_env`.
@@ -722,20 +724,22 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
 | A12 | Omitting `corpora` (default `user`) also lists children of a shared-drive root id | Drive | A shared-drive root folder id might need `corpora=drive` + `driveId`; check manually with the extra |
 | A13 | Google Docs `text/plain` export starts with a UTF-8 BOM | Drive | No effect on #77 (bytes cached as-is) |
 | A14 | GitHub-hosted runners run tests as non-root | Pitfall 5 | The root fallback covers it anyway |
-| A15 | Pinning extras to releases at least 7 days old | Standard Stack | Supply-chain caution only; the human checkpoint decides |
+| A15 | Pinning extras to releases at least 7 days old | Standard Stack | Supply-chain caution only. Not adopted: no human checkpoint (owner approval in the OpenSpec proposal); plan 36-05 Task 3 pins 2.204.1 and 2.63.5 per the locked "pin current versions" |
 | A16 | Fake module shapes (page lists, `_Request`, fake credentials) | Code Examples | Executed this session against a stub, not the real client; the kwarg sets come from the real discovery document |
 | A17 | A removed key that reappears keeps its id and prints `new` | Meeting ids | Could also be treated as a fresh meeting |
 | A18 | A listed-but-no-longer-accepted file becomes `removed` | Sync | Could be kept instead |
 | A19 | `mnv add` refuses a symlink, like the folder walk | `mnv add` | A user may expect a linked file to be added |
 | A20 | The `unchanged` path refreshes `name`, `modified_time`, `last_sync` and `format` | Sync | A stale `format` would mislead #76 |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Pending #76 checks.** Recommended: no xfail tests. Test `format` recording now and track the three checks as a pending item (see "Pending #76 checks"). If the owner prefers in-repo markers, use the `raises=`-narrowed strict xfail described there.
-2. **Suffix case** (A4). Recommended: case-sensitive, matching the existing STATE.md decision. Confirm with the owner if in doubt.
-3. **`mnv config check` and sources.** Recommended: keep the five role lines, and also run `validate_sources()` so a missing required source key is one error line with exit 1.
-4. **`.gitignore` `/.mnv/`.** Optional hygiene; the planner decides.
-5. **Shared-drive root ids** (A12). Can be confirmed only with the real extra and a real account. Not testable offline; note it in the README as "folder ids inside shared drives".
+Each item below was settled during planning on 2026-12-13. The original recommendation is kept, followed by the decision the plans apply.
+
+1. **Pending #76 checks** — RESOLVED: no skip or xfail tests (locked decision); the checks are tracked as STATE.md rows. Plan 36-04 Task 3 adds three `pending_checks` rows with status `blocked by #76` to STATE.md "Deferred Items" and one "Blockers/Concerns" bullet. Plan 36-03 Task 2 (`test_sync_stores_source_format`) and plan 36-04 Task 2 (`test_add_stores_format`) test that `format` is stored today. The `raises=`-narrowed strict xfail alternative is not used. Original recommendation: no xfail tests; test `format` recording now and track the three checks as a pending item (see "Pending #76 checks").
+2. **Suffix case** (A4) — RESOLVED: exact, case-sensitive match (locked decision); no owner confirmation is pending. Plan 36-01 Task 1 implements `accepted()` with an exact, case-sensitive suffix match. Plan 36-03 Task 1 tests it in `test_sync_suffix_case_is_exact`: `MEETING.TXT` is skipped under the default suffixes and is `new` with `suffixes: [.TXT]`.
+3. **`mnv config check` and sources** — RESOLVED: the five role lines stay, and `validate_sources()` also runs. Plan 36-02 Task 2 calls `config.validate_sources()` in `_run_config_check` right after `validate_complete()`. `test_config_check_reports_incomplete_source` asserts one `mnv: error: missing required key sources.team.path` line and exit 1. `test_config_check_defaults` stays unchanged.
+4. **`.gitignore` `/.mnv/`** — RESOLVED: out of scope for ticket #77. No phase-36 plan changes `.gitignore`. Plan 36-01 records a `/.mnv/` line as a follow-up idea for a new ticket (source audit note), as AGENTS.md says: "Put extra ideas in a new ticket". No phase-36 plan opens that ticket.
+5. **Shared-drive root ids** (A12) — RESOLVED as a documented manual check; A12 stays `[ASSUMED]`. Plan 36-05 Task 1 never passes `corpora` and sets `supportsAllDrives` and `includeItemsFromAllDrives` on every list call; the fake-module test asserts both flags. Live behaviour for a shared-drive root folder id is a manual-only check in `36-VALIDATION.md` ("Manual-Only Verifications"), because tests never call the network. The README paragraph from plan 36-05 Task 3 says a Drive source "reads subfolders and shared drives"; it does not carry a separate caveat about shared-drive root ids.
 
 ## Environment Availability
 
@@ -746,7 +750,7 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
 | CPython (project venv) | local tests | ✓ | 3.12.16 | — |
 | SQLite (linked) | manifest WAL | ✓ | 3.53.1 | — |
 | `google*` packages in the venv | real Drive use | ✗ (expected) | — | Tests use fake modules; never needed in CI |
-| PyPI network | `uv lock` once for the extra | ✓ (reached PyPI this session) | — | Blocking only for the lock step; human checkpoint anyway |
+| PyPI network | `uv lock` once for the extra | ✓ (reached PyPI this session) | — | Blocking only for the lock step (plan 36-05 Task 3). No human checkpoint: owner approval in the OpenSpec proposal replaces it |
 
 The local user is non-root, so `chmod 0` makes a file unreadable locally.
 
@@ -851,9 +855,9 @@ Process note: the `research-plan` / `research-store` cache seam was not used. Lo
 ## Metadata
 
 **Confidence breakdown:**
-- Standard stack: HIGH for the stdlib parts (probed). MEDIUM for the Google extra (wheel source verified, but the SUS verdict waits for a human check).
+- Standard stack: HIGH for the stdlib parts (probed). MEDIUM for the Google extra (wheel source verified; the SUS verdict stands, and owner approval in the OpenSpec proposal replaces the human check, see Package Legitimacy Audit).
 - Architecture: MEDIUM. The module split, schema and line format are recommendations grounded in the code that was read and the verified API facts.
 - Pitfalls: HIGH. Each rests on a line read, a probe or a wheel or doc quote.
 
 **Research date:** 2026-12-13
-**Valid until:** 2027-01-12. Re-check the Google package versions at lock time.
+**Valid until:** 2027-01-12. Re-check the Google package versions at lock time. (Planning note: plan 36-05 Task 3 pins 2.204.1 and 2.63.5 and does not loosen the pins, so no separate re-check step is planned.)

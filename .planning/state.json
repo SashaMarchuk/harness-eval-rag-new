@@ -4,9 +4,9 @@
   "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "$gsd-progress",
-    "label": "Show progress",
-    "reason": "Ticket 75 including the UTF-8 repair is verified and ready for engine validation and PR creation"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 5 of 5 · 20% · ready to verify"
   },
-  "updated_at": "2026-12-10T20:07:30Z"
+  "updated_at": "2026-12-13T15:16:56.835Z"
 }
