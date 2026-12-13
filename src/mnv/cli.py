@@ -1,15 +1,19 @@
-"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003, SRC-004).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).
 
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
 openspec/specs/.
+
+mnv sync (SRC-003) and mnv add (SRC-004) are specified in
+openspec/changes/add-providers-and-readers/specs/sources/spec.md.
 """
 
 import argparse
 import os
 import re
+import sqlite3
 import sys
 from copy import deepcopy
 from logging import LogRecord
@@ -31,8 +35,11 @@ from mnv.config import (
 )
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
+from mnv.manifest import ManifestError
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.sources import SourceError, sync
 from mnv.store import StoreError
+from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
 # and at most 9 of them, so int() never gets a huge string.
@@ -45,6 +52,12 @@ def _parse_limit(raw: str) -> int:
         raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
     return int(raw)
 
+
+def _parse_format(raw: str) -> str:
+    """--format READER (SRC-004): stored as given; reader names are not checked here."""
+    if not raw.strip():
+        raise argparse.ArgumentTypeError("must not be empty")
+    return raw
 
 
 class _UsageError(Exception):
@@ -144,6 +157,21 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     mcp_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    sync_parser = subparsers.add_parser(
+        "sync", help="copy source files into the cache and record them"
+    )
+    sync_parser.add_argument("--source", metavar="NAME", help="sync only this source")
+    add_parser = subparsers.add_parser("add", help="register one transcript file")
+    add_parser.add_argument("file", type=Path)
+    add_parser.add_argument(
+        "--source",
+        default=UPLOAD_SOURCE,
+        metavar="NAME",
+        help=f"source name for the file, not one configured in sources (default: {UPLOAD_SOURCE})",
+    )
+    add_parser.add_argument(
+        "--format", type=_parse_format, metavar="READER", help="reader to use for the file"
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -180,7 +208,10 @@ def main(argv: list[str] | None = None) -> int:
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
     try:
         return _dispatch(args, config, secrets)
-    except (ConfigError, IndexBuildError, SearchError, StoreError, EvalError, duckdb.Error, OSError) as exc:
+    except (
+        ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
+        ManifestError, duckdb.Error, sqlite3.Error, OSError,
+    ) as exc:
         return _command_error(str(exc), secrets)
 
 
@@ -199,6 +230,10 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_mcp(args, config)
     if args.command == "serve":
         return _run_serve(args, secrets)
+    if args.command == "sync":
+        return _run_sync(args, config, secrets)
+    if args.command == "add":
+        return _run_add(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -216,11 +251,12 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
     missing = config.missing_environment(os.environ)
     if not missing:
         config.validate_complete()
+        config.validate_sources()
         return 0
 
-    for role, name in missing:
+    for path, name in missing:
         name = redact_diagnostic(name, secrets)
-        _command_error(f"models.{role} requires environment variable {name}", secrets)
+        _command_error(f"{path} requires environment variable {name}", secrets)
     return 1
 
 
@@ -250,6 +286,27 @@ def _run_mcp(args: argparse.Namespace, config: Config) -> int:
     from mnv.mcp_server import create_server
 
     create_server(args.store, config=config).run(transport="stdio")
+    return 0
+
+
+def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    if not config.sources:
+        raise ConfigError("no sources configured")
+    if args.source is not None and args.source not in config.sources:
+        raise ConfigError(f"unknown source {args.source}")
+    # `--source NAME` syncs that one source, so only that one must be complete.
+    config.validate_sources(None if args.source is None else [args.source])
+    result = sync(config, args.source)
+    if result.lines:
+        _print_output(secrets, *result.lines)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return 1 if result.failed else 0
+
+
+def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    line = add_file(config, args.file, source=args.source, format=args.format)
+    _print_output(secrets, line)
     return 0
 
 

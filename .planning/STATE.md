@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 35
-current_phase_name: Readers
-status: Phase 35 verified, ready for pull request
-stopped_at: Completed phase 35 review, verification and UI check
+current_phase: 36
+current_phase_name: Sources and the manifest
+status: Phase 36 verified, ready for pull request
+stopped_at: Completed phase 36 review, verification and UI check
 last_updated: "2026-12-14T00:00:00Z"
 last_activity: 2026-12-14
-last_activity_desc: Prepared ticket 76 for pull request
-state_head: 6620e9c16a59f0b98846a6f4d77ff0638804c615
+last_activity_desc: Prepared ticket 77 for pull request
+state_head: f5845c350ae415a5f5ab05bf4303a23453eace02
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 29
-  completed_plans: 29
+  total_plans: 34
+  completed_plans: 34
   percent: 20
 ---
 
@@ -22,14 +22,14 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 35 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 36 of v6.0.
 
 ## Current Position
 
-Phase: 35 (Readers) — VERIFIED
-Plan: 35-08 (8 of 8 complete)
-Status: Phase 35 verified, ready for pull request
-Last activity: 2026-12-14 — Prepared ticket #76 for pull request.
+Phase: 36 (Sources and the manifest) — VERIFIED
+Plan: 5 of 5
+Status: Phase 36 verified (54/55, one edge gap deferred), ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase 35 (Readers, ticket #76) from the integration branch.
 
 ## Accumulated Context
 
@@ -100,6 +100,16 @@ Last activity: 2026-12-14 — Prepared ticket #76 for pull request.
 - [Phase 35]: 35-07: an explicit format wins over the .docx name; DOCX is read for format=docx or (no format and a .docx name)
 - [Phase 35]: 35-07: 35-D09 old helpers are thin wrappers (parse_txt, parse_vtt with format=webvtt, read_txt/read_vtt = read_transcript, read_txt_dir keeps its file selection); old regex readers removed
 - [Phase 35]: 35-08: PRC-001 screenshots in .planning/phases/35-readers/ui-check/ (35-D22); the meeting-page must-have needs two images (notes untimed, retro speakerless timed)
+- [Phase 36]: 36-01: An unreadable file whose manifest row is already removed stays removed, so every non-removed row has a cache copy
+- [Phase 36]: 36-01: record_entry writes the new cache file before COMMIT, deletes the stale one after it, and on rollback deletes a cache file no committed row points at
+- [Phase 36]: 36-01: The removal pass runs only after a complete folder listing and touches only origin sync rows; errored keys count as present
+- [Phase 36]: 36-02: source values are validated after overrides merge (_build_sources re-checks keys against the effective type), so the environment wins over a bad file value, as for models
+- [Phase 36]: 36-02: sources.*.credentials_env is a credential reference like api_key_env; mnv sync on a gdrive source stays unsupported until 36-05 (see deferred-items.md)
+- [Phase 36]: 36-03: walk_folder(exclude=data_dir.resolve()) skips a data folder inside a source folder; it prints one skipped <name>/ line and is not entered
+- [Phase 36]: 36-04: mnv add keys a file by its resolved absolute path and takes its meeting id from the file name; rows get origin add, so no sync removes them
+- [Phase 36]: 36-04: a missing file gives the same one-line not-a-regular-file refusal as a directory or a symlink; every check runs before the manifest opens
+- [Phase 36]: 36-05: Drive rows are keyed by Drive file id; a removed Drive row is printed by its stored name, and a dot-named Drive folder is skipped and not entered
+- [Phase 36]: 36-05: Drive credential failures use fixed texts only; a failed page or incompleteSearch disables the removal pass for that source
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -132,6 +142,7 @@ Last activity: 2026-12-14 — Prepared ticket #76 for pull request.
 ### Blockers/Concerns
 
 - The owner checkpoint closed with commit `e1bf095` and its context test in `fd79420`.
+- Ticket #77 (phase 36) caches bytes and stores `format` only. Three checks wait for the readers of ticket #76 (see `pending_checks` in Deferred Items). The work that wires readers into `mnv sync` and `mnv add` adds their tests.
 
 ### Quick Tasks Completed
 
@@ -154,6 +165,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| pending_checks | SRC-005: a source format reaches the reader through mnv sync (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
+| pending_checks | SRC-005: mnv add --format selects the reader (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
+| pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read | blocked by #76 | 2026-12-13 | v6.0 |
+| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, follow-up ticket | 2026-12-14 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
@@ -189,11 +204,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P06 | 9min | 3 tasks | 9 files |
 | Phase 35 P07 | 22min | 3 tasks | 7 files |
 | Phase 35 P08 | 3min | 2 tasks | 3 files |
+| Phase 36 P01 | 11 min | 2 tasks | 5 files |
+| Phase 36 P02 | 7min | 3 tasks | 6 files |
+| Phase 36 P03 | 7 min | 2 tasks | 3 files |
+| Phase 36 P04 | 8 min | 3 tasks | 4 files |
+| Phase 36 P05 | 9 min | 3 tasks | 7 files |
 
 ## Session
 
-Last session: 2026-12-13T18:09:30.262Z
-Stopped at: Completed 35-08-PLAN.md
+Last session: 2026-12-13T16:31:24.942Z
+Stopped at: Completed 36-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
