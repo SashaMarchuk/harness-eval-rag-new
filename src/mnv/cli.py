@@ -6,7 +6,8 @@ and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --lim
 mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are specified in
 openspec/specs/.
 
-mnv sync (SRC-003) is specified in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+mnv sync (SRC-003) and mnv add (SRC-004) are specified in
+openspec/changes/add-providers-and-readers/specs/sources/spec.md.
 """
 
 import argparse
@@ -38,6 +39,7 @@ from mnv.manifest import ManifestError
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
+from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
 # and at most 9 of them, so int() never gets a huge string.
@@ -50,6 +52,12 @@ def _parse_limit(raw: str) -> int:
         raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
     return int(raw)
 
+
+def _parse_format(raw: str) -> str:
+    """--format READER (SRC-004): stored as given; reader names are not checked here."""
+    if not raw.strip():
+        raise argparse.ArgumentTypeError("must not be empty")
+    return raw
 
 
 class _UsageError(Exception):
@@ -153,6 +161,17 @@ def main(argv: list[str] | None = None) -> int:
         "sync", help="copy source files into the cache and record them"
     )
     sync_parser.add_argument("--source", metavar="NAME", help="sync only this source")
+    add_parser = subparsers.add_parser("add", help="register one transcript file")
+    add_parser.add_argument("file", type=Path)
+    add_parser.add_argument(
+        "--source",
+        default=UPLOAD_SOURCE,
+        metavar="NAME",
+        help=f"source name for the file, not one configured in sources (default: {UPLOAD_SOURCE})",
+    )
+    add_parser.add_argument(
+        "--format", type=_parse_format, metavar="READER", help="reader to use for the file"
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -213,6 +232,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_serve(args, secrets)
     if args.command == "sync":
         return _run_sync(args, config, secrets)
+    if args.command == "add":
+        return _run_add(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -280,6 +301,12 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
+
+
+def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    line = add_file(config, args.file, source=args.source, format=args.format)
+    _print_output(secrets, line)
+    return 0
 
 
 def _run_index(args: argparse.Namespace, secrets: set[str]) -> int:
