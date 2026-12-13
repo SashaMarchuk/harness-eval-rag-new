@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.165.2",
     "httpx==0.29.0",
     "jsonschema==4.26.0",
+    "lxml>=6.2.1",
     "mcp>=2.3,<3",
     "model2vec==0.12.1",
     "numpy>=2.4.6",
