@@ -6,8 +6,12 @@ The requirement text lives in openspec/changes/add-providers-and-readers/specs/s
 oracle was written by hand from its fixture, never computed with ingest code.
 """
 
+import codecs
 import json
+import time
 from pathlib import Path
+
+import pytest
 
 from mnv import ingest
 from mnv.ingest import Utterance
@@ -122,3 +126,379 @@ def test_same_speaker_cues_under_two_seconds_apart_merge():
     )
 
     assert transcript.utterances == [Utterance("A", 1, "one two", 3.0)]
+
+
+FORMATS = ["webvtt", "srt"]
+
+
+def _timestamp(ms, format):
+    hours, rest = divmod(ms, 3_600_000)
+    minutes, rest = divmod(rest, 60_000)
+    seconds, fraction = divmod(rest, 1000)
+    separator = "." if format == "webvtt" else ","
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{fraction:03d}"
+
+
+def _caption_file(format, *cues):
+    """Build a caption file from (start_ms, end_ms, payload) cues, with ids or cue numbers."""
+    blocks = []
+    for number, (start, end, payload) in enumerate(cues, start=1):
+        timing = f"{_timestamp(start, format)} --> {_timestamp(end, format)}"
+        first = str(number) if format == "srt" else f"cue-{number}"
+        blocks.append(f"{first}\n{timing}\n{payload}\n")
+    return ("WEBVTT\n\n" if format == "webvtt" else "") + "\n".join(blocks)
+
+
+def _said(format, speaker, text):
+    return f"<v {speaker}>{text}" if format == "webvtt" else f"{speaker}: {text}"
+
+
+def test_numbered_srt_fixture_matches_its_hand_written_oracle():
+    """SRC-005 'WebVTT and SRT shapes', SRC-006, SRC-007: numbered.srt matches its oracle.
+
+    Cue numbers, hh:mm:ss,mmm times, <i>/<b>/<font> tags, Name: prefixes, speakerless cues and
+    a merged same-speaker pair.
+    """
+    expected = json.loads((FIXTURES / "numbered.expected.json").read_text(encoding="utf-8"))
+    raw = (FIXTURES / "numbered.srt").read_bytes()
+
+    transcript = ingest.parse_transcript_bytes(raw, filename="numbered.srt")
+
+    _assert_matches_oracle(transcript, expected)
+
+
+@pytest.mark.parametrize("identifier", ["Date: cue-one", "#cue-one"])
+def test_webvtt_cue_identifier_is_never_header_title_text_or_speaker(identifier):
+    """Ticket comment 11: the line right before a timing line is the cue identifier."""
+    transcript = _read(
+        f"WEBVTT\n\n{identifier}\n00:00:01.000 --> 00:00:02.000\n<v Sam>Hello\n",
+        meeting_id="meeting-76",
+    )
+
+    assert transcript.report.reader == "webvtt"
+    assert transcript.utterances == [Utterance("Sam", 1, "Hello", 2.0)]
+    assert transcript.header == ()
+    assert transcript.title == "meeting-76"
+
+
+def test_genuine_title_and_stray_text_around_a_cue_are_kept():
+    """Ticket comment 11, SRC-008, SRC-009: a # title block, leading and trailing stray text."""
+    transcript = _read(
+        "WEBVTT\n"  # line 1
+        "\n"
+        "# Retro\n"  # line 3
+        "\n"
+        "Leading words here\n"  # line 5
+        "\n"
+        "cue-1\n"
+        "00:00:01.000 --> 00:00:02.000\n"
+        "<v Sam>Hello\n"  # line 9
+        "\n"
+        "Trailing stray\n",  # line 11
+        meeting_id="meeting-76",
+    )
+
+    assert transcript.title == "Retro"
+    assert transcript.header == ("# Retro",)
+    assert transcript.utterances == [
+        Utterance(None, None, "Leading words here"),
+        Utterance("Sam", 1, "Hello Trailing stray", 2.0),
+    ]
+    assert transcript.report.appended_lines == (11,)
+
+
+@pytest.mark.parametrize(
+    ("raw", "reader", "appended"),
+    [
+        ("WEBVTT\n\n00:01.000 --> 00:02.000\n<v Sam>Hello\n\nMoved to\n10:00 11:00\n", "webvtt", (6, 7)),
+        ("1\n00:00:01,000 --> 00:00:02,000\nSam: Hello\n\nMoved to\n10:00 11:00\n", "srt", (5, 6)),
+    ],
+)
+def test_stray_lines_after_a_cue_are_appended_and_reported(raw, reader, appended):
+    """SRC-007, SRC-009: every stray line after a cue is appended and its line number listed."""
+    transcript = _read(raw)
+
+    assert transcript.report.reader == reader
+    assert transcript.utterances == [Utterance("Sam", 1, "Hello Moved to 10:00 11:00", 2.0)]
+    assert transcript.report.appended_lines == appended
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_literal_url_query_text_is_kept(format):
+    """SRC-007, earlier verify failure (literal URL query text): only complete references decode.
+
+    "&parameters=all&copy=2" has no semicolons, so it stays exactly as typed.
+    """
+    url = "https://example.test/?id=1&parameters=all&copy=2"
+    payload = f"Open {url} <i>&amp;</i> &lt;b&gt; &#39; &#x41; &parameters;"
+
+    transcript = _read(_caption_file(format, (1000, 2000, _said(format, "Sam", payload))))
+
+    assert transcript.report.reader == format
+    assert transcript.utterances == [
+        Utterance("Sam", 1, f"Open {url} & <b> ' A &parameters;", 2.0)
+    ]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+@pytest.mark.parametrize("payload", ["Both 1<2 and 5>3 hold.", "See <https://example.test/a> now"])
+def test_unknown_angle_bracket_text_is_kept(format, payload):
+    """SRC-007, 35-D15: comparisons and autolinks are not caption tags."""
+    transcript = _read(_caption_file(format, (1000, 2000, payload)))
+
+    assert transcript.utterances == [Utterance(None, 1, payload, 2.0)]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+@pytest.mark.parametrize(
+    "payload",
+    ["12:30 tomorrow", "Meet at 12:30 tomorrow", "https://example.org/meeting", "at 10:30: done"],
+)
+def test_inline_clock_is_never_a_speaker_and_never_cuts_text(format, payload):
+    """SRC-006, earlier verify failure (inline clock): no speaker and the full text."""
+    transcript = _read(_caption_file(format, (1000, 2000, payload)))
+
+    assert transcript.report.reader == format
+    assert transcript.utterances == [Utterance(None, 1, payload, 2.0)]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_name_prefix_cannot_reach_a_later_payload_line(format):
+    """SRC-006: the Name: prefix is read on the first payload line only."""
+    transcript = _read(_caption_file(format, (1000, 2000, "We agreed\nAnna: next steps")))
+
+    assert transcript.utterances == [Utterance(None, 1, "We agreed Anna: next steps", 2.0)]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_reserved_word_prefix_stays_text(format):
+    """SRC-006: 'Action items:' is not a name, so the cue has no speaker."""
+    transcript = _read(_caption_file(format, (1000, 2000, "Action items: x")))
+
+    assert transcript.utterances == [Utterance(None, 1, "Action items: x", 2.0)]
+
+
+def test_voice_tag_wins_over_a_reserved_word_prefix():
+    """ING-002, SRC-006: <v Priya>Action items: x keeps Priya and the whole text."""
+    transcript = _read(_caption_file("webvtt", (1000, 2000, "<v Priya>Action items: x")))
+
+    assert transcript.utterances == [Utterance("Priya", 1, "Action items: x", 2.0)]
+
+
+def test_voice_name_references_are_decoded():
+    """ING-002 encoding edge: <v Ann &amp; Bo> gives the speaker 'Ann & Bo'."""
+    transcript = _read(_caption_file("webvtt", (1000, 2000, "<v Ann &amp; Bo>hi")))
+
+    assert transcript.utterances == [Utterance("Ann & Bo", 1, "hi", 2.0)]
+
+
+def test_only_complete_bounded_references_are_decoded():
+    """35-D18: a reference needs its semicolon, a known name and an allowed code point."""
+    payload = (
+        "&amp &amp; &nosuch; &#0; &#xD800; &#x110000; &#12345678; &#" + "1" * 50 + "; &#65;"
+    )
+
+    transcript = _read(_caption_file("webvtt", (1000, 2000, payload)))
+
+    assert transcript.utterances[0].text == (
+        "&amp & &nosuch; &#0; &#xD800; &#x110000; &#12345678; &#" + "1" * 50 + "; A"
+    )
+
+
+def test_note_style_and_region_blocks_are_dropped_and_notebook_is_an_identifier():
+    """SRC-008: NOTE, STYLE and REGION blocks are syntax; NOTEBOOK is a cue identifier."""
+    transcript = _read(
+        "WEBVTT\n\n"
+        "NOTE\n00:00:01.000 --> 00:00:02.000\n<v X>hidden note\n\n"
+        "STYLE\n::cue { color: red }\n\n"
+        "REGION\nid:fred width:40%\n\n"
+        "NOTEBOOK\n00:00:03.000 --> 00:00:04.000\n<v Y>shown\n"
+    )
+
+    assert transcript.utterances == [Utterance("Y", 3, "shown", 4.0)]
+    assert transcript.header == ()
+
+
+def test_malformed_timing_line_is_dropped_and_its_payload_kept_as_stray_text():
+    """SRC-007 empty edge, 35-D15: the broken --> line is syntax; its payload words stay."""
+    transcript = _read(
+        "WEBVTT\n\n"
+        "00:01 --> 00:02\n<v A>before any cue\n\n"  # lines 3-4
+        "00:00:03.000 --> 00:00:04.000\n<v B>valid\n\n"  # lines 6-7
+        "x\n00:00:05,000 --> 00:00:06,000\n<v C>after a cue\n"  # lines 9-11
+    )
+
+    assert transcript.utterances == [
+        Utterance(None, None, "before any cue"),
+        Utterance("B", 3, "valid x after a cue", 4.0),
+    ]
+    assert transcript.report.appended_lines == (9, 11)
+
+
+def test_classes_inline_tags_and_timestamp_tags_are_removed():
+    """35-D15: WebVTT tags with classes and annotations, and timestamp tags, are syntax."""
+    payload = (
+        "<v.a.b Name>Hi <i>a</i> <u>b</u> <ruby>c<rt>d</rt></ruby> <lang en>e</lang>"
+        " <c.x.y>f</c> <00:00:01.500>g <b>h</b>"
+    )
+
+    transcript = _read(_caption_file("webvtt", (1000, 2000, payload)))
+
+    assert transcript.utterances == [Utterance("Name", 1, "Hi a b cd e f g h", 2.0)]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+@pytest.mark.parametrize(("next_start", "merged"), [(3999, True), (4000, False)])
+def test_merge_boundary_is_strictly_under_two_seconds(format, next_start, merged):
+    """SRC-007: a 1.999 s gap merges and a 2.000 s gap does not."""
+    transcript = _read(
+        _caption_file(
+            format,
+            (1000, 2000, _said(format, "A", "one")),
+            (next_start, 5000, _said(format, "A", "two")),
+        )
+    )
+
+    if merged:
+        assert transcript.utterances == [Utterance("A", 1, "one two", 5.0)]
+    else:
+        assert transcript.utterances == [
+            Utterance("A", 1, "one", 2.0),
+            Utterance("A", next_start // 1000, "two", 5.0),
+        ]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_different_or_missing_speakers_never_merge(format):
+    """ING-002 adjacency edge: different speakers and two speakerless cues stay separate."""
+    transcript = _read(
+        _caption_file(
+            format,
+            (1000, 2000, _said(format, "A", "one")),
+            (2000, 3000, _said(format, "B", "two")),
+            (3000, 4000, "three"),
+            (4000, 5000, "four"),
+        )
+    )
+
+    assert transcript.utterances == [
+        Utterance("A", 1, "one", 2.0),
+        Utterance("B", 2, "two", 3.0),
+        Utterance(None, 3, "three", 4.0),
+        Utterance(None, 4, "four", 5.0),
+    ]
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_utterances_follow_cue_order_even_when_a_later_cue_starts_earlier(format):
+    """ING-002 ordering edge: cue order is kept; nothing is sorted by time."""
+    transcript = _read(
+        _caption_file(
+            format,
+            (10000, 11000, _said(format, "A", "later")),
+            (2000, 3000, _said(format, "B", "earlier")),
+        )
+    )
+
+    assert transcript.utterances == [
+        Utterance("A", 10, "later", 11.0),
+        Utterance("B", 2, "earlier", 3.0),
+    ]
+
+
+def test_empty_payload_gives_no_utterance_and_empty_voice_name_no_speaker():
+    """ING-002 empty edge: an empty cue after tag removal is dropped; <v > has no speaker."""
+    transcript = _read(
+        "WEBVTT\n\n"
+        "00:00:01.000 --> 00:00:02.000\n<v Zed></v>\n\n"
+        "00:00:03.000 --> 00:00:04.000\n<b> </b>\n\n"
+        "00:00:05.000 --> 00:00:06.000\n<v >x\n\n"
+        "00:00:07.000 --> 00:00:08.000\n<v>nospace\n"
+    )
+
+    assert transcript.utterances == [
+        Utterance(None, 5, "x", 6.0),
+        Utterance(None, 7, "nospace", 8.0),
+    ]
+
+
+def test_srt_is_chosen_by_a_number_line_then_a_timing_line():
+    """SRC-005: the first block is <n> then hh:mm:ss,mmm --> gives srt."""
+    srt = _read("7\n00:00:01,000 --> 00:00:02,000 X1:10\nSam: Hello\n", filename="notes.txt")
+    split = _read("1\n\n00:00:01,000 --> 00:00:02,000\nHello\n", filename="notes.srt")
+    dotted = _read("1\n00:00:01.000 --> 00:00:02.000\nHello\n", filename="notes.srt")
+
+    assert srt.report.reader == "srt"
+    assert srt.utterances == [Utterance("Sam", 1, "Hello", 2.0)]
+    assert split.report.reader != "srt"
+    assert dotted.report.reader != "srt"
+
+
+def test_srt_drops_the_cue_number_and_keeps_other_lines_before_the_timing_line():
+    """SRC-007: a digits-only line before the timing line is the cue number; others are text."""
+    transcript = _read(
+        "1\n00:00:01,000 --> 00:00:02,000\nSam: Hello\n\n"
+        "note to self\n00:00:03,000 --> 00:00:04,000\nJo: Bye\n"
+    )
+
+    assert transcript.report.reader == "srt"
+    assert transcript.utterances == [
+        Utterance("Sam", 1, "Hello note to self", 2.0),
+        Utterance("Jo", 3, "Bye", 4.0),
+    ]
+    assert transcript.report.appended_lines == (5,)
+
+
+@pytest.mark.parametrize(
+    ("raw", "start"),
+    [
+        ("WEBVTT\n\n00:99:99.000 --> 01:00:00.000\nx\n", 6039),
+        ("1\n00:99:99,000 --> 01:00:00,000\nx\n", 6039),
+        ("WEBVTT\n\n100:00:01.250 --> 100:00:02.000\nx\n", 360001),
+    ],
+)
+def test_timestamps_are_not_range_checked(raw, start):
+    """35-D15: timestamps are not range-checked in either format."""
+    assert _read(raw).utterances[0].start_seconds == start
+
+
+def test_utf16_webvtt_is_chosen_and_equal_to_the_utf8_read():
+    """ING-002 encoding edge, SRC-007: UTF-16 with a BOM and CRLF give the same transcript."""
+    text = (FIXTURES / "teams.vtt").read_text(encoding="utf-8")
+    utf8 = ingest.parse_transcript_bytes(text.encode("utf-8"), filename="teams.vtt")
+
+    for raw in (
+        codecs.BOM_UTF16_LE + text.encode("utf-16-le"),
+        codecs.BOM_UTF16_BE + text.encode("utf-16-be"),
+        codecs.BOM_UTF8 + text.replace("\n", "\r\n").encode("utf-8"),
+    ):
+        assert ingest.parse_transcript_bytes(raw, filename="teams.vtt") == utf8
+    assert utf8.report.reader == "webvtt"
+
+
+@pytest.mark.parametrize("format", FORMATS)
+@pytest.mark.parametrize(
+    "payload",
+    ["<" * 100000, "<v " * 50000, "&#" + "1" * 100000, "&" + "a" * 100000],
+    ids=["lt", "voice", "numeric_reference", "named_reference"],
+)
+def test_long_crafted_payloads_parse_fast(format, payload):
+    """T-35-08: 100,000-character payloads parse in under one second."""
+    raw = _caption_file(format, (1000, 2000, payload)).encode("utf-8")
+
+    started = time.perf_counter()
+    transcript = ingest.parse_transcript_bytes(raw, filename="long")
+    elapsed = time.perf_counter() - started
+
+    assert elapsed < 1.0
+    assert transcript.report.reader == format
+    assert transcript.utterances[0].text.replace(" ", "") == payload.replace(" ", "")
+
+
+def test_timing_line_with_thousands_of_hour_digits_is_kept_as_text():
+    """T-35-08: a huge hour count is not a timing line, so int() never sees it."""
+    raw = "WEBVTT\n\n" + "1" * 5000 + ":00:00.000 --> 00:00:01.000\nkept words\n"
+
+    transcript = _read(raw)
+
+    assert transcript.utterances == [Utterance(None, None, "kept words")]
