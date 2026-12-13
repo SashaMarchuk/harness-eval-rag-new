@@ -97,7 +97,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 4](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #76](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/76)).
 **Depends on:** Phase 34
 **Requirements**: SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002
-**Plans:** 7/8 plans executed
+**Plans:** 8/8 plans executed
 **Wave 1**
 - [x] 35-01-PLAN.md — Show missing speakers and times as Unknown and --:--:-- in mnv search, the API and the web page.
 - [x] 35-02-PLAN.md — Read speaker lines and paragraphs from bytes with the header, title, date and parse report.
@@ -114,7 +114,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 - [x] 35-07-PLAN.md — Wire DOCX, prove all six fixtures and turn the old helpers into thin wrappers.
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 35-08-PLAN.md — Capture the PRC-001 screenshots of the search and meeting pages from synthetic data.
+- [x] 35-08-PLAN.md — Capture the PRC-001 screenshots of the search and meeting pages from synthetic data.
 
 **Success Criteria**:
   1. Verify the [SRC-005 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-005-reader-choice).

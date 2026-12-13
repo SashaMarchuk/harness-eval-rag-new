@@ -11,7 +11,7 @@
 - [x] **CFG-009**: Judge contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
 - [ ] **EMB-001**: Embedders — openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
 - [x] **ING-001**: Read plain-text transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
-- [ ] **ING-002**: Read WebVTT transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+- [x] **ING-002**: Read WebVTT transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - [ ] **SRC-001**: Configured sources — openspec/changes/add-providers-and-readers/specs/sources/spec.md
 - [ ] **SRC-002**: Accepted files — openspec/changes/add-providers-and-readers/specs/sources/spec.md
 - [ ] **SRC-003**: Sync and the manifest — openspec/changes/add-providers-and-readers/specs/sources/spec.md

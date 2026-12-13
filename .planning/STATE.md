@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
-status: executing
-stopped_at: Completed 35-07-PLAN.md
-last_updated: "2026-12-13T17:56:23.197Z"
+status: verifying
+stopped_at: Completed 35-08-PLAN.md
+last_updated: "2026-12-13T18:09:30.416Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: 5a2346243ebadf6d7a8e11ac7ce16efe3823036c
+state_head: 6620e9c16a59f0b98846a6f4d77ff0638804c615
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 28
+  completed_plans: 29
   percent: 20
 ---
 
@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 35 (Readers) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-13 — Phase 35 execution started
 
 ## Accumulated Context
@@ -99,6 +99,7 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-07: speaker-lines with no speaker line at all falls back to the paragraphs rule and keeps its reader id (SRC-007, SRC-008)
 - [Phase 35]: 35-07: an explicit format wins over the .docx name; DOCX is read for format=docx or (no format and a .docx name)
 - [Phase 35]: 35-07: 35-D09 old helpers are thin wrappers (parse_txt, parse_vtt with format=webvtt, read_txt/read_vtt = read_transcript, read_txt_dir keeps its file selection); old regex readers removed
+- [Phase 35]: 35-08: PRC-001 screenshots in .planning/phases/35-readers/ui-check/ (35-D22); the meeting-page must-have needs two images (notes untimed, retro speakerless timed)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -187,11 +188,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P05 | 7min | 2 tasks | 9 files |
 | Phase 35 P06 | 9min | 3 tasks | 9 files |
 | Phase 35 P07 | 22min | 3 tasks | 7 files |
+| Phase 35 P08 | 3min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-13T17:56:23.020Z
-Stopped at: Completed 35-07-PLAN.md
+Last session: 2026-12-13T18:09:30.262Z
+Stopped at: Completed 35-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
