@@ -232,5 +232,5 @@ def test_utf8_bom_json_is_still_whisper():
 
 
 def test_readers_follow_the_src005_order():
-    """SRC-005: the reader ids in choice order (docx joins in plan 35-07)."""
-    assert ingest.READERS == ("whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
+    """SRC-005: the reader ids in choice order; docx comes first (35-D02, plan 35-07)."""
+    assert ingest.READERS == ("docx", "whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
