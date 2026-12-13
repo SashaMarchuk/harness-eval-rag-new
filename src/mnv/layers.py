@@ -172,7 +172,13 @@ def build_meeting_layers(
     meeting = MeetingItem(
         meeting_id=meeting_id,
         title=title,
-        date=_meeting_date(meeting_id),
+        # SRC-008: the reader's date (header, then file name, then Drive time) wins. A
+        # transcript built by hand has no date, so the meeting id prefix is the fallback.
+        date=(
+            transcript.date.isoformat()
+            if transcript.date is not None
+            else _meeting_date(meeting_id)
+        ),
         participants=list(dict.fromkeys(item.speaker for item in items)),
         duration_seconds=max(
             (item.start_seconds for item in items if item.start_seconds is not None), default=None
