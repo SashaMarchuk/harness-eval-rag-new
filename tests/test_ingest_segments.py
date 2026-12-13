@@ -234,3 +234,24 @@ def test_utf8_bom_json_is_still_whisper():
 def test_readers_follow_the_src005_order():
     """SRC-005: the reader ids in choice order; docx comes first (35-D02, plan 35-07)."""
     assert ingest.READERS == ("docx", "whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
+
+
+# The caption readers allow at most 9 hour digits, so 999,999,999 hours is the largest time.
+MAX_SECONDS = 999_999_999 * 3600
+
+
+@pytest.mark.parametrize("bad", [1e300, MAX_SECONDS + 1, MAX_SECONDS + 0.5])
+def test_times_above_the_caption_hour_bound_are_bad_times(bad):
+    """WR-05, 35-D06: a time past 999,999,999 hours keeps the text with no time."""
+    transcript = _segments(_segment(bad, bad, "hello there"))
+
+    assert transcript.utterances == [Utterance(None, None, "hello there")]
+
+
+def test_a_time_at_the_caption_hour_bound_is_kept():
+    """WR-05: the largest time a caption reader accepts is also a good Whisper time."""
+    transcript = _segments(_segment(MAX_SECONDS, MAX_SECONDS, "hello there"))
+
+    assert transcript.utterances == [
+        Utterance(None, MAX_SECONDS, "hello there", float(MAX_SECONDS))
+    ]

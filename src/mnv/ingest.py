@@ -544,11 +544,16 @@ def _whisper_segments(text: str) -> list[object] | None:
     return None
 
 
+# The caption readers allow at most 9 hour digits; a JSON time past that bound is bad too, so
+# a huge time never reaches the store or the API.
+_MAX_JSON_SECONDS = 999_999_999 * 3600
+
+
 def _json_ms(value: object) -> int | None:
     """35-D03, 35-D06: seconds as integer milliseconds, or None for a bad time.
 
-    A time must be an int or float (never a bool), finite and not negative. A value whose
-    milliseconds overflow a float is bad too.
+    A time must be an int or float (never a bool), finite, not negative and at most
+    999,999,999 hours. A value whose milliseconds overflow a float is bad too.
     """
     if type(value) not in (int, float):
         return None
@@ -557,7 +562,7 @@ def _json_ms(value: object) -> int | None:
     except OverflowError:
         return None
     milliseconds = seconds * 1000
-    if not math.isfinite(milliseconds) or seconds < 0:
+    if not math.isfinite(milliseconds) or seconds < 0 or seconds > _MAX_JSON_SECONDS:
         return None
     return round(milliseconds)
 

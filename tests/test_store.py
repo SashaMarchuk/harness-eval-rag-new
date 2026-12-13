@@ -615,3 +615,28 @@ def test_file_of_only_unicode_whitespace_is_refused_by_the_reader(tmp_path):
 
     with pytest.raises(store.StoreError, match="cannot read b.txt: no utterances"):
         store.ingest(batch, tmp_path / "store", "hash")
+
+
+def test_whisper_times_past_the_caption_hour_bound_do_not_fail_the_ingest(tmp_path):
+    """WR-05: a huge Whisper time is a bad time, and a time at the bound fits the store."""
+    bound = 999_999_999 * 3600
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    (batch / "a.txt").write_text(
+        '{"segments": [{"text": "hello there", "start": 1e300, "end": 1e300}]}',
+        encoding="utf-8",
+    )
+    (batch / "b.txt").write_text(
+        f'{{"segments": [{{"text": "general kenobi", "start": {bound}, "end": {bound}}}]}}',
+        encoding="utf-8",
+    )
+
+    store.ingest(batch, tmp_path / "store", "hash")
+
+    rows = _stored_rows(tmp_path / "store")
+    with duckdb.connect(str(tmp_path / "store" / store.STORE_FILE), read_only=True) as conn:
+        starts = conn.execute(
+            "SELECT meeting_id, start_seconds FROM utterances ORDER BY meeting_id"
+        ).fetchall()
+    assert len(rows["meetings"]) == 2
+    assert starts == [("a", None), ("b", bound)]

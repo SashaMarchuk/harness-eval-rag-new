@@ -219,11 +219,12 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         source = batch
         shutil.copyfile(INCIDENT_RETRO, batch / "a-valid.vtt")
         if case == "database":
-            # 35-D15 bounds WebVTT hours to 9 digits, so a cue can no longer overflow. Whisper
-            # JSON is read from any file (SRC-005) and takes any start: 1e19 s exceeds BIGINT.
+            # 35-D15 and WR-05 bound every time to 9 hour digits, so no time can overflow.
+            # Whisper JSON is read from any file (SRC-005) and may hold a lone surrogate escape,
+            # which DuckDB cannot store as UTF-8, so the database write fails.
             (batch / "z-invalid.vtt").write_text(
-                '{"segments": [{"start": 10000000000000000000, "end": 10000000000000000001, '
-                '"speaker": "A", "text": "private transcript body"}]}\n',
+                '{"segments": [{"start": 1, "end": 2, '
+                '"speaker": "A", "text": "private transcript body \\ud800"}]}\n',
                 encoding="utf-8",
             )
             detail = "cannot write layer store"
