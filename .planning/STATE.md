@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-03-PLAN.md
-last_updated: "2026-12-13T16:26:12.278Z"
+stopped_at: Completed 35-04-PLAN.md
+last_updated: "2026-12-13T16:46:24.238Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: 139a518ac8651d437a3f275fd804848e55ebbecd
+state_head: d72b34d33a38d9af78ee4c036ceb05482116748e
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 24
+  completed_plans: 25
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -84,6 +84,10 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-D20: python-docx==1.2.0 pinned and locked without a human checkpoint (tasks.md group 4 names it; exact pin, committed uv.lock hashes, offline install)
 - [Phase 35]: 35-D16: docx_lines reads Document.paragraphs only; table cells and tracked changes are not read (candidate new ticket)
 - [Phase 35]: 35-03: docx_lines maps BadZipFile, KeyError, ValueError, XMLSyntaxError and PackageNotFoundError to ValueError('cannot read the file as DOCX')
+- [Phase 35]: 35-D15 (35-04): only known caption tags are stripped (WebVTT c,i,b,u,v,ruby,rt,lang and timestamp tags; SRT i,b,u,font); a broken --> line is dropped and its block's other lines stay as stray text
+- [Phase 35]: 35-D18 (35-04): captions decode only complete, semicolon-terminated references with bounded digit counts; URL query text such as &copy=2 stays as typed
+- [Phase 35]: 35-D06 (35-04): Whisper segment shape errors raise ValueError naming the index; a bad start or end keeps the text with no time
+- [Phase 35]: 35-04: caption hour fields take at most 9 digits; the first stray block before any cue is one unreported speakerless utterance, later stray lines are appended and reported
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -168,11 +172,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P01 | 9min | 3 tasks | 9 files |
 | Phase 35 P02 | 17min | 3 tasks | 8 files |
 | Phase 35 P03 | 7min | 2 tasks | 7 files |
+| Phase 35 P04 | 13 min | 3 tasks | 10 files |
 
 ## Session
 
-Last session: 2026-12-13T16:26:12.165Z
-Stopped at: Completed 35-03-PLAN.md
+Last session: 2026-12-13T16:46:24.113Z
+Stopped at: Completed 35-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
