@@ -37,17 +37,28 @@ created: "2026-12-13"
 
 ## Per-Task Verification Map
 
-Filled by the planner per task (requirement → command), from the research map:
+Filled by the planner per task. Each task's PLAN `<verify>` is authoritative.
 
-| Requirement | Test Type | Automated Command | File Exists | Status |
-|-------------|-----------|-------------------|-------------|--------|
-| SRC-005 | unit | `uv run pytest -q tests/test_ingest_formats.py -k "fixture or detect or forced or shapes"` | ❌ W0 | ⬜ pending |
-| SRC-006 | unit | `uv run pytest -q tests/test_ingest_formats.py -k "label or reserved or clock"` | ❌ W0 | ⬜ pending |
-| SRC-007 | unit | `uv run pytest -q tests/test_ingest_formats.py -k "words or encoding or ukrainian or merge or url"` | ❌ W0 | ⬜ pending |
-| SRC-008 | unit | `uv run pytest -q tests/test_ingest_formats.py -k "header or title or date or cue_id"` | ❌ W0 | ⬜ pending |
-| SRC-009 | unit | `uv run pytest -q tests/test_ingest_report.py` | ❌ W0 | ⬜ pending |
-| ING-001 | unit | `uv run pytest -q tests/test_ingest_txt.py` | ✅ | ⬜ pending |
-| ING-002 | unit + integration | `uv run pytest -q tests/test_ingest_vtt.py tests/test_cli_search.py tests/test_api.py tests/test_web_meeting.py tests/test_cli_semantic.py tests/test_store.py` | ✅ | ⬜ pending |
+| Task | Requirements | Automated Command | File Exists | Status |
+|------|--------------|-------------------|-------------|--------|
+| 35-01 T1 | ING-002 | `uv run --offline --frozen pytest -q tests/test_null_display.py` | ❌ W0 | ⬜ pending |
+| 35-01 T2 | ING-002 | `uv run --offline --frozen pytest -q tests/test_api.py tests/test_api_meeting.py` | ✅ | ⬜ pending |
+| 35-01 T3 | ING-002 | `uv run --offline --frozen pytest -q tests/test_web.py tests/test_web_meeting.py tests/test_search.py tests/test_cli_search.py` | ✅ | ⬜ pending |
+| 35-02 T1-T2 | SRC-005..009, ING-001 | `uv run --offline --frozen pytest -q tests/test_ingest_speaker_lines.py` | ❌ W0 | ⬜ pending |
+| 35-02 T3 | SRC-008, SRC-009 | `uv run --offline --frozen pytest -q tests/test_ingest_header.py tests/test_ingest_report.py tests/test_ingest_speaker_lines.py` | ❌ W0 | ⬜ pending |
+| 35-03 T1 | SRC-005 | `uv lock --check --offline && uv run --offline --frozen pytest -q tests/test_docx_text.py tests/test_console_script.py` | ❌ W0 | ⬜ pending |
+| 35-03 T2 | SRC-005, SRC-007 | `uv run --offline --frozen pytest -q tests/test_docx_text.py tests/test_no_local_paths.py` | ❌ W0 | ⬜ pending |
+| 35-04 T1-T2 | SRC-005..009, ING-002 | `uv run --offline --frozen pytest -q tests/test_ingest_captions.py` | ❌ W0 | ⬜ pending |
+| 35-04 T3 | SRC-005, SRC-007, SRC-009 | `uv run --offline --frozen pytest -q tests/test_ingest_segments.py tests/test_ingest_captions.py tests/test_ingest_speaker_lines.py` | ❌ W0 | ⬜ pending |
+| 35-05 T1 | ING-001, ING-002, SRC-008, SRC-009 | `uv run --offline --frozen pytest -q tests/test_cli_search.py tests/test_index.py tests/test_ingest_read_transcript.py tests/test_cli_index.py` | ✅ | ⬜ pending |
+| 35-05 T2 | ING-002, SRC-006, SRC-009 | `uv run --offline --frozen pytest -q tests/test_api_meeting.py tests/test_web_meeting.py tests/test_web.py tests/test_cli_search.py tests/test_cli_index.py` | ✅ | ⬜ pending |
+| 35-06 T1 | ING-002 | `uv run --offline --frozen pytest -q tests/test_cli_semantic.py` | ✅ | ⬜ pending |
+| 35-06 T2 | ING-002, SRC-007, SRC-009 | `uv run --offline --frozen pytest -q tests/test_store.py tests/test_cli_ingest.py` | ✅ | ⬜ pending |
+| 35-06 T3 | SRC-008, ING-002 | `uv run --offline --frozen pytest -q tests/test_layers.py tests/test_meeting_layer.py tests/test_mcp_fetch_payload.py` | ✅ | ⬜ pending |
+| 35-07 T1 | SRC-005, SRC-007, SRC-008 | `uv run --offline --frozen pytest -q tests/test_ingest_docx.py tests/test_docx_text.py` | ❌ W0 | ⬜ pending |
+| 35-07 T2 | SRC-005..009, ING-001, ING-002 | `uv run --offline --frozen pytest -q tests/test_ingest_formats.py` | ❌ W0 | ⬜ pending |
+| 35-07 T3 | all seven | `uv run --offline --frozen pytest -q tests/test_ingest_txt.py tests/test_ingest_vtt.py tests/test_chunking.py tests/test_meeting_layer.py && uv run --offline --frozen pytest -q && uv run --offline --frozen ruff check .` | ✅ | ⬜ pending |
+| 35-08 T1-T2 | ING-002 (PRC-001) | PNG signature and size check on `.planning/phases/35-readers/ui-check/*.png` (see 35-08 `<verify>`) | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
