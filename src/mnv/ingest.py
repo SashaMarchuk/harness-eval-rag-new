@@ -393,8 +393,22 @@ _DATE_OR_DURATION_WORDS = frozenset(
 _LETTER_RUN_RE = re.compile(r"[^\W\d_]+")
 
 
+# One ISO 8601 date-time token: YYYY-MM-DD, T, hh:mm, optional :ss and fraction, optional Z or
+# offset, not followed by a letter or digit. Its T and Z are separators (35-D11, locked A1).
+# Fixed digit counts and no nested quantifiers keep each attempt short.
+_ISO_DATE_TIME_RE = re.compile(
+    r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"
+    r"(?::[0-9]{2}(?:[.,][0-9]{1,9})?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?(?![0-9A-Za-z])"
+)
+
+
 def _is_date_or_duration(line: str) -> bool:
-    """SRC-008 with ticket comment 78: True when the line may never be the title."""
+    """SRC-008 with ticket comment 78: True when the line may never be the title (35-D11).
+
+    ISO date-time tokens are removed first. The line is then a date or duration when every
+    remaining letter run is in the closed English word set. "and" is not in it (locked A2).
+    """
+    line = _ISO_DATE_TIME_RE.sub(" ", line)
     return all(word.casefold() in _DATE_OR_DURATION_WORDS for word in _LETTER_RUN_RE.findall(line))
 
 
