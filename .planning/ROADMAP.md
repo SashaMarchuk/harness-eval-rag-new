@@ -8,7 +8,7 @@
 - ✅ **v4.0 Layered embeddings** — Phases 21–25 (shipped 2026-12-09) — [archive](milestones/v4.0-ROADMAP.md)
 - ✅ **v5.0 MCP retrieval** — Phases 27–31 (shipped 2026-12-10) — [archive](milestones/v5.0-ROADMAP.md)
 
-- 🚧 **v6.0 Providers and readers** — Phases 32–36 (active)
+- 🚧 **v6.0 Providers and readers** — Phases 32–37 (active)
 
 ## v6.0 Phases
 
@@ -19,6 +19,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 - [ ] Phase 34: Command provider, classify and judge (ticket #75)
 - [ ] Phase 35: Readers (ticket #76)
 - [ ] Phase 36: Sources and the manifest (ticket #77)
+- [ ] Phase 37: Wire readers into sync and add (ticket #93)
 
 ## Phase Details
 
@@ -165,5 +166,28 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 - openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
 - openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - openspec/changes/add-providers-and-readers/specs/providers/spec.md
+- openspec/changes/add-providers-and-readers/specs/sources/spec.md
+</canonical_refs>
+
+### Phase 37: Wire readers into sync and add
+
+**Goal:** `mnv sync` and `mnv add` read each file they register with the reader that SRC-005 chooses, and print the SRC-009 parse summary ([ticket #93](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/93)).
+**Depends on:** Phase 36
+**Requirements**: SRC-005, SRC-009, SRC-004
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 37 to break down)
+
+**Success Criteria**:
+  1. Verify the [SRC-005 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-005-reader-choice) through `mnv sync` (source `format`) and `mnv add --format`.
+  2. Verify the [SRC-009 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-009-parse-report) through `mnv sync` and `mnv add`.
+  3. Verify the [SRC-004 scenarios](../openspec/changes/add-providers-and-readers/specs/sources/spec.md#requirement-src-004-upload-and-meeting-ids) still pass.
+
+<canonical_refs>
+- openspec/changes/add-providers-and-readers/proposal.md
+- openspec/changes/add-providers-and-readers/design.md
+- openspec/changes/add-providers-and-readers/tasks.md
+- openspec/changes/add-providers-and-readers/specs/ingest/spec.md
 - openspec/changes/add-providers-and-readers/specs/sources/spec.md
 </canonical_refs>

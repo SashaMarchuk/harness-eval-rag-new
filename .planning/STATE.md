@@ -129,6 +129,7 @@ Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 - Phase 27 added: MCP server (ticket 58, MCP-001).
+- Phase 37 added: Wire readers into sync and add (ticket #93, SRC-005, SRC-009, SRC-004)
 
 - Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
