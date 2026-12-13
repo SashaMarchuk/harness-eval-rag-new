@@ -220,14 +220,20 @@ def _mark_error(conn: sqlite3.Connection, source: str, key: str) -> None:
 
 
 def _remove_missing(
-    conn: sqlite3.Connection, data_dir: Path, source: str, present: set[str]
+    conn: sqlite3.Connection,
+    data_dir: Path,
+    source: str,
+    present: set[str],
+    *,
+    label_column: str = "source_file_id",
 ) -> list[str]:
     """Mark synced rows whose file is gone `removed` and delete their cache copies.
 
-    Rows added with `mnv add` (origin 'add') are never touched here.
+    Rows added with `mnv add` (origin 'add') are never touched here. The printed
+    label is the `label_column` value: the key for folders, the name for Drive.
     """
     rows = conn.execute(
-        "SELECT source_file_id, meeting_id, cache_path FROM files"
+        "SELECT source_file_id, name, meeting_id, cache_path FROM files"
         " WHERE source = ? AND origin = 'sync' AND status != 'removed'",
         (source,),
     ).fetchall()
@@ -243,7 +249,7 @@ def _remove_missing(
         )
         if row["cache_path"] is not None:
             (data_dir / row["cache_path"]).unlink(missing_ok=True)
-        lines.append(format_line("removed", source, key, row["meeting_id"]))
+        lines.append(format_line("removed", source, row[label_column], row["meeting_id"]))
     return lines
 
 
@@ -298,20 +304,42 @@ def _sync_drive(
 ) -> None:
     """Sync a `gdrive` source; the Drive file id is the source file id (SRC-001, SRC-004)."""
     name = source.name
-    credentials_path = os.environ.get(source.credentials_env or "")
-    service = gdrive.open_drive(credentials_path)
-    listing = gdrive.list_tree(service, source.folder_ids)
+    variable = source.credentials_env
+    credentials_path = os.environ.get(variable) if variable else None
+    if not credentials_path:
+        result.errors.append(f"source {name}: environment variable {variable} is not set")
+        return
+    try:
+        service = gdrive.open_drive(credentials_path)
+        listing = gdrive.list_tree(service, source.folder_ids)
+    except gdrive.DriveError as exc:
+        result.errors.append(f"source {name}: {exc}")
+        return
 
+    # Accepted Drive ids still listed, including files that failed to download.
+    present: set[str] = set()
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
-        if item.mime_type == gdrive.DOC_MIME:
+        if item.name.startswith("."):
+            accept = False
+        elif item.mime_type == gdrive.DOC_MIME:
             # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
-            cache_suffix, strip_suffix = ".txt", False
-        elif accepted(item.name, source.suffixes):
-            cache_suffix, strip_suffix = PurePosixPath(item.name).suffix, True
+            accept, cache_suffix, strip_suffix = True, ".txt", False
+        elif item.mime_type.startswith(gdrive.APPS_PREFIX):
+            # Shortcuts, folders, Sheets and every other Google type.
+            accept = False
         else:
+            accept = accepted(item.name, source.suffixes)
+            cache_suffix, strip_suffix = PurePosixPath(item.name).suffix, True
+        if not accept:
             result.lines.append(format_line("skipped", name, item.label))
             continue
-        content = gdrive.fetch(service, item)
+        present.add(item.id)
+        try:
+            content = gdrive.fetch(service, item)
+        except gdrive.DriveError as exc:
+            result.lines.append(format_line("error", name, item.label, str(exc)))
+            _mark_error(conn, name, item.id)
+            continue
         status, meeting_id = record_entry(
             conn,
             data_dir,
@@ -327,6 +355,13 @@ def _sync_drive(
             strip_suffix=strip_suffix,
         )
         result.lines.append(format_line(status, name, item.label, meeting_id))
+
+    if not listing.complete:
+        # A failed page or an incomplete search must never wipe rows.
+        result.errors.extend(f"source {name}: {problem}" for problem in listing.problems)
+        return
+    # Drive ids are not readable, so a removed row is reported by its stored name.
+    result.lines.extend(_remove_missing(conn, data_dir, name, present, label_column="name"))
 
 
 def sync(config: Config, selected: str | None = None) -> SyncResult:

@@ -48,55 +48,110 @@ class DriveListing:
     problems: list[str] = field(default_factory=list)
 
 
+def _reason(exc: BaseException) -> str:
+    """One line for an output field or a diagnostic."""
+    return " ".join(str(exc).split()) or type(exc).__name__
+
+
+def _call_errors() -> tuple[type[BaseException], ...]:
+    """The errors a Drive request raises; imported late, like every Google module."""
+    from google.auth.exceptions import GoogleAuthError
+    from googleapiclient.errors import HttpError
+
+    return HttpError, GoogleAuthError, OSError
+
+
 def open_drive(credentials_path: str) -> Any:
     """Return a Drive v3 client authorised with the read-only scope only."""
-    from google.oauth2 import service_account
-    from googleapiclient.discovery import build
+    try:
+        from google.auth.exceptions import GoogleAuthError
+        from google.oauth2 import credentials as user_credentials
+        from google.oauth2 import service_account
+        from googleapiclient.discovery import build
+    except ImportError:
+        raise DriveError("needs the gdrive extra (uv sync --extra gdrive)") from None
 
+    # Fixed texts only: a loader or parser message can quote the path or the key.
     try:
         info = json.loads(Path(credentials_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise DriveError("cannot read the credentials file") from None
-    if info.get("type") == "service_account":
-        creds = service_account.Credentials.from_service_account_file(
-            credentials_path, scopes=list(SCOPES)
-        )
-    else:
-        raise DriveError("credentials type must be service_account or authorized_user")
+    kind = info.get("type") if isinstance(info, dict) else None
+    try:
+        if kind == "service_account":
+            creds = service_account.Credentials.from_service_account_file(
+                credentials_path, scopes=list(SCOPES)
+            )
+        elif kind == "authorized_user":
+            creds = user_credentials.Credentials.from_authorized_user_file(
+                credentials_path, scopes=list(SCOPES)
+            )
+        else:
+            raise DriveError("credentials type must be service_account or authorized_user")
+    except (GoogleAuthError, ValueError, OSError):
+        raise DriveError("cannot load the credentials") from None
     return build("drive", "v3", credentials=creds)
 
 
 def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveListing:
-    """List every file under the folders, depth-first, across all drives."""
+    """List every file under the folders, depth-first, across all drives.
+
+    A file reachable twice is listed once (the first label wins). A failed page or
+    `incompleteSearch` marks the listing incomplete, so the caller removes nothing.
+    """
+    errors = _call_errors()
     listing = DriveListing([])
+    visited: set[str] = set()
+    seen: set[str] = set()
 
     def walk(folder_id: str, prefix: str) -> None:
+        if folder_id in visited:
+            return
+        visited.add(folder_id)
+        if not _DRIVE_ID.fullmatch(folder_id):
+            listing.complete = False
+            listing.problems.append(f"folder {prefix or 'root'} has an invalid id")
+            return
         subfolders = []
         token = None
         while True:
-            page = (
-                service.files()
-                .list(
-                    q=f"'{folder_id}' in parents and trashed = false",
-                    fields=LIST_FIELDS,
-                    pageSize=1000,
-                    pageToken=token,
-                    supportsAllDrives=True,
-                    includeItemsFromAllDrives=True,
+            try:
+                page = (
+                    service.files()
+                    .list(
+                        q=f"'{folder_id}' in parents and trashed = false",
+                        fields=LIST_FIELDS,
+                        pageSize=1000,
+                        pageToken=token,
+                        supportsAllDrives=True,
+                        includeItemsFromAllDrives=True,
+                    )
+                    .execute()
                 )
-                .execute()
-            )
+            except errors as exc:
+                listing.complete = False
+                listing.problems.append(f"cannot list folder {folder_id}: {_reason(exc)}")
+                break
+            if page.get("incompleteSearch"):
+                listing.complete = False
+                listing.problems.append(f"incomplete listing of folder {folder_id}")
             for child in page.get("files", []):
-                label = prefix + child["name"]
-                if child.get("mimeType") == FOLDER_MIME:
-                    subfolders.append((child["id"], label + "/"))
+                name = child["name"]
+                mime_type = child.get("mimeType", "")
+                if mime_type == FOLDER_MIME and not name.startswith("."):
+                    subfolders.append((child["id"], prefix + name + "/"))
                     continue
+                if child["id"] in seen:
+                    continue
+                seen.add(child["id"])
+                # A dot folder is reported (and skipped) like a file, never entered.
+                label = prefix + name + ("/" if mime_type == FOLDER_MIME else "")
                 listing.files.append(
                     DriveFile(
                         id=child["id"],
-                        name=child["name"],
+                        name=name,
                         label=label,
-                        mime_type=child.get("mimeType", ""),
+                        mime_type=mime_type,
                         modified_time=child.get("modifiedTime"),
                         created_time=child.get("createdTime"),
                     )
@@ -114,8 +169,12 @@ def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveLis
 
 def fetch(service: Any, item: DriveFile) -> bytes:
     """Export a Google Doc as plain text, or download any other file."""
+    errors = _call_errors()
     files = service.files()
-    if item.mime_type == DOC_MIME:
-        # files.export has no supportsAllDrives parameter.
-        return files.export_media(fileId=item.id, mimeType="text/plain").execute()
-    return files.get_media(fileId=item.id, supportsAllDrives=True).execute()
+    try:
+        if item.mime_type == DOC_MIME:
+            # files.export has no supportsAllDrives parameter.
+            return files.export_media(fileId=item.id, mimeType="text/plain").execute()
+        return files.get_media(fileId=item.id, supportsAllDrives=True).execute()
+    except errors as exc:
+        raise DriveError(_reason(exc)) from None
