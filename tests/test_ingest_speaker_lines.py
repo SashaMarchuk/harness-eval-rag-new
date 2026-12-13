@@ -415,3 +415,17 @@ def test_line_of_only_unicode_whitespace_is_blank():
 
     assert [u.text for u in transcript.utterances] == ["hi", "ok", "bye"]
     assert transcript.report.appended_lines == ()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        codecs.BOM_UTF32_LE + "Anna: hi\n".encode("utf-32-le"),
+        codecs.BOM_UTF32_BE + "Anna: hi\n".encode("utf-32-be"),
+    ],
+    ids=["utf-32-le", "utf-32-be"],
+)
+def test_utf32_with_bom_is_an_error_not_utf16_text(raw):
+    """IN-01, SRC-007: a UTF-32 BOM is not a UTF-16 BOM; such bytes are not strict UTF-8."""
+    with pytest.raises(UnicodeDecodeError):
+        ingest.parse_transcript_bytes(raw, filename="utf32.txt")

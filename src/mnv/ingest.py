@@ -125,7 +125,11 @@ def _decode(raw: bytes) -> str:
     """
     if raw.startswith(codecs.BOM_UTF8):
         return raw.decode("utf-8-sig")
-    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+    # The UTF-32-LE BOM starts with the UTF-16-LE BOM; UTF-32 is not accepted, so such bytes
+    # go to the strict UTF-8 decode below, which raises.
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) and not raw.startswith(
+        codecs.BOM_UTF32_LE
+    ):
         return raw.decode("utf-16")
     return raw.decode("utf-8")
 
