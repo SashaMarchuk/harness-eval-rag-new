@@ -7,7 +7,10 @@ SRC-007: Ukrainian text in a DOCX paragraph comes back unchanged.
 
 import io
 import json
+import lzma
+import struct
 import zipfile
+import zlib
 from pathlib import Path
 
 import docx
@@ -160,6 +163,86 @@ def test_well_formed_xml_with_the_wrong_structure_raises_the_same_clear_error(do
     """WR-04: python-docx's AttributeError on a wrong structure becomes the promised error."""
     with pytest.raises(ValueError, match=f"^{NOT_DOCX}$"):
         docx_lines(_build_docx(document_xml))
+
+
+def _damaged_docx(compression: int, damage) -> bytes:
+    """Build a minimal DOCX with word/document.xml compressed, then damage that entry.
+
+    ``damage(raw, local, central, data)`` changes the bytearray in place. ``local`` and
+    ``central`` are the offsets of the entry's local and central directory headers, ``data``
+    the offset of its compressed bytes.
+    """
+    document_xml = (
+        f'<w:document xmlns:w="{W_NS}"><w:body>'
+        + "<w:p><w:r><w:t>Anna: hello there</w:t></w:r></w:p>" * 20
+        + "</w:body></w:document>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in [
+            ("[Content_Types].xml", CONTENT_TYPES_XML.encode("utf-8")),
+            ("_rels/.rels", RELS_XML.encode("utf-8")),
+            ("word/document.xml", document_xml.encode("utf-8")),
+        ]:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = compression
+            archive.writestr(info, data)
+    raw = bytearray(buffer.getvalue())
+    name = b"word/document.xml"
+    local = zipfile.ZipFile(io.BytesIO(bytes(raw))).getinfo(name.decode()).header_offset
+    # The last copy of the name is in the central directory, which follows all entries.
+    central = raw.rindex(b"PK\x01\x02", 0, raw.rindex(name))
+    name_length, extra_length = struct.unpack("<HH", raw[local + 26 : local + 30])
+    damage(raw, local, central, local + 30 + name_length + extra_length)
+    return bytes(raw)
+
+
+def _flip(*offsets):
+    def damage(raw, local, central, data):
+        for offset in offsets:
+            raw[data + offset] ^= 0xFF
+
+    return damage
+
+
+def _set_method(method):
+    def damage(raw, local, central, data):
+        raw[local + 8 : local + 10] = struct.pack("<H", method)
+        raw[central + 10 : central + 12] = struct.pack("<H", method)
+
+    return damage
+
+
+def _set_encrypted(raw, local, central, data):
+    raw[central + 8] |= 0x01
+
+
+@pytest.mark.parametrize(
+    ("compression", "damage", "raised"),
+    [
+        (zipfile.ZIP_DEFLATED, _flip(0, 1), zlib.error),
+        (zipfile.ZIP_DEFLATED, _set_method(99), NotImplementedError),
+        (zipfile.ZIP_DEFLATED, _set_encrypted, RuntimeError),
+        (zipfile.ZIP_BZIP2, _flip(0), OSError),
+        (zipfile.ZIP_LZMA, _flip(20), lzma.LZMAError),
+    ],
+    ids=[
+        "damaged-deflate-stream",
+        "unknown-compression-method",
+        "encrypted-entry",
+        "damaged-bzip2-stream",
+        "damaged-lzma-stream",
+    ],
+)
+def test_a_damaged_zip_entry_raises_the_same_clear_error(compression, damage, raised):
+    """WR-01 (review iteration 2): zipfile's read errors become the promised ValueError.
+
+    The cause check proves that each case reaches the zipfile error it is meant to cover.
+    """
+    with pytest.raises(ValueError, match=f"^{NOT_DOCX}$") as caught:
+        docx_lines(_damaged_docx(compression, damage))
+
+    assert isinstance(caught.value.__cause__, raised)
 
 
 def test_external_entities_are_not_resolved(tmp_path):

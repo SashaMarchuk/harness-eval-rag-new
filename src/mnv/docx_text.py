@@ -11,7 +11,9 @@ them. Text in table cells and in tracked changes (``w:ins`` / ``w:del``) is not 
 """
 
 import io
+import lzma
 import zipfile
+import zlib
 
 import docx
 from docx.opc.exceptions import PackageNotFoundError
@@ -38,6 +40,14 @@ def docx_lines(raw: bytes) -> list[str]:
         # w:document without a w:body or a root element that is not w:document.
         AttributeError,
         TypeError,
+        # zipfile raises these while it reads a damaged entry: RuntimeError for an encrypted
+        # entry (NotImplementedError, a subclass, for an unknown compression method),
+        # zlib.error, OSError and lzma.LZMAError for a damaged deflate, bzip2 or LZMA stream.
+        # The input is bytes in memory, so an OSError here never comes from a real file.
+        RuntimeError,
+        zlib.error,
+        OSError,
+        lzma.LZMAError,
         etree.XMLSyntaxError,
         PackageNotFoundError,
     ) as error:
