@@ -26,11 +26,11 @@ provides:
 affects: [35-08, 36]
 
 actuals:
-  tokens: 14734   # chars/4 over the realized diff of src and tests (58,937 chars)
+  tokens: 14876   # chars/4 over the realized diff of src and tests (59,505 chars)
   tasks: 3
-  commits: 6
+  commits: 9     # rev-list a7d5bae..c8d44a9: 7 code/test commits and 2 docs commits
 plan_head_before: a7d5bae52ab137ab2605aafd7f3babef49bba18a
-plan_head_after: 653bf4c931c8e9f85b526da2cd46107dcb352e86
+plan_head_after: c8d44a9fa85b6a9d3097b0f744210112cc10abb8
 
 tech-stack:
   added: []
@@ -59,7 +59,7 @@ key-decisions:
 patterns-established:
   - "A rewritten old test keeps its function name and states the requirement that forces the new outcome in its docstring"
 
-requirements-completed: [SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002]  # reader side complete; REQUIREMENTS.md ticks wait for the shared-ID gate (plan 35-08 also declares ING-002). Ticket #76 acceptance check 11 is PENDING on ticket #77.
+requirements-completed: [SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002]  # reader side complete. The shared-ID gate ticked SRC-005 to SRC-009 and ING-001 in REQUIREMENTS.md; ING-002 waits for plan 35-08. The SRC-005 and SRC-009 clauses on the source format field, mnv add --format and the sync/add summary line stay open on ticket #77 (acceptance check 11).
 
 coverage:
   - id: D1
@@ -147,7 +147,8 @@ completed: 2026-12-13
 
 1. **Task 1 (tracer): DOCX through read_transcript.** RED `f207e08`, GREEN `1948523`. Tracer gate: the Task 1 `<verify>` re-ran after GREEN (20 passed). Auto mode is off and human-verify is end-of-phase, so no checkpoint was raised.
 2. **Task 2: six-fixture oracle, order, explicit choice, summary, threads.** RED `d19cf0e` (one failing regression test), FIX `f007301`.
-3. **Task 3: thin wrappers and rewritten old tests.** RED `3ee0e56`, GREEN `653bf4c`.
+3. **Task 3: thin wrappers and rewritten old tests.** RED `3ee0e56`, GREEN `653bf4c`. A follow-up test commit `c8d44a9` restored exact whole-transcript equality in `test_same_shape_as_txt` (see below).
+4. **Docs:** `5a23462` (SUMMARY and deferred items), `12f921b` (STATE, ROADMAP, REQUIREMENTS).
 
 ## TDD Gate Compliance
 
@@ -175,7 +176,7 @@ completed: 2026-12-13
 `tests/test_ingest_vtt.py` (27 test functions before and after):
 - `test_incident_retro_scenario`: the title is the meeting id `2026-11-17-incident-retro`, and the date 2026-11-17 comes from the file name (SRC-008). The cue end times are read (SRC-005).
 - `test_cue_without_voice_tag_is_unknown`: the untagged cue has speaker `None`. The constant check is now `mnv.search.UNKNOWN_SPEAKER == "Unknown"` (ING-002). `Omar: I think so.` gives speaker `Omar` (SRC-006).
-- `test_same_shape_as_txt`: WebVTT and TXT agree on title, speaker, start and text. The report reader and the end times differ (SRC-005, SRC-009).
+- `test_same_shape_as_txt`: WebVTT and TXT agree on title, speaker, start and text. Each side is also compared as a whole Transcript, written by hand: the WebVTT side has end times 5.0 and 63.0 and reader `webvtt`, and the TXT side has no end times and reader `speaker-lines` (SRC-005, SRC-009). Both files read from disk have the meeting-id title `meeting` (SRC-008). The first rewrite in `3ee0e56` compared only those four fields. `c8d44a9` restored the exact comparison, so the row states the new outcome exactly.
 - `test_full_sample_gives_expected_utterances`, `test_multiline_text_and_settings`, `test_empty_cue_skipped_and_nameless_voice`, `test_entities_decoded_after_tag_strip`: the speaker is `None` (ING-002), and end times are added (SRC-005).
 - `test_header_identifier_and_meta_blocks`: files with only STYLE/REGION or only NOTE blocks raise `EmptyTranscriptError` (SRC-009). Speakers are `None` and end times are added.
 - `test_adjacent_cues_stay_separate`: the 0 s gap merges into `one two` (SRC-007). A new case with a gap of exactly 2 s keeps two utterances.
@@ -234,6 +235,11 @@ The DOCX reader reads only body paragraphs, as `Document.paragraphs` returns the
 
 **Total deviations:** 4 (2 bugs fixed, 1 outcome defined, 2 test files not listed). **Impact:** the six oracles pass unedited. Only plan files and the two `READERS` assertions changed.
 
+## Open points
+
+- **A `.vtt` file without a `WEBVTT` first line is not read as WebVTT by `read_vtt`.** ING-002 says the system "SHALL read a `.vtt` transcript". SRC-005 chooses WebVTT by the `WEBVTT` first line, and 35-D09 makes `read_vtt` the same as `read_transcript`. So a headerless `.vtt` file is read as speaker lines or paragraphs, and its timing lines stay as text. `mnv index` and `mnv ingest` already behaved this way after plans 35-05 and 35-06. `parse_vtt` still forces WebVTT, so `test_header_is_optional` holds. `test_bom_is_stripped` pins the outcome for a file. If a person reads ING-002 as "the `.vtt` suffix means WebVTT", the fix is one line in `read_vtt` (`format="webvtt"`). It needs a person's decision, so it is not changed here.
+- **A real DOCX read with a text format fails while decoding.** An explicit format wins over the `.docx` name. So `format="paragraphs"` on real DOCX bytes decodes the zip as UTF-8 and raises `UnicodeDecodeError`, a ValueError. No test pins this case. Phase 36 (`mnv add --format`) should decide whether that error is the wanted outcome.
+
 ## Issues Encountered
 
 - One full-suite run after the Task 2 fix gave 1 failed and 1477 passed. The failure was `tests/test_command_provider.py::test_timeout_stops_launcher_work_before_queued_command[reparented-group]`. It passed in 5 of 5 targeted re-runs and in the next two full runs (1478 passed each). It is a timing-sensitive provider test (real subprocesses with 2 s and 5 s deadlines) that this plan did not touch. It is likely the unidentified failure seen once during plan 35-06. It is logged in `.planning/phases/35-readers/deferred-items.md`, so it is not ignored.
@@ -263,5 +269,5 @@ None. T-35-15 (reader confusion) is mitigated: there is one fixed SRC-005 order,
 
 ## Self-Check: PASSED
 
-- Commits found in HEAD: f207e08, 1948523, d19cf0e, f007301, 3ee0e56, 653bf4c.
+- Commits found in HEAD: f207e08, 1948523, d19cf0e, f007301, 3ee0e56, 653bf4c, c8d44a9 (code and tests), 5a23462, 12f921b (docs).
 - Created files exist: `tests/test_ingest_docx.py`, `tests/test_ingest_formats.py`. `tests/test_no_local_paths.py` passes in the full gate.
