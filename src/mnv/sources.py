@@ -54,8 +54,12 @@ def accepted(name: str, suffixes: Collection[str]) -> bool:
 
 def format_line(status: str, source: str, label: str, detail: str | None = None) -> str:
     fields = (status, source, label) if detail is None else (status, source, label, detail)
-    # A name holding a tab or a newline must not split or forge an output line.
-    return "\t".join(strip_control_chars(value) for value in fields)
+    # A name holding a tab, a newline or a Unicode line separator (U+2028, U+2029)
+    # must not split or forge an output line.
+    return "\t".join(
+        strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
+        for value in fields
+    )
 
 
 def safe_name(name: str) -> str:

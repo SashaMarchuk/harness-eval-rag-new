@@ -331,6 +331,18 @@ def test_sync_control_characters_in_names(tmp_path, monkeypatch, capsys):
     assert row["name"] == "a\tb.txt"
 
 
+def test_sync_unicode_line_separators_in_names(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a b c.txt").write_text("hello\n", encoding="utf-8")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == ["new\tteam\ta b c.txt\ta-b-c"]
+    assert _rows(tmp_path)[0]["name"] == "a b c.txt"
+
+
 def test_sync_lists_removed_lines_last(tmp_path, monkeypatch, capsys):
     source = _team_source(tmp_path, monkeypatch)
     for name in ("a.txt", "c.txt", "d.txt"):
