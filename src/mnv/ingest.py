@@ -306,7 +306,11 @@ def _numbered_lines(text: str) -> list[tuple[int, str]]:
 def _read_speaker_lines(
     lines: list[tuple[int, str]],
 ) -> tuple[list[str], list[Utterance], list[int]]:
-    """SRC-006, SRC-007, SRC-008, ING-001: header lines, utterances, appended line numbers."""
+    """SRC-006, SRC-007, SRC-008, ING-001: header lines, utterances, appended line numbers.
+
+    Lines with no speaker line at all have no "first speaker line", so none of them is header
+    (SRC-008). They are read with the paragraphs rule, so no text is lost (SRC-007).
+    """
     header: list[str] = []
     utterances: list[Utterance] = []
     appended: list[int] = []
@@ -323,6 +327,8 @@ def _read_speaker_lines(
                 previous.speaker, previous.start_seconds, f"{previous.text} {line}"
             )
             appended.append(number)
+    if not utterances:
+        return _read_paragraphs(lines)
     return header, utterances, appended
 
 
@@ -813,9 +819,8 @@ def _is_docx_name(filename: str | None) -> bool:
 def _read_docx(raw: bytes) -> tuple[list[str], list[Utterance], list[int]]:
     """SRC-005, SRC-008, 35-D13: DOCX paragraphs read as numbered text lines.
 
-    The speaker-lines rule runs when there is a speaker line, so the lines before the first
-    one are the header (SRC-008). Without any speaker line the paragraphs rule runs, because
-    the speaker-lines rule would turn every line into header and lose the text (SRC-007).
+    The speaker-lines rule reads them, so the lines before the first speaker line are the
+    header (SRC-008); a DOCX without any speaker line falls back to the paragraphs rule.
     Bytes that are not a DOCX package raise ValueError("cannot read the file as DOCX").
     """
     # Imported here so that importing mnv.ingest does not load python-docx and lxml.
@@ -826,9 +831,7 @@ def _read_docx(raw: bytes) -> tuple[list[str], list[Utterance], list[int]]:
         for number, line in enumerate(docx_lines(raw), start=1)
         if not _blank(line)
     ]
-    if any(_speaker_line(line) is not None for _, line in lines):
-        return _read_speaker_lines(lines)
-    return _read_paragraphs(lines)
+    return _read_speaker_lines(lines)
 
 
 def parse_transcript_bytes(
