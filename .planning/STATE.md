@@ -4,11 +4,11 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
-status: verifying
-stopped_at: Completed 35-08-PLAN.md
-last_updated: "2026-12-13T18:09:30.416Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 35 execution started
+status: Phase 35 verified, ready for pull request
+stopped_at: Completed phase 35 review, verification and UI check
+last_updated: "2026-12-14T00:00:00Z"
+last_activity: 2026-12-14
+last_activity_desc: Prepared ticket 76 for pull request
 state_head: 6620e9c16a59f0b98846a6f4d77ff0638804c615
 progress:
   total_phases: 5
@@ -22,14 +22,14 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 34 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 35 of v6.0.
 
 ## Current Position
 
-Phase: 35 (Readers) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-13 — Phase 35 execution started
+Phase: 35 (Readers) — VERIFIED
+Plan: 35-08 (8 of 8 complete)
+Status: Phase 35 verified, ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #76 for pull request.
 
 ## Accumulated Context
 

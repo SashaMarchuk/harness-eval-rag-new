@@ -4,9 +4,9 @@
   "milestone": "v6.0 — Providers and readers",
   "phases": [],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 4 of 5 · 20% · ready to verify"
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Ticket 76 (Readers) is verified and UI-checked, ready for engine validation and PR creation"
   },
-  "updated_at": "2026-12-13T18:09:29.535Z"
+  "updated_at": "2026-12-14T00:00:00Z"
 }
