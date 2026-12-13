@@ -177,14 +177,20 @@ def test_same_shape_as_txt(tmp_path):
         return [(transcript.title, u.speaker, u.start_seconds, u.text) for u in transcript.utterances]
 
     assert shape(parse_vtt(vtt)) == shape(parse_txt(txt)) == expected
-    assert parse_vtt(vtt).report.reader == "webvtt"
-    assert parse_txt(txt).report.reader == "speaker-lines"
+    vtt_utterances = [Utterance("Priya", 4, "Hi.", 5.0), Utterance("Omar", 62, "Note: colon.", 63.0)]
+    txt_utterances = [Utterance("Priya", 4, "Hi."), Utterance("Omar", 62, "Note: colon.")]
+    vtt_report = ParseReport("webvtt", 2, (), 0, 0, 1.0)
+    txt_report = ParseReport("speaker-lines", 2, (), 0, 0, 1.0)
+    assert parse_vtt(vtt) == Transcript(None, vtt_utterances, (), None, vtt_report)
+    assert parse_txt(txt) == Transcript(None, txt_utterances, (), None, txt_report)
 
     (tmp_path / "meeting.vtt").write_text(vtt, encoding="utf-8")
     (tmp_path / "meeting.txt").write_text(txt, encoding="utf-8")
     from_vtt, from_txt = read_vtt(tmp_path / "meeting.vtt"), read_txt(tmp_path / "meeting.txt")
     assert shape(from_vtt) == shape(from_txt)
-    assert from_vtt.title == from_txt.title == "meeting"
+    # SRC-008: with no header, both titles are the meeting id from the file name.
+    assert from_vtt == Transcript("meeting", vtt_utterances, (), None, vtt_report)
+    assert from_txt == Transcript("meeting", txt_utterances, (), None, txt_report)
 
     transcript = read_vtt(DATA_DIR / "2026-11-17-incident-retro.vtt")
     assert isinstance(transcript, Transcript)
