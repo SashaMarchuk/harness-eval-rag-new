@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
-from mnv.search import Hit, SearchError, format_time, load_index, search
+from mnv.search import Hit, SearchError, display_speaker, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
 
@@ -39,11 +39,14 @@ def parse_k(raw: str | None) -> int:
 
 
 def result_fields(hit: Hit, title: str | None) -> dict:
-    """One search result with the six API-001 fields; a missing title is the meeting id."""
+    """One search result with the six API-001 fields; a missing title is the meeting id.
+
+    A missing speaker is shown as Unknown; a missing start stays null, never 0 (ING-002).
+    """
     return {
         "meeting_id": hit.meeting_id,
         "title": title or hit.meeting_id,
-        "speaker": hit.speaker,
+        "speaker": display_speaker(hit.speaker),
         "start_seconds": hit.start_seconds,
         "time": format_time(hit.start_seconds),
         "snippet": hit.snippet,
@@ -107,11 +110,11 @@ def _index_titles(index: dict) -> dict[str, str | None]:
         if (
             not isinstance(meeting_id, str)
             or meeting_id not in titles
-            or not _valid_time(chunk["start_seconds"])
+            or not (chunk["start_seconds"] is None or _valid_time(chunk["start_seconds"]))
             or not _valid_text(chunk["text"])
             or not isinstance(speakers, list)
             or not speakers
-            or not all(_valid_text(speaker) for speaker in speakers)
+            or not all(speaker is None or _valid_text(speaker) for speaker in speakers)
             or not _nonnegative_int(length)
         ):
             raise SearchError("invalid chunk in index")

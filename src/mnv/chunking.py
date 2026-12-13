@@ -14,10 +14,10 @@ class UtteranceLike(Protocol):
     """The utterance shape the chunker reads; the transcript readers produce it."""
 
     @property
-    def speaker(self) -> str: ...
+    def speaker(self) -> str | None: ...
 
     @property
-    def start_seconds(self) -> int | float: ...
+    def start_seconds(self) -> int | float | None: ...
 
     @property
     def text(self) -> str: ...
@@ -26,8 +26,9 @@ class UtteranceLike(Protocol):
 @dataclass(frozen=True)
 class Chunk:
     meeting_id: str
-    speakers: list[str]
-    start_seconds: int | float
+    # A speaker or the start may be None (ING-002); the start is the first utterance's start.
+    speakers: list[str | None]
+    start_seconds: int | float | None
     text: str
 
 

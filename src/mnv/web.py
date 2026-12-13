@@ -67,9 +67,15 @@ def utterance_anchor(seconds: int) -> str:
     return f"{ANCHOR_PREFIX}{int(seconds)}"
 
 
-def meeting_href(meeting_id: str, seconds: int) -> str:
-    """The root-relative link to a meeting page at the utterance that starts at this second."""
-    return f"/meetings/{quote(meeting_id, safe='')}#{utterance_anchor(seconds)}"
+def meeting_href(meeting_id: str, seconds: int | None) -> str:
+    """The root-relative link to a meeting page at the utterance that starts at this second.
+
+    An untimed hit (seconds None) links to the meeting page without a fragment (ING-002).
+    """
+    page = f"/meetings/{quote(meeting_id, safe='')}"
+    if seconds is None:
+        return page
+    return f"{page}#{utterance_anchor(seconds)}"
 
 
 def render_meeting(meeting: dict) -> str:
