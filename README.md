@@ -18,6 +18,8 @@ In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
 
+Under `sources`, the Provider column names the source type: `folder` or `gdrive`. A source `<name>` uses lower-case letters, digits and single `-` or `_`. A relative `data_dir` or `path` is relative to the working directory. `format` names a reader and is stored as given. `credentials_env` names an environment variable. That variable holds the path of a service-account or authorized-user JSON file. `mnv sync [--source NAME]` writes `<data_dir>/manifest.sqlite` and `<data_dir>/cache/<source>/`. Set lists such as `suffixes` and `folder_ids` in the file.
+
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
@@ -40,6 +42,14 @@ Required fields must be supplied for the applicable provider. Optional fields ar
 | `models.<role>.timeout_s` | Chat | `command` | `600` |
 | `models.<role>.max_concurrency` | Chat | `command` | `1` |
 | `models.<role>.output_field` | Chat | `command` | Optional |
+| `data_dir` | — | Any | `.mnv` |
+| `sources` | — | Any | No sources |
+| `sources.<name>.type` | — | Any | Required |
+| `sources.<name>.format` | — | Any | Optional |
+| `sources.<name>.suffixes` | — | Any | `[.txt, .vtt, .srt, .json, .docx]` |
+| `sources.<name>.path` | — | `folder` | Required |
+| `sources.<name>.folder_ids` | — | `gdrive` | Required |
+| `sources.<name>.credentials_env` | — | `gdrive` | Required |
 
 ## OpenAI-compatible provider examples
 
