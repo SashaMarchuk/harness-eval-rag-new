@@ -3,8 +3,8 @@ phase: 36-sources-and-the-manifest
 fixed_at: 2026-12-13T22:10:36Z
 review_path: .planning/phases/36-sources-and-the-manifest/36-REVIEW.md
 iteration: 3
-findings_in_scope: 12
-fixed: 12
+findings_in_scope: 16
+fixed: 14
 skipped: 0
 declined_info: 2
 status: all_fixed
