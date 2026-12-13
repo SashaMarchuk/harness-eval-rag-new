@@ -12,6 +12,9 @@ from fastapi.testclient import TestClient
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
 from mnv.index import index_folder
+from mnv.chunking import chunk_utterances
+from mnv.index import build_index, save_index
+from mnv.ingest import Utterance
 from mnv.ingest import read_transcript
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -166,6 +169,63 @@ def test_index_with_invalid_field_types_returns_503(tmp_path, meetings):
     )
 
     response = TestClient(create_app(tmp_path)).get("/api/meetings/x")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": INDEX_UNAVAILABLE}
+
+
+MIXED_UTTERANCES = [
+    Utterance("Anna", 5, "first"),
+    Utterance(None, None, "second"),
+    Utterance("Omar", None, "third"),
+]
+
+
+def save_mixed_meeting(index_dir: Path) -> dict:
+    """Save meeting `mixed` with a timed, a speakerless untimed and a named untimed utterance."""
+    index = build_index(
+        [("mixed.txt", chunk_utterances(MIXED_UTTERANCES, "mixed"))],
+        {"mixed.txt": "Mixed"},
+        {"mixed.txt": MIXED_UTTERANCES},
+    )
+    save_index(index, index_dir)
+    return index
+
+
+def test_null_speaker_and_time_are_shown_as_unknown_and_dashes(tmp_path):
+    """ING-002: a null speaker is Unknown, a null start stays null and its time is --:--:--."""
+    save_mixed_meeting(tmp_path / "index")
+
+    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/mixed")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "meeting_id": "mixed",
+        "title": "Mixed",
+        "utterances": [
+            {"speaker": "Anna", "start_seconds": 5, "time": "00:00:05", "text": "first"},
+            {"speaker": "Unknown", "start_seconds": None, "time": "--:--:--", "text": "second"},
+            {"speaker": "Omar", "start_seconds": None, "time": "--:--:--", "text": "third"},
+        ],
+    }
+    assert "00:00:00" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("speaker", 5), ("start_seconds", "5"), ("start_seconds", -1), ("start_seconds", True)],
+    ids=["number-speaker", "string-start", "negative-start", "bool-start"],
+)
+def test_utterance_with_wrong_speaker_or_start_type_returns_503(tmp_path, field, value):
+    """ING-002 allows only null as a missing speaker or start; other wrong values give 503."""
+    utterances = [Utterance("Anna", 5, "first")]
+    index = build_index(
+        [("timed.txt", chunk_utterances(utterances, "timed"))], {}, {"timed.txt": utterances}
+    )
+    index["meetings"][0]["utterances"][0][field] = value
+    save_index(index, tmp_path / "index")
+
+    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/timed")
 
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
