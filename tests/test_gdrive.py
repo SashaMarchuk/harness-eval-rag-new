@@ -416,6 +416,25 @@ def test_drive_incomplete_search_removes_nothing(fake_drive, tmp_path, capsys):
     assert all(cache.is_file() for cache in caches)
 
 
+def test_drive_folder_id_outside_the_id_alphabet_is_never_queried(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    fake_drive.calls.clear()
+
+    # An id from the API goes into the `q` string only when it is [A-Za-z0-9_-]+.
+    fake_drive.tree["root1"] = [
+        {"files": [_file("x' or 'y", "Meetings", FOLDER), _file("v1", "call.vtt")]}
+    ]
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert err == ["mnv: error: source drive: folder Meetings/ has an invalid id"]
+    listed = [kwargs["q"] for method, kwargs in fake_drive.calls if method == "list"]
+    assert listed == ["'root1' in parents and trashed = false"]
+    assert "removed" not in {row["status"] for row in _rows(tmp_path)}
+
+
 def test_drive_without_extra_is_one_error_line(fake_drive, tmp_path, monkeypatch, capsys):
     for name in GOOGLE_MODULES:
         monkeypatch.setitem(sys.modules, name, None)
