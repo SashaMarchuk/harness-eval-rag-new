@@ -43,7 +43,7 @@ Filled by the planner per task. Each task's PLAN `<verify>` is authoritative.
 |------|--------------|-------------------|-------------|--------|
 | 35-01 T1 | ING-002 | `uv run --offline --frozen pytest -q tests/test_null_display.py` | ❌ W0 | ⬜ pending |
 | 35-01 T2 | ING-002 | `uv run --offline --frozen pytest -q tests/test_api.py tests/test_api_meeting.py` | ✅ | ⬜ pending |
-| 35-01 T3 | ING-002 | `uv run --offline --frozen pytest -q tests/test_web.py tests/test_web_meeting.py tests/test_search.py tests/test_cli_search.py` | ✅ | ⬜ pending |
+| 35-01 T3 | ING-002 | `uv run --offline --frozen pytest -q tests/test_null_display.py tests/test_web.py tests/test_web_meeting.py tests/test_search.py tests/test_cli_search.py` | ❌ W0 | ⬜ pending |
 | 35-02 T1-T2 | SRC-005..009, ING-001 | `uv run --offline --frozen pytest -q tests/test_ingest_speaker_lines.py` | ❌ W0 | ⬜ pending |
 | 35-02 T3 | SRC-008, SRC-009 | `uv run --offline --frozen pytest -q tests/test_ingest_header.py tests/test_ingest_report.py tests/test_ingest_speaker_lines.py` | ❌ W0 | ⬜ pending |
 | 35-03 T1 | SRC-005 | `uv lock --check --offline && uv run --offline --frozen pytest -q tests/test_docx_text.py tests/test_console_script.py` | ❌ W0 | ⬜ pending |

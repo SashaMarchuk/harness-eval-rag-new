@@ -573,21 +573,30 @@ for index, block in enumerate(blocks):                  # [(line_number, line), 
 | A13 | The `str.splitlines()` separator list | Pattern 6 | Low; the recommendation (split on CR/LF only) holds either way |
 | A14 | Malformed caption timing lines are dropped as syntax, and their payload is kept | Pattern 3 | If verify counts the broken line's text as words, keep the line as text instead |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+Each question is closed by a plan decision. The plan files hold the binding wording; the RESOLVED lines below only point to them.
 
 1. **ISO date-time and `and` in the title rule (A1, A2).**
    - What we know: comment 78 closes the vocabulary. Earlier verify reports named `2026-11-10T14:00:00Z` and `1 hr and 30` as failures.
    - What's unclear: whether a person counts ISO `T`/`Z` as "separators".
    - Recommendation: literal rule. Add explicit tests that pin the literal outcome. Record the decision in the plan and the SUMMARY. A person can flip A1 with a one-line change.
+   - RESOLVED by 35-D11 (plan 35-02). For A1 the plans depart from this recommendation: the `T` and `Z` inside one ISO 8601 date-time token count as separators, so `2026-11-10T14:00:00Z` is a date line and never the title. A2 follows the literal rule: `1 hr and 30` may be the title. Plan 35-02 Task 3 pins both outcomes in tests, and its SUMMARY records them.
 2. **API `start_seconds` for untimed hits.** Recommendation: JSON `null` plus `"time": "--:--:--"`. Never use `0`, which would be a false citation.
+   - RESOLVED by 35-D01 (plan 35-01): the API returns `start_seconds: null` with `time: --:--:--`. Plan 35-06 applies the same rule to `mnv semantic`.
 3. **"No new store format" vs nullable columns.** The proposal says "No collections, routing or new store format (milestone 7)". Relaxing `NOT NULL` keeps `FORMAT_VERSION = "1"` and the table shapes. Recommendation: in-place relax. Do not bump the version.
+   - RESOLVED by 35-D17 (plan 35-06, Task 2): existing stores drop the five NOT NULL constraints inside the write transaction, and `FORMAT_VERSION` stays `"1"`.
 4. **DOCX tables and tracked changes** (Pitfall 8). Recommendation: out of scope (the spec says paragraphs). List it as a known limitation and as a candidate new ticket.
+   - RESOLVED by 35-D16 (plan 35-03; plan 35-07 keeps it): table cells and tracked changes are not read, and the DOCX module docstring states the limitation.
 5. **Malformed timing lines in captions** (for example `00:01 --> 00:02` in a `.vtt`). Recommendation: keep the block's payload as stray text and drop only the broken `-->` line as syntax (Pattern 3). Either way, no payload word is lost.
+   - RESOLVED by 35-D15 (plan 35-04): a broken `-->` line is dropped as syntax, and its block's payload lines stay as stray text.
 6. **Zero-utterance file inside `mnv index`/`mnv ingest`** (Behaviour change 1).
    - What we know: SRC-009 makes reading it an error. Today the folder build adds an empty meeting.
    - What's unclear: whether one such file should fail the whole command or be skipped with a message. Phase 36's sync rule ("a failing file SHALL NOT stop the others") covers `mnv sync`, not `mnv index`.
    - Recommendation: fail the command with `cannot read <file>: no utterances` (exit 1). That matches today's handling of any unreadable file in `index_folder`. Rewrite the title-only tests to assert this.
+   - RESOLVED by 35-D07: the command fails with `cannot read <file>: no utterances`. Plan 35-05 applies it to `mnv index` (exit 1), and plan 35-06 applies it to `mnv ingest`, where the write transaction rolls back.
 7. **Comment-78 edge cases A1 and A2** are listed here on purpose. `2026-11-10T14:00:00Z` (letters `T`, `Z` left) and `1 hr and 30` (`and` left) are title-eligible under the literal rule, against earlier verify reports (comments 64, 68). See Open Question 1 for the recommendation.
+   - RESOLVED by 35-D11 (plan 35-02), as recorded under Open Question 1: `2026-11-10T14:00:00Z` is a date line (not title-eligible), and `1 hr and 30` stays title-eligible.
 
 ## Environment Availability
 
