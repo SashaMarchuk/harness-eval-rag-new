@@ -17,7 +17,7 @@ from mnv.embeddings import (
     select_embedder,
 )
 from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
-from mnv.ingest import parse_txt, parse_vtt
+from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
 from mnv.layers import build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -79,6 +79,7 @@ def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConne
 
 
 def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -> None:
+    # A missing speaker or time is stored as NULL (ING-002); only display code shows Unknown.
     conn.execute(f"""
         CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
         CREATE TABLE meetings (
@@ -86,7 +87,7 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             title VARCHAR NOT NULL,
             date VARCHAR,
             participants VARCHAR[] NOT NULL,
-            duration_seconds BIGINT NOT NULL,
+            duration_seconds BIGINT,
             summary VARCHAR NOT NULL,
             segment_ids VARCHAR[] NOT NULL,
             source_file VARCHAR NOT NULL,
@@ -97,8 +98,8 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             segment_id VARCHAR PRIMARY KEY,
             meeting_id VARCHAR NOT NULL,
             position INTEGER NOT NULL,
-            start_seconds BIGINT NOT NULL,
-            last_start_seconds BIGINT NOT NULL,
+            start_seconds BIGINT,
+            last_start_seconds BIGINT,
             speakers VARCHAR[] NOT NULL,
             utterance_ids VARCHAR[] NOT NULL,
             text VARCHAR NOT NULL,
@@ -109,8 +110,8 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             meeting_id VARCHAR NOT NULL,
             segment_id VARCHAR NOT NULL,
             position INTEGER NOT NULL,
-            speaker VARCHAR NOT NULL,
-            start_seconds BIGINT NOT NULL,
+            speaker VARCHAR,
+            start_seconds BIGINT,
             text VARCHAR NOT NULL,
             embedding FLOAT[{dimension}] NOT NULL
         );
@@ -132,9 +133,10 @@ def _insert_transcript(
     digest: str,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> str:
-    parse = parse_txt if source.suffix == ".txt" else parse_vtt
     try:
-        transcript = parse(raw.decode("utf-8-sig"))
+        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
+    except EmptyTranscriptError as exc:
+        raise StoreError(f"cannot read {source.name}: no utterances") from exc
     except UnicodeError as exc:
         raise StoreError(f"cannot read {source.name}: invalid UTF-8") from exc
     except ValueError as exc:

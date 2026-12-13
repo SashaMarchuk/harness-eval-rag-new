@@ -20,8 +20,8 @@ class UtteranceItem:
     meeting_id: str
     segment_id: str
     position: int
-    speaker: str
-    start_seconds: int
+    speaker: str | None
+    start_seconds: int | None
     text: str
     embedding: np.ndarray
 
@@ -31,9 +31,9 @@ class SegmentItem:
     segment_id: str
     meeting_id: str
     position: int
-    start_seconds: int
-    last_start_seconds: int
-    speakers: list[str]
+    start_seconds: int | None
+    last_start_seconds: int | None
+    speakers: list[str | None]
     utterance_ids: list[str]
     text: str
     embedding: np.ndarray
@@ -44,8 +44,8 @@ class MeetingItem:
     meeting_id: str
     title: str
     date: str | None
-    participants: list[str]
-    duration_seconds: int
+    participants: list[str | None]
+    duration_seconds: int | None
     summary: str
     segment_ids: list[str]
     embedding: np.ndarray
@@ -89,9 +89,15 @@ def build_layers(
     meeting_id: str, transcript: Transcript,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
 ) -> tuple[list[UtteranceItem], list[SegmentItem]]:
-    """Return chronological records, keeping utterance positions in source order."""
-    kept = (u for u in transcript.utterances if u.text.strip())
-    rows = sorted(enumerate(kept, 1), key=lambda row: row[1].start_seconds)
+    """Return chronological records, keeping utterance positions in source order.
+
+    Records are sorted by start only when every kept utterance has a time. With any untimed
+    utterance the source order is kept, because no time can place it (ING-002).
+    """
+    kept = [u for u in transcript.utterances if u.text.strip()]
+    rows = list(enumerate(kept, 1))
+    if all(u.start_seconds is not None for u in kept):
+        rows.sort(key=lambda row: row[1].start_seconds)
     if not rows:
         raise ValueError(f"Transcript {meeting_id!r} has no nonblank utterances")
 
@@ -168,7 +174,9 @@ def build_meeting_layers(
         title=title,
         date=_meeting_date(meeting_id),
         participants=list(dict.fromkeys(item.speaker for item in items)),
-        duration_seconds=items[-1].start_seconds,
+        duration_seconds=max(
+            (item.start_seconds for item in items if item.start_seconds is not None), default=None
+        ),
         summary=summary,
         segment_ids=[segment.segment_id for segment in segments],
         embedding=embedder.embed([f"{title}. {summary}"])[0],
