@@ -1,8 +1,8 @@
 ---
 phase: 35-readers
-verified: 2026-12-14T04:20:00Z
+verified: 2026-12-13T20:05:00Z
 status: human_needed
-score: 17/17 must-haves verified
+score: 10/10 must-haves verified
 covered_files:
   - ".planning/phases/35-readers/35-01-PLAN.md"
   - ".planning/phases/35-readers/35-01-SUMMARY.md"
@@ -61,18 +61,21 @@ human_verification:
   - test: "Review the 11 judgment-tier prohibitions in the 35-0x-PLAN.md frontmatter (listed under 'Prohibitions' in this report) and confirm or reject each."
     expected: "Each prohibition holds. The verifier's non-authoritative LLM-judge verdict is 'upheld' for all 11, with the evidence given per item."
     why_human: "unverified-prohibition — human review recommended. All 11 are `verification: judgment`. An unattended verify may not turn a judgment-tier prohibition green by itself (ADR-550 D4)."
+  - test: "Decide whether SRT cue text should keep a complete `&amp;` as typed. Today an SRT cue `Sam: Open https://x.test/a?b=1&amp;c=2` gives the text `Open https://x.test/a?b=1&c=2` (WebVTT gives the same)."
+    expected: "The owner confirms decision 35-D18 (captions decode complete references in both WebVTT and SRT), or asks for a new ticket so that SRT keeps `&amp;` as typed."
+    why_human: "The ticket says only 'literal URL query text is kept'. Its failing case was the semicolon-less `&parameters=all`, which is now kept. WebVTT defines `&amp;` as an escape; SRT defines no escapes. The SRT behaviour is a product choice, not a code fact."
 ---
 
 # Phase 35: Readers Verification Report
 
 **Phase Goal:** Deliver OpenSpec task group 4 (ticket #76, the transcript readers): SRC-005 to SRC-009, ING-001 and ING-002.
-**Verified:** 2026-12-14T04:20:00Z
-**Status:** human_needed (complete with 11 flagged judgment-tier prohibitions; no gaps)
+**Verified:** 2026-12-13T20:05:00Z
+**Status:** human_needed (complete with 11 flagged judgment-tier prohibitions and 1 owner decision on SRT `&amp;`; no gaps)
 **Re-verification:** No. No `35-VERIFICATION.md` exists at HEAD. Earlier verify commits on other branches were read as background only; their must-haves were not imported.
 
 All 10 ticket acceptance criteria are met. All 7 roadmap success criteria (SRC-005 to SRC-009, ING-001, ING-002) are met. The full suite gives `1526 passed, 4 deselected` (exit 0); `ruff check .` is clean. Behaviour was probed through the public interface (`mnv.ingest.parse_transcript_bytes`, `read_transcript`, `format_parse_report`, `mnv index`, `mnv search`, and the FastAPI app through `TestClient`) with synthetic inputs in a scratch folder that is not committed. No `-m model` test ran and no weights were downloaded.
 
-The status is `human_needed` only because the plans carry 11 `verification: judgment` prohibitions. An unattended verify must flag those for a person.
+The status is `human_needed` only because the plans carry 11 `verification: judgment` prohibitions, which an unattended verify must flag for a person, and because the SRT `&amp;` behaviour needs an owner decision.
 
 ## Goal Achievement
 
@@ -91,9 +94,9 @@ The status is `human_needed` only because the plans carry 11 `verification: judg
 | 9 | The existing TXT and WebVTT examples keep working (ING-001, ING-002). A missing speaker or time shows as `Unknown` and `--:--:--`. | ✓ VERIFIED | `data/2026-11-03-weekly-sync.txt`: title `Weekly sync — 2026-11-03`, first `Anna` at 5, 13 utterances. `data/2026-11-17-incident-retro.vtt`: first `Priya` at 4, header `()`, title = meeting id. Display mapping: `src/mnv/search.py:21-22,100-111`, used by `api.py:49-51,166-168`, `semantic.py:123-125`, `cli.py:294`. End to end in a scratch folder: `mnv index data` over a `.vtt` with the cue `Just text` and a paragraphs `.txt`, then `mnv search "just text"` gave `1. a, Unknown, 00:00:01`, and `mnv search zebra` gave `1. b, Unknown, --:--:--`. `TestClient`: `/api/search`, `/api/meetings/b`, `/meetings/b` and `/?q=zebra` show `Unknown` and `--:--:--`, with no `#t-0` link. Named tests passed: `test_reader_nulls_flow_from_ingest_to_semantic`, `test_real_reader_nulls_show_unknown_and_dashes_on_the_pages`, `test_real_reader_nulls_show_unknown_and_dashes`. PRC-001 screenshots: `.planning/phases/35-readers/ui-check/*.png` (search page viewed: `Unknown`, `--:--:--`). |
 | 10 | Fixture tests under `tests/fixtures/formats/` check, per fixture, the reader, the utterance count, the first speaker, the first start and the words in order after removing only format syntax, speaker labels and time marks. | ✓ VERIFIED | `tests/test_ingest_formats.py:51-78` (`test_fixture_matches_its_oracle_without_a_format`) asserts the reader, the count, the first speaker, the first start and `_words(...) == oracle["words"]` for all 6 fixtures, and `test_every_reader_keeps_exactly_one_fixture` pins one fixture per reader. An independent check rebuilt the word lists from `numbered.srt`, `teams.vtt` and `whisper.json` without the reader (simple tag, number, timing and label stripping). All three matched the reader output. The DOCX words match the paragraphs in `word/document.xml` after the header and labels. |
 
-The roadmap success criteria (SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002 scenarios) map onto truths 1-10 above. Each scenario was exercised (see Requirements Coverage), so the score counts 10 ticket truths + 7 roadmap criteria = 17/17.
+The roadmap success criteria (SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002 scenarios) map onto truths 1-10 above. Each scenario was exercised (see Requirements Coverage), so they are not counted a second time.
 
-**Score:** 17/17 truths verified (0 present, behavior-unverified)
+**Score:** 10/10 truths verified (0 present, behavior-unverified). The 7 roadmap criteria restate the same requirements and are all covered by these 10 rows.
 
 ### Deferred Items
 
@@ -169,6 +172,10 @@ No orphaned requirements: REQUIREMENTS.md maps exactly these 7 IDs to phase 35, 
 
 No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` markers in the phase's changed `src/` and `tests/` files. No skip or xfail markers were added. One old test definition (`test_title_only_meeting_shows_no_lines`) was rewritten in place, not deleted.
 
+### Plan truths and behaviour-dependent checks
+
+The `must_haves.truths` blocks of all 8 plans were read. Each one maps to a row above or to a named test in the full suite, which passed. The behaviour-dependent truths of plan 35-06 (an old store is relaxed inside the write transaction, and a failed ingest rolls back with no partial rows) were run as named tests: `tests/test_store.py::test_pre_phase_store_accepts_null_rows_without_a_format_change`, `tests/test_store.py::test_failed_ingest_leaves_a_pre_phase_store_unchanged` and `tests/test_cli_ingest.py::test_bad_input_leaves_no_partial_import` (18 passed). The merge, cue-id and title rules were exercised directly by the probes. No truth is left present-but-behaviour-unverified.
+
 ### Prohibitions (judgment tier; non-authoritative LLM-judge verdicts)
 
 Each item is flagged **unverified-prohibition — human review recommended**.
@@ -180,9 +187,9 @@ Each item is flagged **unverified-prohibition — human review recommended**.
 | 35-02 | `ingest.py` stays offline and pure | upheld | Imports at `ingest.py:8-18` are standard library only; no network, subprocess or file write |
 | 35-03 | DOCX fixture has no real content or docProps | upheld | `unzip -l`: only `[Content_Types].xml`, `_rels/.rels`, `word/document.xml` |
 | 35-04 | No invented cue speaker | upheld | Cues without a voice tag or valid prefix gave `None` in the probes |
-| 35-04 | Only known tags and complete references processed | upheld | `&parameters=all`, `&copy=2`, `<i love you>`-style text kept; see the `&amp;` observation |
-| 35-05 | No `Unknown` or fake time in the saved index | upheld (spot) | Index JSON keeps null; API returned `start_seconds: null` |
-| 35-06 | No `Unknown` or 0 stored in DuckDB | upheld (by test) | Full suite green, including the `tests/test_store.py` NULL-row tests |
+| 35-04 | Only known tags and complete references processed | upheld | `&parameters=all`, `&copy=2`, `I said <i love you>` kept in SRT (probe); see the `&amp;` observation |
+| 35-05 | No `Unknown` or fake time in the saved index | upheld (spot) | Scratch `index.json` holds `"speaker":null`, `"speakers":[null]`, `"start_seconds":null` and no `"Unknown"`; API returned `start_seconds: null` |
+| 35-06 | No `Unknown` or 0 stored in DuckDB | upheld (by test) | Named tests passed: `test_pre_phase_store_accepts_null_rows_without_a_format_change`, `test_failed_ingest_leaves_a_pre_phase_store_unchanged`, `test_bad_input_leaves_no_partial_import` (18 cases) |
 | 35-07 | No source `format`, `mnv add --format` or sync/add lines added | upheld | `mnv --help` lists no `sync`/`add`; no `--format` in `cli.py` |
 | 35-07 | No old test weakened | upheld (spot) | Removed asserts in `test_ingest_txt.py`/`test_ingest_vtt.py` were rewritten for `end_seconds` and `None` speakers |
 | 35-08 | Screenshots synthetic, no real profile or local path | upheld | The search-page PNG shows synthetic `retro`/`notes` meetings only |
@@ -205,11 +212,17 @@ Each item is flagged **unverified-prohibition — human review recommended**.
 **Expected:** Each one holds; the LLM-judge verdict is "upheld" for all 11.
 **Why human:** These are `verification: judgment` items. An unattended verify records a non-authoritative verdict and must flag them, never pass them silently.
 
+### 2. SRT `&amp;` decoding
+
+**Test:** Read an SRT cue `Sam: Open https://x.test/a?b=1&amp;c=2`. Today the text is `Open https://x.test/a?b=1&c=2`.
+**Expected:** The owner confirms decision 35-D18 for SRT, or opens a new ticket so that SRT keeps `&amp;` as typed.
+**Why human:** The ticket says only "literal URL query text is kept". Its failing case (`&parameters=all`) is fixed. SRT has no escape syntax, so this is a product choice.
+
 ### Gaps Summary
 
-No gaps. The 10 ticket criteria and the 7 roadmap criteria are met with code, tests and direct probes. The three command-level items belong to ticket #77 (phase 36). The status is `human_needed` only because of the 11 flagged judgment-tier prohibitions.
+No gaps. The 10 ticket criteria and the 7 roadmap criteria are met with code, tests and direct probes. The three command-level items belong to ticket #77 (phase 36). The status is `human_needed` only because of the 11 flagged judgment-tier prohibitions and the SRT `&amp;` owner decision.
 
 ---
 
-_Verified: 2026-12-14T04:20:00Z_
+_Verified: 2026-12-13T20:05:00Z_
 _Verifier: Claude (gsd-verifier)_
