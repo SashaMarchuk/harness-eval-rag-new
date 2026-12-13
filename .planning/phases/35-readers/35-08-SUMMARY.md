@@ -136,6 +136,8 @@ After each run, `lsof` found no listener on the port and `ps -p <pid>` found no 
 
 - Each run printed one `curl: (7) Failed to connect` line. It came from the first try of the start-up wait loop, before the server was listening. The next try passed.
 - GitHub renders a relative image path in a PR description against the PR page URL, so these images may appear as broken pictures there. The PR media check still passes. If the ship step wants the images to render, it can link them as `https://github.com/<owner>/<repo>/blob/<branch>/<path>?raw=true`.
+- The project root guard (`pin.sh`) printed `FATAL` once, in Task 1. I had run it from the session scratchpad folder, which is not a git checkout. The command chain stopped at the guard, so nothing was written in that call. Every later guard run was from the worktree and passed.
+- `state.update-progress` skipped its update because STATE.md has no `Progress:` line in its body. The frontmatter progress was updated by `state.advance-plan`.
 
 ## Closing checks
 
