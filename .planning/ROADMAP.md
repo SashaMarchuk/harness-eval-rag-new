@@ -97,9 +97,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 4](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #76](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/76)).
 **Depends on:** Phase 34
 **Requirements**: SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002
-**Plans:** 8 plans
+**Plans:** 1/8 plans executed
 **Wave 1**
-- [ ] 35-01-PLAN.md — Show missing speakers and times as Unknown and --:--:-- in mnv search, the API and the web page.
+- [x] 35-01-PLAN.md — Show missing speakers and times as Unknown and --:--:-- in mnv search, the API and the web page.
 - [ ] 35-02-PLAN.md — Read speaker lines and paragraphs from bytes with the header, title, date and parse report.
 - [ ] 35-03-PLAN.md — Pin python-docx, read DOCX paragraphs as lines and add the deterministic DOCX fixture.
 
