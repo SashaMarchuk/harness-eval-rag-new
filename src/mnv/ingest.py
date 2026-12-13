@@ -174,8 +174,8 @@ def read_transcript(
 # ---------------------------------------------------------------------------------------------
 # Byte-level reader entry point (SRC-005 to SRC-009, ING-001).
 
-# SRC-005 reader ids, in the SRC-005 choice order, limited to the readers implemented so far.
-READERS = ("whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
+# SRC-005 reader ids, in the SRC-005 choice order (35-D02).
+READERS = ("docx", "whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
 
 
 class EmptyTranscriptError(ValueError):
@@ -805,6 +805,32 @@ def _read_lines(
     return _read_paragraphs(lines)
 
 
+def _is_docx_name(filename: str | None) -> bool:
+    """SRC-005, 35-D13: a .docx suffix, compared without case."""
+    return filename is not None and Path(filename).name.lower().endswith(".docx")
+
+
+def _read_docx(raw: bytes) -> tuple[list[str], list[Utterance], list[int]]:
+    """SRC-005, SRC-008, 35-D13: DOCX paragraphs read as numbered text lines.
+
+    The speaker-lines rule runs when there is a speaker line, so the lines before the first
+    one are the header (SRC-008). Without any speaker line the paragraphs rule runs, because
+    the speaker-lines rule would turn every line into header and lose the text (SRC-007).
+    Bytes that are not a DOCX package raise ValueError("cannot read the file as DOCX").
+    """
+    # Imported here so that importing mnv.ingest does not load python-docx and lxml.
+    from mnv.docx_text import docx_lines
+
+    lines = [
+        (number, line.strip(" \t"))
+        for number, line in enumerate(docx_lines(raw), start=1)
+        if not _blank(line)
+    ]
+    if any(_speaker_line(line) is not None for _, line in lines):
+        return _read_speaker_lines(lines)
+    return _read_paragraphs(lines)
+
+
 def parse_transcript_bytes(
     raw: bytes,
     *,
@@ -820,18 +846,23 @@ def parse_transcript_bytes(
     """
     if format is not None and format not in READERS:
         raise ValueError(f"unknown reader {format!r}: expected one of {', '.join(READERS)}")
-    text = _decode(raw)
-    segments = _whisper_segments(text) if format in (None, "whisper") else None
-    if format == "whisper" and segments is None:
-        raise ValueError("cannot read the file as Whisper JSON")
-    if segments is not None:
-        # JSON has no header and no stray lines (SRC-008, SRC-009).
-        reader = "whisper"
-        header, utterances, appended = [], _read_segments(segments), []
+    if format == "docx" or (format is None and _is_docx_name(filename)):
+        # 35-D13: chosen by the name before any decoding; DOCX bytes are never read as text.
+        reader = "docx"
+        header, utterances, appended = _read_docx(raw)
     else:
-        lines = _numbered_lines(text)
-        reader = format if format is not None else _choose_reader(lines)
-        header, utterances, appended = _read_lines(reader, lines)
+        text = _decode(raw)
+        segments = _whisper_segments(text) if format in (None, "whisper") else None
+        if format == "whisper" and segments is None:
+            raise ValueError("cannot read the file as Whisper JSON")
+        if segments is not None:
+            # JSON has no header and no stray lines (SRC-008, SRC-009).
+            reader = "whisper"
+            header, utterances, appended = [], _read_segments(segments), []
+        else:
+            lines = _numbered_lines(text)
+            reader = format if format is not None else _choose_reader(lines)
+            header, utterances, appended = _read_lines(reader, lines)
     if not utterances:
         raise EmptyTranscriptError()
     if meeting_id is None and filename is not None:
