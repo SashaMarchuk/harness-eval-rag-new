@@ -97,7 +97,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** Deliver [OpenSpec task group 4](../openspec/changes/add-providers-and-readers/tasks.md) ([ticket #76](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/76)).
 **Depends on:** Phase 34
 **Requirements**: SRC-005, SRC-006, SRC-007, SRC-008, SRC-009, ING-001, ING-002
-**Plans:** 4/8 plans executed
+**Plans:** 5/8 plans executed
 **Wave 1**
 - [x] 35-01-PLAN.md — Show missing speakers and times as Unknown and --:--:-- in mnv search, the API and the web page.
 - [x] 35-02-PLAN.md — Read speaker lines and paragraphs from bytes with the header, title, date and parse report.
@@ -107,7 +107,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 - [x] 35-04-PLAN.md — Read WebVTT, SRT and Whisper JSON with cue merge, cue-id and URL-text fixes.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 35-05-PLAN.md — Move read_transcript and mnv index onto the new readers.
+- [x] 35-05-PLAN.md — Move read_transcript and mnv index onto the new readers.
 - [ ] 35-06-PLAN.md — Move the DuckDB store, layers and mnv semantic onto the new readers with nullable columns.
 
 **Wave 4** *(blocked on Wave 3 completion)*

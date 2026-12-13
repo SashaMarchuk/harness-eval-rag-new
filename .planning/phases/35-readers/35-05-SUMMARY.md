@@ -169,3 +169,8 @@ None.
 - Plan 35-06 moves the DuckDB store onto the same readers.
 - Plan 35-07 turns the old helpers into thin wrappers and adds DOCX.
 - The PR needs a screenshot of the changed page (PRC-001), as plan 35-01 already noted.
+
+## Self-Check: PASSED
+
+- Commits found in HEAD: aa2028e, dce41e3, 048651e, 08c18be.
+- `.planning/phases/35-readers/35-05-SUMMARY.md` exists; `tests/test_no_local_paths.py` passes.

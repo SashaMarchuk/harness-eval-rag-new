@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 35
 current_phase_name: Readers
 status: executing
-stopped_at: Completed 35-04-PLAN.md
-last_updated: "2026-12-13T16:46:24.238Z"
+stopped_at: Completed 35-05-PLAN.md
+last_updated: "2026-12-13T17:05:53.234Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 35 execution started
-state_head: d72b34d33a38d9af78ee4c036ceb05482116748e
+state_head: 08c18be5028e14a0f2aa26b5b56d6f245007979b
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 29
-  completed_plans: 25
+  completed_plans: 26
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 35 (Readers) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-13 — Phase 35 execution started
 
@@ -88,6 +88,10 @@ Last activity: 2026-12-13 — Phase 35 execution started
 - [Phase 35]: 35-D18 (35-04): captions decode only complete, semicolon-terminated references with bounded digit counts; URL query text such as &copy=2 stays as typed
 - [Phase 35]: 35-D06 (35-04): Whisper segment shape errors raise ValueError naming the index; a bad start or end keeps the text with no time
 - [Phase 35]: 35-04: caption hour fields take at most 9 digits; the first stray block before any cue is one unreported speakerless utterance, later stray lines are appended and reported
+- [Phase 35]: 35-05: read_transcript(path, *, format, meeting_id, drive_created_time) is the path wrapper of parse_transcript_bytes (SRC-005)
+- [Phase 35]: 35-05: index_folder passes meeting_id=path.stem; a zero-utterance file stops mnv index with 'cannot read <file>: no utterances' and exit 1 (SRC-009, 35-D07)
+- [Phase 35]: 35-05: the BM25 index stores the meeting id as title where it stored null; FORMAT_VERSION stays 2
+- [Phase 35]: 35-05: requirement IDs left unticked in REQUIREMENTS.md; plans 35-06 to 35-08 share them
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -173,11 +177,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 35 P02 | 17min | 3 tasks | 8 files |
 | Phase 35 P03 | 7min | 2 tasks | 7 files |
 | Phase 35 P04 | 13 min | 3 tasks | 10 files |
+| Phase 35 P05 | 7min | 2 tasks | 9 files |
 
 ## Session
 
-Last session: 2026-12-13T16:46:24.113Z
-Stopped at: Completed 35-04-PLAN.md
+Last session: 2026-12-13T17:05:53.104Z
+Stopped at: Completed 35-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
