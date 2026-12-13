@@ -90,7 +90,7 @@ Tracer feedback gate (interactive, end-of-phase mode, automated verify): the Tas
 ## TDD Gate Compliance
 
 - **RED (Task 1):** `uv run --offline --frozen pytest -q --junitxml=... tests/test_cli_search.py::test_cue_without_a_speaker_is_indexed_as_null_and_searched_as_unknown` exited 1. `gsd_run check tdd-red-evidence` returned `RED_EVIDENCE_OK` (format junit, 1 test, 1 fail). Semantic assessment: the target ran and failed on the planned assertion `'Unknown' not in saved`, because the old reader stored the string `Unknown` in the index. The other nine failing tests in the RED commit failed on their planned assertions too (titles `None` instead of the meeting id, `DID NOT RAISE IndexBuildError`, old suffix reader output, missing `meeting_id` keyword).
-- **GREEN (Task 1):** `dce41e3`; the four Task 1 test files pass (80 passed).
+- **GREEN (Task 1):** `dce41e3`; the four Task 1 test files pass (80 passed). The commit also corrects one wrong RED expectation (`format="webvtt"` does not raise) and moves the control-character fixture; see Deviations 2 and 4.
 - **Task 2 (test-only):** its RED is the five tests the full suite failed after GREEN (`test_meeting_without_utterances_returns_empty_list`, `test_transcript_text_is_escaped`, `test_transcript_markup_is_shown_as_text`, `test_title_only_meeting_shows_no_lines`, `test_single_utterance_and_title_only_meetings`). The new display tests passed at once: plan 35-01 built the display, and Task 1 built the data path. No source change was needed.
 - **REFACTOR:** not needed.
 
@@ -144,9 +144,16 @@ No test function was dropped. Every `def test_` name of the plan base (`4033455`
 - **Fix:** rewritten in Task 2 like the `test_web.py` fixture, with every assertion kept.
 - **Commit:** `048651e`
 
+**4. [Rule 1 - Wrong test expectation] One RED assertion corrected in the GREEN commit**
+- **Found during:** Task 1 GREEN
+- **Issue:** in RED (`aa2028e`), `test_read_transcript_passes_meeting_id_and_format` expected `read_transcript(lines, format="webvtt")` on a speaker-lines file to raise `ValueError`. It does not raise: an explicit caption reader keeps non-cue text as one speakerless, untimed utterance (SRC-007, no lost text).
+- **Fix:** the assertion now proves that an explicit format wins in a way the reader really behaves. With `format="paragraphs"`, the report reader is `paragraphs` and the utterance is `Utterance(None, None, "[00:00:04] Priya: Hi.")`. Auto-detection still gives `speaker-lines`.
+- **Files modified:** `tests/test_ingest_read_transcript.py`
+- **Commit:** `dce41e3`
+
 ---
 
-**Total deviations:** 3 auto-fixed (2 blocking, 1 test not listed). **Impact:** no scope change; only test files listed in the plan changed.
+**Total deviations:** 4 auto-fixed (2 blocking, 1 test not listed, 1 wrong test expectation). **Impact:** no scope change; only test files listed in the plan changed.
 
 ## Issues Encountered
 
