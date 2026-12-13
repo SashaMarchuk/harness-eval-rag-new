@@ -5,7 +5,13 @@ import numpy as np
 import pytest
 
 from mnv.embeddings import get_embedder
-from mnv.ingest import Transcript, Utterance, parse_txt, read_transcript
+from mnv.ingest import (
+    Transcript,
+    Utterance,
+    parse_transcript_bytes,
+    parse_txt,
+    read_transcript,
+)
 from mnv.layers import build_meeting_layers
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -70,6 +76,37 @@ def test_metadata_uses_retained_turns_in_stable_time_order():
     _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
     assert meeting.duration_seconds == 10
     assert meeting.participants == ["Ana", "Pat", "Mo"]
+
+
+@pytest.mark.parametrize(
+    ("header", "expected_date"),
+    [("# Planning\n2026-11-10\n\n", "2026-11-10"), ("# Planning\n\n", "2026-11-03")],
+    ids=["header-date-wins", "file-name-date"],
+)
+def test_meeting_date_comes_from_the_reader(header, expected_date):
+    """SRC-008: a header date wins over the file name date."""
+    raw = (header + "[00:00:01] Ana: hello there\n[00:00:05] Mo: budget is fine\n").encode()
+    transcript = parse_transcript_bytes(raw, filename="2026-11-03-x.txt", meeting_id="2026-11-03-x")
+    _, _, meeting = build_meeting_layers("2026-11-03-x", transcript, get_embedder("hash"))
+    assert meeting.date == expected_date
+
+
+def test_null_speakers_and_times_stay_null_in_meeting_metadata():
+    """ING-002, 35-D04: null speakers stay None entries; duration is the largest known start."""
+    transcript = Transcript(None, [
+        Utterance(None, 5, "opening words"),
+        Utterance("Anna", None, "untimed words"),
+        Utterance(None, 30, "closing words"),
+    ])
+    _, segments, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    assert meeting.participants == [None, "Anna"]
+    assert [segment.speakers for segment in segments] == [[None, "Anna"]]
+    assert meeting.duration_seconds == 30
+
+    untimed = Transcript(None, [Utterance("Anna", None, "one"), Utterance(None, None, "two")])
+    _, _, meeting = build_meeting_layers("sync", untimed, get_embedder("hash"))
+    assert meeting.duration_seconds is None
+    assert meeting.participants == ["Anna", None]
 
 
 @pytest.mark.parametrize(
