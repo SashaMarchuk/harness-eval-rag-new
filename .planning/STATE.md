@@ -5,17 +5,17 @@ milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
 status: Phase 36 verified, ready for pull request
-stopped_at: Completed phase 36 review, verification and UI check
-last_updated: "2026-12-14T00:00:00Z"
+stopped_at: Phase 37 context gathered
+last_updated: "2026-12-13T23:26:10.584Z"
 last_activity: 2026-12-14
 last_activity_desc: Prepared ticket 77 for pull request
-state_head: f5845c350ae415a5f5ab05bf4303a23453eace02
+state_head: 317187a47a77ddce7bea2d9817c4c3b77b1225b2
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 1
   total_plans: 34
   completed_plans: 34
-  percent: 20
+  percent: 17
 ---
 
 # Project State
@@ -213,9 +213,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-13T16:31:24.942Z
-Stopped at: Completed 36-05-PLAN.md
-Resume file: None
+Last session: 2026-12-13T23:26:10.413Z
+Stopped at: Phase 37 context gathered
+Resume file: .planning/phases/37-wire-readers-into-sync-and-add/37-CONTEXT.md
 
 ## Operator Next Steps
 
