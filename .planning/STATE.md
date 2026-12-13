@@ -4,12 +4,12 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 36
 current_phase_name: Sources and the manifest
-status: Phase 34 verified, ready for pull request
+status: executing
 stopped_at: Completed phase 34 review, verification and UI check
-last_updated: "2026-12-13T15:16:56.812Z"
-last_activity: 2026-12-11
-last_activity_desc: Prepared ticket 75 for pull request
-state_head: ff14e92a43eabbe341978a303a7b070ff74789dd
+last_updated: "2026-12-13T15:20:30.232Z"
+last_activity: 2026-12-13
+last_activity_desc: Phase 36 execution started
+state_head: 667556b20467cd7848cc2244eed289eea3620bab
 progress:
   total_phases: 5
   completed_phases: 1
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 36 (Sources and the manifest) — READY TO EXECUTE
-Plan: 34-03 (4 of 4 complete)
-Status: Phase 34 verified, ready for pull request
-Last activity: 2026-12-11 — Prepared ticket #75 for pull request.
+Phase: 36 (Sources and the manifest) — EXECUTING
+Plan: 1 of 5
+Status: Executing Phase 36
+Last activity: 2026-12-13 — Phase 36 execution started
 
 ## Accumulated Context
 
