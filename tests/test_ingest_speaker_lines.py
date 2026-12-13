@@ -325,7 +325,7 @@ def test_explicit_reader_wins_over_detection():
 
 def test_unknown_reader_name_is_refused():
     """SRC-005: an unknown reader name raises ValueError naming the valid readers."""
-    assert ingest.READERS == ("webvtt", "srt", "speaker-lines", "paragraphs")
+    assert ingest.READERS == ("whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
     with pytest.raises(ValueError, match="speaker-lines, paragraphs"):
         ingest.parse_transcript_bytes(b"Anna: hi", filename="a.txt", format="nope")
 

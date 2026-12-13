@@ -9,6 +9,8 @@ import codecs
 import datetime
 import html
 import html.entities
+import json
+import math
 import os
 import re
 import unicodedata
@@ -161,7 +163,7 @@ def read_transcript(path: str | os.PathLike[str]) -> Transcript:
 # Byte-level reader entry point (SRC-005 to SRC-009, ING-001).
 
 # SRC-005 reader ids, in the SRC-005 choice order, limited to the readers implemented so far.
-READERS = ("webvtt", "srt", "speaker-lines", "paragraphs")
+READERS = ("whisper", "webvtt", "srt", "speaker-lines", "paragraphs")
 
 
 class EmptyTranscriptError(ValueError):
@@ -553,6 +555,79 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
     ]
 
 
+# ---------------------------------------------------------------------------------------------
+# Whisper / WhisperX JSON segments (SRC-005, SRC-007, 35-D06).
+
+
+def _whisper_segments(text: str) -> list[object] | None:
+    """SRC-005: the segments list of a JSON object, or None when the text is not Whisper JSON.
+
+    JSON is tried only when the first non-whitespace character is {. Malformed or too deeply
+    nested JSON (ValueError, RecursionError) is not Whisper JSON and never raises here.
+    """
+    if not text.lstrip().startswith("{"):
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("segments"), list):
+        return data["segments"]
+    return None
+
+
+def _json_ms(value: object) -> int | None:
+    """35-D03, 35-D06: seconds as integer milliseconds, or None for a bad time.
+
+    A time must be an int or float (never a bool), finite and not negative. A value whose
+    milliseconds overflow a float is bad too.
+    """
+    if type(value) not in (int, float):
+        return None
+    try:
+        seconds = float(value)
+    except OverflowError:
+        return None
+    milliseconds = seconds * 1000
+    if not math.isfinite(milliseconds) or seconds < 0:
+        return None
+    return round(milliseconds)
+
+
+def _segment_problem(segment: object) -> str | None:
+    """35-D06: why a segment makes the file unreadable, or None when its shape is fine."""
+    if not isinstance(segment, dict):
+        return "is not an object"
+    if not isinstance(segment.get("text"), str):
+        return "has no text string"
+    if not isinstance(segment.get("speaker"), str | None):
+        return "has a speaker that is not a string"
+    return None
+
+
+def _read_segments(segments: list[object]) -> list[Utterance]:
+    """35-D06: segments become cues, merged under SRC-007.
+
+    A segment that is not an object, a text that is not a string, or a speaker that is not a
+    string or null makes the file unreadable (ValueError naming the segment index). A bad start
+    or end keeps the text with no time. Text that is empty after stripping is skipped.
+    """
+    cues: list[_Cue] = []
+    for index, segment in enumerate(segments):
+        problem = _segment_problem(segment)
+        if problem is not None:
+            raise ValueError(f"cannot read Whisper JSON: segment {index} {problem}")
+        text, speaker = segment["text"], segment.get("speaker")
+        start_ms, end_ms = _json_ms(segment.get("start")), _json_ms(segment.get("end"))
+        if start_ms is None or end_ms is None:
+            start_ms = end_ms = None
+        text = text.strip()
+        if text:
+            name = " ".join(speaker.split()) if speaker is not None else ""
+            cues.append(_Cue(name or None, start_ms, end_ms, text))
+    return _merge_cues(cues)
+
+
 def _choose_reader(lines: list[tuple[int, str]]) -> str:
     """SRC-005: WebVTT and SRT by their signatures; then speaker lines when at least half are."""
     if lines and _is_webvtt_signature(lines[0][1]):
@@ -706,6 +781,18 @@ def _report(reader: str, utterances: list[Utterance], appended: list[int]) -> Pa
     )
 
 
+def _read_lines(
+    reader: str, lines: list[tuple[int, str]]
+) -> tuple[list[str], list[Utterance], list[int]]:
+    if reader == "webvtt":
+        return _read_captions(lines, _WEBVTT)
+    if reader == "srt":
+        return _read_captions(lines, _SRT)
+    if reader == "speaker-lines":
+        return _read_speaker_lines(lines)
+    return _read_paragraphs(lines)
+
+
 def parse_transcript_bytes(
     raw: bytes,
     *,
@@ -721,16 +808,18 @@ def parse_transcript_bytes(
     """
     if format is not None and format not in READERS:
         raise ValueError(f"unknown reader {format!r}: expected one of {', '.join(READERS)}")
-    lines = _numbered_lines(_decode(raw))
-    reader = format if format is not None else _choose_reader(lines)
-    if reader == "webvtt":
-        header, utterances, appended = _read_captions(lines, _WEBVTT)
-    elif reader == "srt":
-        header, utterances, appended = _read_captions(lines, _SRT)
-    elif reader == "speaker-lines":
-        header, utterances, appended = _read_speaker_lines(lines)
+    text = _decode(raw)
+    segments = _whisper_segments(text) if format in (None, "whisper") else None
+    if format == "whisper" and segments is None:
+        raise ValueError("cannot read the file as Whisper JSON")
+    if segments is not None:
+        # JSON has no header and no stray lines (SRC-008, SRC-009).
+        reader = "whisper"
+        header, utterances, appended = [], _read_segments(segments), []
     else:
-        header, utterances, appended = _read_paragraphs(lines)
+        lines = _numbered_lines(text)
+        reader = format if format is not None else _choose_reader(lines)
+        header, utterances, appended = _read_lines(reader, lines)
     if not utterances:
         raise EmptyTranscriptError()
     if meeting_id is None and filename is not None:
