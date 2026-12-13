@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 34
-current_phase_name: Command provider, classify and judge
-status: Phase 34 verified, ready for pull request
-stopped_at: Completed phase 34 review, verification and UI check
-last_updated: "2026-12-10T20:07:30Z"
-last_activity: 2026-12-11
-last_activity_desc: Prepared ticket 75 for pull request
-state_head: bef993e8ae0cf99e3b93c7160179e8bd61dbfcb5
+current_phase: 35
+current_phase_name: Readers
+status: Phase 35 verified, ready for pull request
+stopped_at: Completed phase 35 review, verification and UI check
+last_updated: "2026-12-14T00:00:00Z"
+last_activity: 2026-12-14
+last_activity_desc: Prepared ticket 76 for pull request
+state_head: 6620e9c16a59f0b98846a6f4d77ff0638804c615
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 21
-  completed_plans: 21
+  total_plans: 29
+  completed_plans: 29
   percent: 20
 ---
 
@@ -22,14 +22,14 @@ progress:
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 34 of v6.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 35 of v6.0.
 
 ## Current Position
 
-Phase: 34 (Command provider, classify and judge) — VERIFIED
-Plan: 34-03 (4 of 4 complete)
-Status: Phase 34 verified, ready for pull request
-Last activity: 2026-12-11 — Prepared ticket #75 for pull request.
+Phase: 35 (Readers) — VERIFIED
+Plan: 35-08 (8 of 8 complete)
+Status: Phase 35 verified, ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #76 for pull request.
 
 ## Accumulated Context
 
@@ -72,6 +72,34 @@ Last activity: 2026-12-11 — Prepared ticket #75 for pull request.
 - [Phase 29]: Return the measured JSON string directly so the MCP adapter can send it verbatim.
 - [Phase 29]: Resolve the store's embedder alias on the guarded query connection and load the backend on its first invocation.
 - [Phase 29]: Keep a single run_query registration in the server factory for ticket 59 to reuse.
+- [Phase 35]: 35-01: null speaker/time stays null in data; display shows Unknown and --:--:-- (mnv.search.display_speaker, format_time(None)); API start_seconds null, never 0; untimed items get no anchor and untimed links no #t- fragment
+- [Phase 35]: 35-01: API-002 utterance start must be null or a non-negative int (negative start now 503); index validation allows None only for chunk start, speakers-list elements, utterance speaker and start
+- [Phase 35]: 35-01: ING-002 left unticked in REQUIREMENTS.md; only its display part is done, plans 35-04 to 35-08 finish it
+- [Phase 35]: 35-D02: READERS holds the implemented reader ids in SRC-005 order (speaker-lines, paragraphs now); unknown format raises ValueError
+- [Phase 35]: 35-D03: Utterance.start_seconds stays int or None; end_seconds float|None is the new last field
+- [Phase 35]: 35-D05: a speaker name needs a letter; words may start with a digit and hold combining marks
+- [Phase 35]: 35-D11: comment 78 title rule is a closed English word scan; ISO date-time T/Z are separators (A1: 2026-11-10T14:00:00Z never the title); and is not in the set (A2: 1 hr and 30 may be the title)
+- [Phase 35]: 35-D12/35-D19: speaker-lines when 2*speaker >= all non-blank lines; paragraphs take only a first # line as header, one utterance per blank-line block
+- [Phase 35]: 35-D08/35-D10: format_parse_report prints timed=k/n exactly; title falls back to meeting_id, else the SRC-004 id of the file name; naive Drive time is UTC
+- [Phase 35]: 35-D20: python-docx==1.2.0 pinned and locked without a human checkpoint (tasks.md group 4 names it; exact pin, committed uv.lock hashes, offline install)
+- [Phase 35]: 35-D16: docx_lines reads Document.paragraphs only; table cells and tracked changes are not read (candidate new ticket)
+- [Phase 35]: 35-03: docx_lines maps BadZipFile, KeyError, ValueError, XMLSyntaxError and PackageNotFoundError to ValueError('cannot read the file as DOCX')
+- [Phase 35]: 35-D15 (35-04): only known caption tags are stripped (WebVTT c,i,b,u,v,ruby,rt,lang and timestamp tags; SRT i,b,u,font); a broken --> line is dropped and its block's other lines stay as stray text
+- [Phase 35]: 35-D18 (35-04): captions decode only complete, semicolon-terminated references with bounded digit counts; URL query text such as &copy=2 stays as typed
+- [Phase 35]: 35-D06 (35-04): Whisper segment shape errors raise ValueError naming the index; a bad start or end keeps the text with no time
+- [Phase 35]: 35-04: caption hour fields take at most 9 digits; the first stray block before any cue is one unreported speakerless utterance, later stray lines are appended and reported
+- [Phase 35]: 35-05: read_transcript(path, *, format, meeting_id, drive_created_time) is the path wrapper of parse_transcript_bytes (SRC-005)
+- [Phase 35]: 35-05: index_folder passes meeting_id=path.stem; a zero-utterance file stops mnv index with 'cannot read <file>: no utterances' and exit 1 (SRC-009, 35-D07)
+- [Phase 35]: 35-05: the BM25 index stores the meeting id as title where it stored null; FORMAT_VERSION stays 2
+- [Phase 35]: 35-05: requirement IDs left unticked in REQUIREMENTS.md; plans 35-06 to 35-08 share them
+- [Phase 35]: 35-06: store.py reads through parse_transcript_bytes; DuckDB keeps NULL speakers and times; older stores drop NOT NULL in place inside the write transaction, FORMAT_VERSION stays 1 (35-D17)
+- [Phase 35]: 35-06: build_layers sorts by start only when every kept utterance is timed; MeetingItem.date comes from Transcript.date, else the meeting-id prefix
+- [Phase 35]: 35-07: 35-D02 READERS is the final six-id tuple (docx, whisper, webvtt, srt, speaker-lines, paragraphs)
+- [Phase 35]: 35-07: 35-D13 DOCX uses the speaker-lines rule when it has at least one speaker line, else paragraphs (the 35-D12 threshold would break the document.docx oracle)
+- [Phase 35]: 35-07: speaker-lines with no speaker line at all falls back to the paragraphs rule and keeps its reader id (SRC-007, SRC-008)
+- [Phase 35]: 35-07: an explicit format wins over the .docx name; DOCX is read for format=docx or (no format and a .docx name)
+- [Phase 35]: 35-07: 35-D09 old helpers are thin wrappers (parse_txt, parse_vtt with format=webvtt, read_txt/read_vtt = read_transcript, read_txt_dir keeps its file selection); old regex readers removed
+- [Phase 35]: 35-08: PRC-001 screenshots in .planning/phases/35-readers/ui-check/ (35-D22); the meeting-page must-have needs two images (notes untimed, retro speakerless timed)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -153,12 +181,20 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 24 P02 | 4 min 30 sec | 3 tasks | 4 files |
 | Phase 29 P01 | 7min | 3 tasks | 2 files |
 | Phase 29 P02 | 6min 44s | 2 tasks | 5 files |
+| Phase 35 P01 | 9min | 3 tasks | 9 files |
+| Phase 35 P02 | 17min | 3 tasks | 8 files |
+| Phase 35 P03 | 7min | 2 tasks | 7 files |
+| Phase 35 P04 | 13 min | 3 tasks | 10 files |
+| Phase 35 P05 | 7min | 2 tasks | 9 files |
+| Phase 35 P06 | 9min | 3 tasks | 9 files |
+| Phase 35 P07 | 22min | 3 tasks | 7 files |
+| Phase 35 P08 | 3min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-10T20:07:30Z
-Stopped at: Completed phase 34 review, verification and UI check
-Resume file: .planning/phases/34-command-provider-classify-and-judge/34-VERIFICATION.md
+Last session: 2026-12-13T18:09:30.262Z
+Stopped at: Completed 35-08-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

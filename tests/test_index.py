@@ -5,6 +5,7 @@ The requirement text lives in openspec/specs/index/spec.md.
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -107,7 +108,8 @@ def test_meeting_rows_carry_title_and_utterances_in_reader_order(tmp_path):
         {"speaker": "Ann", "start_seconds": 30, "text": "Late by clock"},
         {"speaker": "Bo", "start_seconds": 10, "text": "Early by clock"},
     ]
-    assert rows["c.vtt"]["title"] is None
+    # SRC-008: index_folder passes the meeting id, so a file without a title stores it.
+    assert rows["c.vtt"]["title"] == "c"
     assert rows["c.vtt"]["utterances"] == [
         {"speaker": "Cy", "start_seconds": 1, "text": "Hello from the vtt file"},
     ]
@@ -161,11 +163,17 @@ def test_every_transcript_represented(tmp_path):
     write_txt(folder / "b.txt", ["# Title only"])
     write_vtt(folder / "c.vtt", "Cy", "Hello from the vtt file")
 
+    # SRC-009: a title-only file has zero utterances, which is an error, not an empty meeting.
+    with pytest.raises(IndexBuildError, match=re.escape("cannot read b.txt: no utterances")):
+        index_folder(folder, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+    (folder / "b.txt").unlink()
     index = index_folder(folder, tmp_path / "out")
 
-    assert [m["file"] for m in index["meetings"]] == ["a.txt", "b.txt", "c.vtt"]
-    assert [m["chunks"] for m in index["meetings"]] == [1, 0, 1]
-    assert index["num_meetings"] == 3
+    assert [m["file"] for m in index["meetings"]] == ["a.txt", "c.vtt"]
+    assert [m["chunks"] for m in index["meetings"]] == [1, 1]
+    assert index["num_meetings"] == 2
     assert index["num_chunks"] == 2
     assert (tmp_path / "out" / "index.json").is_file()
 
@@ -271,4 +279,18 @@ def test_index_folder_saves_transcript_titles(tmp_path):
 
     saved = json.loads((tmp_path / "out" / "index.json").read_text(encoding="utf-8"))
     assert saved["version"] == 2
-    assert [m["title"] for m in saved["meetings"]] == ["Meeting a", "", None, None]
+    # SRC-008: an empty "#" line is not a title, and a file without a title falls back to
+    # its meeting id (the file stem that index_folder passes).
+    assert [m["title"] for m in saved["meetings"]] == ["Meeting a", "b", "c", "d"]
+
+
+def test_file_of_only_unicode_whitespace_is_not_an_empty_meeting(tmp_path):
+    """WR-03, SRC-009: a file holding only NBSP and U+3000 is refused, not indexed."""
+    folder = tmp_path / "in"
+    folder.mkdir()
+    write_txt(folder / "a.txt", ["[00:00:01] Ann: Hello there"])
+    (folder / "b.txt").write_text(" \n　\n", encoding="utf-8")
+
+    with pytest.raises(IndexBuildError, match=re.escape("cannot read b.txt: no utterances")):
+        index_folder(folder, tmp_path / "out")
+    assert not (tmp_path / "out").exists()

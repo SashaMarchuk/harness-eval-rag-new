@@ -3,8 +3,13 @@
 The requirement text lives in openspec/specs/search/spec.md.
 
 SRCH-002 (`mnv search --limit N`) is specified in the same file.
+
+ING-002 (openspec/changes/add-providers-and-readers/specs/ingest/spec.md, scenario "A cue
+without a speaker"): a transcript without a speaker or time is indexed with JSON null, and
+only mnv search shows it as Unknown and --:--:--.
 """
 
+import json
 import shutil
 import unicodedata
 from pathlib import Path
@@ -134,11 +139,15 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
 
 
 def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
+    # SRC-006: a TXT speaker label must be a name, so "Ann\x1b[31m\x7f:" is no longer a speaker
+    # line. The control-character speaker now comes from a WebVTT voice tag, which has no
+    # label rule; the expected output is unchanged.
     work = enter_work(tmp_path, monkeypatch)
     data = work / "data"
     data.mkdir()
-    (data / "incident retro\x9b31m.txt").write_text(
-        "[00:00:04] Ann\x1b[31m\x7f: the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
+    (data / "incident retro\x9b31m.vtt").write_text(
+        "WEBVTT\n\n00:00:04.000 --> 00:00:05.000\n"
+        "<v Ann\x1b[31m\x7f>the \x1b[31m outage\x1b[0m bell\x07 \x9b31m ended\n",
         encoding="utf-8",
     )
     assert main(["index", "data"]) == 0
@@ -254,3 +263,59 @@ def test_search_bad_limit_is_checked_before_the_index(tmp_path, monkeypatch, cap
     assert "usage: mnv search" in captured.err
     assert "mnv: error: no index" not in captured.err
     assert captured.out == ""
+
+
+def write_speakerless_folder(root: Path) -> Path:
+    """A WebVTT cue without a voice tag and a TXT file with plain paragraphs (ING-002)."""
+    folder = root / "data"
+    folder.mkdir()
+    (folder / "retro.vtt").write_text(
+        "WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nJust text\n", encoding="utf-8"
+    )
+    (folder / "notes.txt").write_text(
+        "The budget review moved to Friday.\n\nWe agreed to ship the dashboard next sprint.\n",
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_cue_without_a_speaker_is_indexed_as_null_and_searched_as_unknown(
+    tmp_path, monkeypatch, capsys
+):
+    # ING-002 scenario "A cue without a speaker", end to end through mnv index and mnv search.
+    work = enter_work(tmp_path, monkeypatch)
+    write_speakerless_folder(work)
+
+    assert main(["index", "data"]) == 0
+    captured = capsys.readouterr()
+    saved = (work / "index" / "index.json").read_text(encoding="utf-8")
+    index = json.loads(saved)
+    assert captured.out == (
+        f"meetings: 2\nchunks: {index['num_chunks']}\nsaved: index/index.json\n"
+    )
+    assert captured.err == ""
+
+    # The saved index keeps JSON null; the display word and the fake time are never stored.
+    assert "Unknown" not in saved
+    assert "--:--:--" not in saved
+    rows = {row["meeting_id"]: row for row in index["meetings"]}
+    assert rows["retro"]["utterances"] == [
+        {"speaker": None, "start_seconds": 5, "text": "Just text"}
+    ]
+    chunks = {chunk["meeting_id"]: chunk for chunk in index["chunks"]}
+    assert chunks["retro"]["speakers"] == [None]
+    assert chunks["retro"]["start_seconds"] == 5
+    assert chunks["notes"]["speakers"] == [None]
+    assert chunks["notes"]["start_seconds"] is None
+    assert [u["start_seconds"] for u in rows["notes"]["utterances"]] == [None, None]
+
+    assert main(["search", "just text"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "1. retro, Unknown, 00:00:05\n   Just text\n"
+    assert captured.err == ""
+
+    assert main(["search", "budget"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines()[0] == "1. notes, Unknown, --:--:--"
+    assert "budget review moved to Friday." in captured.out.splitlines()[1]
+    assert captured.err == ""
