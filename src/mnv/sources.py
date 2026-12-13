@@ -95,12 +95,20 @@ def write_cache(path: Path, content: bytes) -> None:
                 pass
 
 
-def walk_folder(root: Path, *, exclude: Path | None = None) -> FolderListing:
+def same_folder(a: Path, b: Path) -> bool:
+    """True when both paths name one folder on disk, even through a link or a case change."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
     """List a folder recursively without following symlinks (SRC-001).
 
     Each entry is (relative POSIX label, path); path None means the entry is skipped.
-    A folder that resolves to `exclude` (the data folder) is skipped and not entered,
-    so the cache is never synced into itself.
+    A folder that is one of `exclude` (the data folder and its cache) is skipped and
+    not entered, so the cache is never synced into itself.
     """
     listing = FolderListing([])
 
@@ -115,7 +123,7 @@ def walk_folder(root: Path, *, exclude: Path | None = None) -> FolderListing:
                 is_dir = entry.is_dir(follow_symlinks=False)
                 listing.entries.append((label + "/" if is_dir else label, None))
             elif entry.is_dir(follow_symlinks=False):
-                if exclude is not None and Path(entry.path).resolve() == exclude:
+                if any(same_folder(Path(entry.path), folder) for folder in exclude):
                     listing.entries.append((label + "/", None))
                     continue
                 try:
@@ -328,13 +336,15 @@ def _sync_folder(
         result.errors.append(f"source {name}: folder {source.path} is not a readable directory")
         return
     cache = data / "cache"
-    if root in (data, cache) or cache in root.parents:
+    # Compare folders by identity, not by text: a link or a case-insensitive disk
+    # can give one folder two different paths.
+    if same_folder(root, data) or any(same_folder(folder, cache) for folder in (root, *root.parents)):
         # The cache would be synced into itself, under new keys on every run.
         # A folder beside the cache (such as <data_dir>/raw) is read as usual.
         result.errors.append(f"source {name}: folder {source.path} lies inside data_dir")
         return
     try:
-        listing = walk_folder(Path(source.path), exclude=data)
+        listing = walk_folder(Path(source.path), exclude=(data, cache))
     except SourceError as exc:
         result.errors.append(f"source {name}: {exc}")
         return

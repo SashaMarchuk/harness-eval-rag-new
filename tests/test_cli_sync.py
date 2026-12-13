@@ -820,6 +820,42 @@ def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch,
     assert _cache_files(tmp_path) == [tmp_path / ".mnv" / "cache" / "a.txt"]
 
 
+def test_sync_refuses_a_source_folder_that_is_the_cache_through_a_link(
+    tmp_path, monkeypatch, capsys
+):
+    # The paths differ as text, but name one folder: the cache must not be read.
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, "sources:\n  team:\n    type: folder\n    path: big\n")
+    (tmp_path / "big").mkdir()
+    (tmp_path / "big" / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+    (tmp_path / ".mnv").mkdir()
+    (tmp_path / ".mnv" / "cache").symlink_to(Path("..") / "big")
+
+    for _ in range(2):
+        assert _sync(capsys) == (
+            1, [], ["mnv: error: source team: folder big lies inside data_dir"]
+        )
+    assert sorted(p.name for p in (tmp_path / "big").rglob("*")) == ["a.txt"]
+
+
+def test_sync_never_enters_the_cache_through_a_linked_folder(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, "sources:\n  team:\n    type: folder\n    path: .\n")
+    (tmp_path / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
+    (tmp_path / "store").mkdir()
+    (tmp_path / ".mnv").mkdir()
+    (tmp_path / ".mnv" / "cache").symlink_to(Path("..") / "store")
+
+    first = _sync(capsys)
+    assert first[0] == 0
+    assert "new\tteam\ta.txt\ta" in first[1]
+    second = _sync(capsys)
+    assert second[0] == 0
+    assert "unchanged\tteam\ta.txt\ta" in second[1]
+    assert not any(line.startswith("new") for line in second[1]), second[1]
+    assert len([row for row in _rows(tmp_path) if row["status"] != "skipped"]) == 1
+
+
 def test_sync_reads_a_source_folder_beside_the_cache_in_the_data_dir(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     _write_config(tmp_path, "data_dir: meetings\nsources:\n  team:\n    type: folder\n    path: meetings/raw\n")
