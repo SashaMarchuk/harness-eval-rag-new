@@ -254,9 +254,9 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
         config.validate_sources()
         return 0
 
-    for role, name in missing:
+    for path, name in missing:
         name = redact_diagnostic(name, secrets)
-        _command_error(f"models.{role} requires environment variable {name}", secrets)
+        _command_error(f"{path} requires environment variable {name}", secrets)
     return 1
 
 

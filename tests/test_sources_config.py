@@ -322,3 +322,20 @@ def test_file_source_name_holding_a_credential_is_redacted(tmp_path, declaration
         load_config(path, environ=environ)
 
     assert str(error.value) == "invalid source name <redacted>"
+
+
+def test_config_check_reports_unset_source_credentials_variable(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _clear_mnv_environment(monkeypatch)
+    monkeypatch.delenv("DRIVE_KEY_UNSET", raising=False)
+    _write_config(
+        tmp_path,
+        "sources: {drive: {type: gdrive, folder_ids: [root1], credentials_env: DRIVE_KEY_UNSET}}",
+    )
+
+    code = main(["config", "check"])
+
+    captured = capsys.readouterr()
+    assert len(captured.out.splitlines()) == 5
+    assert captured.err == "mnv: error: sources.drive requires environment variable DRIVE_KEY_UNSET\n"
+    assert code == 1

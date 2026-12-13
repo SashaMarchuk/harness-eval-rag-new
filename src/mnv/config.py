@@ -242,12 +242,20 @@ class Config:
         return "MNV_EMBEDDER" in self.diagnostic_credential_names
 
     def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
-        return [
-            (role, name)
+        """Return (config path, variable) for each named variable that is not set."""
+        models = [
+            (f"models.{role}", name)
             for role, declaration in self.models.items()
             for name in declaration.env_names
             if name not in environ
         ]
+        sources = [
+            (f"sources.{source}", variable)
+            for source in sorted(self.sources)
+            for key, variable in self.sources[source].options.items()
+            if key.endswith("_env") and variable not in environ
+        ]
+        return models + sources
 
     def validate_complete(self) -> None:
         """Require the provider and its mandatory options before use."""
