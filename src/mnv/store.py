@@ -126,6 +126,34 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
     )
 
 
+# Columns that hold NULL for a missing speaker or time (ING-002). Stores made before phase 35
+# declared them NOT NULL.
+_NULLABLE_COLUMNS = (
+    ("meetings", "duration_seconds"),
+    ("segments", "start_seconds"),
+    ("segments", "last_start_seconds"),
+    ("utterances", "speaker"),
+    ("utterances", "start_seconds"),
+)
+
+
+def _relax_null_columns(conn: duckdb.DuckDBPyConnection) -> None:
+    """35-D17: let an older store hold NULL speakers and times; FORMAT_VERSION stays "1".
+
+    Runs inside the caller's write transaction, so a failed ingest rolls the change back.
+    A store whose columns already allow NULL is not altered.
+    """
+    required = set(
+        conn.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = 'main' AND is_nullable = 'NO'"
+        ).fetchall()
+    )
+    for table, column in _NULLABLE_COLUMNS:
+        if (table, column) in required:
+            conn.execute(f"ALTER TABLE {table} ALTER COLUMN {column} DROP NOT NULL")
+
+
 def _insert_transcript(
     conn: duckdb.DuckDBPyConnection,
     source: Path,
@@ -260,6 +288,7 @@ def _write_store(
                 raise StoreError("unsupported layer store format version")
             if remote_role is None and metadata.get("dimension") != str(backend.dimension):
                 raise StoreError(f"cannot add layers for {backend.name} to this store")
+            _relax_null_columns(conn)
 
         lines = []
         for source in sources:
