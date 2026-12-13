@@ -1,4 +1,4 @@
-"""Read model role declarations for configuration inspection."""
+"""Read model role declarations, `data_dir` and `sources` (SRC-001) for configuration inspection."""
 
 import math
 import os
@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from mnv.gdrive import DRIVE_ID
+
 ROLE_DEFAULTS = {
     "embed": "model2vec",
     "summarize": "off",
@@ -20,6 +22,12 @@ ROLE_DEFAULTS = {
     "classify": "off",
 }
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+DATA_DIR_DEFAULT = ".mnv"
+DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
+# Lower case (overrides are lower-cased) and no "/", "." or "__": the name becomes
+# a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
+SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+_SUFFIX = re.compile(r"\.[^./\\]+")
 
 
 class ConfigError(Exception):
@@ -62,7 +70,7 @@ class _ConfigLoader(yaml.SafeLoader):
 @dataclass(frozen=True)
 class Field:
     accepts: Callable[[Any], bool]
-    default: str | int | None = None
+    default: str | int | tuple[str, ...] | None = None
     required: bool = False
     scalar: bool = True
 
@@ -115,6 +123,52 @@ _COMMAND_FIELDS = {
 _EMBED_COMMAND_ERROR = "models.embed does not accept command"
 
 
+def _suffixes(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and _SUFFIX.fullmatch(item) for item in value)
+    )
+
+
+def _drive_ids(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and DRIVE_ID.fullmatch(item) for item in value)
+    )
+
+
+def _env_name(value: Any) -> bool:
+    return isinstance(value, str) and bool(_ENV_NAME.fullmatch(value))
+
+
+SOURCE_COMMON_FIELDS = {
+    "format": Field(_nonempty),
+    "suffixes": Field(_suffixes, default=DEFAULT_SUFFIXES, scalar=False),
+}
+SOURCE_TYPE_FIELDS = {
+    "folder": {"path": Field(_nonempty, required=True)},
+    "gdrive": {
+        "folder_ids": Field(_drive_ids, required=True, scalar=False),
+        # Names the variable that holds the key-file path; it is a credential (CFG-003).
+        "credentials_env": Field(_env_name, required=True),
+    },
+}
+SOURCE_TYPES = tuple(SOURCE_TYPE_FIELDS)
+
+
+def source_fields(source_type: Any) -> dict[str, Field]:
+    """Return the option schema of a source type, or every source field for an unknown type."""
+    # Tuple membership, so an unhashable raw value counts as an unknown type.
+    if source_type in SOURCE_TYPES:
+        return SOURCE_COMMON_FIELDS | SOURCE_TYPE_FIELDS[source_type]
+    fields = SOURCE_COMMON_FIELDS.copy()
+    for type_fields in SOURCE_TYPE_FIELDS.values():
+        fields.update(type_fields)
+    return fields
+
+
 def provider_fields(role: str, provider: str) -> dict[str, Field]:
     """Return the option schema for a supported provider and role."""
     if provider == "openai":
@@ -147,22 +201,61 @@ class RoleConfig:
 
 
 @dataclass(frozen=True)
+class SourceConfig:
+    """One named entry of the `sources` section (SRC-001)."""
+
+    name: str
+    type: str | None
+    options: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def path(self) -> str | None:
+        return self.options.get("path")
+
+    @property
+    def format(self) -> str | None:
+        return self.options.get("format")
+
+    @property
+    def suffixes(self) -> tuple[str, ...]:
+        return tuple(self.options.get("suffixes", DEFAULT_SUFFIXES))
+
+    @property
+    def folder_ids(self) -> tuple[str, ...]:
+        return tuple(self.options.get("folder_ids", ()))
+
+    @property
+    def credentials_env(self) -> str | None:
+        return self.options.get("credentials_env")
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
     diagnostic_credential_names: frozenset[str]
+    data_dir: Path = Path(DATA_DIR_DEFAULT)
+    sources: dict[str, SourceConfig] = field(default_factory=dict)
 
     @property
     def embedder_env_is_credential(self) -> bool:
         return "MNV_EMBEDDER" in self.diagnostic_credential_names
 
     def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
-        return [
-            (role, name)
+        """Return (config path, variable) for each named variable that is not set."""
+        models = [
+            (f"models.{role}", name)
             for role, declaration in self.models.items()
             for name in declaration.env_names
             if name not in environ
         ]
+        sources = [
+            (f"sources.{source}", variable)
+            for source in sorted(self.sources)
+            for key, variable in self.sources[source].options.items()
+            if key.endswith("_env") and variable not in environ
+        ]
+        return models + sources
 
     def validate_complete(self) -> None:
         """Require the provider and its mandatory options before use."""
@@ -172,6 +265,16 @@ class Config:
             for name, description in provider_fields(role, declaration.provider).items():
                 if description.required and name not in declaration.options:
                     raise ConfigError(f"missing required key models.{role}.{name}")
+
+    def validate_sources(self, names: Collection[str] | None = None) -> None:
+        """Require the type and mandatory options of each named source (default: all)."""
+        for name in sorted(self.sources if names is None else names):
+            source = self.sources[name]
+            if source.type is None:
+                raise ConfigError(f"missing required key sources.{name}.type")
+            for key, description in source_fields(source.type).items():
+                if description.required and key not in source.options:
+                    raise ConfigError(f"missing required key sources.{name}.{key}")
 
 
 def _parse_yaml(text: str, context: str) -> Any:
@@ -275,7 +378,7 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
-        if name != "models":
+        if name not in ("models", "data_dir", "sources"):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
     if "models" not in document:
@@ -304,7 +407,67 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     return models.copy()
 
 
-def _declared_credentials(models: dict) -> frozenset[str]:
+def _check_source_keys(name: str, declaration: dict, secrets: Collection[str]) -> None:
+    path = f"sources.{name}"
+    source_type = declaration.get("type")
+    if "type" in declaration and source_type not in SOURCE_TYPES:
+        raise ConfigError(f"{path}.type has an invalid type")
+    fields = source_fields(source_type)
+    for key in declaration:
+        if key != "type" and key not in fields:
+            raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+
+
+def _file_sources(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `data_dir` and `sources`, and return their raw values."""
+    declared = document.get("sources", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("sources must be a mapping")
+
+    sources = {}
+    for name, declaration in declared.items():
+        # A valid name reaches later diagnostics, so it must not hold a credential.
+        if (
+            not isinstance(name, str)
+            or not SOURCE_NAME.fullmatch(name)
+            or contains_credential(name, secrets)
+        ):
+            raise ConfigError("invalid source name " + _key_path("sources", name, secrets))
+        if not isinstance(declaration, dict):
+            raise ConfigError(f"sources.{name} must be a mapping")
+        _check_source_keys(name, declaration, secrets)
+        sources[name] = declaration.copy()
+    return {"data_dir": document.get("data_dir", DATA_DIR_DEFAULT), "sources": sources}
+
+
+def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
+    """Check values and apply defaults once file values and overrides are merged."""
+    data_dir = raw["data_dir"]
+    if not _nonempty(data_dir):
+        raise ConfigError("data_dir has an invalid value")
+
+    sources = {}
+    for name, declaration in raw["sources"].items():
+        # An override may change the type, so the keys are checked again.
+        _check_source_keys(name, declaration, secrets)
+        path = f"sources.{name}"
+        source_type = declaration.get("type")
+        fields = source_fields(source_type)
+        options = {
+            key: description.default for key, description in fields.items()
+            if source_type is not None and description.default is not None
+        }
+        for key, value in declaration.items():
+            if key == "type":
+                continue
+            if not fields[key].accepts(value):
+                raise ConfigError(f"{path}.{key} has an invalid value")
+            options[key] = tuple(value) if isinstance(value, list) else value
+        sources[name] = SourceConfig(name, source_type, options)
+    return Path(data_dir), sources
+
+
+def _declared_credentials(models: dict, sources: dict) -> frozenset[str]:
     names = set()
     for role in ROLE_DEFAULTS:
         declaration = models.get(role)
@@ -315,6 +478,13 @@ def _declared_credentials(models: dict) -> frozenset[str]:
             provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
         )
         for key, description in fields.items():
+            if key.endswith("_env") and description.accepts(declaration.get(key)):
+                names.add(declaration[key])
+    for declaration in sources.values():
+        if not isinstance(declaration, dict):
+            continue
+        # An unknown or missing type gets every source field, like a role without a provider.
+        for key, description in source_fields(declaration.get("type")).items():
             if key.endswith("_env") and description.accepts(declaration.get(key)):
                 names.add(declaration[key])
     return frozenset(names)
@@ -341,20 +511,31 @@ def _reference_scalar(raw: str) -> str | None:
     return None
 
 
-def _resolve_credentials(
-    models: dict, overrides: list[str], environ: Mapping[str, str]
-) -> tuple[frozenset[str], frozenset[str]]:
-    metadata = {}
-    for name in overrides:
-        parts = name[4:].lower().split("__")
-        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
-            continue
+def _credential_metadata(name: str) -> tuple[str, str, str | None] | None:
+    """Return (section, entry, key) for an override that can change a credential reference."""
+    parts = name[4:].lower().split("__")
+    if parts[0] == "models" and len(parts) in (2, 3) and parts[1] in ROLE_DEFAULTS:
         role = parts[1]
         key = parts[2] if len(parts) == 3 else None
         if key in (None, "type") or (key.endswith("_env") and key in _role_fields(role)):
-            metadata[name] = (role, key)
+            return "models", role, key
+    if parts[0] == "sources" and len(parts) == 3 and SOURCE_NAME.fullmatch(parts[1]):
+        key = parts[2]
+        if key == "type" or (key.endswith("_env") and key in source_fields(None)):
+            return "sources", parts[1], key
+    return None
 
-    file_names = _declared_credentials(models)
+
+def _resolve_credentials(
+    models: dict, sources: dict, overrides: list[str], environ: Mapping[str, str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    metadata = {}
+    for name in overrides:
+        entry = _credential_metadata(name)
+        if entry is not None:
+            metadata[name] = entry
+
+    file_names = _declared_credentials(models, sources)
     metadata_names = frozenset(metadata)
     candidates: dict[str, str | None] = {}
 
@@ -364,17 +545,17 @@ def _resolve_credentials(
         return candidates[name]
 
     def replay(reserved: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
-        preview = models.copy()
+        preview = {"models": models.copy(), "sources": sources.copy()}
         diagnostic_names = set(file_names)
-        for name, (role, key) in metadata.items():
+        for name, (section, entry, key) in metadata.items():
             if name in reserved:
                 continue
             value = candidate(name)
             if value is not None:
-                _set_override(preview, role, key, value)
+                _set_override(preview[section], entry, key, value)
                 if key is not None and key.endswith("_env") and _ENV_NAME.fullmatch(value):
                     diagnostic_names.add(value)
-        effective = _declared_credentials(preview)
+        effective = _declared_credentials(preview["models"], preview["sources"])
         return effective, effective | diagnostic_names
 
     # Only reserved names which could change metadata affect the next replay.
@@ -391,13 +572,16 @@ def _resolve_credentials(
     # ownership sets, bounded by the number of credential fields in the schema.
     possible = file_names | {
         candidate(name)
-        for name, (_, key) in metadata.items()
+        for name, (_, _, key) in metadata.items()
         if key is not None and key.endswith("_env")
     }
     claimable = sorted(possible & metadata_names)
+    source_names = set(sources) | {
+        entry for section, entry, _ in metadata.values() if section == "sources"
+    }
     slots = sum(
         key.endswith("_env") for role in ROLE_DEFAULTS for key in _role_fields(role)
-    )
+    ) + len(source_names) * sum(key.endswith("_env") for key in source_fields(None))
     resolved = None
     for size in range(min(slots, len(claimable)) + 1):
         for claims in combinations(claimable, size):
@@ -413,8 +597,57 @@ def _resolve_credentials(
     return resolved
 
 
+def _scalar_override(raw: str, path: str) -> Any:
+    value = _parse_yaml(raw, f"YAML scalar for {path}")
+    if type(value) not in (str, int, float, bool, type(None)):
+        raise ConfigError(f"{path} must be a YAML scalar")
+    return value
+
+
+def _model_override(parts: list[str], path: str) -> tuple[str, str | None]:
+    if len(parts) not in (2, 3) or parts[1] not in ROLE_DEFAULTS:
+        raise ConfigError(f"unknown key {path}")
+    role = parts[1]
+    key = parts[2] if len(parts) == 3 else None
+    if key not in (None, "type"):
+        description = _role_fields(role).get(key)
+        if description is None:
+            raise ConfigError(f"unknown key {path}")
+        if not description.scalar:
+            raise ConfigError(f"{path} does not accept a scalar override")
+    return role, key
+
+
+def _source_override(parts: list[str], path: str, source_path: str) -> tuple[str, str]:
+    if len(parts) == 1:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    name = parts[1]
+    if not SOURCE_NAME.fullmatch(name):
+        raise ConfigError(f"invalid source name {source_path}")
+    if len(parts) == 2:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    if len(parts) != 3:
+        raise ConfigError(f"unknown key {path}")
+    key = parts[2]
+    if key != "type":
+        # Every source field: a type override may follow this one in name order.
+        description = source_fields(None).get(key)
+        if description is None:
+            raise ConfigError(f"unknown key {path}")
+        if not description.scalar:
+            raise ConfigError(f"{path} does not accept a scalar override")
+    return name, key
+
+
+def _override_path(parts: list[str], normalized_name: str, normalized_secrets: set[str]) -> str:
+    if any(secret in normalized_name for secret in normalized_secrets):
+        return redaction_marker(normalized_secrets)
+    path = ".".join(_key_path("", part) for part in parts)
+    return redact_diagnostic(path, normalized_secrets)
+
+
 def _apply_overrides(
-    models: dict, overrides: list[str], environ: Mapping[str, str],
+    models: dict, settings: dict, overrides: list[str], environ: Mapping[str, str],
     credentials: frozenset[str], secrets: set[str],
 ) -> None:
     # Environment override paths are case-normalized before they are displayed.
@@ -424,27 +657,23 @@ def _apply_overrides(
             continue
         normalized_name = name.lower()
         parts = normalized_name[4:].split("__")
-        if any(secret in normalized_name for secret in normalized_secrets):
-            path = redaction_marker(normalized_secrets)
+        path = _override_path(parts, normalized_name, normalized_secrets)
+        if parts[0] == "models":
+            role, key = _model_override(parts, path)
+            _set_override(models, role, key, _scalar_override(environ[name], path))
+        elif parts == ["data_dir"]:
+            settings["data_dir"] = _scalar_override(environ[name], path)
+        elif parts[0] == "sources":
+            source_path = _override_path(parts[:2], normalized_name, normalized_secrets)
+            name_parts = parts[1:2]
+            if name_parts and _override_path(name_parts, parts[1], normalized_secrets) != parts[1]:
+                # A valid name reaches later diagnostics, so it must not hold a credential.
+                raise ConfigError(f"invalid source name {source_path}")
+            source, key = _source_override(parts, path, source_path)
+            value = _scalar_override(environ[name], path)
+            _set_override(settings["sources"], source, key, value)
         else:
-            path = ".".join(_key_path("", part) for part in parts)
-            path = redact_diagnostic(path, normalized_secrets)
-        if len(parts) not in (2, 3) or parts[0] != "models" or parts[1] not in ROLE_DEFAULTS:
             raise ConfigError(f"unknown key {path}")
-
-        role = parts[1]
-        key = parts[2] if len(parts) == 3 else None
-        if key not in (None, "type"):
-            description = _role_fields(role).get(key)
-            if description is None:
-                raise ConfigError(f"unknown key {path}")
-            if not description.scalar:
-                raise ConfigError(f"{path} does not accept a scalar override")
-
-        value = _parse_yaml(environ[name], f"YAML scalar for {path}")
-        if type(value) not in (str, int, float, bool, type(None)):
-            raise ConfigError(f"{path} must be a YAML scalar")
-        _set_override(models, role, key, value)
 
 
 def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
@@ -490,15 +719,21 @@ def load_config(
     )
     declared_models = document.get("models")
     file_models = declared_models if isinstance(declared_models, dict) else {}
+    declared_sources = document.get("sources")
+    file_sources = declared_sources if isinstance(declared_sources, dict) else {}
     overrides = [
         name for name in sorted(environ)
         if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
     ]
     # Superseded references protect diagnostics and the legacy embedder selector,
     # while only effective references reserve names in the scalar override namespace.
-    credentials, diagnostic_names = _resolve_credentials(file_models, overrides, environ)
+    credentials, diagnostic_names = _resolve_credentials(
+        file_models, file_sources, overrides, environ
+    )
     secrets = credential_values(diagnostic_names, environ)
     models = _file_models(document, secrets)
-    _apply_overrides(models, overrides, environ, credentials, secrets)
+    settings = _file_sources(document, secrets)
+    _apply_overrides(models, settings, overrides, environ, credentials, secrets)
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
-    return Config(roles, credentials, diagnostic_names)
+    data_dir, sources = _build_sources(settings, secrets)
+    return Config(roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources)

@@ -5,13 +5,29 @@ import httpx
 import yaml
 
 from mnv import openai_embeddings
-from mnv.config import ROLE_DEFAULTS, _providers, load_config, provider_fields
+from mnv.config import (
+    DATA_DIR_DEFAULT,
+    ROLE_DEFAULTS,
+    SOURCE_COMMON_FIELDS,
+    SOURCE_TYPE_FIELDS,
+    _providers,
+    load_config,
+    provider_fields,
+)
 from mnv.embeddings import MODEL_ID, REVISION
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.provider_json import chat_json
 from mnv.providers import OpenAIProvider
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _documented_default(description):
+    if isinstance(description.default, tuple):
+        return f"`[{', '.join(description.default)}]`"
+    if description.default is not None:
+        return f"`{description.default}`"
+    return "Required" if description.required else "Optional"
 
 
 def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
@@ -23,11 +39,15 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         expected[f"models.{role}.type", "Any"] = "Required"
         for provider in _providers(role):
             for name, description in provider_fields(role, provider).items():
-                if description.default is not None:
-                    default = f"`{description.default}`"
-                else:
-                    default = "Required" if description.required else "Optional"
-                expected[f"models.{role}.{name}", f"`{provider}`"] = default
+                expected[f"models.{role}.{name}", f"`{provider}`"] = _documented_default(description)
+    expected["data_dir", "Any"] = f"`{DATA_DIR_DEFAULT}`"
+    expected["sources", "Any"] = "No sources"
+    expected["sources.<name>.type", "Any"] = "Required"
+    for name, description in SOURCE_COMMON_FIELDS.items():
+        expected[f"sources.<name>.{name}", "Any"] = _documented_default(description)
+    for source_type, fields in SOURCE_TYPE_FIELDS.items():
+        for name, description in fields.items():
+            expected[f"sources.<name>.{name}", f"`{source_type}`"] = _documented_default(description)
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
