@@ -271,8 +271,10 @@ def test_reader_value_error_is_a_clear_error(tmp_path, monkeypatch, capsys):
     transcript = folder / "broken.vtt"
     transcript.touch()
 
-    def reject_transcript(path):
+    def reject_transcript(path, **kwargs):
+        # SRC-008: index_folder passes the file stem as the meeting id (the fallback title).
         assert path == transcript
+        assert kwargs == {"meeting_id": "broken"}
         raise ValueError("private transcript excerpt")
 
     monkeypatch.setattr(index, "read_transcript", reject_transcript)
