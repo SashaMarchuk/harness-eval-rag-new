@@ -77,10 +77,12 @@ def write_cache(path: Path, content: bytes) -> None:
                 pass
 
 
-def walk_folder(root: Path) -> FolderListing:
+def walk_folder(root: Path, *, exclude: Path | None = None) -> FolderListing:
     """List a folder recursively without following symlinks (SRC-001).
 
     Each entry is (relative POSIX label, path); path None means the entry is skipped.
+    A folder that resolves to `exclude` (the data folder) is skipped and not entered,
+    so the cache is never synced into itself.
     """
     listing = FolderListing([])
 
@@ -95,6 +97,9 @@ def walk_folder(root: Path) -> FolderListing:
                 is_dir = entry.is_dir(follow_symlinks=False)
                 listing.entries.append((label + "/" if is_dir else label, None))
             elif entry.is_dir(follow_symlinks=False):
+                if exclude is not None and Path(entry.path).resolve() == exclude:
+                    listing.entries.append((label + "/", None))
+                    continue
                 try:
                     visit(Path(entry.path), label + "/")
                 except OSError as exc:
@@ -246,7 +251,7 @@ def _sync_folder(
 ) -> None:
     name = source.name
     try:
-        listing = walk_folder(Path(source.path))
+        listing = walk_folder(Path(source.path), exclude=data_dir.resolve())
     except SourceError as exc:
         result.errors.append(f"source {name}: {exc}")
         return
