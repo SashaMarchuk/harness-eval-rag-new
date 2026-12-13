@@ -7,6 +7,7 @@ No test imports a real Google module or opens a socket: the fixture puts fake
 also runs under the `offline_network` guard.
 """
 
+import errno
 import sqlite3
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+import mnv.sources
 from mnv.cli import main
 
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
@@ -263,6 +265,57 @@ def test_drive_rename_with_new_suffix_replaces_cache_copy(fake_drive, tmp_path, 
     assert not old_cache.exists()
     assert _cache(tmp_path, row).read_bytes() == fake_drive.blobs["v1"]
 
+
+
+def test_drive_cache_write_failure_does_not_stop_the_others(
+    fake_drive, tmp_path, monkeypatch, capsys
+):
+    _meeting_tree(fake_drive)
+    real_write_cache = mnv.sources.write_cache
+
+    def write_cache(path, data):
+        if data == fake_drive.blobs["d1"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_write_cache(path, data)
+
+    monkeypatch.setattr(mnv.sources, "write_cache", write_cache)
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == [
+        "error\tdrive\tMeetings/Q3 plan v2.1\tNo space left on device",
+        "new\tdrive\tcall.vtt\tcall",
+    ]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["v1"]
+
+
+def test_drive_stale_cache_delete_failure_keeps_the_committed_line(
+    fake_drive, tmp_path, monkeypatch, capsys
+):
+    _meeting_tree(fake_drive)
+    assert _sync(capsys)[0] == 0
+    old_cache = _cache(tmp_path, {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"])
+    real_unlink = Path.unlink
+
+    def unlink(self, missing_ok=False):
+        if self.resolve() == old_cache.resolve():
+            raise PermissionError(errno.EACCES, "Permission denied")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    fake_drive.tree["root1"] = [
+        {"files": [_file("sub1", "Meetings", FOLDER), _file("v1", "call.srt", "application/x-subrip")]}
+    ]
+    code, out, err = _sync(capsys)
+
+    # The row is committed, so its line is printed; the old copy is only left behind.
+    assert code == 0
+    assert err == []
+    assert "unchanged\tdrive\tcall.srt\tcall" in out
+    row = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
+    assert row["cache_path"].endswith(".srt")
+    assert _cache(tmp_path, row).read_bytes() == fake_drive.blobs["v1"]
 
 def test_drive_authorized_user_credentials_use_readonly_scope(fake_drive, tmp_path, capsys):
     fake_drive.key.write_text('{"type": "authorized_user"}', encoding="utf-8")

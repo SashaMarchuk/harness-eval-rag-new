@@ -9,7 +9,7 @@ import os
 import pathlib
 import sqlite3
 import stat
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import mnv.sources
@@ -676,3 +676,104 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
             ("plain", None),
             ("team", format_name),
         ]
+
+
+def _fail_cache_write(monkeypatch, content: bytes) -> None:
+    """Make the cache write of one file's content fail as a full disk would."""
+    real_write_cache = mnv.sources.write_cache
+
+    def write_cache(path, data):
+        if data == content:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_write_cache(path, data)
+
+    monkeypatch.setattr(mnv.sources, "write_cache", write_cache)
+
+
+def test_sync_cache_write_failure_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a.txt").write_text("first\n", encoding="utf-8")
+    (source / "b.txt").write_text("second\n", encoding="utf-8")
+    (source / "c.txt").write_text("third\n", encoding="utf-8")
+    _fail_cache_write(monkeypatch, b"second\n")
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == [
+        "new\tteam\ta.txt\ta",
+        "error\tteam\tb.txt\tNo space left on device",
+        "new\tteam\tc.txt\tc",
+    ]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["a.txt", "c.txt"]
+
+    monkeypatch.undo()
+    monkeypatch.chdir(tmp_path)
+    assert _sync(capsys) == (
+        0,
+        ["unchanged\tteam\ta.txt\ta", "new\tteam\tb.txt\tb", "unchanged\tteam\tc.txt\tc"],
+        [],
+    )
+
+
+def test_sync_cache_delete_failure_keeps_the_row_for_the_next_sync(
+    tmp_path, monkeypatch, capsys
+):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a.txt").write_text("first\n", encoding="utf-8")
+    (source / "b.txt").write_text("second\n", encoding="utf-8")
+    assert _sync(capsys)[0] == 0
+    cache = tmp_path / ".mnv" / _rows(tmp_path)[1]["cache_path"]
+    (source / "b.txt").unlink()
+    real_unlink = pathlib.Path.unlink
+
+    def unlink(self, missing_ok=False):
+        if self.resolve() == cache.resolve():
+            raise PermissionError(errno.EACCES, "Permission denied")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(pathlib.Path, "unlink", unlink)
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == ["unchanged\tteam\ta.txt\ta", "error\tteam\tb.txt\tPermission denied"]
+    assert cache.is_file()
+    assert _rows(tmp_path)[1]["status"] != "removed"
+
+    monkeypatch.setattr(pathlib.Path, "unlink", real_unlink)
+    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta", "removed\tteam\tb.txt\tb"], [])
+    assert not cache.exists()
+
+
+def test_sync_name_that_is_not_utf8_gets_a_safe_label(tmp_path, monkeypatch, capsys):
+    """Linux hands such a name over with surrogate escapes; APFS refuses it, so fake it."""
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "cafe.txt").write_text("Anna: hi\n", encoding="utf-8")
+    (source / "cafe.md").write_text("# notes\n", encoding="utf-8")
+    real_scandir = os.scandir
+
+    class Renamed:
+        def __init__(self, entry):
+            self._entry = entry
+            self.name = entry.name.replace("cafe", "caf\udce9")
+            self.path = entry.path
+
+        def __getattr__(self, attribute):
+            return getattr(self._entry, attribute)
+
+    def scandir(directory):
+        if Path(directory) != Path("src"):
+            return real_scandir(directory)
+        with real_scandir(directory) as scanned:
+            entries = [Renamed(entry) for entry in scanned]
+        return nullcontext(entries)
+
+    monkeypatch.setattr(mnv.sources.os, "scandir", scandir)
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == ["skipped\tteam\tcaf\\xe9.md", "new\tteam\tcaf\\xe9.txt\tcaf-xe9"]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["caf\\xe9.txt"]

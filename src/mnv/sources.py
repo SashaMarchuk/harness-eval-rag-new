@@ -10,7 +10,7 @@ import hashlib
 import os
 import sqlite3
 from collections.abc import Collection
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -18,12 +18,16 @@ from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
 from mnv.config import Config, SourceConfig
-from mnv.manifest import assign_meeting_id, now_utc, open_manifest
+from mnv.manifest import ManifestError, assign_meeting_id, now_utc, open_manifest
 from mnv.search import strip_control_chars
 
 
 class SourceError(Exception):
     """A whole source cannot be listed; the sync reports it and goes on."""
+
+
+# What one file's cache and manifest write can raise; it fails that file only (SRC-003).
+RECORD_ERRORS = (OSError, sqlite3.Error, ManifestError, UnicodeError)
 
 
 @dataclass
@@ -52,6 +56,15 @@ def format_line(status: str, source: str, label: str, detail: str | None = None)
     fields = (status, source, label) if detail is None else (status, source, label, detail)
     # A name holding a tab or a newline must not split or forge an output line.
     return "\t".join(strip_control_chars(value) for value in fields)
+
+
+def safe_name(name: str) -> str:
+    """Return a file name as valid UTF-8; bytes that are not UTF-8 become `\\xNN` text.
+
+    Linux returns such a name with surrogate escapes, which cannot be hashed, stored
+    or printed as UTF-8.
+    """
+    return os.fsencode(name).decode("utf-8", "backslashreplace")
 
 
 def cache_name(source_file_id: str, suffix: str) -> str:
@@ -91,7 +104,7 @@ def walk_folder(root: Path, *, exclude: Path | None = None) -> FolderListing:
         with os.scandir(directory) as scanned:
             children = list(scanned)
         for entry in children:
-            label = prefix + entry.name
+            label = prefix + safe_name(entry.name)
             if entry.is_symlink():
                 listing.entries.append((label, None))
             elif entry.name.startswith("."):
@@ -201,8 +214,39 @@ def record_entry(
             (data_dir / written).unlink(missing_ok=True)
         raise
     if stale is not None:
-        (data_dir / stale).unlink(missing_ok=True)
+        # The row is committed: a copy left behind must not turn it into an error.
+        with suppress(OSError):
+            (data_dir / stale).unlink(missing_ok=True)
     return status, meeting_id
+
+
+def _record(
+    conn: sqlite3.Connection,
+    data_dir: Path,
+    result: SyncResult,
+    *,
+    source: str,
+    key: str,
+    label: str,
+    **fields,
+) -> None:
+    """Record one file and add its line; a write failure is that file's error line."""
+    try:
+        status, meeting_id = record_entry(conn, data_dir, source=source, key=key, **fields)
+    except RECORD_ERRORS as exc:
+        result.lines.append(format_line("error", source, label, _write_reason(exc)))
+        with suppress(sqlite3.Error):
+            _mark_error(conn, source, key)
+        return
+    result.lines.append(format_line(status, source, label, meeting_id))
+
+
+def _write_reason(exc: BaseException) -> str:
+    if isinstance(exc, OSError):
+        return exc.strerror or "cannot write"
+    if isinstance(exc, UnicodeError):
+        return "cannot record"
+    return " ".join(str(exc).split()) or "cannot record"
 
 
 def _modified_time(path: Path) -> str:
@@ -242,13 +286,18 @@ def _remove_missing(
         key = row["source_file_id"]
         if key in present:
             continue
-        conn.execute(
-            "UPDATE files SET status = 'removed', last_sync = ?, cache_path = NULL"
-            " WHERE source = ? AND source_file_id = ?",
-            (now_utc(), source, key),
-        )
-        if row["cache_path"] is not None:
-            (data_dir / row["cache_path"]).unlink(missing_ok=True)
+        # The copy goes first: if that fails, the row stays and the next sync retries.
+        try:
+            if row["cache_path"] is not None:
+                (data_dir / row["cache_path"]).unlink(missing_ok=True)
+            conn.execute(
+                "UPDATE files SET status = 'removed', last_sync = ?, cache_path = NULL"
+                " WHERE source = ? AND source_file_id = ?",
+                (now_utc(), source, key),
+            )
+        except (OSError, sqlite3.Error) as exc:
+            lines.append(format_line("error", source, row[label_column], _write_reason(exc)))
+            continue
         lines.append(format_line("removed", source, row[label_column], row["meeting_id"]))
     return lines
 
@@ -278,11 +327,13 @@ def _sync_folder(
             result.lines.append(format_line("error", name, label, exc.strerror or "cannot read"))
             _mark_error(conn, name, label)
             continue
-        status, meeting_id = record_entry(
+        _record(
             conn,
             data_dir,
+            result,
             source=name,
             key=label,
+            label=label,
             name=part,
             content=content,
             modified_time=modified_time,
@@ -290,7 +341,6 @@ def _sync_folder(
             format=source.format,
             cache_suffix=PurePosixPath(label).suffix,
         )
-        result.lines.append(format_line(status, name, label, meeting_id))
 
     if not listing.complete:
         # A partial listing must never wipe rows: report it and remove nothing.
@@ -340,11 +390,13 @@ def _sync_drive(
             result.lines.append(format_line("error", name, item.label, str(exc)))
             _mark_error(conn, name, item.id)
             continue
-        status, meeting_id = record_entry(
+        _record(
             conn,
             data_dir,
+            result,
             source=name,
             key=item.id,
+            label=item.label,
             name=item.name,
             content=content,
             modified_time=item.modified_time,
@@ -354,7 +406,6 @@ def _sync_drive(
             cache_suffix=cache_suffix,
             strip_suffix=strip_suffix,
         )
-        result.lines.append(format_line(status, name, item.label, meeting_id))
 
     if not listing.complete:
         # A failed page or an incomplete search must never wipe rows.
