@@ -555,3 +555,124 @@ def test_sync_suffix_case_is_exact(tmp_path, monkeypatch, capsys):
 
     _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.TXT]\n")
     assert _sync(capsys) == (0, ["new\tteam\tMEETING.TXT\tmeeting"], [])
+
+
+def test_sync_id_clash_across_two_sources(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _write_config(
+        tmp_path,
+        "sources:\n"
+        "  a:\n    type: folder\n    path: one\n"
+        "  b:\n    type: folder\n    path: two\n",
+    )
+    for folder in ("one", "two"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "Weekly Sync.txt").write_text(f"{folder}\n", encoding="utf-8")
+
+    assert _sync(capsys, "--source", "a") == (0, ["new\ta\tWeekly Sync.txt\tweekly-sync"], [])
+    code, out, err = _sync(capsys, "--source", "b")
+
+    second = "weekly-sync-" + hashlib.sha256(b"b\nWeekly Sync.txt").hexdigest()[:8]
+    assert second == "weekly-sync-57ea6b9d"
+    assert (code, out, err) == (0, ["new\tb\tWeekly Sync.txt\tweekly-sync-57ea6b9d"], [])
+    assert [(row["source"], row["meeting_id"]) for row in _rows(tmp_path)] == [
+        ("a", "weekly-sync"),
+        ("b", "weekly-sync-57ea6b9d"),
+    ]
+
+
+def test_sync_folder_move_gets_new_key_and_clash_id(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "a").mkdir()
+    (source / "b").mkdir()
+    (source / "a" / "Weekly Sync.txt").write_text("Anna: hello\n", encoding="utf-8")
+    assert _sync(capsys) == (0, ["new\tteam\ta/Weekly Sync.txt\tweekly-sync"], [])
+
+    (source / "a" / "Weekly Sync.txt").rename(source / "b" / "Weekly Sync.txt")
+    code, out, err = _sync(capsys)
+
+    assert code == 0
+    assert err == []
+    assert out == [
+        "new\tteam\tb/Weekly Sync.txt\tweekly-sync-c77a0954",
+        "removed\tteam\ta/Weekly Sync.txt\tweekly-sync",
+    ]
+    old, new = _rows(tmp_path)
+    assert (old["source_file_id"], old["status"], old["meeting_id"]) == (
+        "a/Weekly Sync.txt", "removed", "weekly-sync"
+    )
+    assert (new["source_file_id"], new["status"], new["meeting_id"]) == (
+        "b/Weekly Sync.txt", "new", "weekly-sync-c77a0954"
+    )
+
+
+def test_sync_reappearing_file_keeps_its_id(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    clock = iter(f"2026-01-01T00:00:{second:02d}+00:00" for second in range(60))
+    monkeypatch.setattr(mnv.sources, "now_utc", lambda: next(clock))
+    (source / "a.txt").write_text("first\n", encoding="utf-8")
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
+    first_sync = _rows(tmp_path)[0]["first_sync"]
+
+    (source / "a.txt").unlink()
+    assert _sync(capsys) == (0, ["removed\tteam\ta.txt\ta"], [])
+
+    (source / "a.txt").write_text("first, back again\n", encoding="utf-8")
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
+
+    rows = _rows(tmp_path)
+    assert len(rows) == 1
+    row = rows[0]
+    assert (row["status"], row["meeting_id"], row["first_sync"]) == ("new", "a", first_sync)
+    assert row["last_sync"] > first_sync
+    assert (tmp_path / ".mnv" / row["cache_path"]).read_bytes() == b"first, back again\n"
+
+
+def test_sync_identical_files_get_two_ids(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "one.txt").write_text("same words\n", encoding="utf-8")
+    (source / "two.txt").write_text("same words\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["new\tteam\tone.txt\tone", "new\tteam\ttwo.txt\ttwo"], [])
+    rows = _rows(tmp_path)
+    assert [row["meeting_id"] for row in rows] == ["one", "two"]
+    assert rows[0]["sha256"] == rows[1]["sha256"]
+    assert rows[0]["cache_path"] != rows[1]["cache_path"]
+
+
+def test_sync_unicode_names_keep_letters(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "Нарада.txt").write_text("Анна: привіт\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["new\tteam\tНарада.txt\tнарада"], [])
+    assert _rows(tmp_path)[0]["meeting_id"] == "нарада"
+
+
+def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    config = (
+        "sources:\n"
+        "  team:\n    type: folder\n    path: src\n    format: {format}\n"
+        "  plain:\n    type: folder\n    path: plain\n"
+    )
+    _write_config(tmp_path, config.format(format="webvtt"))
+    for folder, name in (("src", "a.txt"), ("plain", "b.txt")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / name).write_text(f"{name}\n", encoding="utf-8")
+
+    assert _sync(capsys) == (0, ["new\tplain\tb.txt\tb", "new\tteam\ta.txt\ta"], [])
+    assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
+        ("plain", None),
+        ("team", "webvtt"),
+    ]
+
+    # The bytes are unchanged; only the configured format moves. No reader name is checked.
+    for format_name in ("srt", "no-such-reader"):
+        _write_config(tmp_path, config.format(format=format_name))
+        assert _sync(capsys) == (
+            0, ["unchanged\tplain\tb.txt\tb", "unchanged\tteam\ta.txt\ta"], []
+        )
+        assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
+            ("plain", None),
+            ("team", format_name),
+        ]
