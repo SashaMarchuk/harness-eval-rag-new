@@ -32,6 +32,9 @@ def test_entry_point_declared():
         "pyyaml==6.0.4",
         "uvicorn>=0.55.0",
     ]
+    assert data["project"]["optional-dependencies"] == {
+        "gdrive": ["google-api-python-client==2.204.1", "google-auth==2.63.5"]
+    }
 
 
 def test_console_script_indexes_sample_data(tmp_path):

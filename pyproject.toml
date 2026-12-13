@@ -17,6 +17,9 @@ dependencies = [
     "uvicorn>=0.55.0",
 ]
 
+[project.optional-dependencies]
+gdrive = ["google-api-python-client==2.204.1", "google-auth==2.63.5"]
+
 [project.scripts]
 mnv = "mnv.cli:main"
 
