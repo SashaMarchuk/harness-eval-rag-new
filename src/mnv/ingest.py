@@ -8,11 +8,13 @@ openspec/changes/add-providers-and-readers/specs/ingest/spec.md.
 import codecs
 import datetime
 import html
+import html.entities
 import os
 import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 
 @dataclass(frozen=True)
@@ -159,7 +161,7 @@ def read_transcript(path: str | os.PathLike[str]) -> Transcript:
 # Byte-level reader entry point (SRC-005 to SRC-009, ING-001).
 
 # SRC-005 reader ids, in the SRC-005 choice order, limited to the readers implemented so far.
-READERS = ("speaker-lines", "paragraphs")
+READERS = ("webvtt", "speaker-lines", "paragraphs")
 
 
 class EmptyTranscriptError(ValueError):
@@ -335,8 +337,218 @@ def _read_paragraphs(
     return header, utterances, []
 
 
+# ---------------------------------------------------------------------------------------------
+# Caption readers (SRC-005, SRC-006, SRC-007, SRC-008, ING-002).
+
+# Applied with fullmatch to a stripped line. Hours are optional and have 2 to 9 digits; minutes
+# and seconds have two digits and the fraction three. Settings after the end time are ignored.
+# One optional group and fixed counts keep matching linear. The hour bound keeps int() far from
+# Python's digit limit for str-to-int conversion. Timestamps are not range-checked (35-D15).
+_VTT_TIME = r"(?:([0-9]{2,9}):)?([0-9]{2}):([0-9]{2})\.([0-9]{3})"
+_VTT_TIMING_RE = re.compile(_VTT_TIME + r"[ \t]+-->[ \t]+" + _VTT_TIME + r"(?:[ \t].*)?")
+
+# 35-D15: only known caption tags are removed; any other <...> text stays as typed. A WebVTT tag
+# name is followed by a class (.x), an annotation (whitespace) or the closing >.
+_VTT_TAG_RE = re.compile(
+    r"</?(?:c|i|b|u|v|ruby|rt|lang)(?:[.\s][^<>]*)?>"
+    r"|<(?:[0-9]{2,9}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3}>"
+)
+
+# 35-D18: complete, semicolon-terminated references only, with bounded digit and name lengths.
+_REFERENCE_RE = re.compile(
+    r"&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})|([A-Za-z][A-Za-z0-9]{0,31}));"
+)
+
+# A cue's start and end in integer milliseconds (35-D03); None for text without a time.
+_CUE_MERGE_GAP_MS = 2000
+
+
+class _Cue(NamedTuple):
+    speaker: str | None
+    start_ms: int | None
+    end_ms: int | None
+    text: str
+
+
+@dataclass(frozen=True)
+class _CaptionDialect:
+    timing: re.Pattern[str]
+    tags: re.Pattern[str]
+    # The one line before the timing line that is format syntax (cue identifier or number).
+    identifier: re.Pattern[str]
+    # WebVTT only: the WEBVTT file header block, NOTE/STYLE/REGION blocks and <v Name> tags.
+    webvtt: bool
+
+
+_WEBVTT = _CaptionDialect(_VTT_TIMING_RE, _VTT_TAG_RE, re.compile(r".+"), webvtt=True)
+
+
+def _decode_references(text: str) -> str:
+    """35-D18: decode only complete references; anything else stays as typed."""
+
+    def replace(match: re.Match[str]) -> str:
+        if match[3] is not None:
+            return html.entities.html5.get(match[3] + ";", match[0])
+        code = int(match[1]) if match[1] is not None else int(match[2], 16)
+        if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF:
+            return chr(code)
+        return match[0]
+
+    return _REFERENCE_RE.sub(replace, text)
+
+
+def _caption_text(text: str, dialect: _CaptionDialect) -> str:
+    # Tags are removed before references are decoded, so "&lt;ok&gt;" ends as the text "<ok>".
+    return " ".join(_decode_references(dialect.tags.sub("", text)).split())
+
+
+def _timing_ms(match: re.Match[str]) -> tuple[int, int]:
+    def milliseconds(hours: str | None, minutes: str, seconds: str, fraction: str) -> int:
+        return ((int(hours or 0) * 60 + int(minutes)) * 60 + int(seconds)) * 1000 + int(fraction)
+
+    groups = match.groups()
+    return milliseconds(*groups[:4]), milliseconds(*groups[4:8])
+
+
+def _cue_payload(lines: list[str], dialect: _CaptionDialect) -> tuple[str | None, str]:
+    """ING-002, SRC-006: the speaker and the text of one cue payload.
+
+    The speaker is the first voice tag's name, else a valid Name: prefix on the FIRST payload
+    line only, else None. A speaker is never guessed from another cue.
+    """
+    payload = " ".join(lines)
+    if dialect.webvtt and (voice := VOICE_RE.search(payload)) is not None:
+        name = " ".join(_decode_references(voice[1]).split())
+        return name or None, _caption_text(payload, dialect)
+    first = lines[0] if lines else ""
+    colon = _COLON_SPACE_RE.search(first, 0, _NAME_SEARCH_LIMIT + 1)
+    if colon is not None:
+        name = _speaker_name(_caption_text(first[: colon.start()], dialect))
+        text = _caption_text(" ".join([first[colon.end() :], *lines[1:]]), dialect)
+        if name is not None and text:
+            return name, text
+    return None, _caption_text(payload, dialect)
+
+
+def _blocks(lines: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    """Group numbered non-blank lines into blocks separated by blank lines."""
+    blocks: list[list[tuple[int, str]]] = []
+    previous = None
+    for number, line in lines:
+        if previous is None or number != previous + 1:
+            blocks.append([])
+        blocks[-1].append((number, line))
+        previous = number
+    return blocks
+
+
+def _is_webvtt_signature(line: str) -> bool:
+    return line == "WEBVTT" or line.startswith(("WEBVTT ", "WEBVTT\t"))
+
+
+def _read_captions(
+    lines: list[tuple[int, str]], dialect: _CaptionDialect
+) -> tuple[list[str], list[Utterance], list[int]]:
+    """SRC-007, SRC-008, ING-002: walk caption blocks into header, utterances and appended lines.
+
+    In a block with a timing line, the one line before it is the cue identifier (format syntax);
+    earlier lines are stray text. A block without a timing line is a # title when it comes
+    before any cue or stray text, else stray text. Stray text before the first cue becomes a
+    speakerless, untimed utterance; later stray lines are appended to the previous utterance
+    and reported.
+    """
+    header: list[str] = []
+    cues: list[_Cue] = []
+    appended: list[int] = []
+    seen_content = False
+
+    def add_stray(numbered: list[tuple[int, str]]) -> None:
+        # 35-D15: a line holding --> that is not a valid timing line is dropped as syntax.
+        parts = [
+            (number, text)
+            for number, line in numbered
+            if "-->" not in line and (text := _caption_text(line, dialect))
+        ]
+        if not parts:
+            return
+        joined = " ".join(text for _, text in parts)
+        if cues:
+            cues[-1] = cues[-1]._replace(text=f"{cues[-1].text} {joined}")
+            appended.extend(number for number, _ in parts)
+        else:
+            cues.append(_Cue(None, None, None, joined))
+
+    for index, block in enumerate(_blocks(lines)):
+        first = block[0][1]
+        if dialect.webvtt and (
+            first in ("NOTE", "STYLE", "REGION") or first.startswith(("NOTE ", "NOTE\t"))
+        ):
+            continue
+        file_header = index == 0 and dialect.webvtt and _is_webvtt_signature(first)
+        at = next(
+            (k for k, (_, line) in enumerate(block) if dialect.timing.fullmatch(line)), None
+        )
+        if at is None:
+            if file_header:
+                continue
+            if not seen_content and not header and first.startswith("#"):
+                header.append(first)
+                block = block[1:]
+            seen_content = seen_content or bool(block)
+            add_stray(block)
+            continue
+        seen_content = True
+        if file_header:
+            before: list[tuple[int, str]] = []
+        elif at > 0 and dialect.identifier.fullmatch(block[at - 1][1]):
+            before = block[: at - 1]
+        else:
+            before = block[:at]
+        add_stray(before)
+        start_ms, end_ms = _timing_ms(dialect.timing.fullmatch(block[at][1]))
+        payload = [line for _, line in block[at + 1 :]]
+        speaker, text = _cue_payload(payload, dialect)
+        if text:
+            cues.append(_Cue(speaker, start_ms, end_ms, text))
+    return header, _merge_cues(cues), appended
+
+
+def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
+    """SRC-007: merge consecutive cues with the same non-null speaker under 2 s apart.
+
+    Both cues must be timed. The merged cue keeps the first start and the last end.
+    """
+    merged: list[_Cue] = []
+    for cue in cues:
+        previous = merged[-1] if merged else None
+        if (
+            previous is not None
+            and cue.speaker is not None
+            and cue.speaker == previous.speaker
+            and previous.end_ms is not None
+            and cue.start_ms is not None
+            and cue.start_ms - previous.end_ms < _CUE_MERGE_GAP_MS
+        ):
+            merged[-1] = _Cue(
+                previous.speaker, previous.start_ms, cue.end_ms, f"{previous.text} {cue.text}"
+            )
+        else:
+            merged.append(cue)
+    return [
+        Utterance(
+            cue.speaker,
+            None if cue.start_ms is None else cue.start_ms // 1000,
+            cue.text,
+            None if cue.end_ms is None else cue.end_ms / 1000,
+        )
+        for cue in merged
+    ]
+
+
 def _choose_reader(lines: list[tuple[int, str]]) -> str:
-    """SRC-005 for text: speaker lines when at least half of all non-blank lines are."""
+    """SRC-005: WebVTT by its signature; for text, speaker lines when at least half are."""
+    if lines and _is_webvtt_signature(lines[0][1]):
+        return "webvtt"
     speaker_lines = sum(1 for _, line in lines if _speaker_line(line) is not None)
     return "speaker-lines" if lines and 2 * speaker_lines >= len(lines) else "paragraphs"
 
@@ -496,7 +708,9 @@ def parse_transcript_bytes(
         raise ValueError(f"unknown reader {format!r}: expected one of {', '.join(READERS)}")
     lines = _numbered_lines(_decode(raw))
     reader = format if format is not None else _choose_reader(lines)
-    if reader == "speaker-lines":
+    if reader == "webvtt":
+        header, utterances, appended = _read_captions(lines, _WEBVTT)
+    elif reader == "speaker-lines":
         header, utterances, appended = _read_speaker_lines(lines)
     else:
         header, utterances, appended = _read_paragraphs(lines)
