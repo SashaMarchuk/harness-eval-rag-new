@@ -94,6 +94,20 @@ def _ids(path: Path) -> dict[str, set[str]]:
         }
 
 
+def _term_items(path: Path, meeting_ids: set[str]) -> tuple[set[tuple], set[tuple]]:
+    """(term_docs items of these meetings, every item that still has a terms row)."""
+    with closing(duckdb.connect(str(path), read_only=True)) as conn:
+        docs = {
+            (item_type, item_id)
+            for item_type, item_id, meeting_id in conn.execute(
+                "SELECT item_type, item_id, meeting_id FROM term_docs"
+            ).fetchall()
+            if meeting_id in meeting_ids
+        }
+        terms = set(conn.execute("SELECT DISTINCT item_type, item_id FROM terms").fetchall())
+    return docs, terms
+
+
 def _digests(path: Path) -> dict[str, str]:
     with closing(duckdb.connect(str(path), read_only=True)) as conn:
         return dict(conn.execute("SELECT meeting_id, source_sha256 FROM meetings").fetchall())
@@ -134,6 +148,11 @@ def test_build_one_collection_removes_moved_held_and_excluded_meetings_elsewhere
     _sync_and_build(capsys)
     finance = _store(tmp_path, "finance")
     assert _ids(finance) == {table: {F1, F2, F3, F4} for table in STORE_TABLES}
+    gone_items, terms = _term_items(finance, {F2, F3, F4})
+    kept_items, _ = _term_items(finance, {F1})
+    # The items have terms rows before the build, so the checks below bite.
+    assert gone_items and gone_items <= terms
+    assert kept_items and kept_items <= terms
 
     _write_config(
         tmp_path,
@@ -149,6 +168,10 @@ def test_build_one_collection_removes_moved_held_and_excluded_meetings_elsewhere
     assert (code, err) == (0, [])
     assert F2 in _ids(_store(tmp_path, "eng"))["meetings"]
     assert _ids(finance) == {table: {F1} for table in STORE_TABLES}
+    # terms has no meeting id: the removed meetings' items must have left it too.
+    _, terms = _term_items(finance, set())
+    assert not gone_items & terms
+    assert kept_items <= terms
     for meeting_id in (F2, F3, F4):
         assert f"{meeting_id}: removed" in out
     assert f"{F1}: unchanged" not in out
