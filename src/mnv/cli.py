@@ -23,6 +23,7 @@ import sqlite3
 import sys
 from contextlib import closing
 from copy import deepcopy
+from datetime import date
 from logging import LogRecord
 from pathlib import Path
 
@@ -72,6 +73,20 @@ def _parse_limit(raw: str) -> int:
     if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
         raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
     return int(raw)
+
+
+def _parse_date(raw: str) -> str:
+    """--from / --to DATE (SEM-004): ISO `YYYY-MM-DD` only, returned unchanged.
+
+    The regex is needed because Python 3.11+ `date.fromisoformat` also accepts `20261110`.
+    """
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw) is None:
+        raise argparse.ArgumentTypeError("must be a date YYYY-MM-DD")
+    try:
+        date.fromisoformat(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a date YYYY-MM-DD") from None
+    return raw
 
 
 def _parse_format(raw: str) -> str:
@@ -180,6 +195,14 @@ def main(argv: list[str] | None = None) -> int:
     find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
     find_parser.add_argument("query")
     find_parser.add_argument("--store", type=Path, required=True, metavar="DIR")
+    find_parser.add_argument(
+        "--from", dest="date_from", type=_parse_date, metavar="DATE",
+        help="only meetings on or after this date (YYYY-MM-DD)",
+    )
+    find_parser.add_argument(
+        "--to", dest="date_to", type=_parse_date, metavar="DATE",
+        help="only meetings on or before this date (YYYY-MM-DD)",
+    )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -503,7 +526,8 @@ def _find_line(hit: FindHit) -> str:
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     stores = [store_ref(args.store)]
-    hits = find(stores, args.query, Filters(), DEFAULT_FIND_LIMIT, role=config.models["embed"])
+    filters = Filters(date_from=args.date_from, date_to=args.date_to)
+    hits = find(stores, args.query, filters, DEFAULT_FIND_LIMIT, role=config.models["embed"])
     lines = [_find_line(hit) for hit in hits]
     if lines:
         _print_output(secrets, *lines)

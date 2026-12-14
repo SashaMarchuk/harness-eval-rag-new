@@ -31,6 +31,13 @@ DEFAULT_TYPE = "window"
 DEFAULT_FIND_LIMIT = 10
 MAX_FIND_LIMIT = 50
 
+# Meeting date bounds (D-06, D-15): both inclusive, compared as ISO `YYYY-MM-DD` text. A NULL
+# date fails both comparisons, so undated meetings drop out exactly when a bound is given.
+_DATE_PREDICATES = (
+    "($date_from::VARCHAR IS NULL OR m.date >= $date_from::VARCHAR) "
+    "AND ($date_to::VARCHAR IS NULL OR m.date <= $date_to::VARCHAR)"
+)
+
 # One fixed query per item type. Columns: item id, meeting id, title, date, start seconds,
 # speakers, display text, embedding. Window display text is `text`, never `header` (LAY-005).
 # These are separate from `mnv.semantic._PROJECTIONS`, which keeps returning no windows.
@@ -38,18 +45,21 @@ _FIND_PROJECTIONS = {
     "window": (
         "SELECT w.window_id, w.meeting_id, m.title, m.date, w.start_seconds, w.speakers, "
         "w.text, w.embedding FROM windows w JOIN meetings m USING (meeting_id) "
-        "ORDER BY w.window_id"
+        f"WHERE {_DATE_PREDICATES} ORDER BY w.window_id"
     ),
 }
 
 # Query-time BM25 with per-type N, avgdl and df over the whole store. `allowed` limits which
-# items get a score; it joins `meetings` so that meeting filters can be added there.
+# items get a score; it joins `meetings` for the meeting filters (the same date predicates
+# as `_DATE_PREDICATES`), so a filtered-out item never takes a list place (D-06).
 _BM25_SQL = """
 WITH q(term) AS (SELECT DISTINCT unnest($terms::VARCHAR[])),
 allowed AS (
     SELECT d.item_type, d.item_id, d.length
     FROM term_docs d JOIN meetings m USING (meeting_id)
     WHERE list_contains($types::VARCHAR[], d.item_type)
+        AND ($date_from::VARCHAR IS NULL OR m.date >= $date_from::VARCHAR)
+        AND ($date_to::VARCHAR IS NULL OR m.date <= $date_to::VARCHAR)
 ),
 stats AS (
     SELECT item_type, count(*) AS n, avg(length) AS avgdl
@@ -183,7 +193,14 @@ def bm25_scores(
         return {}
     rows = conn.execute(
         _BM25_SQL,
-        {"terms": list(terms), "types": list(filters.types), "k1": K1, "b": B},
+        {
+            "terms": list(terms),
+            "types": list(filters.types),
+            "k1": K1,
+            "b": B,
+            "date_from": filters.date_from,
+            "date_to": filters.date_to,
+        },
     ).fetchall()
     return {item_id: float(score) for item_id, score in rows}
 
@@ -191,12 +208,14 @@ def bm25_scores(
 def load_candidates(
     conn: duckdb.DuckDBPyConnection, filters: Filters
 ) -> dict[str, tuple[Candidate, list[float]]]:
-    """Every item of the chosen types, with its embedding, keyed by item id."""
+    """Every item of the chosen types that passes the filters, with its embedding."""
     candidates: dict[str, tuple[Candidate, list[float]]] = {}
     for item_type, sql in _FIND_PROJECTIONS.items():
         if item_type not in filters.types:
             continue
-        rows = conn.execute(sql).fetchall()
+        rows = conn.execute(
+            sql, {"date_from": filters.date_from, "date_to": filters.date_to}
+        ).fetchall()
         for item_id, meeting_id, title, date, start, speakers, text, embedding in rows:
             candidates[item_id] = (
                 Candidate(
