@@ -20,8 +20,9 @@ import pytest
 
 from mnv import store
 from mnv.cli import main
+from mnv.config import load_config
 from mnv.embeddings import Model2VecEmbedder
-from mnv.find import DEFAULT_FIND_LIMIT, Filters, find, store_ref
+from mnv.find import DEFAULT_FIND_LIMIT, Filters, find, resolve_stores, store_ref
 from mnv.store import STORE_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -404,3 +405,98 @@ def test_one_collection(two_collections: Path, capsys: pytest.CaptureFixture[str
     assert (code, err) == (0, [])
     assert lines
     assert {fields[COLLECTION] for fields in lines} == {"finance"}
+
+
+def test_default_reads_every_collection_in_order(
+    two_collections: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stores = resolve_stores(load_config(None))
+    assert [ref.collection for ref in stores] == ["eng", "finance"]
+    assert [ref.store_dir for ref in stores] == [Path("index/eng"), Path("index/finance")]
+
+    code, lines, err = run_find(capsys, "budget")
+    assert (code, err) == (0, [])
+    assert {fields[COLLECTION] for fields in lines} == {"eng", "finance"}
+    # The finance window is the only keyword match, so it is first in both of its store's
+    # lists (2/61) and prints first although the eng store is opened first (D-04).
+    assert (lines[0][COLLECTION], lines[0][ID]) == ("finance", "2026-01-07-budget-review#w0001")
+
+    hits = find(stores, "budget", Filters(), DEFAULT_FIND_LIMIT, role=None)
+    assert hits[0].fused == pytest.approx(2 / 61)
+    assert hits == sorted(hits, key=lambda hit: (-hit.fused, hit.collection, hit.item_id))
+    assert [(fields[COLLECTION], fields[ID]) for fields in lines] == [
+        (hit.collection, hit.item_id) for hit in hits
+    ]
+
+
+def test_index_dir_option(two_collections: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (two_collections / "index").rename(two_collections / "other")
+
+    code, lines, err = run_find(capsys, "budget")
+    assert (code, lines) == (1, [])
+    (line,) = err
+    assert line.startswith("mnv: error:") and "mnv build" in line
+
+    code, lines, err = run_find(capsys, "budget", "--index-dir", "other")
+    assert (code, err) == (0, [])
+    assert {fields[COLLECTION] for fields in lines} == {"eng", "finance"}
+
+
+def test_store_and_collection_are_exclusive(
+    two_collections: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["find", "x", "--store", "index/eng", "--collection", "eng"])
+    assert error.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "usage: mnv find" in err
+    assert "argument --collection: not allowed with argument --store" in err
+
+
+def _unknown_collection(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    return ["budget", "--collection", "nope"]
+
+
+def _remove_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    (project / "index" / "finance" / STORE_FILE).unlink()
+    return ["budget"]
+
+
+def _no_configuration(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    empty = project / "empty"
+    empty.mkdir()
+    monkeypatch.chdir(empty)
+    return ["budget"]
+
+
+def _old_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    with closing(duckdb.connect(str(project / "index" / "finance" / STORE_FILE))) as conn:
+        conn.execute("UPDATE store_info SET value = '1' WHERE key = 'format_version'")
+    return ["budget"]
+
+
+@pytest.mark.parametrize(
+    ("prepare", "expected"),
+    [
+        (_unknown_collection, ["unknown collection nope"]),
+        (_remove_finance_store, ["index/finance/layers.duckdb", "mnv build"]),
+        (_no_configuration, ["--store"]),
+        (_old_finance_store, ["unsupported layer store format 1", "mnv build"]),
+    ],
+    ids=["unknown-collection", "store-not-built", "no-configuration", "old-format"],
+)
+def test_collection_errors(
+    two_collections: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prepare,
+    expected: list[str],
+) -> None:
+    args = prepare(two_collections, monkeypatch)
+    code, lines, err = run_find(capsys, *args)
+    assert (code, lines) == (1, [])
+    (line,) = err
+    assert line.startswith("mnv: error:")
+    for text in expected:
+        assert text in line
