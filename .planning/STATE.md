@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: "39.1"
 current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
 status: verifying
-stopped_at: Completed 39.1-03-PLAN.md (gap closure)
+stopped_at: Completed 39.1-04-PLAN.md (gap closure)
 last_updated: "2026-12-15T00:00:00.000Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 39.1 gap-closure plan 03 executed
+last_activity_desc: Phase 39.1 gap-closure plan 04 executed
 state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 19
-  completed_plans: 19
+  total_plans: 20
+  completed_plans: 20
   percent: 25
 ---
 
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
-Plan: 3 of 3 (39.1-03 closes the verify gap on the date of unchanged meetings)
+Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 03 executed
+Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed
 
 ## Accumulated Context
 
@@ -160,6 +160,7 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 03 executed
 - [Phase 39.1]: Duplicate detection runs over every meeting a store keeps, unreadable ones included, with the content the store keeps; the cache is used only when its digest equals the stored one (ticket #104)
 - [Phase 39.1]: Unreadable meetings take source and first_sync from their manifest files row, read once per build with bound placeholders
 - [Phase 39.1]: The failed-write fallback reuses plan.kept and does no new store read; the cache-only _links helper is removed
+- [Phase 39.1]: 39.1-04: every kept meeting a build does not rewrite takes text and date from the store; only inserted meetings use a fresh parse. A Doc export is told from the current manifest row (name suffix differs from cache suffix), as routing does
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
