@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Completed 39-04-PLAN.md
-last_updated: "2026-12-14T11:29:23.801Z"
+stopped_at: Completed 39-08-PLAN.md
+last_updated: "2026-12-14T11:37:43.453Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: eabc4fd9f7ab0a054afe890706c0f83844fff398
+state_head: 310513224644c0e2ab0fd375ac4ab37b0c3205dc
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 11
+  completed_plans: 12
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
@@ -148,6 +148,7 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-02: MNV_COLLECTIONS__<NAME>__DESCRIPTION may create a collection entry after the name and credential checks; list and mapping keys refuse scalar overrides
 - [Phase 39]: 39-04: mnv review KEY without a manifest reports unknown meeting id and creates no .mnv folder; the collection name is checked before any manifest opens
 - [Phase 39]: 39-04: mnv route --dry-run on a project with no manifest prints nothing and creates nothing (resolution 7)
+- [Phase 39]: 39-08: build.py unchanged; real-process tests prove the D2 swap and the D-15 lock (mutation-checked)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -263,11 +264,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P01 | 15min | 2 tasks | 9 files |
 | Phase 39 P02 | 12min | 3 tasks | 6 files |
 | Phase 39 P04 | 7min | 2 tasks | 3 files |
+| Phase 39 P08 | 6min | 2 tasks | 1 files |
 
 ## Session
 
-Last session: 2026-12-14T11:29:23.731Z
-Stopped at: Completed 39-04-PLAN.md
+Last session: 2026-12-14T11:37:43.314Z
+Stopped at: Completed 39-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
