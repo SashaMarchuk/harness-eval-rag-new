@@ -970,8 +970,11 @@ def test_renamed_unchanged_file_keeps_the_stored_link(tmp_path, monkeypatch, cap
         (None, "2026_11_03 x.txt", "c/1.txt", None, None),
         (None, "2026-11-03 x", "c/1.txt", None, None),  # a Google Doc export has no name date
         (None, "x.txt", "c/1.txt", "2026-11-03T10:00:00+00:00", datetime.date(2026, 11, 3)),
+        # A rename with a new suffix and the same bytes changes only the cache suffix; a
+        # Doc export is always cached as `.txt`, so this stored name still dates it.
+        (None, "2026-11-03 x.txt", "c/1.md", None, datetime.date(2026, 11, 3)),
     ],
-    ids=["reader", "name", "undated-name", "doc-export", "drive"],
+    ids=["reader", "name", "undated-name", "doc-export", "drive", "renamed-suffix"],
 )
 def test_stored_date_is_the_date_of_the_stored_content(
     tmp_path, reader_day, source_file, cache_path, created_time, expected
