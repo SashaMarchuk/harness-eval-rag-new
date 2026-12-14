@@ -52,3 +52,98 @@ def test_source_line_is_not_part_of_equality():
     assert Utterance("A", 1, "x", source_line=3).source_line == 3
     assert Utterance("A", 1, "x").source_line is None
 
+
+def _lines(*lines):
+    """Join lines with newlines; line k of the text is the k-th argument (1-based)."""
+    return "\n".join(lines)
+
+
+# Built line by line, so each line number can be counted by hand.
+INLINE_WEBVTT = _lines(
+    "WEBVTT",  # 1
+    "",  # 2
+    "00:00 --> broken",  # 3: broken timing line, dropped as syntax
+    "Stray words before any cue.",  # 4: first kept line of the stray utterance
+    "",  # 5
+    "intro",  # 6: cue identifier
+    "00:00:01.000 --> 00:00:02.000",  # 7
+    "<v Ana>Hello there.</v>",  # 8
+    "",  # 9
+    "00:00:03.000 --> 00:00:04.000",  # 10: cue without identifier
+    "<v Ben>First part.</v>",  # 11
+    "",  # 12
+    "00:00:04.500 --> 00:00:05.000",  # 13: merged into the cue at line 10
+    "<v Ben>Second part.</v>",  # 14
+    "",  # 15
+    "00:00:08.000 --> 00:00:09.000",  # 16
+    "Closing words.",  # 17
+    "",  # 18
+    "(applause)",  # 19: stray text appended to the cue at line 16
+)
+
+# The timing line shares the WEBVTT header block, so the cue starts at the timing line.
+WEBVTT_HEADER_CUE = _lines(
+    "WEBVTT",  # 1
+    "00:00:01.000 --> 00:00:02.000",  # 2
+    "<v Ana>No blank line after the header.</v>",  # 3
+)
+
+# One SRT block with three timing lines. Line 4 is the next cue number (2), so cue 2 starts
+# there; line 7 is not the next number (3), so it stays text of cue 2 and cue 3 starts at
+# its timing line 8.
+INLINE_SRT = _lines(
+    "1",  # 1
+    "00:00:01,000 --> 00:00:02,000",  # 2
+    "Ana: One.",  # 3
+    "2",  # 4
+    "00:00:05,000 --> 00:00:06,000",  # 5
+    "Ben: Two.",  # 6
+    "7",  # 7
+    "00:00:09,000 --> 00:00:10,000",  # 8
+    "Ana: Three.",  # 9
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "filename", "expected"),
+    [
+        # Cue numbers at lines 1, 5, 9, 13, 17; the two Jonas cues (13, 17) are 0.2 s apart
+        # and merge, keeping line 13.
+        (FORMATS / "numbered.srt", None, [(None, 1), ("Mira", 5), (None, 9), ("Jonas", 13)]),
+        # Identifiers at 3, 7, 13, 17, 21, 25; the two Lena Ortiz cues (3, 7) merge.
+        (
+            FORMATS / "teams.vtt",
+            None,
+            [("Lena Ortiz", 3), ("Tomas Berg", 13), ("Ravi", 17), (None, 21), ("Tomas Berg", 25)],
+        ),
+        (INLINE_WEBVTT, "sample.vtt", [(None, 4), ("Ana", 6), ("Ben", 10), (None, 16)]),
+        (WEBVTT_HEADER_CUE, "sample.vtt", [("Ana", 2)]),
+        (INLINE_SRT, "sample.srt", [("Ana", 1), ("Ben", 4), ("Ana", 8)]),
+    ],
+    ids=["numbered-srt", "teams-vtt", "inline-webvtt", "webvtt-header-cue", "inline-srt"],
+)
+def test_caption_readers_record_cue_lines(source, filename, expected):
+    if isinstance(source, Path):
+        transcript = read_transcript(source)
+    else:
+        transcript = parse_transcript_bytes(source.encode("utf-8"), filename=filename)
+    assert [(u.speaker, u.source_line) for u in transcript.utterances] == expected
+
+
+def test_inline_captions_keep_their_text():
+    # Pins the cue structure the line numbers above rely on.
+    webvtt = parse_transcript_bytes(INLINE_WEBVTT.encode("utf-8"), filename="sample.vtt")
+    assert [u.text for u in webvtt.utterances] == [
+        "Stray words before any cue.",
+        "Hello there.",
+        "First part. Second part.",
+        "Closing words. (applause)",
+    ]
+    srt = parse_transcript_bytes(INLINE_SRT.encode("utf-8"), filename="sample.srt")
+    assert [u.text for u in srt.utterances] == ["One.", "Two. 7", "Three."]
+
+
+def test_whisper_has_no_source_line():
+    transcript = read_transcript(FORMATS / "whisper.json")
+    assert len(transcript.utterances) == 3
+    assert [u.source_line for u in transcript.utterances] == [None, None, None]
