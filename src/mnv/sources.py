@@ -271,7 +271,7 @@ def _record(
     source: str,
     key: str,
     label: str,
-    summary: str | None = None,
+    summary: str,
     **fields,
 ) -> None:
     """Record one file and add its status line, then its `parsed` line (SRC-009).
@@ -286,8 +286,7 @@ def _record(
             _mark_error(conn, source, key)
         return
     result.lines.append(format_line(status, source, label, meeting_id))
-    if summary is not None:
-        result.lines.append(format_line("parsed", source, label, summary))
+    result.lines.append(format_line("parsed", source, label, summary))
 
 
 def _write_reason(exc: BaseException) -> str:
@@ -468,6 +467,20 @@ def _sync_drive(
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, item.id)
             continue
+        try:
+            # A Doc export is plain text, never a DOCX package: its title (which may
+            # end in `.docx`) must not choose the reader. Other files pass their name.
+            summary = parse_summary(
+                content,
+                filename=None if item.mime_type == gdrive.DOC_MIME else item.name,
+                format=source.format,
+            )
+        except ValueError as exc:
+            result.lines.append(format_line("error", name, item.label, parse_error_reason(exc)))
+            with suppress(sqlite3.Error):
+                # An existing row keeps its sha256, cache copy and meeting id.
+                _mark_error(conn, name, item.id)
+            continue
         _record(
             conn,
             data_dir,
@@ -475,6 +488,7 @@ def _sync_drive(
             source=name,
             key=item.id,
             label=item.label,
+            summary=summary,
             name=item.name,
             content=content,
             modified_time=item.modified_time,

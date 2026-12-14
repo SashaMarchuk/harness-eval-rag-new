@@ -537,16 +537,13 @@ def test_drive_source_format_chooses_the_reader(fake_drive, tmp_path, capsys):
     (tmp_path / "mnv.yaml").write_text(DRIVE_CONFIG + "    format: paragraphs\n", encoding="utf-8")
     fake_drive.tree["root1"] = [{"files": [_file("t1", "teams.vtt")]}]
     fake_drive.blobs["t1"] = (FORMATS / "teams.vtt").read_bytes()
+    summary = "reader=paragraphs utterances=8 appended=none no_speaker=8 no_time=8 timed=0/8"
 
     result = _sync(capsys)
 
     assert result == (
         0,
-        [
-            "new\tdrive\tteams.vtt\tteams",
-            "parsed\tdrive\tteams.vtt\treader=paragraphs utterances=8 appended=none"
-            " no_speaker=8 no_time=8 timed=0/8",
-        ],
+        ["new\tdrive\tteams.vtt\tteams", f"parsed\tdrive\tteams.vtt\t{summary}"],
         [],
     )
     assert [row["format"] for row in _rows(tmp_path)] == ["paragraphs"]
