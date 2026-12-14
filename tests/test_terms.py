@@ -186,5 +186,6 @@ def test_terms_read_on_locked_connection_loads_no_extension(ukrainian_store: Pat
         }
     finally:
         conn.close()
+    assert providers
     assert providers <= static
     assert "fts" not in providers
