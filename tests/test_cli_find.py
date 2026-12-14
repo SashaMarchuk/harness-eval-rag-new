@@ -209,8 +209,13 @@ def test_store_embedder_used_whatever_environment(
         (["x", "--from", "2026-13-01"], "argument --from: must be a date YYYY-MM-DD"),
         (["x", "--from", "20261110"], "argument --from: must be a date YYYY-MM-DD"),
         (["x", "--to", "x"], "argument --to: must be a date YYYY-MM-DD"),
+        (["x", "--type", "words"], "argument --type: invalid choice: 'words'"),
+        (["x", "--speaker", "  "], "--speaker must not be blank"),
     ],
-    ids=["limit-0", "limit-51", "limit-abc", "blank-query", "month-13", "no-dashes", "to-x"],
+    ids=[
+        "limit-0", "limit-51", "limit-abc", "blank-query", "month-13", "no-dashes", "to-x",
+        "type-words", "blank-speaker",
+    ],
 )
 def test_find_usage_errors(
     tmp_path: Path,
@@ -254,3 +259,136 @@ def test_find_output_redacts_credentials(
     out, err = capsys.readouterr()
     assert out.splitlines()
     assert secret not in out and secret not in err
+
+
+def _time(seconds: int | None) -> str:
+    if seconds is None:
+        return "--:--:--"
+    return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+def _speakers(names: list[str | None]) -> str:
+    return ", ".join("Unknown" if name is None else name for name in names)
+
+
+# Per type: id, title, date, start seconds, speaker list and display text, from the stored row.
+_STORED_ROWS = {
+    "utterance": (
+        "SELECT u.utterance_id, m.title, m.date, u.start_seconds, [u.speaker], u.text "
+        "FROM utterances u JOIN meetings m USING (meeting_id)"
+    ),
+    "segment": (
+        "SELECT s.segment_id, m.title, m.date, s.start_seconds, s.speakers, s.text "
+        "FROM segments s JOIN meetings m USING (meeting_id)"
+    ),
+    "meeting": (
+        "SELECT meeting_id, title, date, NULL, participants, summary FROM meetings"
+    ),
+}
+
+
+@pytest.mark.parametrize("item_type", ["utterance", "segment", "meeting"])
+def test_type_result_fields(
+    data_store: Path, capsys: pytest.CaptureFixture[str], item_type: str
+) -> None:
+    with closing(duckdb.connect(str(data_store / STORE_FILE), read_only=True)) as conn:
+        rows = conn.execute(_STORED_ROWS[item_type]).fetchall()
+    expected = {
+        item_id: [title, date or "no date", _time(start), _speakers(speakers), text[:200]]
+        for item_id, title, date, start, speakers, text in rows
+    }
+
+    code, lines, err = run_find(
+        capsys, "status", "--type", item_type, "--limit", "50", "--store", "index"
+    )
+    assert (code, err) == (0, [])
+    assert {fields[ID] for fields in lines} == set(expected)
+    for fields in lines:
+        assert fields[TYPE] == item_type
+        assert fields[TITLE:] == expected[fields[ID]], fields[ID]
+    if item_type == "meeting":
+        assert all(fields[TIME] == "--:--:--" for fields in lines)
+
+
+def test_types_not_built(data_store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, lines, err = run_find(capsys, "x", "--type", "decision", "--store", "index")
+    assert (code, lines, err) == (0, [], ["mnv: the store has no items of type decision"])
+
+    code, lines, err = run_find(
+        capsys,
+        "status", "--type", "decision", "--type", "window", "--type", "quote", "--store", "index",
+    )
+    assert code == 0
+    assert err == [
+        "mnv: the store has no items of type decision",
+        "mnv: the store has no items of type quote",
+    ]
+    assert lines
+    assert all(fields[TYPE] == "window" for fields in lines)
+
+    code, lines, err = run_find(capsys, "x", "--type", "decision", "--store", "missing")
+    assert code == 1 and lines == []
+    assert len(err) == 1 and err[0].startswith("mnv: error:")
+
+
+def test_speaker_filter(
+    ukrainian_store: Path, data_store: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ukrainian = ("--type", "utterance", "--store", str(ukrainian_store))
+    code, lines, err = run_find(capsys, "тести", *ukrainian)
+    assert (code, err) == (0, [])
+    assert any(fields[SPEAKERS] != "Йосип" for fields in lines)
+
+    assert main(["find", "тести", *ukrainian, "--speaker", "йосип"]) == 0
+    lower = capsys.readouterr().out
+    lines = [line.split("\t") for line in lower.splitlines()]
+    assert lines
+    assert all(fields[SPEAKERS] == "Йосип" for fields in lines)
+    assert main(["find", "тести", *ukrainian, "--speaker", "ЙОСИП"]) == 0
+    assert capsys.readouterr().out == lower
+
+    code, lines, err = run_find(capsys, "тести", *ukrainian, "--speaker", "йос")
+    assert (code, lines, err) == (0, [], [])
+
+    code, lines, _ = run_find(capsys, "status", "--store", "index")
+    assert len({fields[ID] for fields in lines}) > 1
+    code, lines, err = run_find(capsys, "status", "--speaker", "lena", "--store", "index")
+    assert (code, err) == (0, [])
+    assert [fields[ID] for fields in lines] == ["2026-11-10-product-review#w0001"]
+
+
+def test_speaker_filter_before_top_50(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """D-06: a speaker whose items rank below place 50 in both lists still gets them."""
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    lines = [f"[00:{n // 60:02d}:{n % 60:02d}] Ada: budget budget plan {n}" for n in range(60)]
+    lines += [f"[00:01:{n:02d}] Zed: lunch menu {n}" for n in range(3)]
+    (folder / "crowded.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+
+    args = ("budget", "--type", "utterance", "--limit", "50", "--store", "index")
+    code, lines_out, _ = run_find(capsys, *args)
+    assert code == 0 and len(lines_out) == 50
+    assert all(fields[SPEAKERS] == "Ada" for fields in lines_out)
+
+    code, lines_out, err = run_find(capsys, *args, "--speaker", "zed")
+    assert (code, err) == (0, [])
+    assert len(lines_out) == 3
+    assert all(fields[SPEAKERS] == "Zed" for fields in lines_out)
+
+
+def test_limit_bounds(data_store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with closing(duckdb.connect(str(data_store / STORE_FILE), read_only=True)) as conn:
+        (count,) = conn.execute("SELECT count(*) FROM utterances").fetchone()
+    assert count > 10
+
+    args = ("status", "--type", "utterance", "--store", "index")
+    for limit, expected in [(None, 10), ("1", 1), ("50", min(50, count))]:
+        extra = () if limit is None else ("--limit", limit)
+        code, lines, err = run_find(capsys, *args, *extra)
+        assert (code, err) == (0, [])
+        assert len(lines) == expected, limit
