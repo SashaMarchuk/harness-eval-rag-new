@@ -1,6 +1,7 @@
 import pytest
 
 from mnv.config import ConfigError, load_config
+from mnv.windows import LayerSettings
 
 
 def test_model_override_without_declared_provider(tmp_path):
@@ -133,3 +134,74 @@ def test_superseded_credential_reference_releases_scalar_override(tmp_path, repl
     assert config.credential_names == ({"NEW_KEY"} if replacement == "reference" else set())
     assert config.models["judge"].options["timeout_s"] == 30
     assert type(config.models["judge"].options["timeout_s"]) is int
+
+
+def test_layers_settings_defaults_file_and_override(tmp_path, monkeypatch):
+    """D-01: the spec defaults, then the file, then `MNV_LAYERS__<KEY>` overrides."""
+    monkeypatch.chdir(tmp_path)
+    assert load_config(environ={}).layers == LayerSettings(200, 60, 15)
+
+    path = tmp_path / "mnv.yaml"
+    path.write_text("layers: {window_max_tokens: 100}\n", encoding="utf-8")
+    assert load_config(path, environ={}).layers == LayerSettings(100, 60, 15)
+
+    layers = load_config(path, environ={"MNV_LAYERS__WINDOW_MAX_TOKENS": "120"}).layers
+    assert layers == LayerSettings(120, 60, 15)
+    assert type(layers.window_max_tokens) is int
+
+    # D-15 lower bounds are accepted.
+    path.write_text(
+        "layers: {window_max_tokens: 50, overlap_max_tokens: 0, segment_max_windows: 6}\n",
+        encoding="utf-8",
+    )
+    assert load_config(path, environ={}).layers == LayerSettings(50, 0, 6)
+    environ = {"MNV_LAYERS__OVERLAP_MAX_TOKENS": "49"}
+    assert load_config(path, environ=environ).layers == LayerSettings(50, 49, 6)
+
+
+@pytest.mark.parametrize(
+    ("text", "environ", "message"),
+    [
+        (None, {"MNV_LAYERS__X": "1"}, "unknown key layers.x"),
+        (None, {"MNV_LAYERS": "3"}, "unknown key layers"),
+        (
+            None,
+            {"MNV_LAYERS__WINDOW_MAX_TOKENS__X": "1"},
+            "unknown key layers.window_max_tokens.x",
+        ),
+        ("layers: {windo_max_tokens: 100}", {}, "unknown key layers.windo_max_tokens"),
+        ("layers: 3", {}, "layers must be a mapping"),
+        ("layers:", {}, "layers must be a mapping"),
+        (None, {"MNV_LAYERS__WINDOW_MAX_TOKENS": "true"}, "layers.window_max_tokens"),
+        (None, {"MNV_LAYERS__WINDOW_MAX_TOKENS": "abc"}, "layers.window_max_tokens"),
+        (None, {"MNV_LAYERS__WINDOW_MAX_TOKENS": "100.0"}, "layers.window_max_tokens"),
+        (None, {"MNV_LAYERS__WINDOW_MAX_TOKENS": "49"}, "layers.window_max_tokens"),
+        ("layers: {window_max_tokens: true}", {}, "layers.window_max_tokens"),
+        (None, {"MNV_LAYERS__OVERLAP_MAX_TOKENS": "-1"}, "layers.overlap_max_tokens"),
+        (
+            "layers: {window_max_tokens: 100, overlap_max_tokens: 100}",
+            {},
+            "layers.overlap_max_tokens",
+        ),
+        # The default overlap of 60 is not below a window of 60 (cross-field rule).
+        ("layers: {window_max_tokens: 60}", {}, "layers.overlap_max_tokens"),
+        # Each key's own rule is checked before the cross-field rule.
+        (
+            "layers: {window_max_tokens: 49, overlap_max_tokens: 60}",
+            {},
+            "layers.window_max_tokens",
+        ),
+        (None, {"MNV_LAYERS__SEGMENT_MAX_WINDOWS": "5"}, "layers.segment_max_windows"),
+        ("layers: {segment_max_windows: false}", {}, "layers.segment_max_windows"),
+    ],
+)
+def test_layers_invalid_values(tmp_path, monkeypatch, text, environ, message):
+    """D-15: one configuration error that names the key at fault."""
+    monkeypatch.chdir(tmp_path)
+    if text is not None:
+        (tmp_path / "mnv.yaml").write_text(text + "\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError) as error:
+        load_config(environ=environ)
+    expected = message if " " in message else f"{message} has an invalid value"
+    assert str(error.value) == expected
