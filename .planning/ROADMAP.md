@@ -25,7 +25,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 
 **Goal:** Deliver [OpenSpec task group 1](../openspec/changes/add-collections-and-hybrid-search/tasks.md).
 **Depends on:** Phase 37
-**Requirements**: STO-001, STO-002, LAY-001, LAY-003, LAY-004, LAY-005, LAY-006
+**Requirements**: STO-001, STO-002, LAY-001, LAY-003, LAY-004, LAY-005, LAY-006, SEM-002 (the `terms` table build only)
 **Success Criteria**:
   1. Verify the [STO-001 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md#requirement-sto-001-layer-store-and-mnv-ingest).
   2. Verify the [STO-002 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md#requirement-sto-002-re-ingest-is-idempotent).
@@ -34,6 +34,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
   5. Verify the [LAY-004 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-004-turn-windows).
   6. Verify the [LAY-005 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-005-window-rows-and-headers).
   7. Verify the [LAY-006 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-006-topic-segments-over-windows).
+  8. Build the `terms` table of [SEM-002](../openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md#requirement-sem-002-keyword-index-for-any-script), as [task group 1](../openspec/changes/add-collections-and-hybrid-search/tasks.md) says. Its ranking is verified in phase 40.
 
 <canonical_refs>
 - openspec/changes/add-collections-and-hybrid-search/proposal.md
