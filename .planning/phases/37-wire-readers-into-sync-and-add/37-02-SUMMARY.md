@@ -138,7 +138,7 @@ status: complete
 - `present.add(label)` still comes before the read and the parse. So a file that fails to read is never marked `removed`.
 - `_record` takes the keyword `summary`. It appends `format_line("parsed", ...)` only after a successful status line, so a write error gets no `parsed` line.
 - `record_entry`, `_remove_missing`, `walk_folder` and `_sync_drive` are unchanged. Drive output stays the same until plan 37-03.
-- 35 exact output lists in four test files gained their `parsed` lines. There is one new tracer test and four new edge tests. The test_cli_sync.py count went from 44 to 49 tests.
+- 34 existing tests in four test files gained their `parsed` lines in exact output lists, 30 of them in tests/test_cli_sync.py. There is one new tracer test and four new edge tests. The test_cli_sync.py count went from 44 to 49 tests.
 
 ## Task Commits
 
@@ -149,14 +149,14 @@ status: complete
 
 ## TDD Evidence
 
-- **Task 1 RED:** 35 of 160 tests failed in the four test files. The target `test_sync_source_format_chooses_the_reader` printed only the `new` line and no `parsed` line. `test_sync_suffix_edges` failed on exit 0 vs 1, because the empty file was still accepted. The JUnit report had `errors="0"`, and the classifier gave RED_EVIDENCE_OK. Semantic assessment: every failure was the planned missing behavior. There were no import, collection or fixture errors.
+- **Task 1 RED:** 35 of 160 tests failed in the four test files (the 34 migrated tests and the tracer). The target `test_sync_source_format_chooses_the_reader` printed only the `new` line and no `parsed` line. `test_sync_suffix_edges` failed on exit 0 vs 1, because the empty file was still accepted. The JUnit report had `errors="0"`, and the classifier gave RED_EVIDENCE_OK. Semantic assessment: every failure was the planned missing behavior. There were no import, collection or fixture errors.
 - **Task 1 GREEN:** the three tracer tests passed (3 passed). The five-file run gave 175 passed. The full suite gave 1701 passed, 4 deselected, and `ruff check .` was clean. Every hand-written summary from the plan's table matched the real output, so no constant changed.
 - **Tracer gate (Task 1):** auto mode is off and `<verify>` is automated-only (end-of-phase mode). The verify command was re-run after the feat commit and passed (3 passed). Expansion went ahead with no checkpoint.
 - **Task 2:** the plan says these four tests pin behavior Task 1 built, and its `<files>` lists only the test file. So there is no RED commit of its own and no feat commit; the tests passed on the first run. To show they are not vacuous, they were run against the pre-Task-1 `sources.py` from `f0d5703`, and all 4 failed. The file was then restored with `git checkout -- src/mnv/sources.py`.
 
 ## Files Created/Modified
 - `src/mnv/sources.py`: module docstring cites SRC-005 and SRC-009; the `_record` keyword `summary` and the `parsed` line; the `_sync_folder` parse step.
-- `tests/test_cli_sync.py`: `json`, `shutil`, `FORMATS`, `SPEAKER_ONE`, `PARAGRAPH_ONE`, `WEBVTT_ONE` and `FIXTURE_SUMMARIES` (all hand-written). 31 exact lists migrated, plus the D-03 edits (`test_sync_suffix_edges`, `sub/b.vtt` cue, README.md text). Five new tests.
+- `tests/test_cli_sync.py`: `json`, `shutil`, `FORMATS`, `SPEAKER_ONE`, `PARAGRAPH_ONE`, `WEBVTT_ONE` and `FIXTURE_SUMMARIES` (all hand-written). 30 existing tests migrated (including the D-03 rewrite of `test_sync_suffix_edges`), plus the D-03 input edits (`sub/b.vtt` cue, README.md text). Five new tests.
 - `tests/test_sources_config.py`: `SPEAKER_ONE`; two sync lists gain the `parsed` line.
 - `tests/test_cli_add.py`: the `mnv sync` list of `test_add_id_clash_with_a_synced_meeting` gains the `parsed` line.
 - `tests/test_gdrive.py`: `SPEAKER_ONE` (for 37-03); the folder source in `test_drive_without_extra_is_one_error_line` gains the `parsed` line.
