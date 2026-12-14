@@ -12,24 +12,29 @@ with `os.replace`, so a reader keeps the old file and a new reader gets the new 
 
 Duplicate links (COL-004, COL-005, D-13) are computed per collection on every build. A
 meeting whose only change is its `duplicate_of` keeps every other row untouched; the link
-change alone makes the store be written. Review-band pairs replace the collection's
-`duplicate_pairs` rows in the manifest once the collection is handled.
+change alone makes the store be written. Detection runs over every meeting the store keeps,
+unreadable ones included, with the content the store keeps (ticket #104). Review-band pairs
+replace the collection's `duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
+import datetime
 import fcntl
 import os
 import shutil
 import sqlite3
 from contextlib import ExitStack, closing
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 import duckdb
 
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
-from mnv.manifest import open_manifest
+from mnv.ingest import Transcript, Utterance, reader_date
+from mnv.layers import meeting_id_date
+from mnv.manifest import ManifestError, name_suffix, open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.routing import (
@@ -69,6 +74,16 @@ class BuildResult:
         return bool(self.errors)
 
 
+class _FileRow(NamedTuple):
+    """The manifest `files` values detection needs for a meeting read from the store."""
+
+    source: str
+    first_sync: str
+    cache_path: str | None
+    created_time: str | None
+    name: str
+
+
 @dataclass
 class _Store:
     """What a live store holds, read once before anything changes."""
@@ -95,8 +110,9 @@ class _Plan:
     stored_links: dict[str, str | None] = field(default_factory=dict)
     # Kept meetings whose only change is `duplicate_of`.
     relinks: set[str] = field(default_factory=set)
-    # The meetings routed to this collection (empty for a removal-only plan).
-    members: set[str] = field(default_factory=set)
+    # The digest and `duplicate_of` of every stored meeting before this build. Set on full
+    # plans only: the failed-write fallback reads the content the store keeps with it.
+    stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
 
     @property
     def changes(self) -> bool:
@@ -212,6 +228,24 @@ def _build_locked(
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
+        # A meeting that detection reads from the store (COL-005) takes its source and
+        # first sync from its manifest row, which routing keeps also for an unreadable file.
+        # Its name, cache path and Drive created time help to rebuild the date of the
+        # stored content (`_stored_dates`). The created time stays raw text here: only a
+        # meeting whose stored date needs it has it parsed, so an excluded one never blocks
+        # a build.
+        file_rows = {
+            row["meeting_id"]: _FileRow(
+                row["source"],
+                row["first_sync"],
+                row["cache_path"],
+                row["created_time"],
+                row["name"],
+            )
+            for row in conn.execute(
+                "SELECT meeting_id, source, first_sync, cache_path, created_time, name FROM files"
+            )
+        }
         plans = []
         for name in names:
             members = {
@@ -226,6 +260,11 @@ def _build_locked(
             if collection is not None and name != collection:
                 if live is None or not removals:
                     continue
+                kept = _kept_members(
+                    config.index_dir / name / STORE_FILE,
+                    set(stored) - removals,
+                    file_rows,
+                )
                 # Resolution 1: held, excluded, moved and removed meetings leave every
                 # store, but nothing is added or replaced outside `--collection` (D-17).
                 plans.append(
@@ -235,8 +274,7 @@ def _build_locked(
                         live.width,
                         removals,
                         stored_links,
-                        set(stored) & members,
-                        run.files,
+                        kept,
                         config,
                     )
                 )
@@ -246,7 +284,23 @@ def _build_locked(
                 for meeting_id in members
                 if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
-            links = _links(run.files, members, config)
+            # Inserted meetings use the content this plan writes; every other kept meeting
+            # (unchanged or unreadable) uses the content the store keeps (COL-005, ticket
+            # #104). The stored text of an inserted meeting is read only if the write fails.
+            kept = (
+                _kept_members(
+                    config.index_dir / name / STORE_FILE,
+                    set(stored) - removals - inserts,
+                    file_rows,
+                )
+                if live is not None
+                else {}
+            )
+            links = find_links(
+                [_file_member(run.files[meeting_id]) for meeting_id in sorted(inserts)]
+                + [kept[meeting_id] for meeting_id in sorted(kept)],
+                config.duplicates,
+            )
             plans.append(
                 _Plan(
                     name=name,
@@ -260,7 +314,7 @@ def _build_locked(
                     links=links,
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
-                    members=members,
+                    stored=stored,
                 )
             )
         save_decisions(conn, run)
@@ -285,16 +339,27 @@ def _build_locked(
                 if plan.removal_only or not plan.removals:
                     continue
                 # Held, excluded, moved and removed meetings must still leave this store,
-                # so it is written once more with its removals only. Links are computed
-                # over the meetings it really keeps: a failed insert is not among them.
+                # so it is written once more with its removals only. A failed write applied
+                # nothing, so links use the content the store keeps; a failed insert is not
+                # stored, so it is not among the stored meetings (ticket #104).
+                try:
+                    kept = _kept_members(
+                        plan.store,
+                        set(plan.stored) - plan.removals,
+                        file_rows,
+                    )
+                except StoreError as again:
+                    result.errors.append(
+                        f"cannot remove meetings from {plan.store.as_posix()}: {again}"
+                    )
+                    continue
                 plan = _removal_plan(
                     plan.name,
                     plan.store,
                     plan.width,
                     plan.removals,
                     plan.stored_links,
-                    set(plan.stored_links) & plan.members,
-                    run.files,
+                    kept,
                     config,
                 )
                 try:
@@ -352,13 +417,13 @@ def _removal_plan(
     width: int | None,
     removals: set[str],
     stored_links: dict[str, str | None],
-    kept: set[str],
-    files: dict[str, ManifestFile],
+    kept: dict[str, DuplicateMember],
     config: Config,
 ) -> _Plan:
     """A plan that only removes meetings from a live store (D-17, resolution 1). The links
-    of the meetings left behind are kept up to date (COL-005)."""
-    links = _links(files, kept, config)
+    of the meetings left behind are kept up to date (COL-005). Links use the content the
+    store keeps, because a removal-only plan applies no new content (COL-006, ticket #104)."""
+    links = find_links([kept[meeting_id] for meeting_id in sorted(kept)], config.duplicates)
     relinks = _relinks(links, stored_links)
     return _Plan(
         name=name,
@@ -391,20 +456,134 @@ def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
     return kept
 
 
-def _links(files: dict[str, ManifestFile], members: set[str], config: Config) -> Links:
-    """COL-005: duplicate detection sees only the meetings of one collection."""
-    return find_links(
-        [
-            DuplicateMember(
-                meeting_id=meeting_id,
-                source=files[meeting_id].source,
-                first_sync=files[meeting_id].first_sync,
-                transcript=files[meeting_id].transcript,
-            )
-            for meeting_id in sorted(members)
-        ],
-        config.duplicates,
+def _file_member(file: ManifestFile) -> DuplicateMember:
+    return DuplicateMember(
+        meeting_id=file.meeting_id,
+        source=file.source,
+        first_sync=file.first_sync,
+        transcript=file.transcript,
     )
+
+
+def _kept_members(
+    path: Path,
+    kept: set[str],
+    file_rows: dict[str, _FileRow],
+) -> dict[str, DuplicateMember]:
+    """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
+
+    A build does not rewrite a kept meeting, so its text and date are those of the stored
+    content, never a fresh parse of its cache: a rename with the same bytes or a new reader
+    (`files.format`) changes what a parse gives, but not the store. Its source and first
+    sync come from its manifest row.
+    """
+    dates = _stored_dates(path, kept, file_rows)
+    return {
+        meeting_id: DuplicateMember(
+            meeting_id,
+            file_rows[meeting_id].source,
+            file_rows[meeting_id].first_sync,
+            replace(transcript, date=dates[meeting_id]),
+        )
+        for meeting_id, transcript in _stored_transcripts(path, kept).items()
+    }
+
+
+def _stored_dates(
+    path: Path, meeting_ids: set[str], file_rows: dict[str, _FileRow]
+) -> dict[str, datetime.date | None]:
+    """The date the reader found for the content the store keeps (SRC-008, D-11).
+
+    `meetings.date` is the reader's date, or the meeting id prefix when the reader found
+    none (layers.py). That fallback must not open the Jaccard path, so a stored date equal
+    to the id prefix counts only when the SRC-008 rule finds a date again: in the stored
+    header, the stored file name (not for a Google Doc export, which is read without its
+    name) or the Drive created time.
+    """
+    if not meeting_ids:
+        return {}
+    ids = sorted(meeting_ids)
+    marks = ", ".join("?" * len(ids))
+    try:
+        # Read-only and closed before any write in this process (Pitfall 1, D-16).
+        with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            rows = conn.execute(
+                "SELECT meeting_id, date, metadata, source_file FROM meetings"
+                f" WHERE meeting_id IN ({marks})",
+                ids,
+            ).fetchall()
+    except duckdb.Error as exc:
+        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+    dates = {}
+    for meeting_id, value, header, source_file in rows:
+        try:
+            day = None if value is None else datetime.date.fromisoformat(value)
+        except ValueError:
+            raise StoreError(
+                f"cannot read layer store {path.as_posix()}: {meeting_id} has an invalid date"
+            ) from None
+        if day is not None and value == meeting_id_date(meeting_id):
+            row = file_rows[meeting_id]
+            # Sync caches a Google Doc as `.txt` and any other file under the suffix of
+            # its name. So the current row tells a Doc (routing reads it the same way), and
+            # a Drive file stays a Doc or not. A rename with the same bytes changes the name
+            # and the cache suffix together, never the stored name. The stored content was
+            # read as an export when the Doc's stored name had no `.txt` suffix.
+            doc_export = (
+                row.cache_path is not None
+                and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
+                and name_suffix(source_file) != ".txt"
+            )
+            found = reader_date(header, None if doc_export else source_file, None)
+            if found is None and row.created_time is not None:
+                try:
+                    created = datetime.datetime.fromisoformat(row.created_time)
+                except ValueError:
+                    raise ManifestError(
+                        f"manifest has an invalid created time for {meeting_id}: "
+                        f"{row.created_time!r}"
+                    ) from None
+                found = reader_date((), None, created)
+            if found is None:
+                day = None
+        dates[meeting_id] = day
+    return dates
+
+
+def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
+    """The utterance texts and times a store keeps, in source order (D-10).
+
+    The transcripts have no date: the caller sets the stored date (`_stored_dates`). Used
+    only for duplicate detection; the text never reaches an embedder (COL-003).
+    """
+    if not meeting_ids:
+        return {}
+    ids = sorted(meeting_ids)
+    marks = ", ".join("?" * len(ids))
+    try:
+        # Read-only and closed before any write in this process (Pitfall 1, D-16).
+        with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            # `position` is the 1-based source-order index (layers.py), not the time order.
+            rows = conn.execute(
+                "SELECT meeting_id, start_seconds, text FROM utterances"
+                f" WHERE meeting_id IN ({marks}) ORDER BY meeting_id, position",
+                ids,
+            ).fetchall()
+    except duckdb.Error as exc:
+        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+    utterances: dict[str, list[Utterance]] = {}
+    for meeting_id, start, text in rows:
+        utterances.setdefault(meeting_id, []).append(Utterance(None, start, text))
+    # A build never stores a meeting without a nonblank utterance (layers.py); an empty
+    # text would link with every other empty one on the exact path, so it is an error.
+    for meeting_id in ids:
+        if meeting_id not in utterances:
+            raise StoreError(
+                f"cannot read layer store {path.as_posix()}: {meeting_id} has no utterances"
+            )
+    return {
+        meeting_id: Transcript(title=None, utterances=utterances[meeting_id]) for meeting_id in ids
+    }
 
 
 def _relinks(links: Links, stored_links: dict[str, str | None]) -> set[str]:
