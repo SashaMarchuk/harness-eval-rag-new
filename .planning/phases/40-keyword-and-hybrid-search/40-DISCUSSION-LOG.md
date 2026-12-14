@@ -103,3 +103,9 @@
 ## Deferred Ideas
 
 None.
+
+## Second pass (2026-12-14, after the operator answer)
+
+- OQ-1 (wait for phase 39 or ship `--store` only): answered by the operator on ticket 100, comment 6: wait. Recorded as D-11.
+- Phase 39 is still not on this lane: `origin/main` is at `e495b81`, no ticket 99 PR exists, and ticket 99 is blocked in its own grill step.
+- OQ-2 to OQ-6: re-read the SEM-004 and SEM-005 delta spec text, COL-006 and design.md. None of them settles these points. They stay open. The operator answer did not cover them.

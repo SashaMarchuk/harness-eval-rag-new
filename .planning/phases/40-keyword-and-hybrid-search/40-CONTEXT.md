@@ -1,7 +1,7 @@
 # Phase 40: Keyword and hybrid search - Context
 
 **Gathered:** 2026-12-14
-**Status:** Blocked: waits for phase 39 and for answers to the open questions below (ticket 100, grill step)
+**Status:** Blocked: waits for ticket 99 (phase 39) to merge into this lane, and for answers to OQ-2 to OQ-6 (ticket 100, grill step, second pass)
 
 <domain>
 ## Phase Boundary
@@ -27,15 +27,12 @@ Out of scope:
 
 These points are deliberately left out of `<decisions>`. A planner must not treat any reading below as locked.
 
-### OQ-1: Phase 39 (collections) is not in the code
-- The order is settled by the sources. `.planning/ROADMAP.md` says Phase 40 "Depends on: Phase 39". `tasks.md` says "One ticket per group below, in this order".
-- The code is missing. Base `1ae216c` has no collection config keys (`collections`, `routing.*`, `duplicates.*`, `source_priority`, `index_dir`), no `mnv build` and no per-collection stores (COL-006). Nothing sets `meetings.duplicate_of` (COL-004, COL-005).
-- Ticket 99 builds phase 39. It is still at its classify step, in a parallel lane on the same base.
-- SEM-004 depends on that work: the default collections, `--collection`, the "One collection" and "Duplicates hidden" scenarios, and the collection field of a result line. SEM-003 depends on it for the merge across stores, ordered by collection name. SEM-005 depends on it for `--collection`.
-- Readings:
-  - A: wait until ticket 99 is merged, then refresh this lane. This follows ROADMAP and tasks.md.
-  - B: build only the `--store` paths now. This needs a person to approve a smaller scope, because SEM-004 and SEM-005 scenarios would stay unmet.
-  - C: define the collection keys in this phase. This breaks the ticket's "out of scope: collections and routing" and collides with ticket 99.
+### OQ-1: answered (see D-11)
+The operator answered on ticket 100 (comment 6): wait for ticket 99. It is now decision D-11.
+On 2026-12-14 (second grill pass) the condition is still not met:
+- `origin/main` is at `e495b81` (PR #101, phase 38). No PR for ticket 99 exists.
+- Branch `harness/20261214-021519-9eace4/t99` holds only phase 39 context docs. Its grill step is blocked on its own questions.
+- `src/mnv/config.py` still has no collection keys.
 
 ### OQ-2: The collection field of a `mnv find` result under `--store DIR`
 SEM-004 requires a collection field on every result line. A plain `--store` directory has no configured collection name. Readings:
@@ -87,6 +84,9 @@ SEM-004 "Types not built yet" says one line and no result. It does not say:
 ### README (CFG-001)
 - **D-10:** `tests/test_config_docs.py::test_readme_configuration_table_matches_loader` requires the README table to match the loader at every commit. So the phase that adds a key also adds its row: phase 38 added `layers.*` (38-CONTEXT D-01), and phase 39 adds the collection keys. SEM-001 to SEM-005 add no configuration keys; `--index-dir`, `--limit` and the others are CLI options. Phase 40's CFG-001 work is to confirm that the table is complete after phase 39 and that the test covers every key in the loader. Source: tests/test_config_docs.py; CFG-001 (`openspec/specs/providers/spec.md`).
 
+### Order
+- **D-11:** Phase 40 is planned and built only after ticket 99 (phase 39) is merged and this lane is refreshed onto it. Then it builds all of SEM-001 to SEM-005, including the `--collection`, default-collection and duplicate paths. It does not ship only the `--store` paths. Source: operator answer on ticket 100 (comment 6); `.planning/ROADMAP.md` ("Depends on: Phase 39"); tasks.md ("in this order").
+
 ### Claude's Discretion
 - Module layout (for example `src/mnv/keyword.py` and `src/mnv/find.py`), and the SQL shape of the BM25 query.
 - The internal hit type, as long as D-04's fields are kept.
@@ -130,7 +130,7 @@ SEM-004 "Types not built yet" says one line and no result. It does not say:
 
 ### Integration Points
 - New `find` and `show` subcommands in `src/mnv/cli.py`.
-- The collection resolution and store paths from phase 39 (blocked: OQ-1).
+- The collection resolution and store paths from phase 39 (D-11: not on this lane yet).
 
 </code_context>
 
