@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Completed 39-08-PLAN.md
-last_updated: "2026-12-14T11:37:43.453Z"
+stopped_at: Completed 39-03-PLAN.md
+last_updated: "2026-12-14T11:49:26.635Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: 310513224644c0e2ab0fd375ac4ab37b0c3205dc
+state_head: b8d1185a7b0cbe7e703b44f2be4ab568f4de283a
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 12
+  completed_plans: 13
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
@@ -149,6 +149,8 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-04: mnv review KEY without a manifest reports unknown meeting id and creates no .mnv folder; the collection name is checked before any manifest opens
 - [Phase 39]: 39-04: mnv route --dry-run on a project with no manifest prints nothing and creates nothing (resolution 7)
 - [Phase 39]: 39-08: build.py unchanged; real-process tests prove the D2 swap and the D-15 lock (mutation-checked)
+- [Phase 39]: 39-03: mnv build --collection NAME gives every other existing store a removal-only plan (deletes only, no embedder load, no truncated-inputs line); unreadable cache files never enter a removal set
+- [Phase 39]: 39-03: D-18 warnings for stray folders under index_dir are collected after the lock; a build that then fails prints only its error line
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -265,11 +267,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P02 | 12min | 3 tasks | 6 files |
 | Phase 39 P04 | 7min | 2 tasks | 3 files |
 | Phase 39 P08 | 6min | 2 tasks | 1 files |
+| Phase 39 P03 | 7min | 3 tasks | 2 files |
 
 ## Session
 
-Last session: 2026-12-14T11:37:43.314Z
-Stopped at: Completed 39-08-PLAN.md
+Last session: 2026-12-14T11:49:26.530Z
+Stopped at: Completed 39-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
