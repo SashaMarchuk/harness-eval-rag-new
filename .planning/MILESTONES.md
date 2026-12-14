@@ -1,5 +1,22 @@
 # Milestones
 
+## v7.0 Collections, turn windows and hybrid search (Shipped: 2026-12-15)
+
+**Delivered:** Collections with routing and linked duplicate recordings, a store with turn windows and topic segments, and keyword and hybrid search through `mnv find` and `mnv show`.
+
+**Phases completed:** 5 phases (38–41), 29 plans
+
+**Key accomplishments:**
+
+- Moved the store to format 2 with turn windows, window headers, topic segments over windows and the `terms` table, and removed the old topic segment layer (phase 38).
+- Added collections with routing rules, a classifier pre-score, review with a privacy gate, duplicate links and one store per collection, through `mnv build`, `mnv route` and `mnv review` (phases 39 and 39.1).
+- Added a keyword index for any script, hybrid ranking, `mnv find` and `mnv show` (phase 40).
+- Added the openai prefix check to `mnv find`, `mnv semantic` and `mnv eval` (quick task 261215-3w1, PR #110).
+
+**Closeout:** tech_debt. All 19 requirements are covered; see the [milestone audit](milestones/v7.0-MILESTONE-AUDIT.md). PRs #101, #103, #106 and #108 merged to `main`, plus quick task PR #110. This closeout PR (ticket #111) archived the OpenSpec change and the phases. Two known gaps are deferred: the MCP query paths do not yet compare an openai store's prefixes (STO-002, no issue yet), and #105. Phases 38, 39.1 and 40 have judgment-tier checks waiting for human review.
+
+---
+
 ## v6.0 Providers and readers (Shipped: 2026-12-14)
 
 **Delivered:** Optional model providers with roles, and readers that bring transcripts in from folders, uploads and Google Drive.
