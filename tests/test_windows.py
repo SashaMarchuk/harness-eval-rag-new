@@ -220,6 +220,24 @@ def test_long_cjk_run_is_cut_inside_the_word(text, expected):
     assert "".join(window.text for window in windows).replace(" ", "") == text.replace(" ", "")
 
 
+@pytest.mark.parametrize(
+    ("length", "expected"),
+    [(16, [144, 128, 128]), (17, [142, 141, 142])],
+    ids=["16-token-words-stay-whole", "17-token-words-are-cut"],
+)
+def test_split_cuts_only_words_over_16_tokens(length, expected):
+    """D-05, T-38-09: a word of more than 16 tokens is cut into one-token parts.
+
+    25 words of 16 CJK characters (400 tokens) do not fit as 208 + 192 and give 144, 128
+    and 128 whole words; 25 words of 17 (425 tokens) are cut at 142, 283 and 425.
+    """
+    word = "漢" * length
+    windows = split([Record(0, None, " ".join([word] * 25))])
+    assert [token_count(window.text) for window in windows] == expected
+    whole = all(part == word for window in windows for part in window.text.split())
+    assert whole is (length == 16)
+
+
 @pytest.mark.parametrize("name_tokens", [50, 60], ids=["name-at-budget", "name-over-budget"])
 def test_prefix_over_budget_keeps_one_token(name_tokens):
     """D-18: a `Name: ` prefix of the budget or more gives the full prefix plus one token."""
