@@ -252,6 +252,30 @@ def test_prefix_over_budget_keeps_one_token(name_tokens):
     assert " ".join(pieces) == text
 
 
+@pytest.mark.parametrize(
+    ("records", "max_tokens", "overlap"),
+    [
+        ([Record(i, "Anna", "...") for i in range(250)], 200, 60),
+        ([Record(0, "Anna", "ok")] + [Record(i, "Anna", "...") for i in range(1, 100)], 50, 10),
+    ],
+    ids=["250-tokenless-utterances", "one-word-then-99-tokenless-utterances"],
+)
+def test_tokenless_utterances_keep_the_budget(records, max_tokens, overlap):
+    """LAY-004, review WR-01: `Anna: ...` lines cost only their prefix, yet fill the budget.
+
+    Each utterance whose text has no token still adds its `Anna: ` prefix to the running
+    count, so the split must cut between such utterances instead of keeping one piece.
+    """
+    windows = build_windows(records, max_tokens=max_tokens, overlap_max_tokens=overlap)
+    assert len(windows) > 1
+    assert all(token_count(window.text) <= max_tokens for window in windows)
+    # Every utterance is in exactly one piece, in order, and its text is kept.
+    assert [index for window in windows for index in window.records] == list(range(len(records)))
+    assert " ".join(window.text for window in windows) == " ".join(
+        f"Anna: {record.text}" for record in records
+    )
+
+
 def test_unpunctuated_ukrainian_fixture():
     """LAY-004 "Text without punctuation", ticket check 11: the SRC-007 fixture."""
     transcript = read_transcript(UKRAINIAN)

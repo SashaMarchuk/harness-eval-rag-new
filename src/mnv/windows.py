@@ -204,7 +204,9 @@ def _split_turn(turn: list[Record], max_tokens: int) -> list[Window]:
             windows.append(Window(tuple(turn[position].index for position in records), text))
         return windows
 
-    positive = [j for j, word in enumerate(words) if word.cost > 0]
+    # Words where the running count goes up: a tokenless first word (`...`) still adds the
+    # `Name: ` prefix, so it is a place to cut too (LAY-004).
+    positive = [j for j, step in enumerate(steps) if step > 0]
     if room > 0:
         text_total = text_running[-1]
         # No smaller n can fit: n pieces hold at most n * max_tokens tokens, of which at
