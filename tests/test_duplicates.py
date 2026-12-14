@@ -961,23 +961,35 @@ def test_renamed_unchanged_file_keeps_the_stored_link(tmp_path, monkeypatch, cap
 
 
 @pytest.mark.parametrize(
-    ("reader_day", "source_file", "cache_path", "created_time", "expected"),
+    ("reader_day", "source_file", "name", "cache_path", "created_time", "expected"),
     [
         # A reader date that differs from the id prefix is the stored date as it is.
-        (datetime.date(2026, 11, 4), "x.txt", "c/1.txt", None, datetime.date(2026, 11, 4)),
+        (datetime.date(2026, 11, 4), "x.txt", "x.txt", "c/1.txt", None, datetime.date(2026, 11, 4)),
         # The stored date equals the id prefix: kept only when SRC-008 finds a date again.
-        (None, "2026-11-03 x.txt", "c/1.txt", None, datetime.date(2026, 11, 3)),
-        (None, "2026_11_03 x.txt", "c/1.txt", None, None),
-        (None, "2026-11-03 x", "c/1.txt", None, None),  # a Google Doc export has no name date
-        (None, "x.txt", "c/1.txt", "2026-11-03T10:00:00+00:00", datetime.date(2026, 11, 3)),
-        # A rename with a new suffix and the same bytes changes only the cache suffix; a
-        # Doc export is always cached as `.txt`, so this stored name still dates it.
-        (None, "2026-11-03 x.txt", "c/1.md", None, datetime.date(2026, 11, 3)),
+        (None, "2026-11-03 x.txt", "2026-11-03 x.txt", "c/1.txt", None, datetime.date(2026, 11, 3)),
+        (None, "2026_11_03 x.txt", "2026_11_03 x.txt", "c/1.txt", None, None),
+        # A Google Doc export has no name date, also after a title rename.
+        (None, "2026-11-03 x", "2026-11-03 x", "c/1.txt", None, None),
+        (None, "2026-11-03 x", "2026-11-04 x.docx", "c/1.txt", None, None),
+        (None, "x.txt", "x.txt", "c/1.txt", "2026-11-03T10:00:00+00:00", datetime.date(2026, 11, 3)),
+        # A rename with a new suffix and the same bytes changes the name and the cache
+        # suffix, not the stored name, which still dates the stored content.
+        (None, "2026-11-03 x.txt", "x.md", "c/1.md", None, datetime.date(2026, 11, 3)),
+        (None, "2026-11-03 x.srt", "x.txt", "c/1.txt", None, datetime.date(2026, 11, 3)),
     ],
-    ids=["reader", "name", "undated-name", "doc-export", "drive", "renamed-suffix"],
+    ids=[
+        "reader",
+        "name",
+        "undated-name",
+        "doc-export",
+        "doc-renamed",
+        "drive",
+        "renamed-suffix",
+        "renamed-to-txt",
+    ],
 )
 def test_stored_date_is_the_date_of_the_stored_content(
-    tmp_path, reader_day, source_file, cache_path, created_time, expected
+    tmp_path, reader_day, source_file, name, cache_path, created_time, expected
 ):
     """SRC-008, D-11 (plan 39.1-02): the detection date of a meeting read from the store."""
     meeting_id = "2026-11-03-x"
@@ -993,7 +1005,7 @@ def test_stored_date_is_the_date_of_the_stored_content(
             embedder=HashEmbedder(),
             settings=DEFAULT_SETTINGS,
         )
-    rows = {meeting_id: mnv.build._FileRow("recorder", "2026-12-01", cache_path, created_time)}
+    rows = {meeting_id: mnv.build._FileRow("recorder", "2026-12-01", cache_path, created_time, name)}
 
     assert mnv.build._stored_dates(path, {meeting_id}, rows) == {meeting_id: expected}
 

@@ -81,6 +81,7 @@ class _FileRow(NamedTuple):
     first_sync: str
     cache_path: str | None
     created_time: str | None
+    name: str
 
 
 @dataclass
@@ -229,15 +230,20 @@ def _build_locked(
         run = route_manifest(conn, config)
         # A meeting that detection reads from the store (COL-005) takes its source and
         # first sync from its manifest row, which routing keeps also for an unreadable file.
-        # Its cache path and Drive created time help to rebuild the date of the stored
-        # content (`_stored_dates`). The created time stays raw text here: only a meeting
-        # whose stored date needs it has it parsed, so an excluded one never blocks a build.
+        # Its name, cache path and Drive created time help to rebuild the date of the
+        # stored content (`_stored_dates`). The created time stays raw text here: only a
+        # meeting whose stored date needs it has it parsed, so an excluded one never blocks
+        # a build.
         file_rows = {
             row["meeting_id"]: _FileRow(
-                row["source"], row["first_sync"], row["cache_path"], row["created_time"]
+                row["source"],
+                row["first_sync"],
+                row["cache_path"],
+                row["created_time"],
+                row["name"],
             )
             for row in conn.execute(
-                "SELECT meeting_id, source, first_sync, cache_path, created_time FROM files"
+                "SELECT meeting_id, source, first_sync, cache_path, created_time, name FROM files"
             )
         }
         plans = []
@@ -256,9 +262,7 @@ def _build_locked(
                     continue
                 kept = _kept_members(
                     config.index_dir / name / STORE_FILE,
-                    stored,
                     set(stored) - removals,
-                    run.files,
                     file_rows,
                 )
                 # Resolution 1: held, excluded, moved and removed meetings leave every
@@ -286,9 +290,7 @@ def _build_locked(
             kept = (
                 _kept_members(
                     config.index_dir / name / STORE_FILE,
-                    stored,
                     set(stored) - removals - inserts,
-                    run.files,
                     file_rows,
                 )
                 if live is not None
@@ -343,9 +345,7 @@ def _build_locked(
                 try:
                     kept = _kept_members(
                         plan.store,
-                        plan.stored,
                         set(plan.stored) - plan.removals,
-                        run.files,
                         file_rows,
                     )
                 except StoreError as again:
@@ -460,40 +460,26 @@ def _file_member(file: ManifestFile) -> DuplicateMember:
 
 def _kept_members(
     path: Path,
-    stored: dict[str, tuple[str, str | None]],
     kept: set[str],
-    files: dict[str, ManifestFile],
     file_rows: dict[str, _FileRow],
 ) -> dict[str, DuplicateMember]:
     """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
 
-    The date is always that of the stored content (`_stored_dates`): a rename with the
-    same bytes changes the manifest name, which a new parse would date, but not the store.
-    The cache text is used only when its digest equals the stored one: then it is the
-    stored text. Any other meeting (an unreadable cache, or new content a plan may not
-    apply) has its text read from the store, and its source and first sync come from its
-    manifest row.
+    A build does not rewrite a kept meeting, so its text and date are those of the stored
+    content, never a fresh parse of its cache: a rename with the same bytes or a new reader
+    (`files.format`) changes what a parse gives, but not the store. Its source and first
+    sync come from its manifest row.
     """
-    members = {}
-    from_store = set()
-    for meeting_id in kept:
-        file = files.get(meeting_id)
-        if file is not None and file.sha256 == stored[meeting_id][0]:
-            members[meeting_id] = _file_member(file)
-        else:
-            from_store.add(meeting_id)
     dates = _stored_dates(path, kept, file_rows)
-    for meeting_id, member in members.items():
-        members[meeting_id] = replace(
-            member, transcript=replace(member.transcript, date=dates[meeting_id])
+    return {
+        meeting_id: DuplicateMember(
+            meeting_id,
+            file_rows[meeting_id].source,
+            file_rows[meeting_id].first_sync,
+            replace(transcript, date=dates[meeting_id]),
         )
-    transcripts = _stored_transcripts(path, from_store)
-    for meeting_id, transcript in transcripts.items():
-        row = file_rows[meeting_id]
-        members[meeting_id] = DuplicateMember(
-            meeting_id, row.source, row.first_sync, replace(transcript, date=dates[meeting_id])
-        )
-    return members
+        for meeting_id, transcript in _stored_transcripts(path, kept).items()
+    }
 
 
 def _stored_dates(
@@ -531,12 +517,14 @@ def _stored_dates(
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
-            # Sync caches a Doc export as `.txt` and any other file under its own suffix.
-            # A rename with a new suffix and the same bytes changes the cache suffix but
-            # not the stored name, so only a `.txt` cache can mean an export.
+            # Sync caches a Google Doc as `.txt` and any other file under the suffix of
+            # its name. So the current row tells a Doc (routing reads it the same way), and
+            # a Drive file stays a Doc or not. A rename with the same bytes changes the name
+            # and the cache suffix together, never the stored name. The stored content was
+            # read as an export when the Doc's stored name had no `.txt` suffix.
             doc_export = (
                 row.cache_path is not None
-                and PurePosixPath(row.cache_path).suffix == ".txt"
+                and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
                 and name_suffix(source_file) != ".txt"
             )
             found = reader_date(header, None if doc_export else source_file, None)
