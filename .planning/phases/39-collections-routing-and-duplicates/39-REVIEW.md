@@ -1,237 +1,168 @@
 ---
 phase: 39-collections-routing-and-duplicates
-reviewed: 2026-12-14T12:46:34Z
+reviewed: 2026-12-14T13:20:44Z
 depth: standard
-files_reviewed: 24
+iteration: 3
+files_reviewed: 5
 files_reviewed_list:
-  - README.md
   - src/mnv/build.py
   - src/mnv/cli.py
-  - src/mnv/config.py
-  - src/mnv/duplicates.py
-  - src/mnv/ingest.py
-  - src/mnv/manifest.py
-  - src/mnv/review.py
   - src/mnv/routing.py
-  - src/mnv/sources.py
-  - src/mnv/store.py
-  - tests/conftest.py
-  - tests/test_build.py
-  - tests/test_build_concurrency.py
+  - src/mnv/review.py
   - tests/test_build_lifecycle.py
-  - tests/test_cli_route_review.py
-  - tests/test_collections_acceptance.py
-  - tests/test_collections_config.py
-  - tests/test_duplicates.py
-  - tests/test_gdrive.py
-  - tests/test_manifest.py
-  - tests/test_readme_collections.py
-  - tests/test_routing.py
-  - tests/test_routing_paths.py
 findings:
   critical: 0
-  warning: 4
-  info: 10
-  total: 14
+  warning: 0
+  info: 12
+  total: 12
   necessity: 0
-status: issues_found
+status: clean
 ---
 
-# Phase 39: Code Review Report
+# Phase 39: Code Review Report (iteration 3)
 
-**Reviewed:** 2026-12-14T12:46:34Z
+**Reviewed:** 2026-12-14T13:20:44Z
 **Depth:** standard
-**Files Reviewed:** 24
-**Status:** issues_found
+**Files Reviewed:** 5
+**Status:** clean
 
 ## Summary
 
-I reviewed the phase 39 changes since `849429d` against COL-001 to COL-006 in `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md`. The phase adds routing, the classify pre-score, review, duplicate links and one store per collection.
+This is the third and final review of phase 39 (collections, routing and duplicates). It checks commit `dd0ad5a`, the fix for WR-05, against COL-001 and COL-003 in `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md`.
 
-I read every source file and its diff in full. I also read `test_build_concurrency.py`, `test_build_lifecycle.py`, `test_collections_acceptance.py`, `test_duplicates.py`, `tests/conftest.py` and `test_readme_collections.py` in detail. The other test files (`test_build`, `test_cli_route_review`, `test_collections_config`, `test_gdrive`, `test_manifest`, `test_routing`, `test_routing_paths`) were scanned for reliability patterns only: sleeps, timeouts, skips and missing assertions.
+`dd0ad5a` changes `src/mnv/build.py`, `src/mnv/cli.py`, `src/mnv/routing.py` and `tests/test_build_lifecycle.py`. I also read `src/mnv/review.py`, because `mnv review` reads the routing rows that the fix now writes. `git diff --name-only 25c5f94..HEAD` shows that no other file changed since the iteration-2 review. The Info items in those other files (`src/mnv/manifest.py`, `src/mnv/config.py`, `tests/test_collections_acceptance.py`) are carried over unchanged. Their line numbers did not move.
 
-The main paths match the spec, and the 203 tests in the reviewed test files pass. `uv run ruff check .` is clean. Rule order, the classify margin, the privacy gate on the normal path, the lock, the copy-and-swap and duplicate detection inside one collection all work as specified.
+Gates on this tree: `uv run pytest` passed with 2004 tests (5 deselected). `uv run ruff check .` is clean.
 
-The defects are in failure and lifecycle paths:
+WR-05 is fixed. No Critical or Warning finding is open, so the status is `clean`.
 
-- WR-01 (classify failure): a classify provider failure removes meetings that were already stored. I reproduced this: one edit to a collection `description` while classify is down empties every store of its score-routed meetings.
-- WR-02 (one failed store write stops the build): removals of excluded or held meetings in that collection and in later collections never run, and the output lines and routing errors are lost.
-- WR-03 (exclusion of an unreadable file): a person's `--exclude` is never applied to a meeting whose cache copy is damaged. Its rows stay stored on every later build. I reproduced this.
-- WR-04 (stale review pairs): review-band pairs of a collection that was removed from the configuration stay in `mnv review` forever. I reproduced this.
+The status of all findings:
 
-No finding is rated a blocker, and no source data is lost. WR-01, WR-02 and WR-04 recover on a later successful build or with manual cleanup. WR-03 does not recover by itself: it lasts until the user deletes or repairs the cache copy. Its severity reasoning is in the finding.
+| Finding | Status |
+|---|---|
+| WR-01 (classify failure removes stored meetings) | Declined (spec-bound), not counted |
+| WR-02 (one failed store write stops the build) | Fixed in iteration 2 |
+| WR-03 (`--exclude` of an unreadable file) | Fixed in iteration 2; its hold-case gap was WR-05 |
+| WR-04 (stale review pairs of a removed collection) | Fixed in iteration 2 |
+| WR-05 (a hold of an unreadable file is not stored) | Fixed in `dd0ad5a`, see "Verified fixes" |
+| IN-01 to IN-11 | Still present, carried over as Info; line numbers updated |
+| IN-12 | New Info, a held-count gap that existed before the fix |
 
-Two Info items are already logged in `deferred-items.md` (IN-02, IN-03). They stay listed because they are still defects in the reviewed files.
+I assessed necessity with `necessity-review.md`. The new code guards only states that can occur. For example, `previous` in `save_decisions` can be `None`: a routing row is dropped when its file leaves the manifest, and a person decision is never dropped. So there are no necessity findings.
 
-Necessity was assessed with `necessity-review.md`. No finding qualified.
+## Verified fixes
+
+**WR-05 (`src/mnv/routing.py:281-299`, `src/mnv/routing.py:316-318`, `src/mnv/build.py:309`, `src/mnv/cli.py:379-380`).** `save_decisions` now writes the person decision of each unreadable file as its routing row. It does so inside the same `BEGIN IMMEDIATE` transaction as the other rows. The stored `date` is kept, because the file cannot be parsed for a new one. `rule` and `scores` are `NULL`, as `record_decision` writes them (`src/mnv/review.py:107-119`). The new rows are not added to `run.decisions`, so the `run.files[meeting_id]` lookup at `routing.py:265` cannot raise `KeyError`. `all_decisions` merges two dicts whose keys never overlap: `route_manifest` puts an unreadable file only in `unreadable_decisions` (`routing.py:239-248`). Both the `held: N` count and the `mnv route` output use `all_decisions`.
+
+I checked each case the task names. I ran scratch tests built on the helpers in `tests/test_build_lifecycle.py`. All passed.
+
+- **Hold.** The routing row becomes `('hold', None)` with the reason `person decision names unknown collection finance`. `mnv review` lists the file with its stored date `2026-01-05`, not `no date`. `held: 2` counts it next to `2026-02-01-f1`.
+- **Exclusion and move.** I set the routing row of an unreadable file to a stale `hold` with direct SQL, to simulate the IN-09 race (the `person_decisions` row stayed intact). The build repaired the row to `('exclude', None)` and to `('collection', 'finance')`. The date stayed `2026-01-05` in both cases. Before the fix, such a stale row was kept until the file became readable again.
+- **`mnv route --dry-run`.** It prints `2026-01-05-eng-standup\theld\tperson decision names unknown collection finance` and the `cannot read` error, and exits 1. The routing rows, including `routed_at`, are the same before and after. `mnv review` still prints `nothing to review`. A plain `mnv route` then writes the hold row. This matches COL-001 ("prints the same decisions and writes nothing") and COL-003.
+- **`--collection`.** `mnv build --collection ops` with `finance` removed from the configuration removed the meeting from `eng` and wrote the hold row. It printed `held: 2`. Routing rows are written for every file in every build, whatever `--collection` names, as before.
+- **Repeat and reversal.** A second build exits 1, prints `held: 2` and no second `removed` line. After `finance` is configured again, the row flips back to `('collection', 'finance')` and the file leaves the `mnv review` list.
+- **Removed file.** When the source file is deleted and `mnv sync` runs, `route_manifest` skips the file (`status != 'removed'`, `routing.py:230`). It is in neither `run.unreadable` nor `unreadable_decisions`, so `save_decisions` deletes its routing row. The next build prints `held: 1` and exits 0. Between the sync and the build, `mnv review` still lists the removed file. That is the existing IN-02, not a regression.
+
+The committed test (`tests/test_build_lifecycle.py:346-356`) now asserts the hold row, the `held: 2` line, the `mnv review` line and the dry-run line. It does not assert that the dry run writes nothing, nor the date. The scratch tests above covered both.
+
+One side effect: a moved unreadable file now prints as `2026-01-05-eng-standup\tfinance\tperson` in the dry run (reproduced, exit 1), while it is in no store. This is not a defect. The routing row records the person's decision, and the build exits 1 and names the meeting in a `cannot read` error. No spec sentence says the routing row must match the store contents.
+
+**WR-02 (`src/mnv/build.py:274-308`), fixed in iteration 2.** The loop catches `StoreError` for each plan and goes on to the next plan. `run.errors` goes into `result.errors` before any write (line 274), so a store failure no longer hides routing errors. A failed full plan that had removals is written once more as a removal-only plan (lines 290-306). Its links cover `stored & members`, so a failed insert is never a link target. The retry has its own `try`, and a second failure is recorded (line 303). `_save_pairs` runs only for a plan that was written. Removal-only plans never load the embedder. IN-11 is a small leftover.
+
+**WR-03 (`src/mnv/routing.py:238-248`, `src/mnv/build.py:224`, `src/mnv/build.py:372-384`), fixed in iteration 2.** `route_manifest` saves the person decision of an unreadable file in `run.unreadable_decisions`. `_unreadable_kept` handles each case as the spec needs:
+
+- With no person decision, the file keeps its rows (T-39-16, the earlier threat-model decision to keep the rows of an unreadable file).
+- With an exclusion or a hold, the file leaves every store.
+- With a decision for collection X, the file leaves every store except X.
+
+`removals` is computed before the `--collection` branch, so the removals also run outside `--collection`. Since `dd0ad5a`, the routing row of the file is also written by `save_decisions` (see WR-05).
+
+**WR-04 (`src/mnv/build.py:267-272`), fixed in iteration 2.** Every build deletes the `duplicate_pairs` rows of collections that are no longer configured. The manifest connection is autocommit (`src/mnv/manifest.py:82`, `isolation_level=None`), so the `DELETE` is committed without an explicit transaction. `names` is never empty because `build` refuses an empty collection list (line 148). The SQL uses only `?` placeholders.
+
+## Declined (spec-bound)
+
+**WR-01: a classify failure removes meetings that were already stored** (`src/mnv/routing.py:97-103`, `src/mnv/build.py:224`). The behaviour is still present: a classify `ProviderError` holds the file, and the build removes its stored rows. It does not violate the spec. COL-002 says a file without a confident score is held. COL-003 says held files "SHALL NOT be ... stored in a collection". The fix proposed in the first review would keep stored rows for a held file, which contradicts COL-003. The cost is a full re-embed after classify recovers. Changing this needs an OpenSpec change first. It is not counted as an open finding.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
-
-### WR-01: A classify failure removes meetings that were already stored
-
-**File:** `src/mnv/build.py:217`, `src/mnv/routing.py:93-100`
-**Issue:** On a `ProviderError`, `_PreScore.decide` returns `Decision("hold", None, "error", ...)`. The hold itself is by design: `39-RESEARCH.md:223` plans it and `tests/test_routing.py:385-411` pins it. The defect is what the build then does with the stored rows. In `_build_locked`, `removals = set(stored) - members - run.unreadable` treats this error hold like any other hold, so the build deletes a meeting that an earlier build had stored.
-
-The classify cache key is `(sha256, question)`, and the question contains the collection `description`. One edit to a description therefore misses the cache for every file that no rule decides. If classify is down during that build, every score-routed meeting is removed from every store.
-
-Reproduced: build with a working fake classify, then change the `eng` description and make classify exit 3. The next `mnv build` printed `a: removed`, `saved: index/eng/layers.duckdb`, and the store then held 0 meetings.
-
-An unreadable cache copy is handled the other way (T-39-16, `run.unreadable`): it keeps its rows. The cost here is a full re-embed on the next good build, which may mean many requests to a remote embed provider.
-
-Keeping stored rows while the routing row says `hold` bends COL-003 ("held files SHALL NOT be ... stored in a collection"). So a person must choose: keep the rows that an earlier, successful decision placed there, or keep today's strict removal and document the cost.
-**Fix:** Keep the hold row (so `mnv review` still lists the file and `test_classify_failure_holds_with_a_safe_reason` stays valid), and only skip the removal:
-
-```python
-# routing.py: RoutingRun gets `undecided: set[str]`
-decision = pre_score.decide(file, run)
-if decision.basis == "error":
-    run.undecided.add(meeting_id)   # still saved as a hold row
-run.decisions[meeting_id] = decision
-
-# build.py, _build_locked
-removals = set(stored) - members - run.unreadable - run.undecided
-```
-
-Only meetings that are already stored are kept. A new file whose classify fails is still held and never stored. Add a test: stored by score, description changed, classify fails, the meeting is still in the store and the build exits 1.
-
-### WR-02: One failing store write stops every later collection, including privacy removals
-
-**File:** `src/mnv/build.py:265-293`, `src/mnv/build.py:409-418`
-**Issue:** `save_decisions` commits the new routing first (line 265). The build then writes the plans in name order. When `_write_collection` raises a `StoreError`, the exception leaves `_build_locked` at once. Common causes are an embed provider error while a new meeting is inserted, and a file that cannot build layers. The consequences:
-
-1. The failing collection's temp copy is dropped, and its removals go with it. A meeting the person just excluded, or a meeting that is now held, stays in that store.
-2. Every later collection is skipped. Their removals (moved, held, excluded meetings) never run, so the manifest says "excluded" while the store still serves the meeting.
-3. `result.lines` for stores that were already swapped, and every `run.errors` entry (classify failures, unreadable files), are never printed. The user sees one error line.
-
-COL-003 requires that held and excluded files are not stored. Here, removing them depends on unrelated embedding work succeeding.
-**Fix:** Catch the `StoreError` for each plan, record it in `result.errors`, and go on to the next plan. Extend `result.errors` with `run.errors` even on failure. When the failed plan had removals, write that collection once more as a removal-only plan, built the same way as the `--collection` branch (`build.py:219-242`):
-
-- Recompute `links` over `set(stored) & members`, not over all `members`. The failed plan's links may point at a meeting whose insert just failed and so is not in the store.
-- Recompute `relinks` from those links.
-- Set `inserts=set()`, `changed=set()`, `removal_only=True` and `order=sorted(removals | relinks)`.
-- Wrap the retry in its own `try`, so a second failure is recorded and does not abort the loop.
-
-Add a test: two collections, a person excludes a meeting in `finance`, and the embed provider fails while a new meeting is inserted into `eng`. Assert that the excluded meeting leaves `finance` and the build exits 1.
-
-### WR-03: A person's `--exclude` is never applied to a meeting whose cache copy cannot be read
-
-**File:** `src/mnv/routing.py:225-235`, `src/mnv/build.py:217`
-**Issue:** `route_manifest` reads and parses the cache copy before it looks at the person decision. On `OSError` or `ValueError`, the meeting goes into `run.unreadable` with no decision, and `_build_locked` never removes an unreadable meeting.
-
-Reproduced:
-
-1. Sync and build one meeting into `eng`.
-2. Write `b"\xc3\x28"` over its cache copy, as `test_unreadable_cache_keeps_rows_and_exits_1` does.
-3. Run `mnv review KEY --exclude`. It printed `2026-01-05-eng-standup	excluded	person`.
-4. Run `mnv sync` and `mnv build` twice.
-
-Sync printed `unchanged` and did not repair the cache, because `record_entry` rewrites a copy only when it is missing (`src/mnv/sources.py:205`). Each build exited 1 with `cannot read 2026-01-05-eng-standup: cannot decode the file as UTF-8 or UTF-16`. Afterwards `index/eng/layers.duckdb` still held the meeting.
-
-COL-003 says the decision "SHALL win over rules and scores on every later build", and that excluded files are not stored. Here the routing row says `excluded` while the rows stay searchable, and no number of builds changes that.
-
-Why Warning and not Critical: it needs a cache copy damaged outside mnv, and every build exits 1 and names the meeting. The user is told something is wrong, although not that an excluded meeting is still stored. If the project treats a person's exclusion as a hard privacy promise, raise this to Critical.
-**Fix:** A person decision needs no file content. Apply an exclusion even when the file cannot be read:
-
-```python
-person = people.get(meeting_id)
-try:
-    file = _read_file(row, config)
-except (OSError, ValueError) as exc:
-    run.errors.append(...)
-    if person is not None and person["collection"] is None:
-        run.excluded_unreadable.add(meeting_id)  # remove from every store
-    else:
-        run.unreadable.add(meeting_id)            # T-39-16: keep rows
-    continue
-```
-
-In `_build_locked`, add `run.excluded_unreadable` to every store's removals, also outside `--collection`. A person decision to another collection still needs the content to insert, so keep T-39-16 behaviour for it, but remove the meeting from any store other than the decided one.
-
-### WR-04: Review-band pairs of a removed collection stay in `mnv review` forever
-
-**File:** `src/mnv/build.py:288`, `src/mnv/review.py:59-62`
-**Issue:** `_save_pairs` replaces `duplicate_pairs` rows only for collections that have a plan. Plans exist only for configured collections. `review_lines` lists every row in `duplicate_pairs` with no check against `config.collections`.
-
-Reproduced: two collections, each with one review-band pair. After `fin` was removed from `mnv.yaml`, `mnv build` warned `index/fin is not a configured collection; ignored`. `mnv review` still printed `2026-11-04-b	fin	possible duplicate of 2026-11-04-b-eaa15ce2	similarity 0.40`, next to the same two meetings listed as held. Nothing short of manual SQL clears that row.
-
-In the same reproduction, the two now-held meetings also stay in `index/fin/layers.duckdb`. The spec explicitly allows that ("ignored with a warning"), but the README sentence "Held and excluded files are never embedded or stored" is then not true. Document it.
-**Fix:** In a full build (`collection is None`), delete pairs of collections that are no longer configured:
-
-```python
-manifest.execute(
-    f"DELETE FROM duplicate_pairs WHERE collection NOT IN ({','.join('?' * len(names))})",
-    names,
-)
-```
-
-Or have `review_lines` take `config` and filter by `config.collections`. Add a README note that the store folder of a removed collection keeps its meetings until the user deletes it.
+No Critical or Warning finding is open. The Info items follow.
 
 ## Info
 
 ### IN-01: `mnv route --dry-run` and `mnv review` migrate a version 1 manifest
 
-**File:** `src/mnv/manifest.py:87-90`, `src/mnv/cli.py:375-377`, `src/mnv/cli.py:389-393`
-**Issue:** `open_manifest` always runs `executescript(SCHEMA)`, which creates the four routing tables. On `user_version < 2` it also runs `_migrate`, which adds `files.source_path` and bumps `user_version`. COL-001 and COL-003 say the dry run "writes nothing", and the README says it "changes nothing". On the first run after an upgrade, both are false. The migration itself is benign.
-**Fix:** Open the manifest read-only for the dry run and the review listing (`sqlite3.connect(f"file:{path}?mode=ro", uri=True)`). Route a version 1 manifest with `source_path` treated as NULL, or tell the user to run `mnv sync` first.
+**File:** `src/mnv/manifest.py:87-90`, `src/mnv/cli.py:375-378`, `src/mnv/cli.py:390-395`
+**Issue:** `open_manifest` always runs `executescript(SCHEMA)`. When `user_version < 2`, it also runs `_migrate`. COL-001 and COL-003 say the dry run "writes nothing", but the first run after an upgrade changes the manifest. The migration itself does no harm. Not changed since iteration 1.
+**Fix:** Open the manifest read-only for the dry run and the review listing (`file:...?mode=ro`). Or tell the user to run `mnv sync` first.
 
 ### IN-02: `mnv review` lists held files that a later sync removed (logged in deferred-items.md)
 
 **File:** `src/mnv/review.py:40-44`
-**Issue:** The join has no `files.status != 'removed'` filter. A removed file stays in the held list until the next `mnv route` or `mnv build`. `record_decision` then refuses it with "meeting ... is removed", so the list offers an action that fails.
+**Issue:** The join does not filter `files.status != 'removed'`. The listed file then fails in `record_decision` with "meeting ... is removed". The next build deletes the routing row, so the gap lasts from the sync to the next build.
 **Fix:** Add `AND files.status != 'removed'` to the `WHERE` clause.
 
 ### IN-03: A Google Doc titled `*.txt` is parsed with its title as the file name (logged in deferred-items.md)
 
-**File:** `src/mnv/routing.py:157`
-**Issue:** `doc_export = name_suffix(name) != PurePosixPath(row["cache_path"]).suffix` cannot detect a Doc whose title ends in `.txt`. The build then takes the date from the title, not the Drive created time, so the date differs from what sync used. This date feeds the COL-004 Jaccard date guard.
+**File:** `src/mnv/routing.py:160`
+**Issue:** `doc_export` cannot detect a Doc whose title ends in `.txt`. The build then takes the date from the title instead of the Drive created time. That date feeds the COL-004 date guard.
 **Fix:** Store the mime type, or a `doc_export` flag, in the manifest at sync time.
 
 ### IN-04: Invisible U+2028/U+2029 literals in source, and a copy of `format_line`
 
 **File:** `src/mnv/review.py:28`
-**Issue:** The two `.replace(...)` calls on this line hold the raw characters U+2028 (LINE SEPARATOR) and U+2029 (PARAGRAPH SEPARATOR) as their first arguments. Both are correct, but they are invisible in editors and in `git diff`. `str.splitlines()` also treats them as line breaks. `src/mnv/sources.py:63` uses the escapes `"\u2028"` and `"\u2029"` for the same logic.
-**Fix:** Use the escapes, or factor one `_field` helper that `format_line` and `review_lines` share.
+**Issue:** The two `.replace(...)` calls hold the raw LINE SEPARATOR and PARAGRAPH SEPARATOR characters. Editors and `git diff` do not show them. `src/mnv/sources.py:63` uses the `"\u2028"` and `"\u2029"` escapes for the same logic.
+**Fix:** Use the escapes, or share one helper with `format_line`.
 
-### IN-05: The lazy imports in `cli.py` have no effect; every command imports `fcntl`
+### IN-05: The lazy imports in `cli.py` have no effect, and every command imports `fcntl`
 
-**File:** `src/mnv/cli.py:32`, `src/mnv/cli.py:353`, `src/mnv/cli.py:367`, `src/mnv/build.py:19`
-**Issue:** `from mnv.build import BuildError` at module top already imports `mnv.build`, and with it duckdb, embeddings, routing and `fcntl`. `mnv.review` also imports `mnv.routing` at the top. The function-level imports in `_run_build` and `_run_route` therefore add nothing. `fcntl` is POSIX-only, so every `mnv` command now fails to import on Windows. CI runs only on `ubuntu-latest` and the repo claims no Windows support, so this is Info.
-**Fix:** Move `BuildError` and `ReviewError` into a light module, or import them lazily too. Alternatively, drop the function-level imports.
+**File:** `src/mnv/cli.py:32`, `src/mnv/cli.py:46`, `src/mnv/cli.py:353`, `src/mnv/cli.py:367`, `src/mnv/build.py:19`
+**Issue:** The top-level `from mnv.build import BuildError` already imports duckdb, routing and the POSIX-only `fcntl`. So the imports inside the functions add nothing, and no `mnv` command can import on Windows. CI runs only on Linux.
+**Fix:** Move `BuildError` and `ReviewError` into a light module, or drop the imports inside the functions.
 
 ### IN-06: The classify score cache ignores the classify model and the reader format, and is never pruned
 
-**File:** `src/mnv/routing.py:90-102`, `src/mnv/routing.py:128-133`, `src/mnv/routing.py:268-271`
-**Issue:** `classify_scores` is keyed by `(sha256 of the raw bytes, question)`. If the user switches `models.classify` to another model, the old model's scores keep deciding. If the user changes a source's `format`, the text sent to classify changes but the key does not. Rows for old content hashes are never deleted, and the whole table is loaded into memory on every route.
-**Fix:** Add the classify provider identity to the key, for example `provider + model` (and `format`). Delete rows whose `sha256` no current file has in `save_decisions`.
+**File:** `src/mnv/routing.py:90-106`, `src/mnv/routing.py:131-136`, `src/mnv/routing.py:300-303`
+**Issue:** The cache key is `(sha256 of the raw bytes, question)`. After a change of `models.classify` or of a source `format`, the old scores still decide. Rows for old hashes are never deleted.
+**Fix:** Add the provider and model (and the format) to the key. Delete rows whose `sha256` no current file has.
 
-### IN-07: Rule conditions that match silently wrong or never match
+### IN-07: Rule conditions that match the wrong files or never match, with no warning
 
-**File:** `src/mnv/config.py:687-717` (`_build_rule`), `src/mnv/routing.py:184-186`
-**Issue:** `folder: "eng"` (no trailing `/`) also matches `engineering/x.txt`, and `folder: "./eng/"` or `"/eng/"` never matches. A `source:` value is not checked against `sources` or `upload`, so a typo makes a rule that never matches, with no warning. The README documents the trailing `/`, so this is a usability trap, not a spec violation.
-**Fix:** Warn, or refuse, when `folder` lacks a trailing `/` or starts with `/` or `./`. Refuse a `source` that is neither configured nor `upload`.
+**File:** `src/mnv/config.py:687` (`_build_rule`), `src/mnv/routing.py:189`
+**Issue:** `folder: "eng"` also matches `engineering/x.txt`. `folder: "./eng/"` and `"/eng/"` never match. A misspelled `source:` value makes a rule that never matches, with no warning.
+**Fix:** Warn or refuse when `folder` lacks a trailing `/` or starts with `/` or `./`. Refuse a `source` that is neither configured nor `upload`.
 
 ### IN-08: The summarize half of the COL-003 acceptance test cannot fail today
 
 **File:** `tests/test_collections_acceptance.py:95-171`
-**Issue:** No code in `src/mnv` calls the `summarize` role (a grep for `summarize` outside `config.py` finds nothing). So `assert marker not in summarized()` always passes. The docstring claims a positive control, but only the embed fake has one. The test still guards a future regression, but today it proves nothing about summarize.
-**Fix:** State in the docstring that summarize has no caller in this phase. Add a positive control once a code path calls summarize.
+**Issue:** No code in `src/mnv` calls the `summarize` role. So `assert marker not in summarized()` always passes.
+**Fix:** Say this in the docstring. Add a positive control once a code path calls summarize.
 
 ### IN-09: `mnv review KEY` races a running build
 
-**File:** `src/mnv/review.py:95-120`, `src/mnv/build.py:206`, `src/mnv/build.py:265`
-**Issue:** `record_decision` does not take `.build.lock`. A running build calls `route_manifest` before the person decision exists and `save_decisions` after it. `INSERT OR REPLACE` then overwrites the person's routing row with the old `hold`, so the file shows as held again until the next build. `person_decisions` itself survives, so this heals itself.
-**Fix:** Take the build lock in `record_decision`, failing with "a build is running". Or make `save_decisions` skip routing rows whose `routed_at` is newer than the run's start.
+**File:** `src/mnv/review.py:95-120`, `src/mnv/build.py:213-214`, `src/mnv/build.py:266`, `src/mnv/routing.py:283-299`
+**Issue:** `record_decision` does not take `.build.lock`. A build that routed before the decision then overwrites the person's routing row in `save_decisions`. Since `dd0ad5a`, this also covers unreadable files with a person decision: before, `save_decisions` left their rows alone. The `person_decisions` row is never overwritten, so the next build repairs the routing row.
+**Fix:** Take the build lock in `record_decision`. Or skip routing rows newer than the run's start.
 
 ### IN-10: An unreadable primary leaves two primaries in one duplicate group
 
-**File:** `src/mnv/build.py:216-217`, `src/mnv/build.py:249`
-**Issue:** When the primary U of a group becomes unreadable, it is kept in the store (T-39-16) but left out of `members`. `_links` then gives its duplicate V `duplicate_of = None`, and `_relinks` writes that. Both U and V are now primaries, so once phase 40 hides non-primaries, both show in search.
-**Fix:** Compute links over `members | (set(stored) & run.unreadable)`, using the stored transcript facts. Or keep the stored `duplicate_of` of every meeting whose group contains an unreadable member.
+**File:** `src/mnv/build.py:217-224`, `src/mnv/build.py:249`, `src/mnv/build.py:354`
+**Issue:** An unreadable primary keeps its rows (T-39-16) but is not in `members`. Link detection then makes its duplicate a primary too. Once phase 40 hides non-primaries, search shows both meetings. `_removal_plan` (line 354), also used by the WR-02 retry, computes links the same way.
+**Fix:** Compute links over `members | (set(stored) & kept unreadable)` using the stored transcript facts. Or keep the stored `duplicate_of` in any group that has an unreadable member.
+
+### IN-11: The WR-02 retry relinks meetings by their new content while the store keeps the old content
+
+**File:** `src/mnv/build.py:290-299`, `src/mnv/build.py:354-355`
+**Issue:** The retry computes links over `set(plan.stored_links) & plan.members`. This set includes a stored meeting whose content changed (a `changed` insert). `_links` reads its new transcript from `run.files`, but the failed write left the old text in the store. So the retry can write a `duplicate_of` that the stored text does not support, until the next successful build re-inserts the meeting. The `--collection` removal-only branch already did this before the fix (line 238), so this is not new behaviour.
+**Fix:** In the retry, leave changed meetings out of the link computation and keep their stored `duplicate_of`. For example, pass `kept = {m for m in stored & members if stored sha256 == run.files[m].sha256}`. This needs the stored digests, which `_Store.meetings` already holds.
+
+### IN-12: `held: N` leaves out an unreadable file whose kept routing row is a hold
+
+**File:** `src/mnv/build.py:309`, `src/mnv/routing.py:304-308`, `src/mnv/review.py:40-44`
+**Issue:** An unreadable file with no person decision keeps its previous routing row (T-39-16). When that row is a `hold` (for example `no rule matched`), `mnv review` lists the file. But `held: N` counts only `all_decisions(run)`, which has no entry for this file. So the build's count is lower than the `mnv review` list. This existed before `dd0ad5a`; the fix closed the same gap only for files with a person decision. The build still names the file in a `cannot read` error and exits 1. Reproduced: with only the `eng/` rule, `2026-02-01-f1` is held and the first build prints `held: 1`. After its cache is damaged, the next build prints no `held:` line, while `mnv review` still lists `2026-02-01-f1` with `no rule matched`.
+**Fix:** Count the kept `hold` rows of `run.unreadable - set(run.unreadable_decisions)` in `held: N`. Or document that the count covers only files routed in this build.
 
 ---
 
-_Reviewed: 2026-12-14T12:46:34Z_
+_Reviewed: 2026-12-14T13:20:44Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
