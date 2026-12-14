@@ -252,7 +252,7 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         detail = "missing.txt"
     elif case == "empty":
         source = batch
-        detail = "no .txt or .vtt"
+        detail = "no transcripts of an accepted type"
     elif case == "unsupported":
         source = batch / "README.md"
         shutil.copyfile(PRODUCT_REVIEW, source)
@@ -304,6 +304,52 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     else:
         assert not database.exists()
         assert {p.name for p in destination.iterdir()} == {"notes.txt"}
+
+
+def test_ingest_accepted_types_from_folder(tmp_path):
+    """STO-001 with SRC-002: every accepted top-level file, in file-name order."""
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    for name in ("numbered.srt", "whisper.json", "document.docx"):
+        shutil.copyfile(WHISPER_JSON.with_name(name), batch / name)
+    # Valid transcripts under names SRC-002 refuses: a wrongly read one adds a meeting line.
+    for name in ("README.md", ".hidden.txt", "notes.TXT"):
+        shutil.copyfile(PRODUCT_REVIEW, batch / name)
+    (batch / "nested").mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, batch / "nested" / "inner.txt")
+
+    result = run_mnv(tmp_path, "ingest", "batch", "--store", "store", "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        "document: 2 utterances, 1 windows, 1 segments",
+        "numbered: 4 utterances, 1 windows, 1 segments",
+        "whisper: 3 utterances, 1 windows, 1 segments",
+        "saved: store/layers.duckdb",
+    ]
+    with duckdb.connect(str(tmp_path / "store" / "layers.duckdb"), read_only=True) as conn:
+        assert conn.execute(
+            "SELECT meeting_id, source_file FROM meetings ORDER BY meeting_id"
+        ).fetchall() == [
+            ("document", "document.docx"),
+            ("numbered", "numbered.srt"),
+            ("whisper", "whisper.json"),
+        ]
+
+
+@pytest.mark.parametrize("name", [".hidden.txt", "README.md"], ids=["leading-dot", "unaccepted"])
+def test_ingest_refuses_leading_dot_and_unaccepted_file(tmp_path, name):
+    """SRC-002 named directly: one error line, and no store is created."""
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / name)
+
+    result = run_mnv(tmp_path, "ingest", name, "--store", "store", "--embedder", "hash")
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout == ""
+    (diagnostic,) = result.stderr.splitlines()
+    assert diagnostic == f"mnv: error: not an accepted transcript type: {name}"
+    assert not (tmp_path / "store").exists()
 
 
 def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
