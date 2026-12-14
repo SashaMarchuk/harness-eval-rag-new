@@ -280,14 +280,14 @@ def _build_locked(
                 for meeting_id in members
                 if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
-            # Routed meetings use the content this plan applies; the other kept meetings
-            # (unreadable ones) use the content the store keeps (COL-005, ticket #104). The
-            # stored text of a routed meeting is read only if the write fails (fallback).
+            # Inserted meetings use the content this plan writes; every other kept meeting
+            # (unchanged or unreadable) uses the content the store keeps (COL-005, ticket
+            # #104). The stored text of an inserted meeting is read only if the write fails.
             kept = (
                 _kept_members(
                     config.index_dir / name / STORE_FILE,
                     stored,
-                    set(stored) - removals - members,
+                    set(stored) - removals - inserts,
                     run.files,
                     file_rows,
                 )
@@ -295,7 +295,7 @@ def _build_locked(
                 else {}
             )
             links = find_links(
-                [_file_member(run.files[meeting_id]) for meeting_id in sorted(members)]
+                [_file_member(run.files[meeting_id]) for meeting_id in sorted(inserts)]
                 + [kept[meeting_id] for meeting_id in sorted(kept)],
                 config.duplicates,
             )
@@ -467,10 +467,12 @@ def _kept_members(
 ) -> dict[str, DuplicateMember]:
     """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
 
-    The cache copy is used only when its digest equals the stored one: then it is the
-    stored content. Any other meeting (an unreadable cache, or new content a plan may not
-    apply) is read from the store: its text and its date are those of the stored content
-    (`_stored_dates`), and its source and first sync come from its manifest row.
+    The date is always that of the stored content (`_stored_dates`): a rename with the
+    same bytes changes the manifest name, which a new parse would date, but not the store.
+    The cache text is used only when its digest equals the stored one: then it is the
+    stored text. Any other meeting (an unreadable cache, or new content a plan may not
+    apply) has its text read from the store, and its source and first sync come from its
+    manifest row.
     """
     members = {}
     from_store = set()
@@ -480,8 +482,12 @@ def _kept_members(
             members[meeting_id] = _file_member(file)
         else:
             from_store.add(meeting_id)
+    dates = _stored_dates(path, kept, file_rows)
+    for meeting_id, member in members.items():
+        members[meeting_id] = replace(
+            member, transcript=replace(member.transcript, date=dates[meeting_id])
+        )
     transcripts = _stored_transcripts(path, from_store)
-    dates = _stored_dates(path, from_store, file_rows)
     for meeting_id, transcript in transcripts.items():
         row = file_rows[meeting_id]
         members[meeting_id] = DuplicateMember(

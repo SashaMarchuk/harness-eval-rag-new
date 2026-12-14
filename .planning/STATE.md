@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: "39.1"
 current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
 status: verifying
-stopped_at: Completed 39.1-02-PLAN.md (gap closure)
+stopped_at: Completed 39.1-03-PLAN.md (gap closure)
 last_updated: "2026-12-14T15:36:41.429Z"
-last_activity: 2026-12-14
+last_activity: 2026-12-15
 last_activity_desc: Phase 39.1 execution started
 state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 18
-  completed_plans: 18
+  total_plans: 19
+  completed_plans: 19
   percent: 25
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
-Plan: 2 of 2 (39.1-02 closes the verify gap on the detection date)
+Plan: 3 of 3 (39.1-03 closes the verify gap on the date of unchanged meetings)
 Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 39.1 execution started
 
