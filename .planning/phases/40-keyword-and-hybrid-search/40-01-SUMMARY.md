@@ -181,7 +181,13 @@ Tasks 2 and 3 are marked `tdd="true"`, but Task 1 (the tracer) already built eve
 None. The plan was executed as written.
 
 ## Issues Encountered
-None.
+- In Tasks 2 and 3 the new tests passed on their first run, which is an unexpected GREEN (`tdd.md` Fail-Fast rule 1). The cause: Task 1 (the tracer) already built every function, as the plan requires. The tests are not wrong. The mutation table above shows that each test fails when the behaviour it pins breaks.
+
+## TDD Gate Compliance
+
+- RED commits: `758b1ed` and `2e8c284`, both `test(40-01)`. GREEN commit: `f977e55`, `feat(40-01)`. No REFACTOR commit was needed.
+- Violation (Fail-Fast rule 3): the `feat(40-01)` commit comes before both `test(40-01)` commits, so no RED commit precedes GREEN. The plan orders it this way: the tracer task builds the slice end to end before the `tdd="true"` tasks add their tests. The plan's frontmatter is `type: execute`, not `type: tdd`.
+- Instead of a failing test run, the named source mutations in "TDD and test discrimination" show that each test discriminates. No machine RED evidence record was written, because no real RED state existed.
 
 ## Deferred Items
 - A store format check. A format-1 store has no `terms` table, so `mnv find` on it gives a raw DuckDB catalog error. `main` still turns this into one `mnv: error:` line with exit 1. 40-RESEARCH Pitfall 6 and Assumption A13 call this check optional, and this plan does not ask for it.
