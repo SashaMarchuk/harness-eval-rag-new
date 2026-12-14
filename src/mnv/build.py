@@ -217,8 +217,12 @@ def _build_locked(
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
         # Routing keeps no manifest row for an unreadable file; detection needs its source,
-        # first sync and the date its reader last found (COL-005). That date is the
-        # previous `routing.date`, not the store's date, which falls back to the meeting id.
+        # first sync and a date (COL-005). The date is the previous `routing.date`, not the
+        # store's date, which falls back to the meeting id. `routing.date` is the date of
+        # the last routed parse, copied forward while the file is unreadable. It can be
+        # newer than the content the store keeps: while the file was readable, `mnv route`
+        # and every build rewrote it without writing this store (a build saves decisions
+        # before any write, so also one that skipped or failed this store's write).
         # The date stays raw text here: only a meeting whose stored text detection reads
         # has it parsed (`_kept_members`), so an excluded or held one never blocks a build.
         unreadable_rows: dict[str, tuple[str, str, str | None]] = {}
@@ -443,7 +447,8 @@ def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
 
 
 def _routing_date(meeting_id: str, value: str | None) -> datetime.date | None:
-    """The `routing.date` the reader last found; a malformed one is a command error."""
+    """A `routing.date` (the date of the last routed parse) as a date; a malformed one is a
+    command error."""
     if value is None:
         return None
     try:
@@ -473,8 +478,10 @@ def _kept_members(
     The cache copy is used only when its digest equals the stored one: then it is the
     stored content. Any other meeting (an unreadable cache, or new content a plan may not
     apply) is read from the store; its source, first sync and date come from the manifest.
-    The date is the one the reader found: the stored date falls back to the meeting id,
-    which would open the Jaccard path for meetings never linked while readable (D-11).
+    The date is the new parse's date, or for an unreadable cache the date of the last routed
+    parse (`routing.date`), which can be newer than the stored content. The stored date is
+    not used: it falls back to the meeting id, which would open the Jaccard path for
+    meetings never linked while readable (D-11).
     """
     members = {}
     from_store = set()
@@ -502,7 +509,7 @@ def _kept_members(
 def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
     """The utterance texts and times a store keeps, in source order (D-10).
 
-    The transcripts have no date: the caller sets the date the reader found. Used only for
+    The transcripts have no date: the caller sets one from the manifest. Used only for
     duplicate detection; the text never reaches an embedder (COL-003).
     """
     if not meeting_ids:
