@@ -12,7 +12,7 @@ and the parse summary (SRC-009) used by mnv sync and mnv add are specified in th
 
 mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
 specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
-mnv find (SEM-002, SEM-003, SEM-004) is specified in
+mnv find (SEM-002, SEM-003, SEM-004) and mnv show (SEM-005) are specified in
 openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
 """
 
@@ -70,6 +70,7 @@ from mnv.search import (
     search,
     strip_control_chars,
 )
+from mnv.show import show_meeting
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
@@ -259,6 +260,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also return items of meetings linked as duplicates of another",
     )
+    show_parser = subparsers.add_parser("show", help="print a meeting with utterance positions")
+    show_parser.add_argument("meeting_id")
+    # D-05: one store or one collection, never both; with neither, every collection (D-13).
+    show_stores = show_parser.add_mutually_exclusive_group()
+    show_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
+    show_stores.add_argument(
+        "--collection",
+        metavar="NAME",
+        help="read only this collection's store (default: every collection)",
+    )
+    show_parser.add_argument(
+        "--index-dir",
+        type=Path,
+        metavar="DIR",
+        help="folder that holds the collection stores (default: the configured index_dir)",
+    )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -362,6 +379,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_semantic(args, config, secrets)
     if args.command == "find":
         return _run_find(args, config, secrets)
+    if args.command == "show":
+        return _run_show(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
     if args.command == "ingest":
@@ -610,6 +629,21 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     lines = [_find_line(hit) for hit in hits]
     if lines:
         _print_output(secrets, *lines)
+    return 0
+
+
+def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    collections = None if args.collection is None else [args.collection]
+    stores = resolve_stores(
+        config, store=args.store, collections=collections, index_dir=args.index_dir
+    )
+    meeting = show_meeting(stores, args.meeting_id)
+    lines = [f"{_field(meeting.title)}\t{_field(meeting.date or 'no date')}"]
+    for position, start, speaker, text in meeting.utterances:
+        lines.append(
+            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(text)}"
+        )
+    _print_output(secrets, *lines)
     return 0
 
 
