@@ -1,4 +1,4 @@
-"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003, SRC-004).
+"""The mnv command line (IDX-001, SRCH-001, SRCH-002, STO-001, SRC-003, SRC-004, SRC-005, SRC-009).
 
 Requirement text: openspec/specs/index/spec.md (index)
 and openspec/specs/search/spec.md (search, including SRCH-002, `mnv search --limit N`).
@@ -7,7 +7,8 @@ mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are speci
 openspec/specs/.
 
 mnv sync (SRC-003) and mnv add (SRC-004) are specified in
-openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
+and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
 """
 
 import argparse
@@ -35,6 +36,7 @@ from mnv.config import (
 )
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
+from mnv.ingest import READERS
 from mnv.manifest import ManifestError
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 from mnv.sources import SourceError, sync
@@ -54,9 +56,9 @@ def _parse_limit(raw: str) -> int:
 
 
 def _parse_format(raw: str) -> str:
-    """--format READER (SRC-004): stored as given; reader names are not checked here."""
-    if not raw.strip():
-        raise argparse.ArgumentTypeError("must not be empty")
+    """--format READER (SRC-004, SRC-005): one of mnv.ingest.READERS, else a usage error."""
+    if raw not in READERS:
+        raise argparse.ArgumentTypeError(f"must be one of {', '.join(READERS)}")
     return raw
 
 
@@ -305,8 +307,8 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
 
 
 def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    line = add_file(config, args.file, source=args.source, format=args.format)
-    _print_output(secrets, line)
+    lines = add_file(config, args.file, source=args.source, format=args.format)
+    _print_output(secrets, *lines)
     return 0
 
 

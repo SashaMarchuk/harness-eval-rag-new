@@ -18,6 +18,7 @@ from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
 from mnv.config import Config, SourceConfig
+from mnv.ingest import format_parse_report, parse_transcript_bytes
 from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
 from mnv.search import strip_control_chars
 
@@ -60,6 +61,21 @@ def format_line(status: str, source: str, label: str, detail: str | None = None)
         strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
         for value in fields
     )
+
+
+def parse_summary(content: bytes, *, filename: str | None, format: str | None) -> str:
+    """Read the bytes with the named reader, else the SRC-005 order; return the SRC-009 summary.
+
+    Raises ValueError, including EmptyTranscriptError and UnicodeDecodeError, when the
+    file cannot be read.
+    """
+    report = parse_transcript_bytes(content, filename=filename, format=format).report
+    return format_parse_report(report)
+
+
+def parse_error_reason(exc: ValueError) -> str:
+    """The reason printed for a file that cannot be read, on one line."""
+    return " ".join(str(exc).split()) or "cannot read"
 
 
 def safe_name(name: str) -> str:
