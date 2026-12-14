@@ -178,7 +178,14 @@ None. The plan was executed exactly as written.
 ## Issues Encountered
 - Ruff `ISC004` flagged implicitly concatenated strings inside list literals in the new tests. They were wrapped in parentheses, or moved to a named variable, before the RED commits.
 
-## Notes for 37-02 / 37-03
+## User Setup Required
+
+None. No external service configuration is required.
+
+## Next Phase Readiness
+
+Ready for 37-02. Notes for 37-02 and 37-03:
+- Call `parse_summary(content, filename=..., format=source.format)` and map its ValueError with `parse_error_reason`.
 - `tests/test_cli_add.py::test_add_id_clash_with_a_synced_meeting` keeps its `mnv sync` output list unchanged. 37-02 adds the `parsed` line there when sync starts to read.
 - `tests/test_sources_config.py::test_source_path_override_reaches_sync` and `test_data_dir_override_moves_the_manifest` compare exact sync output. They belong to 37-02's Group P migration.
 
