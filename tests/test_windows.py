@@ -252,6 +252,24 @@ def test_prefix_over_budget_keeps_one_token(name_tokens):
     assert " ".join(pieces) == text
 
 
+def test_prefix_over_budget_with_tokenless_utterances():
+    """D-18, review WR-06: each tokenless utterance is its own piece, never merged.
+
+    A 50-token name fills the budget alone. Before the WR-01 fix, `...`, `...` and `ok`
+    shared one window of 151 tokens, more than the prefix plus one token D-18 allows.
+    """
+    name = " ".join(f"n{number:02}" for number in range(50))
+    records = [
+        Record(0, name, "hi"), Record(1, name, "..."), Record(2, name, "..."), Record(3, name, "ok"),
+    ]
+    windows = build_windows(records, max_tokens=50, overlap_max_tokens=10)
+    assert [window.records for window in windows] == [(0,), (1,), (2,), (3,)]
+    assert [token_count(window.text) for window in windows] == [51, 50, 50, 51]
+    assert [window.text for window in windows] == [
+        f"{name}: {record.text}" for record in records
+    ]
+
+
 @pytest.mark.parametrize(
     ("records", "max_tokens", "overlap"),
     [
