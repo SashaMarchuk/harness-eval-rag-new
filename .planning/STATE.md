@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
 current_phase: "39.1"
 current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
-status: executing
-stopped_at: Completed 39-06-PLAN.md
-last_updated: "2026-12-14T15:24:55.648Z"
+status: verifying
+stopped_at: Completed 39.1-01-PLAN.md
+last_updated: "2026-12-14T15:36:41.429Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 39 execution started
-state_head: 4838b96def3668a4a56836956308c8bd40a573c7
+last_activity_desc: Phase 39.1 execution started
+state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 25
 ---
 
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — READY TO EXECUTE
-Plan: 8 of 8
-Status: Ready to execute
-Last activity: 2026-12-14 — Phase 39 execution started
+Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-14 — Phase 39.1 execution started
 
 ## Accumulated Context
 
@@ -157,6 +157,9 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
 - [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
 - [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
+- [Phase 39.1]: Duplicate detection runs over every meeting a store keeps, unreadable ones included, with the content the store keeps; the cache is used only when its digest equals the stored one (ticket #104)
+- [Phase 39.1]: Unreadable meetings take source and first_sync from their manifest files row, read once per build with bound placeholders
+- [Phase 39.1]: The failed-write fallback reuses plan.kept and does no new store read; the cache-only _links helper is removed
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -278,11 +281,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P05 | 6min | 2 tasks | 4 files |
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
+| Phase 39.1 P01 | 8min | 3 tasks | 2 files |
 
 ## Session
 
-Last session: 2026-12-14T12:26:31.598Z
-Stopped at: Completed 39-06-PLAN.md
+Last session: 2026-12-14T15:36:41.351Z
+Stopped at: Completed 39.1-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
