@@ -169,9 +169,11 @@ def test_changed_rule_moves_meeting_on_next_build(tmp_path, monkeypatch, capsys)
     """COL-001 "When routing runs": after a rule change the meetings move, leaving no row."""
     _meetings(tmp_path, monkeypatch)
     assert _sync_and_build(capsys)[0] == 0
-    eng_items, _ = _term_items(_store(tmp_path, "eng"), ENG_IDS)
-    finance_items, _ = _term_items(_store(tmp_path, "finance"), FINANCE_IDS)
-    assert eng_items and finance_items
+    eng_items, eng_terms = _term_items(_store(tmp_path, "eng"), ENG_IDS)
+    finance_items, finance_terms = _term_items(_store(tmp_path, "finance"), FINANCE_IDS)
+    # The moved meetings' items have terms rows before the move, so the check below bites.
+    assert eng_items and eng_items <= eng_terms
+    assert finance_items and finance_items <= finance_terms
 
     _write_config(tmp_path, first="finance", second="eng")
     code, out, err = _run(capsys, "build")

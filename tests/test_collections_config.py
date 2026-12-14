@@ -64,19 +64,26 @@ def test_collections_and_index_dir_load(tmp_path):
         ("-eng", False),
         ("en_g", False),
         ("a" * 64, False),
+        # T-39-01: the name becomes a folder under index_dir.
+        ("..", False),
+        ("a/b", False),
+        ("a.b", False),
         ("a" * 63, True),
         ("eng", False),  # equal to the credential value below
     ],
 )
 def test_collection_names_follow_the_col_001_pattern(tmp_path, name, accepted):
-    # TOKEN is a declared credential whose value is "eng", so that name is a secret.
     document = {
         "sources": {
             "drive": {"type": "gdrive", "folder_ids": ["root"], "credentials_env": "TOKEN"}
         },
         "collections": {name: {}},
     }
-    environ = {"TOKEN": "eng"}
+    # Only for the credential case: TOKEN is declared and holds "eng", so that name is
+    # a secret. Every other name is refused by the pattern alone.
+    environ = {"TOKEN": "eng"} if name == "eng" else {}
+    if name == "eng":
+        assert list(_load(tmp_path, document).collections) == ["eng"]
 
     if accepted:
         assert list(_load(tmp_path, document, environ).collections) == [name]
@@ -197,3 +204,18 @@ def test_bad_rule_is_one_error_line_on_build(tmp_path, monkeypatch, capsys):
         "mnv: error: routing.rules[1] needs exactly one of collection, exclude, hold"
     ]
     assert not (tmp_path / "index").exists()
+
+
+def test_unknown_collection_option_is_one_error_line(tmp_path, monkeypatch, capsys):
+    """T-39-01: `--collection` must name a configured collection before any path is built."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(yaml.safe_dump({"collections": COLLECTIONS}), "utf-8")
+
+    code = main(["build", "--collection", "../x"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.splitlines() == ["mnv: error: unknown collection ../x"]
+    assert not (tmp_path / "index").exists()
+    assert not (tmp_path / "x").exists()
