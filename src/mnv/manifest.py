@@ -1,6 +1,8 @@
 """The SQLite manifest of synced files and the meeting id rule (SRC-003, SRC-004).
 
 Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Schema version 2 (phase 39, D-14) adds the routing tables of COL-001 to COL-005:
+openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 
 One row per (source, source file id). Removed rows keep their meeting id, so an id
 is never given to another meeting.
@@ -14,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 MANIFEST_FILE = "manifest.sqlite"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
     source          TEXT NOT NULL,
@@ -32,7 +34,37 @@ CREATE TABLE IF NOT EXISTS files (
     format          TEXT,
     cache_path      TEXT,
     created_time    TEXT,
+    source_path     TEXT,
     PRIMARY KEY (source, source_file_id)
+);
+CREATE TABLE IF NOT EXISTS routing (
+    meeting_id  TEXT PRIMARY KEY,
+    decision    TEXT NOT NULL CHECK (decision IN ('collection', 'exclude', 'hold')),
+    collection  TEXT,
+    basis       TEXT NOT NULL CHECK (basis IN ('person', 'rule', 'score', 'none', 'error')),
+    rule        INTEGER,
+    reason      TEXT NOT NULL,
+    scores      TEXT,
+    date        TEXT,
+    routed_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS person_decisions (
+    meeting_id  TEXT PRIMARY KEY,
+    collection  TEXT,
+    decided_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS duplicate_pairs (
+    collection  TEXT NOT NULL,
+    meeting_a   TEXT NOT NULL,
+    meeting_b   TEXT NOT NULL,
+    similarity  REAL NOT NULL,
+    PRIMARY KEY (collection, meeting_a, meeting_b)
+);
+CREATE TABLE IF NOT EXISTS classify_scores (
+    sha256      TEXT NOT NULL,
+    question    TEXT NOT NULL,
+    score       REAL NOT NULL,
+    PRIMARY KEY (sha256, question)
 );
 """
 _SEPARATORS = re.compile(r"(?:[^\w-]|_)+")
@@ -52,12 +84,30 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         conn.row_factory = sqlite3.Row
         if conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
             raise ManifestError("manifest needs a local filesystem (WAL mode unavailable)")
+        # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+            _migrate(conn)
     except BaseException:
         conn.close()
         raise
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring a version 1 manifest to version 2 (D-14); an up-to-date one is never written."""
+    # BEGIN IMMEDIATE serializes two processes opening an old manifest at once.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
+        if "source_path" not in columns:
+            conn.execute("ALTER TABLE files ADD COLUMN source_path TEXT")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
 
 
 def name_suffix(name: str) -> str:

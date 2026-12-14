@@ -1,0 +1,288 @@
+"""`mnv build`: route the manifest and write one layer store per collection (COL-006).
+
+Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md (STO-002).
+Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D2.
+
+One build at a time (D-15): a non-blocking `fcntl.flock` on `<index_dir>/.build.lock` is
+taken before any manifest or store change and held until the build returns. The lock
+file is never deleted. A live store is only ever opened read-only (D-16): a changed
+collection is copied to `layers.duckdb.tmp`, changed there, and moved over the store
+with `os.replace`, so a reader keeps the old file and a new reader gets the new one.
+"""
+
+import fcntl
+import os
+import shutil
+from contextlib import ExitStack, closing
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import duckdb
+
+from mnv.config import Config, ConfigError, RoleConfig
+from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.manifest import open_manifest
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.providers import ProviderError
+from mnv.routing import ManifestFile, route_manifest, save_decisions
+from mnv.store import (
+    STORE_FILE,
+    Backend,
+    Embedder,
+    StoreError,
+    check_store_identity,
+    create_store_schema,
+    delete_meeting,
+    insert_meeting,
+    load_embedder,
+)
+
+LOCK_FILE = ".build.lock"
+
+
+class BuildError(Exception):
+    """A build that cannot start; the command prints the message and exits 1."""
+
+
+@dataclass
+class BuildResult:
+    lines: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def failed(self) -> bool:
+        return bool(self.errors)
+
+
+@dataclass
+class _Store:
+    """What a live store holds, read once before anything changes."""
+
+    meetings: dict[str, tuple[str, str | None]]
+    width: int | None
+
+
+@dataclass
+class _Plan:
+    name: str
+    store: Path
+    exists: bool
+    width: int | None
+    removals: set[str]
+    inserts: set[str]
+    changed: set[str]
+    order: list[str]
+
+
+def embedder_name(config: Config) -> str:
+    """`MNV_EMBEDDER` unless it names a credential, else the configured embed provider."""
+    name = None if config.embedder_env_is_credential else os.environ.get("MNV_EMBEDDER")
+    if name is None:
+        name = config.models["embed"].provider
+        if name is None:
+            raise ConfigError("missing required key models.embed.type")
+        if name == "off":
+            raise ConfigError("build requires the embed role, which is off")
+    return name
+
+
+class _Embedders:
+    """Load the embedder at most once per build, and only when a meeting is inserted."""
+
+    def __init__(
+        self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack
+    ) -> None:
+        self.alias = alias
+        self.backend = backend
+        self.remote_role = remote_role
+        self.resources = resources
+        self.embedder: Embedder | None = None
+
+    def get(self, stored_width: int | None) -> Embedder:
+        if self.embedder is None:
+            self.embedder = load_embedder(
+                self.alias, self.backend, self.remote_role, self.resources, stored_width
+            )
+        elif stored_width is not None and self.embedder.dimension != stored_width:
+            raise StoreError(
+                f"store uses dimension {stored_width}, "
+                f"but provider returned dimension {self.embedder.dimension}"
+            )
+        return self.embedder
+
+    def cuts(self) -> int:
+        return self.embedder.cut_count if isinstance(self.embedder, OpenAIEmbedder) else 0
+
+
+def build(config: Config, collection: str | None = None) -> BuildResult:
+    """Route every manifest file and bring each collection's store up to date."""
+    if not config.collections:
+        raise ConfigError("no collections configured")
+    if collection is not None and collection not in config.collections:
+        raise ConfigError(f"unknown collection {collection}")
+    role = config.models["embed"]
+    try:
+        alias, backend = select_embedder(embedder_name(config), role=role)
+    except (ValueError, ProviderError) as exc:
+        raise StoreError(str(exc)) from exc
+    remote_role = role if backend is OpenAIEmbedder else None
+
+    config.index_dir.mkdir(parents=True, exist_ok=True)
+    fd = os.open(config.index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise BuildError("a build is running") from None
+        return _build_locked(config, collection, alias, backend, remote_role)
+    finally:
+        # Closing the descriptor releases the lock; the file stays (D-15).
+        os.close(fd)
+
+
+def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None) -> _Store:
+    label = path.as_posix()
+    try:
+        # Read-only and closed before any later connect in this process (Pitfall 1).
+        with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            # STO-002: a mismatch stops the build before any change or model load.
+            width = check_store_identity(
+                metadata, label, backend, remote_role, command="mnv build"
+            )
+            rows = conn.execute(
+                "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
+            ).fetchall()
+    except duckdb.Error as exc:
+        raise StoreError(f"cannot read layer store {label}") from exc
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width)
+
+
+def _build_locked(
+    config: Config,
+    collection: str | None,
+    alias: str,
+    backend: Backend,
+    remote_role: RoleConfig | None,
+) -> BuildResult:
+    names = sorted(config.collections)
+    stores = {}
+    for name in names:
+        path = config.index_dir / name / STORE_FILE
+        if path.exists():
+            stores[name] = _read_store(path, backend, remote_role)
+
+    with closing(open_manifest(config.data_dir)) as conn:
+        run = route_manifest(conn, config)
+        plans = []
+        for name in [collection] if collection is not None else names:
+            members = {
+                meeting_id
+                for meeting_id, decision in run.decisions.items()
+                if decision.action == "collection" and decision.collection == name
+            }
+            live = stores.get(name)
+            stored = live.meetings if live is not None else {}
+            inserts = {
+                meeting_id
+                for meeting_id in members
+                if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
+            }
+            plans.append(
+                _Plan(
+                    name=name,
+                    store=config.index_dir / name / STORE_FILE,
+                    exists=live is not None,
+                    width=live.width if live is not None else None,
+                    removals=set(stored) - members,
+                    inserts=inserts,
+                    changed=inserts & set(stored),
+                    order=sorted(members | set(stored)),
+                )
+            )
+        save_decisions(conn, run)
+
+    result = BuildResult()
+    with ExitStack() as resources:
+        embedders = _Embedders(alias, backend, remote_role, resources)
+        for plan in plans:
+            if not plan.order:
+                result.lines.append(f"{plan.name}: no meetings")
+                continue
+            if not plan.removals and not plan.inserts:
+                # D-16: nothing changed, so the store is not copied or rewritten.
+                result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
+                continue
+            lines, cuts = _write_collection(plan, run.files, embedders, config, remote_role)
+            result.lines.extend(lines)
+            if remote_role is not None:
+                result.lines.append(f"truncated inputs: {cuts}")
+            result.lines.append(f"saved: {plan.store.as_posix()}")
+    held = sum(decision.action == "hold" for decision in run.decisions.values())
+    if held:
+        result.lines.append(f"held: {held}")
+    result.errors.extend(run.errors)
+    return result
+
+
+def _write_collection(
+    plan: _Plan,
+    files: dict[str, ManifestFile],
+    embedders: _Embedders,
+    config: Config,
+    remote_role: RoleConfig | None,
+) -> tuple[list[str], int]:
+    """Copy, modify and swap one store (design D2); return its lines and truncated inputs."""
+    store = plan.store
+    tmp = store.with_name(STORE_FILE + ".tmp")
+    wal = tmp.with_name(tmp.name + ".wal")
+    cuts_before = embedders.cuts()
+    lines = []
+    try:
+        store.parent.mkdir(parents=True, exist_ok=True)
+        # A stale WAL beside a fresh copy would be replayed into it (Pitfall 2).
+        for leftover in (tmp, wal):
+            leftover.unlink(missing_ok=True)
+        if plan.exists:
+            shutil.copyfile(store, tmp)
+        with closing(duckdb.connect(str(tmp))) as conn:
+            conn.begin()
+            if not plan.exists:
+                create_store_schema(conn, embedders.get(None), remote_role)
+            for meeting_id in plan.order:
+                if meeting_id in plan.removals:
+                    delete_meeting(conn, meeting_id)
+                    lines.append(f"{meeting_id}: removed")
+                elif meeting_id in plan.inserts:
+                    if meeting_id in plan.changed:
+                        delete_meeting(conn, meeting_id)
+                    file = files[meeting_id]
+                    lines.append(
+                        insert_meeting(
+                            conn,
+                            meeting_id,
+                            file.transcript,
+                            source_file=file.name,
+                            digest=file.sha256,
+                            embedder=embedders.get(plan.width),
+                            settings=config.layers,
+                        )
+                    )
+                else:
+                    lines.append(f"{meeting_id}: unchanged")
+            conn.commit()
+            conn.execute("CHECKPOINT")
+        os.replace(tmp, store)
+    except BaseException as exc:
+        for leftover in (tmp, wal):
+            leftover.unlink(missing_ok=True)
+        if isinstance(exc, (ProviderError, ModelLoadError)):
+            raise StoreError(str(exc)) from exc
+        if isinstance(exc, duckdb.Error):
+            raise StoreError(f"cannot write layer store {store.as_posix()}") from exc
+        if isinstance(exc, OSError):
+            raise StoreError(f"cannot save {store.as_posix()}: {exc.strerror}") from exc
+        raise
+    return lines, embedders.cuts() - cuts_before

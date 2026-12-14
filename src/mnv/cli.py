@@ -9,6 +9,9 @@ openspec/specs/.
 mnv sync (SRC-003) and mnv add (SRC-004) are specified in
 openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
 and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
+
+mnv build (COL-001, COL-006) is specified in
+openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
 """
 
 import argparse
@@ -25,6 +28,7 @@ import uvicorn
 from uvicorn.logging import DefaultFormatter
 
 from mnv.api import MAX_K, create_app
+from mnv.build import BuildError
 from mnv.config import (
     Config,
     ConfigError,
@@ -174,6 +178,12 @@ def main(argv: list[str] | None = None) -> int:
     add_parser.add_argument(
         "--format", type=_parse_format, metavar="READER", help="reader to use for the file"
     )
+    build_parser = subparsers.add_parser(
+        "build", help="route meetings and build one store per collection"
+    )
+    build_parser.add_argument(
+        "--collection", metavar="NAME", help="rebuild only this collection"
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -212,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         return _dispatch(args, config, secrets)
     except (
         ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
-        ManifestError, duckdb.Error, sqlite3.Error, OSError,
+        ManifestError, BuildError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
         return _command_error(str(exc), secrets)
 
@@ -236,6 +246,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_sync(args, config, secrets)
     if args.command == "add":
         return _run_add(args, config, secrets)
+    if args.command == "build":
+        return _run_build(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -303,6 +315,19 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     result = sync(config, args.source)
     if result.lines:
         _print_output(secrets, *result.lines)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return 1 if result.failed else 0
+
+
+def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.build import build
+
+    result = build(config, args.collection)
+    if result.lines:
+        _print_output(secrets, *result.lines)
+    for warning in result.warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
