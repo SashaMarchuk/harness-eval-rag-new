@@ -1,8 +1,8 @@
 ---
 phase: 39-collections-routing-and-duplicates
-verified: 2026-12-14T13:35:00Z
-status: human_needed
-score: 8/9 must-haves verified
+verified: 2026-12-14T14:14:31Z
+status: passed
+score: 8/8 must-haves verified
 covered_files:
   - .planning/phases/39-collections-routing-and-duplicates/39-01-PLAN.md
   - .planning/phases/39-collections-routing-and-duplicates/39-01-SUMMARY.md
@@ -44,82 +44,129 @@ covered_files:
   - tests/test_readme_collections.py
   - tests/test_routing.py
   - tests/test_routing_paths.py
-covered_digest: "v4:sha256:8e76cf88c105f682cc034b90aad529b029b81b49a1ad5476e2a578e3259aecf1"
+covered_digest: "v4:sha256:03c8e9ad67e8b2c69dc9cee7746791135f039e56e64cf185fe7f338a8f111ea8"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: human_needed
+  previous_score: 8/9
+  gaps_closed:
+    - "COL-003 'without changing anything' also holds on a version 1 manifest: `mnv route --dry-run` (and the `mnv review` listing) no longer migrate it (b1a45d6, c07ce9e)"
+  gaps_remaining: []
+  regressions: []
 deferred:
   - truth: "COL-005: non-primary meetings are left out of search unless duplicates are asked for"
     addressed_in: "Phase 40"
-    evidence: "Phase 40 requirement SEM-004 (`mnv find --include-duplicates`), scenario 'Duplicates hidden': only the primary's items are returned, and with `--include-duplicates` both are. No search code reads `duplicate_of` today; the 'stored' half of the sentence is verified in this phase."
-human_verification:
-  - test: "Decide whether `mnv route --dry-run` may upgrade an old (version 1) manifest. Make a manifest with user_version 1 (no routing tables, no files.source_path), then run `mnv route --dry-run` before any `mnv sync`."
-    expected: "COL-003 says the dry run prints each decision 'without changing anything'. Today the dry run prints the right decisions and stores none, but it raises user_version from 1 to 2, adds files.source_path and creates the empty tables routing, person_decisions, duplicate_pairs and classify_scores (open_manifest in src/mnv/manifest.py:88-90, called from src/mnv/cli.py:375). Either accept this as a schema-only upgrade (add an override) or ask for a fix (open the manifest read-only for the dry run and the review listing)."
-    why_human: "The scenarios all start from a built (already migrated) manifest, where the dry run writes nothing (proved by test and by a manual run). Whether a one-time schema upgrade counts as 'changing anything' is a reading of the requirement, not a fact grep can settle."
+    evidence: "ROADMAP Phase 40 success criterion 4: verify the SEM-004 scenarios; SEM-004 scenario 'Duplicates hidden' says only the primary's items are returned, and with `--include-duplicates` both are. Phase 39 stores non-primaries with `duplicate_of` set, which is the part this phase owns."
+coincidental_reliance_items:
+  - truth: "Check 8: `mnv route --dry-run` leaves the manifest and stores unchanged, including on a version 1 manifest"
+    reason: undeclared-precondition
+    harden: "The byte-level claim holds when the manifest was last closed cleanly (no leftover WAL). `manifest_snapshot` opens the source with mode=rw (c07ce9e), so a committed WAL left by a crashed writer is folded into manifest.sqlite when the dry run closes. Logical content stays identical (verified), and the docstring at src/mnv/manifest.py:101-111 declares this, but no test covers it. Either add a test for the leftover-WAL case or state the precondition in COL-003 notes."
 ---
 
 # Phase 39: Collections, routing and duplicates Verification Report
 
 **Phase Goal:** Deliver OpenSpec task group 2 (COL-001 to COL-006, `mnv build`, `mnv route`, `mnv review`; README with a worked two-collection routing example and the folders to back up).
-**Verified:** 2026-12-14T13:35:00Z
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-14T14:14:31Z
+**Status:** passed
+**Re-verification:** Yes. The earlier report (status human_needed, 8/9) had one open item: `mnv route --dry-run` migrated a version 1 manifest in place. Commits b1a45d6 (dry run and review listing read a manifest copy) and c07ce9e (the copy leaves no `-wal`/`-shm` files) fix it. This report re-checks that fix in full and re-checks checks 1 to 7 for regressions.
 
-Requirement text: `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md`. Every scenario there was read as an acceptance criterion.
+Requirement text: `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md` (read in full). Every scenario there was read as an acceptance criterion.
 
 ## Goal Achievement
 
-### Acceptance checks (rows 1-8 are the ticket checks; row 9 is a verifier-added observation)
+### Observable Truths (the 8 ticket checks)
 
 | # | Check | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Routing: folder prefix, name/participants regex ignoring case, keywords on first 5,000 chars; first matching rule wins; `mnv route --dry-run` names the rule; a changed rule moves meetings on the next `mnv build`, which re-routes every manifest file (person decision, rules, pre-score); unmatched files held with `no rule matched` | VERIFIED | Code: `src/mnv/routing.py:186-198` (`_matches`: `folder` uses `startswith`, `name`/`participants`/`keywords` use `re.search`), `src/mnv/config.py:713` (patterns compiled with `re.IGNORECASE`), `src/mnv/routing.py:30,182` (`TEXT_CHARS = 5000`, text cut to 5,000), `src/mnv/routing.py:212-220` (person decision, then first matching rule, else `no rule matched`), `src/mnv/routing.py:223-255` (every non-removed manifest file routed; pre-score only when basis is `none`), `src/mnv/build.py:213-266` (build routes and saves decisions on every run). Tests (all pass): `test_folder_condition_is_a_literal_prefix`, `test_keywords_rule_routes_on_the_first_5000_characters` (also shows rule 1 `eng/` beats an `invoice` keyword), `test_participants_rule_matches_any_speaker`, `test_rules_load_in_order_with_compiled_name_patterns`, `test_readme_routing_example_first_matching_rule_wins` (dry run prints `rule 1`), `test_dry_run_after_rule_change_shows_new_decisions`, `test_changed_rule_moves_meeting_on_next_build`, `test_unmatched_file_is_held_and_not_stored`, `test_person_decision_wins_over_the_rules`. Manual run: a `name: "BUDGET"` rule routed `2026-11-05-budget-sync` to finance as `rule 3`. This is the only end-to-end proof of a `name` rule. |
-| 2 | Pre-score: 0.92 vs 0.10 routes to eng; 0.85 vs 0.75 held and `mnv review` shows both scores | VERIFIED | Code: `src/mnv/routing.py:32` (question `Does this meeting belong here: {description}?`), `src/mnv/routing.py:90-116` (threshold, then a 0.2 margin with 1e-9 tolerance), `src/mnv/review.py:31-35,38-58` (scores in the review line). Tests: `test_confident_score_routes_to_best_collection`, `test_unsure_score_holds_with_both_scores`, `test_review_shows_both_unsure_scores` (review line ends `classify not confident\teng=0.85 finance=0.75`), `test_threshold_and_margin_edges`. |
-| 3 | Review: a person decision to finance survives a file change, `mnv sync` and `mnv build`; no text of a held file reaches the fake embed server or the fake summarize command | VERIFIED | Code: `src/mnv/review.py:80-125` (`person_decisions` row keyed by meeting id), `src/mnv/routing.py:201-215` (person decision wins first). Tests: `test_person_decision_survives_change_sync_and_build` (file text changed and a new rule names eng; the meeting stays in finance with the new SHA-256 and has no rows in eng), `test_held_and_excluded_text_never_reaches_embed_or_summarize` (fake OpenAI embed transport records every input; `ROUTEDMARKER` reaches it as a positive control, `HELDMARKER` and `EXCLUDEDMARKER` never do). Summarize half: `grep summarize src/mnv/*.py` finds the role only in `config.py` defaults. No code path sends any text to `summarize`, so held text cannot reach it. The test's summarize assertion cannot fail today (review IN-08). |
-| 4 | Duplicates: exact copy (one CRLF) linked; every-10th-word copy (~0.54) linked; every-7th (~0.40) not linked and listed by `mnv review` with its similarity; two different meetings on one day not linked; meetings in different collections never linked, each collection stores its copy | VERIFIED | Code: `src/mnv/duplicates.py:27-31` (NFKC, casefold, whitespace collapsed over utterance text, so speaker labels and time marks are gone), `src/mnv/duplicates.py:91-140` (hash path; Jaccard path only for equal known dates and durations within 10 percent; review band kept as pairs), `src/mnv/build.py:216-249,387-400` (links computed per collection over that collection's members only), `src/mnv/review.py:59-71` (pair line with `similarity`). Tests: `test_exact_copy_with_crlf_is_linked` (asserts the raw bytes differ), `test_word_shingle_jaccard_matches_design_d4` (0.53 to 0.55 and 0.39 to 0.41), `test_second_transcription_is_linked`, `test_review_band_pair_is_listed_not_linked` (review prints `similarity 0.40`), `test_two_meetings_on_one_day_are_not_linked`, `test_copies_in_two_collections_are_never_linked` (each store holds its copy with `duplicate_of` NULL). The fixtures use 600-word synthetic meetings. |
-| 5 | Primary: with `source_priority: [notes, recorder]` the notes meeting is primary | VERIFIED | Code: `src/mnv/duplicates.py:142-158` (listed sources first, unlisted after, then earlier first sync, then id). Tests: `test_source_priority_chooses_primary` (notes is primary; reversing the list flips it without touching content), `test_unlisted_sources_then_first_sync_then_id_break_ties`, `test_removed_primary_promotes_next_without_touching_content`. |
-| 6 | Stores: `mnv build` with eng and finance creates `index/eng/layers.duckdb` and `index/finance/layers.duckdb`, each with only its meetings; a read-only reader of the old store is not blocked; a second concurrent build prints one line, exits 1, changes nothing; a meeting moved eng to finance leaves no rows in eng | VERIFIED | Code: `src/mnv/build.py:159-169` (non-blocking `fcntl.flock` on `index/.build.lock` before any manifest or store change; `BuildError("a build is running")`), `src/mnv/build.py:441-510` (copy to `layers.duckdb.tmp`, commit, `os.replace` at line 499), `src/mnv/build.py:224` (removals = stored minus members). Tests: `test_build_two_collections_each_hold_only_their_own_meetings` (every table), `test_reader_keeps_old_store_while_build_swaps` (a second process holds a read-only connection; the build exits 0; that connection still reads 1 meeting; a new process reads 2), `test_second_build_exits_while_first_holds_the_lock` (real second `mnv build` process during the first build's swap: exit 1, stderr exactly `mnv: error: a build is running`, empty stdout, routing rows and store bytes unchanged), `test_build_refuses_while_lock_file_is_held`, `test_person_move_leaves_no_rows_in_old_store` (no rows in meetings, segments, windows, utterances, term_docs or terms). |
-| 7 | README has the two-collection routing example and the backup folders | VERIFIED | `README.md:59-101`: `## Collections and routing`, `### Routing example` (YAML with `eng` and `finance`, rules `{folder: "eng/", collection: eng}` and `{keywords: "invoice", collection: finance}`, and an explanation of which rule wins), and `### What to back up` (configuration file and `.mnv`, which holds the manifest with person decisions and the only copy of `mnv add` files; `index` can be rebuilt with `mnv build`). Tests: `test_readme_routing_example_loads`, `test_readme_routing_example_first_matching_rule_wins` (runs the README YAML through sync, dry run and build), `test_readme_backup_section_names_the_folders`. |
-| 8 | Full suite and lint pass; `mnv route --dry-run` leaves manifest and stores unchanged | VERIFIED | `uv run pytest`: **2004 passed, 5 deselected** (`pyproject.toml` `addopts = "-m 'not model'"`, the real-model tests), exit 0, 148 s. `uv run ruff check .`: **All checks passed!** No `skip` or `xfail` in the phase 39 test files. Dry run: `test_route_dry_run_changes_nothing` compares every manifest table, `user_version`, store bytes and the `index` and `.mnv` folder listings before and after, with a patched clock so any write would show. Manual run on a fresh project: after `mnv sync` and `mnv build`, `mnv route --dry-run` printed `rule 1`, `rule 2`, `rule 3` and `held / no rule matched`. The SHA-1 of `manifest.sqlite`, both stores, the routing rows and the folder listings were identical before and after. |
-| 9 | Verifier-added observation, not a ticket check: does COL-003 "without changing anything" also hold on a manifest from before this phase (version 1)? | UNCERTAIN (human) | Reproduced: a manifest with `user_version` 1 and no routing tables went to `user_version` 2, with `routing`, `person_decisions`, `duplicate_pairs` and `classify_scores` created by `mnv route --dry-run`. No decisions were stored. Cause: `src/mnv/cli.py:375` calls `open_manifest`, which always runs the schema script and the migration (`src/mnv/manifest.py:88-90`); `_migrate` also adds `files.source_path` (`src/mnv/manifest.py:103-104`). Same as review finding IN-01. See Human Verification. |
+| 1 | Routing: folder is a path prefix; name/participants/keywords are case-insensitive regexes; keywords read the first 5,000 chars. First matching rule wins and `mnv route --dry-run` names it. A changed rule moves meetings on the next `mnv build`, which re-routes every manifest file (person decision, rules, pre-score). Unmatched files are held with `no rule matched` | VERIFIED | Code (re-read, unchanged since the earlier report): `src/mnv/routing.py:186-198` (`_matches`: `folder` uses `startswith`, `name`/`participants`/`keywords` use `.search`), `src/mnv/config.py:713` (`re.compile(value, re.IGNORECASE)`), `src/mnv/routing.py:30,182` (`TEXT_CHARS = 5000`, text cut to it), `src/mnv/routing.py:212-220` (person decision first, then the first matching rule, else `hold` / `no rule matched`), `src/mnv/routing.py:223-255` (`route_manifest` routes every non-removed file; pre-score only when basis is `none`). Tests (all pass in this run): `test_folder_condition_is_a_literal_prefix`, `test_keywords_rule_routes_on_the_first_5000_characters`, `test_participants_rule_matches_any_speaker`, `test_rules_load_in_order_with_compiled_name_patterns`, `test_readme_routing_example_first_matching_rule_wins`, `test_dry_run_after_rule_change_shows_new_decisions`, `test_changed_rule_moves_meeting_on_next_build`, `test_unmatched_file_is_held_and_not_stored`, `test_person_decision_wins_over_the_rules`. Manual run (this verification): rules `[folder eng/, keywords "INVOICE", name "budget"]` printed `2026-01-05-standup eng rule 1` (an `eng/` file that mentions invoice), `2026-01-07-billing finance rule 2` (lowercase "invoice" matched `INVOICE`), `2026-01-08-budget-sync finance rule 3` (file name `Budget Sync` matched `budget`), `2026-01-09-offsite held no rule matched`. |
+| 2 | Pre-score: 0.92 vs 0.10 routes to eng; 0.85 vs 0.75 held and `mnv review` shows both scores | VERIFIED | `src/mnv/routing.py:32` (question text), `src/mnv/routing.py:90-116` (threshold, then a 0.2 margin), `src/mnv/review.py:31-58` (scores in the review line). Tests: `test_confident_score_routes_to_best_collection`, `test_unsure_score_holds_with_both_scores`, `test_review_shows_both_unsure_scores` (line ends `classify not confident\teng=0.85 finance=0.75`), `test_threshold_and_margin_edges`. |
+| 3 | Review: a person decision to finance survives a file change, `mnv sync` and `mnv build`; no text of a held file reaches the fake embed server or the fake summarize command | VERIFIED | `src/mnv/review.py:80-125` (`person_decisions` keyed by meeting id), `src/mnv/routing.py:212-215` (person decision wins first). Tests: `test_person_decision_survives_change_sync_and_build`, `test_held_and_excluded_text_never_reaches_embed_or_summarize` (`ROUTEDMARKER` reaches the fake embed transport as a positive control; `HELDMARKER` and `EXCLUDEDMARKER` never do). No code in `src/mnv` sends text to the `summarize` role, so held text cannot reach it (the summarize assertion cannot fail today; see Anti-Patterns). |
+| 4 | Duplicates: exact copy (CRLF) linked; every-10th-word copy (~0.54) linked; every-7th (~0.40) not linked and listed by `mnv review` with similarity; two different meetings on one day not linked; meetings in different collections never linked, each collection stores its copy | VERIFIED | `src/mnv/duplicates.py:27-31` (NFKC, casefold, whitespace collapse over utterance text only), `src/mnv/duplicates.py:91-140` (hash path, Jaccard path gated on equal dates and durations within 10 percent, review band), `src/mnv/review.py:59-71` (pair line with similarity). Tests: `test_exact_copy_with_crlf_is_linked`, `test_word_shingle_jaccard_matches_design_d4`, `test_second_transcription_is_linked`, `test_review_band_pair_is_listed_not_linked`, `test_two_meetings_on_one_day_are_not_linked`, `test_copies_in_two_collections_are_never_linked`. |
+| 5 | Primary: `source_priority: [notes, recorder]` makes notes primary | VERIFIED | `src/mnv/duplicates.py:142-158` (listed sources first, unlisted after, then earlier first sync, then id). Tests: `test_source_priority_chooses_primary`, `test_unlisted_sources_then_first_sync_then_id_break_ties`, `test_removed_primary_promotes_next_without_touching_content`. |
+| 6 | Stores: `index/eng/layers.duckdb` and `index/finance/layers.duckdb` each hold only their meetings; a read-only reader is not blocked (build exits 0, old connection reads old, new reads new); a second concurrent build prints one line, exits 1, changes nothing; a meeting moved eng to finance leaves no rows in eng | VERIFIED | `src/mnv/build.py:159-169` (non-blocking `fcntl.flock`, `BuildError("a build is running")`), `src/mnv/build.py:499` (`os.replace(tmp, store)`), `src/mnv/build.py:224` (removals = stored minus members). Tests: `test_build_two_collections_each_hold_only_their_own_meetings`, `test_reader_keeps_old_store_while_build_swaps`, `test_second_build_exits_while_first_holds_the_lock`, `test_person_move_leaves_no_rows_in_old_store`. Manual run (this verification): `mnv sync && mnv build` printed `saved: index/eng/layers.duckdb`, `saved: index/finance/layers.duckdb`, `held: 1`, exit 0. |
+| 7 | README worked two-collection example and folders to back up | VERIFIED | `README.md:59-101` (unchanged since the earlier report): `### Routing example` with `eng` and `finance`, rules `folder: "eng/"` and `keywords: "invoice"`, and which rule wins; `### What to back up` names the configuration file and `<data_dir>` (`.mnv`), and says `<index_dir>` (`index`) can be rebuilt. Tests: `test_readme_routing_example_loads`, `test_readme_routing_example_first_matching_rule_wins`, `test_readme_backup_section_names_the_folders`. |
+| 8 | `mnv route --dry-run` leaves the manifest and stores unchanged, including on a version 1 manifest | VERIFIED (coincidental-reliance) | Fix: `src/mnv/cli.py:375-378` (dry run routes inside `manifest_snapshot`, never calls `save_decisions`), `src/mnv/cli.py:398-400` (review listing uses `manifest_snapshot` too), `src/mnv/manifest.py:101-121` (`manifest_snapshot`: SQLite backup API copies the file into a temporary folder; only the copy is opened by `open_manifest` and migrated). The real route still migrates (`src/mnv/cli.py:380-382`). Tests: `test_route_dry_run_changes_nothing` (migrated manifest with built stores), `test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged` (manifest bytes, folder listing incl. `-wal`/`-shm`, `user_version` 1, decisions printed, then a real route migrates). Manual reproduction and a mutation check below. See `coincidental_reliance_items` for the leftover-WAL precondition. |
 
-**Score:** 8/9 truths verified, 1 needs a human decision, 0 failed (0 present but behavior-unverified).
+**Score:** 8/8 truths verified (0 present but behavior-unverified, 0 overrides).
+
+### Re-verification of the closed item (check 8, version 1 manifest)
+
+All runs used scratch projects outside the repository. Scenario A's old `mnv ingest` used the `hash` embedder; scenario B's `mnv build` used the default local model2vec embedder from the Hugging Face cache (no `models` key). No remote provider was called.
+
+| Scenario | Setup | Result |
+|----------|-------|--------|
+| A. Real old manifest | `mnv sync` and `mnv ingest meetings/eng --embedder hash` run with the pre-phase-39 code (`git archive 1ae216c src`, `SCHEMA_VERSION = 1`), then collections and rules added to the config | Before: `user_version` 1, tables `files` only, no `source_path`. `mnv route --dry-run` printed `rule 1` / `rule 2` / `held no rule matched`, exit 0; `mnv review` printed `nothing to review`, exit 0. After: SHA-256 of `.mnv/manifest.sqlite`, the three cache files and `index/layers.duckdb` identical; `.mnv` listing identical (`cache`, `manifest.sqlite`, no `-wal`/`-shm`); `user_version` 1, tables `files` only. **UNCHANGED.** |
+| B. Built stores + version 1 manifest | Current code: `mnv sync`, `mnv build` (eng, finance); then the manifest downgraded (routing tables dropped, `files.source_path` dropped, `user_version` 1) | Dry run and review as above. SHA-256 of manifest, cache, `index/.build.lock`, `index/eng/layers.duckdb`, `index/finance/layers.duckdb` and the `.mnv` listing identical; `user_version` still 1. **UNCHANGED.** |
+| D. Real old manifest, name rule | Old-code sync, rules `folder`, `keywords`, `name` | Four correct decisions (see check 1); `.mnv` hashes and listing identical; `user_version` 1. **UNCHANGED.** |
+| Control | `mnv route` (no `--dry-run`) on scenario A | `user_version` 2, tables `files,routing,person_decisions,duplicate_pairs,classify_scores`, `source_path` present; hashes differ. The probe detects a real change. |
+| Leftover WAL (edge) | Scenario B copy; a writer commits a change and dies without closing (4,152-byte `-wal` left) | Dry run: decisions correct, `-wal`/`-shm` removed, `manifest.sqlite` hash `8e4be6d5…` to `f51c0f89…`. Full SQL dump of a copy before and after: **identical**, `user_version` 1. The committed WAL pages were folded into the main file. Logically unchanged; byte-level change. Declared in the docstring; no test. |
+
+Note on the probe: macOS `/usr/bin/sqlite3` keeps empty `-wal`/`-shm` files after it closes. Inspecting the live manifest with it created files that the dry run then removed. All schema checks above read a copy of the manifest, not the live file.
+
+**Mutation check.** `manifest_snapshot` in `mnv.cli` was swapped in memory (no file edited) for the old behaviour (`open_manifest` on the real folder). `test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged` then **failed** (`tests/test_cli_route_review.py:403`, manifest bytes differ). With the real code it passes. The test guards the fix.
+
+**Test coverage of the version 1 case:** yes, `test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged` (`tests/test_cli_route_review.py:385`). It downgrades a version 2 manifest rather than using one written by old code, and it builds no stores (it asserts `index` does not exist). Scenarios A and B above cover those two parts by hand. `test_route_dry_run_changes_nothing` (`tests/test_cli_route_review.py:135`) covers stores on a migrated manifest.
 
 ### Plan must-haves
 
-All 8 PLAN files were read. Their `must_haves.truths` refine the checks above, and none removes a roadmap criterion. Truths not cited in the table above have these tests, all passing in the full run: plan 39-03 `test_build_one_collection_removes_moved_held_and_excluded_meetings_elsewhere`, `test_build_one_collection_adds_nothing_elsewhere`, `test_unreadable_cache_keeps_rows_and_exits_1`, `test_embedder_mismatch_changes_nothing_and_loads_no_model`, `test_failed_write_leaves_store_and_no_temp_files`, `test_stale_temp_wal_is_not_replayed`, `test_removed_source_file_leaves_the_store`, `test_collection_without_meetings_gets_no_store`, `test_unconfigured_folder_is_warned_once_and_left_alone` (COL-006 warning clause); plan 39-05 (Drive) `test_drive_path_is_stored_on_every_sync`, `test_folder_rule_routes_drive_subfolder_file`, `test_drive_doc_export_builds_as_text_with_created_date`, `test_drive_row_without_path_routes_after_next_sync`, `test_upload_has_no_folder_but_a_source_rule_matches`; plan 39-01 `test_version_1_manifest_migrates_to_version_2`, `test_second_build_reports_unchanged_and_rewrites_nothing`; plan 39-02 `test_classify_failure_holds_with_a_safe_reason`, `test_scores_are_cached_by_file_and_question`, `test_rule_and_person_decided_files_are_never_scored`. No plan declares `prohibitions` or `<human-check>` blocks.
+All 8 PLAN files were re-checked with `gsd-tools`. `verify.artifacts`: 28/28 passed (39-01 7/7, 39-02 5/5, 39-03 2/2, 39-04 3/3, 39-05 3/3, 39-06 4/4, 39-07 3/3, 39-08 1/1). `verify.key-links`: 21/21 verified. Since the earlier report, only `src/mnv/cli.py`, `src/mnv/manifest.py` and `tests/test_cli_route_review.py` changed in code (`git diff 37b5bc1..HEAD --stat`). Every test the earlier report cited still exists and passes in this run. No plan declares `prohibitions` or `<human-check>` blocks.
 
 ### Deferred Items
 
 | # | Item | Addressed In | Evidence |
 |---|------|-------------|----------|
-| 1 | COL-005: non-primary meetings left out of search unless duplicates are asked for | Phase 40 | SEM-004 scenario "Duplicates hidden" (`mnv find --include-duplicates`). Phase 39 stores non-primaries with `duplicate_of` set, which is the part this phase owns. |
+| 1 | COL-005: non-primary meetings left out of search unless duplicates are asked for | Phase 40 | ROADMAP Phase 40 criterion 4 (SEM-004 scenarios); SEM-004 scenario "Duplicates hidden" (`mnv find --include-duplicates`). |
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ### Required Artifacts
 
-`gsd-tools verify.artifacts` across all 8 plans: 28/28 passed. `verify.key-links`: 21/21 verified.
-
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `src/mnv/routing.py` | Routing conditions, order, pre-score, decision storage | VERIFIED | 330 lines; used by `build.py` and `cli.py` |
-| `src/mnv/build.py` | Per-collection stores, lock, copy and swap, removals, links | VERIFIED | Called by `cli._run_build` |
-| `src/mnv/duplicates.py` | Normalized hash, shingle Jaccard, review band, primary | VERIFIED | Called by `build._links` |
-| `src/mnv/review.py` | `mnv review` list and person decisions | VERIFIED | Called by `cli._run_review` |
-| `src/mnv/config.py` | `index_dir`, `collections`, `routing`, `duplicates` | VERIFIED | Loaded by every command |
-| `src/mnv/manifest.py` | Version 2 schema with routing tables | VERIFIED | See truth 9 for the dry-run side effect |
-| `README.md` | Routing example and backup section | VERIFIED | Tested by `tests/test_readme_collections.py` |
+| `src/mnv/manifest.py` | Version 2 schema; `manifest_snapshot` read path | VERIFIED | `manifest_snapshot` at line 101; used by `cli._run_route` (dry run) and `cli._run_review` (listing) |
+| `src/mnv/cli.py` | `mnv route [--dry-run]`, `mnv review`, `mnv build` | VERIFIED | Dry run and listing on the snapshot; real route and decisions on `open_manifest` |
+| `src/mnv/routing.py` | Conditions, order, pre-score, decision storage | VERIFIED | Unchanged; used by `build.py` and `cli.py` |
+| `src/mnv/build.py` | Per-collection stores, lock, copy and swap, removals, links | VERIFIED | Unchanged |
+| `src/mnv/duplicates.py` | Normalized hash, shingle Jaccard, review band, primary | VERIFIED | Unchanged |
+| `src/mnv/review.py` | Review list and person decisions | VERIFIED | Unchanged |
+| `README.md` | Routing example and backup section | VERIFIED | Unchanged; tested by `tests/test_readme_collections.py` |
+
+### Key Link Verification
+
+| From | To | Via | Status | Details |
+|------|----|-----|--------|---------|
+| `cli._run_route` (dry run) | `manifest.manifest_snapshot` | `with manifest_snapshot(config.data_dir)` | WIRED | `src/mnv/cli.py:377` |
+| `cli._run_review` (listing) | `manifest.manifest_snapshot` | `with manifest_snapshot(config.data_dir)` | WIRED | `src/mnv/cli.py:399` |
+| `manifest_snapshot` | `open_manifest` | opens the temporary copy only | WIRED | `src/mnv/manifest.py:120` |
+| Plan key links | | `gsd-tools verify.key-links` | WIRED | 21/21 |
+
+### Data-Flow Trace (Level 4)
+
+| Artifact | Data Variable | Source | Produces Real Data | Status |
+|----------|---------------|--------|--------------------|--------|
+| `mnv route --dry-run` output | `run.decisions` | `route_manifest` over the snapshot copy of `files` and `person_decisions` plus the cache files | Yes (manual runs print real decisions from a real old manifest) | FLOWING |
+| `mnv review` listing | `review_lines(conn)` | `routing` and `duplicate_pairs` in the snapshot | Yes (`nothing to review` on version 1, where the tables are empty in the migrated copy) | FLOWING |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Folder rule beats keyword rule; name rule ignores case; held file | `mnv sync && mnv build && mnv route --dry-run` on a scratch project with eng and finance | `rule 1` / `rule 2` / `rule 3` / `held  no rule matched`; build exit 0; both stores saved | PASS |
-| Dry run writes nothing (migrated manifest) | hash of manifest, stores, routing rows and listings before and after | identical | PASS |
-| `mnv review` lists the held file | `mnv review` | `2026-11-06-demo  team  2026-11-06-demo.txt  2026-11-06  no rule matched  -` | PASS |
-| Dry run on a version 1 manifest | `mnv route --dry-run` | user_version 1 to 2, four tables created | Needs decision (truth 9) |
+| Dry run on a real version 1 manifest | `mnv route --dry-run` (scenario A) | correct decisions; hashes, listing and `user_version` unchanged | PASS |
+| Dry run with built stores, version 1 manifest | `mnv route --dry-run`, `mnv review` (scenario B) | store and manifest hashes unchanged | PASS |
+| name rule ignores case | scenario D | `2026-01-08-budget-sync finance rule 3` | PASS |
+| Version 1 test guards the fix | mutant run of the single named test | fails with the old behaviour, passes with the fix | PASS |
 
 ### Probe Execution
 
 No probes are declared by the phase, and the project has no `scripts/*/tests/probe-*.sh`. Skipped.
+
+### Gates
+
+- `uv run pytest`: **2005 passed, 5 deselected** in 149.40 s, exit 0. The 5 deselected are the real-model tests (`addopts = "-m 'not model'"`). The count is one more than the earlier report's 2004: the new version 1 test.
+- `uv run ruff check .`: **All checks passed!**
 
 ### Requirements Coverage
 
@@ -127,51 +174,33 @@ No probes are declared by the phase, and the project has no `scripts/*/tests/pro
 |-------------|-------------|-------------|--------|----------|
 | COL-001 | 39-01, 39-02, 39-04, 39-05, 39-07 | Routing rules | SATISFIED | Checks 1 and 8 |
 | COL-002 | 39-02, 39-07 | Classifier pre-score | SATISFIED | Check 2 |
-| COL-003 | 39-03, 39-04, 39-07 | Review and the privacy gate | SATISFIED (one wording question) | Check 3; truth 9 needs a decision |
+| COL-003 | 39-03, 39-04, 39-07 | Review and the privacy gate | SATISFIED | Checks 3 and 8 (the version 1 question is closed) |
 | COL-004 | 39-06 | Duplicate recordings | SATISFIED | Check 4 |
 | COL-005 | 39-06 | Primary of a duplicate group | SATISFIED for this phase | Check 5; search half deferred to Phase 40 |
 | COL-006 | 39-01, 39-03, 39-08 | Collection stores | SATISFIED | Check 6 |
 
-No orphaned requirements: REQUIREMENTS.md maps only COL-001 to COL-006 to this phase.
+No orphaned requirements: ROADMAP Phase 39 lists exactly COL-001 to COL-006 (`.planning/ROADMAP.md:53`), and REQUIREMENTS.md lists those six IDs (lines 11-16) with no other phase-39 mapping.
 
 ### Anti-Patterns Found
 
-No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` markers in any file changed by this phase.
+No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` markers in `src/mnv/manifest.py`, `src/mnv/cli.py` or `tests/test_cli_route_review.py`.
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `src/mnv/cli.py` / `src/mnv/manifest.py` | 375 / 88-90 | Dry run opens the manifest read-write | Warning | Truth 9 |
-| `tests/test_collections_acceptance.py` | 145-170 | Summarize assertion cannot fail (no caller) | Info | Requirement still met: no code sends text to summarize |
-| `src/mnv/review.py` | 40-44 | Held list does not filter removed files | Info | Logged in `deferred-items.md`; gone after the next route or build |
-
-### Notes carried from the code review
-
-- `39-REVIEW-FIX.md` marks the fixes for WR-02 to WR-05 "fixed: requires human verification". Each has a regression test that passes in this run: `test_failed_store_write_still_applies_removals_everywhere`, `test_failed_removal_retry_is_recorded_and_the_build_goes_on`, `test_person_exclusion_of_unreadable_file_removes_its_rows`, `test_person_move_of_unreadable_file_leaves_other_stores`, `test_person_decision_for_removed_collection_removes_unreadable_rows`, `test_review_pairs_of_a_removed_collection_are_dropped`. The verifier does not add them as gaps.
-- WR-01 was declined: a classify outage holds score-routed files, so the build removes them from their stores. This follows COL-002 and COL-003 as written. The fix report suggests a new OpenSpec ticket.
+| `src/mnv/manifest.py` | 112 | Snapshot source opened `mode=rw`; a leftover committed WAL is folded into `manifest.sqlite` on close | Info | Bytes change, logical content identical (verified by SQL dump); declared in the docstring; untested |
+| `src/mnv/manifest.py` | 113 | Each dry run and review listing writes a manifest copy to the system temp folder (IN-15, declined) | Info | 0700 folder, removed on exit and on exception |
+| `src/mnv/cli.py` | 377, 399 | A read-only data folder fails the dry run and listing (IN-14, declined) | Info | Same as before b1a45d6 |
+| `tests/test_collections_acceptance.py` | 145-170 | Summarize assertion cannot fail (no caller of the role) | Info | Requirement still met: no code sends text to summarize |
 
 ### Human Verification Required
 
-### 1. Dry run on a manifest from before phase 39
-
-**Test:** Make a manifest with `user_version` 1 (no routing tables, no `files.source_path`), then run `mnv route --dry-run` before any `mnv sync`.
-**Expected:** COL-003 says the dry run changes nothing. Today it prints correct decisions and stores none, but it upgrades the manifest schema to version 2. Decide: accept this, or ask for a read-only open in the dry run and the review listing.
-**Why human:** Every scenario starts from a built manifest, where the dry run writes nothing. Whether a one-time schema upgrade counts as a change is a reading of the requirement.
-
-**This looks intentional.** Plan 39-01 declares migrate-on-open as a must-have (D-14, "a version 1 manifest opens as version 2"), `test_version_1_manifest_migrates_to_version_2` pins it, and `README.md:97` tells users to run `mnv sync` once after an upgrade. To accept it, add to this file's frontmatter:
-
-```yaml
-overrides:
-  - must_have: "COL-003 without changing anything also holds on a manifest from before this phase (version 1)"
-    reason: "The dry run stores no decision; it only performs the one-time, idempotent schema upgrade that any mnv command performs on first open."
-    accepted_by: "<name>"
-    accepted_at: "<ISO timestamp>"
-```
+None. The one item from the earlier report is closed by b1a45d6 and c07ce9e and proved by test, mutation check and manual reproduction.
 
 ### Gaps Summary
 
-No blocking gaps. All 8 ticket checks are met with passing tests, and the full suite and lint are green. One item needs a person's decision: on a manifest from before this phase, `mnv route --dry-run` upgrades the schema. One clause of COL-005 (non-primaries hidden from search) belongs to Phase 40 (SEM-004).
+No gaps. All 8 ticket checks are met. The earlier human item (dry run migrating a version 1 manifest) is fixed: on a manifest written by the pre-phase-39 code, `mnv route --dry-run` and `mnv review` leave the manifest bytes, the `.mnv` listing, the old store and the per-collection stores unchanged. A committed test guards this and fails against the old behaviour. One advisory: when a crashed writer left a committed WAL, the dry run folds it into the main file. The bytes change but the content does not. COL-005's search clause is Phase 40 (SEM-004).
 
 ---
 
-_Verified: 2026-12-14T13:35:00Z_
+_Verified: 2026-12-14T14:14:31Z_
 _Verifier: Claude (gsd-verifier)_
