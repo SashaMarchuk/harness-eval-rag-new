@@ -917,6 +917,49 @@ def test_unapplied_header_date_keeps_the_stored_link(tmp_path, monkeypatch, caps
     assert _content(tmp_path, "eng", notes) == stored
 
 
+@pytest.mark.parametrize("variant", ["removal_only", "full"])
+def test_renamed_unchanged_file_keeps_the_stored_link(tmp_path, monkeypatch, capsys, variant):
+    """COL-005, COL-006 (ticket #104, verify gap P4): a meeting whose bytes did not change is
+    not rewritten, so detection uses the date the store keeps. A Drive rename with the same
+    bytes changes only the manifest name (test_drive_rename_keeps_row_and_meeting_id); the
+    new date in that name changes no link."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    # Both copies are dated only by their file name.
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / MEETING_NAME, replace_every(words, 10, "n"))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(3))
+    _sync_and_build(capsys)
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    notes = _meeting_id(tmp_path, "notes")
+    before = _links(tmp_path, "eng")
+    assert sorted(target is None for target in before.values()) == [False, True, True]
+    stored = _content(tmp_path, "eng", notes)
+    # The update `mnv sync` makes on a Drive rename with unchanged bytes.
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE files SET name = ? WHERE meeting_id = ?",
+                ("2026-11-04-design-review.txt", notes),
+            )
+    finally:
+        conn.close()
+
+    if variant == "removal_only":
+        assert _run(capsys, "review", other, "--exclude")[0] == 0
+        code, out, err = _run(capsys, "build", "--collection", "finance")
+        assert f"{other}: removed" in out
+        before.pop(other)
+    else:
+        code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "eng") == before
+    assert not any("duplicate" in line for line in out)
+    assert _content(tmp_path, "eng", notes) == stored
+
+
 @pytest.mark.parametrize(
     ("reader_day", "source_file", "cache_path", "created_time", "expected"),
     [
