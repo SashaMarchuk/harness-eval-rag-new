@@ -696,6 +696,81 @@ def test_failed_write_links_use_stored_content(tmp_path, monkeypatch, capsys):
     _linked_once_applied(tmp_path, capsys, a, b)
 
 
+def _drop_utterances(tmp_path: Path, collection: str, meeting_id: str) -> None:
+    """Damage a store: the meeting row stays, its utterance rows go."""
+    with closing(duckdb.connect(str(_store(tmp_path, collection)))) as conn:
+        conn.execute("DELETE FROM utterances WHERE meeting_id = ?", [meeting_id])
+
+
+def _utterance_count(tmp_path: Path, collection: str, meeting_id: str) -> int:
+    with closing(duckdb.connect(str(_store(tmp_path, collection)), read_only=True)) as conn:
+        (count,) = conn.execute(
+            "SELECT count(*) FROM utterances WHERE meeting_id = ?", [meeting_id]
+        ).fetchone()
+    return count
+
+
+def test_new_content_repairs_a_meeting_without_utterances(tmp_path, monkeypatch, capsys):
+    """Review WR-01 (iteration 2): the stored text of a meeting the build rewrites is only
+    the failed-write fallback, so damage to it does not stop the build that repairs it."""
+    _project(tmp_path, monkeypatch)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, synthetic_words(1))
+    write_meeting(tmp_path / "notes" / "2026-11-05-other.txt", synthetic_words(2))
+    _sync_and_build(capsys)
+    recorder = _meeting_id(tmp_path, "recorder")
+    _drop_utterances(tmp_path, "eng", recorder)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, synthetic_words(7))
+    assert _run(capsys, "sync")[0] == 0
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert "saved: index/eng/layers.duckdb" in out
+    assert _utterance_count(tmp_path, "eng", recorder) == 12
+
+
+def test_damaged_fallback_text_fails_only_its_collection(tmp_path, monkeypatch, capsys):
+    """Review WR-01 (iteration 2): the fallback reads the stored text only after a failed
+    write. Damage to that text fails this collection's removals; the next one still builds."""
+    rules = ["{source: recorder, collection: eng}", "{source: notes, collection: finance}"]
+    _project(tmp_path, monkeypatch, rules=rules)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, synthetic_words(1))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(2))
+    (tmp_path / "notes").mkdir()
+    _sync_and_build(capsys)
+    recorder = _meeting_id(tmp_path, "recorder")
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    _drop_utterances(tmp_path, "eng", recorder)
+    before = _file_state(_store(tmp_path, "eng"))
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, synthetic_words(7))
+    write_meeting(tmp_path / "notes" / "2026-11-06-budget.txt", synthetic_words(3))
+    assert _run(capsys, "sync")[0] == 0
+    assert _run(capsys, "review", other, "--exclude")[0] == 0
+    budget = _meeting_id(tmp_path, "notes", "2026-11-06-budget.txt")
+    real_insert = mnv.build.insert_meeting
+
+    def failing_insert(*args, **kwargs):
+        if args[1] == recorder:
+            raise StoreError("injected failure")
+        return real_insert(*args, **kwargs)
+
+    # Not `monkeypatch.undo()`: it would also undo `chdir` and `MNV_EMBEDDER=hash`.
+    with monkeypatch.context() as patch:
+        patch.setattr(mnv.build, "insert_meeting", failing_insert)
+        code, out, err = _run(capsys, "build")
+
+    store = "index/eng/layers.duckdb"
+    damage = f"cannot read layer store {store}: {recorder} has no utterances"
+    assert code == 1
+    assert err == [
+        "mnv: error: injected failure",
+        f"mnv: error: cannot remove meetings from {store}: {damage}",
+    ]
+    assert _file_state(_store(tmp_path, "eng")) == before
+    assert _links(tmp_path, "finance") == {budget: None}
+    assert "saved: index/finance/layers.duckdb" in out
+
+
 # The reader finds no date in this name, but the meeting id `2026-11-03-sync` has one, and
 # the store's `meetings.date` falls back to it (layers.py, SRC-008).
 UNDATED_NAME = "2026_11_03 sync.txt"

@@ -98,9 +98,9 @@ class _Plan:
     stored_links: dict[str, str | None] = field(default_factory=dict)
     # Kept meetings whose only change is `duplicate_of`.
     relinks: set[str] = field(default_factory=set)
-    # COL-005: the detection input of every stored meeting this plan keeps, as the store
-    # holds it. Set on full plans only: the failed-write fallback links with it.
-    kept: dict[str, DuplicateMember] = field(default_factory=dict)
+    # The digest and `duplicate_of` of every stored meeting before this build. Set on full
+    # plans only: the failed-write fallback reads the content the store keeps with it.
+    stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
 
     @property
     def changes(self) -> bool:
@@ -275,22 +275,23 @@ def _build_locked(
                 for meeting_id in members
                 if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
+            # Routed meetings use the content this plan applies; the other kept meetings
+            # (unreadable ones) use the content the store keeps (COL-005, ticket #104). The
+            # stored text of a routed meeting is read only if the write fails (fallback).
             kept = (
                 _kept_members(
                     config.index_dir / name / STORE_FILE,
                     stored,
-                    set(stored) - removals,
+                    set(stored) - removals - members,
                     run.files,
                     unreadable_rows,
                 )
                 if live is not None
                 else {}
             )
-            # Routed meetings use the content this plan applies; the other kept meetings
-            # (unreadable ones) use the content the store keeps (COL-005, ticket #104).
             links = find_links(
                 [_file_member(run.files[meeting_id]) for meeting_id in sorted(members)]
-                + [kept[meeting_id] for meeting_id in sorted(set(kept) - members)],
+                + [kept[meeting_id] for meeting_id in sorted(kept)],
                 config.duplicates,
             )
             plans.append(
@@ -306,7 +307,7 @@ def _build_locked(
                     links=links,
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
-                    kept=kept,
+                    stored=stored,
                 )
             )
         save_decisions(conn, run)
@@ -333,14 +334,27 @@ def _build_locked(
                 # Held, excluded, moved and removed meetings must still leave this store,
                 # so it is written once more with its removals only. A failed write applied
                 # nothing, so links use the content the store keeps; a failed insert is not
-                # stored, so it is not in the plan's kept map (ticket #104).
+                # stored, so it is not among the stored meetings (ticket #104).
+                try:
+                    kept = _kept_members(
+                        plan.store,
+                        plan.stored,
+                        set(plan.stored) - plan.removals,
+                        run.files,
+                        unreadable_rows,
+                    )
+                except StoreError as again:
+                    result.errors.append(
+                        f"cannot remove meetings from {plan.store.as_posix()}: {again}"
+                    )
+                    continue
                 plan = _removal_plan(
                     plan.name,
                     plan.store,
                     plan.width,
                     plan.removals,
                     plan.stored_links,
-                    plan.kept,
+                    kept,
                     config,
                 )
                 try:
