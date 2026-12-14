@@ -201,3 +201,47 @@ def eof_docx() -> bytes:
     raw[508] = 0x1D  # high byte of the extra-field length in the local header of _rels/.rels
     raw[1581] = 0x15  # high byte of the local-header offset of word/document.xml
     return bytes(raw)
+
+
+_FAKE_CLASSIFY = """
+import json
+import sys
+
+log, scores, code = sys.argv[1], json.loads(sys.argv[2]), int(sys.argv[3])
+prompt = sys.stdin.read()
+with open(log, "a", encoding="utf-8") as stream:
+    print(json.dumps(prompt), file=stream)
+if code:
+    # Echo the prompt, meeting text included, as a careless command could (39 Pitfall 8).
+    sys.stderr.write(prompt)
+    sys.exit(code)
+for description, score in scores.items():
+    if f"Does this meeting belong here: {description}?" in prompt:
+        print(json.dumps({"p_yes": score}))
+        break
+"""
+
+
+@pytest.fixture
+def fake_classify(tmp_path):
+    """A `classify` command that answers p_yes per collection description (COL-002).
+
+    `declaration(scores)` maps each description to its score and returns a `models.classify`
+    mapping. With a non-zero `exit_code` the command writes the prompt to stderr and fails.
+    `calls()` lists every prompt received, in order.
+    """
+    script = tmp_path / "fake_classify.py"
+    script.write_text(_FAKE_CLASSIFY, encoding="utf-8")
+    log = tmp_path / "classify-prompts.jsonl"
+    log.touch()
+
+    def declaration(scores: dict[str, float], *, exit_code: int = 0) -> dict:
+        return {
+            "type": "command",
+            "argv": [sys.executable, str(script), str(log), json.dumps(scores), str(exit_code)],
+        }
+
+    def calls() -> list[str]:
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    return SimpleNamespace(declaration=declaration, calls=calls)
