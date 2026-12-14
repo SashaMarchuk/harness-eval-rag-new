@@ -89,6 +89,8 @@ class _Plan:
     stored_links: dict[str, str | None] = field(default_factory=dict)
     # Kept meetings whose only change is `duplicate_of`.
     relinks: set[str] = field(default_factory=set)
+    # The meetings routed to this collection (empty for a removal-only plan).
+    members: set[str] = field(default_factory=set)
 
     @property
     def changes(self) -> bool:
@@ -221,23 +223,16 @@ def _build_locked(
                     continue
                 # Resolution 1: held, excluded, moved and removed meetings leave every
                 # store, but nothing is added or replaced outside `--collection` (D-17).
-                # The links of the meetings left behind are kept up to date (COL-005).
-                links = _links(run.files, set(stored) & members, config)
-                relinks = _relinks(links, stored_links)
                 plans.append(
-                    _Plan(
-                        name=name,
-                        store=config.index_dir / name / STORE_FILE,
-                        exists=True,
-                        width=live.width,
-                        removals=removals,
-                        inserts=set(),
-                        changed=set(),
-                        order=sorted(removals | relinks),
-                        removal_only=True,
-                        links=links,
-                        stored_links=stored_links,
-                        relinks=relinks,
+                    _removal_plan(
+                        name,
+                        config.index_dir / name / STORE_FILE,
+                        live.width,
+                        removals,
+                        stored_links,
+                        set(stored) & members,
+                        run.files,
+                        config,
                     )
                 )
                 continue
@@ -260,37 +255,107 @@ def _build_locked(
                     links=links,
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
+                    members=members,
                 )
             )
         save_decisions(conn, run)
 
-    result = BuildResult(warnings=warnings)
+    result = BuildResult(warnings=warnings, errors=list(run.errors))
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
-            if plan.removal_only:
-                # Only deletes and link updates: the embedder is never loaded.
-                lines, _ = _write_collection(plan, run.files, embedders, config, remote_role)
-                result.lines.extend(lines)
-                result.lines.append(f"saved: {plan.store.as_posix()}")
-            elif not plan.order:
-                result.lines.append(f"{plan.name}: no meetings")
-            elif not plan.changes:
-                # D-16: nothing changed, so the store is not copied or rewritten.
-                result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
-            else:
-                lines, cuts = _write_collection(plan, run.files, embedders, config, remote_role)
-                result.lines.extend(lines)
-                if remote_role is not None:
-                    result.lines.append(f"truncated inputs: {cuts}")
-                result.lines.append(f"saved: {plan.store.as_posix()}")
+            try:
+                _apply_plan(plan, result, run.files, embedders, config, remote_role)
+            except StoreError as exc:
+                # One failed store does not stop the others (COL-003, COL-006): the error
+                # is recorded and the next collection is handled.
+                result.errors.append(str(exc))
+                if plan.removal_only or not plan.removals:
+                    continue
+                # Held, excluded, moved and removed meetings must still leave this store,
+                # so it is written once more with its removals only. Links are computed
+                # over the meetings it really keeps: a failed insert is not among them.
+                plan = _removal_plan(
+                    plan.name,
+                    plan.store,
+                    plan.width,
+                    plan.removals,
+                    plan.stored_links,
+                    set(plan.stored_links) & plan.members,
+                    run.files,
+                    config,
+                )
+                try:
+                    _apply_plan(plan, result, run.files, embedders, config, remote_role)
+                except StoreError as again:
+                    result.errors.append(
+                        f"cannot remove meetings from {plan.store.as_posix()}: {again}"
+                    )
+                    continue
+            # Only a plan that was written replaces the collection's pairs.
             _save_pairs(manifest, plan)
     held = sum(decision.action == "hold" for decision in run.decisions.values())
     if held:
         result.lines.append(f"held: {held}")
-    result.errors.extend(run.errors)
     return result
+
+
+def _apply_plan(
+    plan: _Plan,
+    result: BuildResult,
+    files: dict[str, ManifestFile],
+    embedders: _Embedders,
+    config: Config,
+    remote_role: RoleConfig | None,
+) -> None:
+    """Write one plan and add its lines; a failed write raises StoreError and adds none."""
+    if plan.removal_only:
+        # Only deletes and link updates: the embedder is never loaded.
+        lines, _ = _write_collection(plan, files, embedders, config, remote_role)
+        result.lines.extend(lines)
+        result.lines.append(f"saved: {plan.store.as_posix()}")
+    elif not plan.order:
+        result.lines.append(f"{plan.name}: no meetings")
+    elif not plan.changes:
+        # D-16: nothing changed, so the store is not copied or rewritten.
+        result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
+    else:
+        lines, cuts = _write_collection(plan, files, embedders, config, remote_role)
+        result.lines.extend(lines)
+        if remote_role is not None:
+            result.lines.append(f"truncated inputs: {cuts}")
+        result.lines.append(f"saved: {plan.store.as_posix()}")
+
+
+def _removal_plan(
+    name: str,
+    store: Path,
+    width: int | None,
+    removals: set[str],
+    stored_links: dict[str, str | None],
+    kept: set[str],
+    files: dict[str, ManifestFile],
+    config: Config,
+) -> _Plan:
+    """A plan that only removes meetings from a live store (D-17, resolution 1). The links
+    of the meetings left behind are kept up to date (COL-005)."""
+    links = _links(files, kept, config)
+    relinks = _relinks(links, stored_links)
+    return _Plan(
+        name=name,
+        store=store,
+        exists=True,
+        width=width,
+        removals=removals,
+        inserts=set(),
+        changed=set(),
+        order=sorted(removals | relinks),
+        removal_only=True,
+        links=links,
+        stored_links=stored_links,
+        relinks=relinks,
+    )
 
 
 def _links(files: dict[str, ManifestFile], members: set[str], config: Config) -> Links:

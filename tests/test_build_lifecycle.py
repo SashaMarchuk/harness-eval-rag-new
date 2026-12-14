@@ -318,6 +318,84 @@ def test_failed_write_leaves_store_and_no_temp_files(tmp_path, monkeypatch, caps
     assert _temp_files(eng) == []
 
 
+def _damage_cache(tmp_path: Path, meeting_id: str) -> None:
+    ((cache_path,),) = _manifest_rows(
+        tmp_path, f"SELECT cache_path FROM files WHERE meeting_id = '{meeting_id}'"
+    )
+    (tmp_path / ".mnv" / cache_path).write_bytes(b"\xc3\x28")
+
+
+def test_failed_store_write_still_applies_removals_everywhere(tmp_path, monkeypatch, capsys):
+    """COL-003 and COL-006 (WR-02): a store write that fails on an insert does not stop
+    the other collections. Excluded meetings leave the failing store through a
+    removal-only rewrite and leave the later store too; every error is printed."""
+    _project(tmp_path, monkeypatch, {**ENG, **FINANCE})
+    _sync_and_build(capsys)
+    eng, finance = _store(tmp_path, "eng"), _store(tmp_path, "finance")
+    for meeting_id in (STANDUP, F3):
+        code, _, err = _run(capsys, "review", meeting_id, "--exclude")
+        assert (code, err) == (0, [])
+    _write_files(tmp_path, dict([RETRO]))
+    _sync(capsys)
+    _damage_cache(tmp_path, F4)
+    real_insert = mnv.build.insert_meeting
+
+    def failing_insert(*args, **kwargs):
+        if args[1] == "2026-01-12-eng-retro":
+            raise StoreError("injected failure")
+        return real_insert(*args, **kwargs)
+
+    monkeypatch.setattr(mnv.build, "insert_meeting", failing_insert)
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    assert "mnv: error: injected failure" in err
+    assert any(line.startswith(f"mnv: error: cannot read {F4}") for line in err)
+    assert len(err) == 2
+    # The failing collection: the excluded meeting is gone, the failed insert never landed.
+    assert _ids(eng) == {table: set() for table in STORE_TABLES}
+    assert f"{STANDUP}: removed" in out
+    assert "saved: index/eng/layers.duckdb" in out
+    # The later collection is still written; the unreadable meeting keeps its rows.
+    assert _ids(finance) == {table: {F1, F2, F4} for table in STORE_TABLES}
+    assert f"{F3}: removed" in out
+    assert "saved: index/finance/layers.duckdb" in out
+    assert _temp_files(eng) == [] and _temp_files(finance) == []
+
+
+def test_failed_removal_retry_is_recorded_and_the_build_goes_on(tmp_path, monkeypatch, capsys):
+    """WR-02: when the removal-only rewrite of a failed store fails too, both errors are
+    printed, the store stays as it was, and later collections are still written."""
+    _project(tmp_path, monkeypatch, {**ENG, **FINANCE})
+    _sync_and_build(capsys)
+    eng, finance = _store(tmp_path, "eng"), _store(tmp_path, "finance")
+    before = eng.read_bytes()
+    for meeting_id in (STANDUP, F3):
+        code, _, err = _run(capsys, "review", meeting_id, "--exclude")
+        assert (code, err) == (0, [])
+    real_delete = mnv.build.delete_meeting
+
+    def failing_delete(conn, meeting_id):
+        if meeting_id == STANDUP:
+            raise StoreError("injected failure")
+        return real_delete(conn, meeting_id)
+
+    monkeypatch.setattr(mnv.build, "delete_meeting", failing_delete)
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    assert err == [
+        "mnv: error: injected failure",
+        "mnv: error: cannot remove meetings from index/eng/layers.duckdb: injected failure",
+    ]
+    assert eng.read_bytes() == before
+    assert _temp_files(eng) == []
+    assert _ids(finance) == {table: {F1, F2, F4} for table in STORE_TABLES}
+    assert "saved: index/finance/layers.duckdb" in out
+
+
 STALE_WRITER = """
 import os
 import sys
