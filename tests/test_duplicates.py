@@ -280,3 +280,184 @@ def test_jaccard_path_needs_equal_known_dates_and_close_durations():
         _transcript(words, last_start=100),
         _transcript(words, date=other_day, last_start=200),
     )
+
+
+def _content(tmp_path: Path, collection: str, meeting_id: str) -> dict[str, list[tuple]]:
+    """Every stored row of one meeting, embeddings included, except `duplicate_of`."""
+    with closing(duckdb.connect(str(_store(tmp_path, collection)), read_only=True)) as conn:
+        columns = [
+            row[0]
+            for row in conn.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_name = 'meetings' ORDER BY ordinal_position"
+            ).fetchall()
+            if row[0] != "duplicate_of"
+        ]
+        rows = {
+            "meetings": conn.execute(
+                f"SELECT {', '.join(columns)} FROM meetings WHERE meeting_id = ?", [meeting_id]
+            ).fetchall()
+        }
+        for table, key in (
+            ("segments", "segment_id"),
+            ("windows", "window_id"),
+            ("utterances", "utterance_id"),
+            ("term_docs", "item_type, item_id"),
+        ):
+            rows[table] = conn.execute(
+                f"SELECT * FROM {table} WHERE meeting_id = ? ORDER BY {key}", [meeting_id]
+            ).fetchall()
+        rows["terms"] = conn.execute(
+            "SELECT * FROM terms WHERE (item_type, item_id) IN"
+            " (SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)"
+            " ORDER BY item_type, item_id, term",
+            [meeting_id],
+        ).fetchall()
+    assert all(rows.values())
+    return rows
+
+
+def _exact_copies(tmp_path: Path) -> None:
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / MEETING_NAME, words, crlf=True)
+
+
+def test_source_priority_chooses_primary(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+
+    _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = {meeting_id: _content(tmp_path, "eng", meeting_id) for meeting_id in (recorder, notes)}
+
+    # First syncs and ids stay the same, so only the priority can flip the primary.
+    _write_config(tmp_path, priority=["recorder", "notes"])
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "eng") == {recorder: None, notes: recorder}
+    assert f"{recorder}: unchanged" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert f"{notes}: unchanged" in out
+    assert f"{notes}: duplicate of {recorder}" in out
+    assert {meeting_id: _content(tmp_path, "eng", meeting_id) for meeting_id in before} == before
+
+
+def test_unlisted_sources_then_first_sync_then_id_break_ties():
+    transcript = _transcript(synthetic_words(1))
+    early, late = "2026-12-01T00:00:00+00:00", "2026-12-02T00:00:00+00:00"
+    listed = DuplicateSettings(source_priority=("notes",))
+
+    # A listed source beats an unlisted one that was synced earlier.
+    links = find_links(
+        [
+            _member("a", transcript, source="other", first_sync=early),
+            _member("b", transcript, source="notes", first_sync=late),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": "b", "b": None}
+    # Between two unlisted sources the earlier first sync wins.
+    links = find_links(
+        [
+            _member("a", transcript, source="other", first_sync=late),
+            _member("b", transcript, source="recorder", first_sync=early),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": "b", "b": None}
+    # With equal first syncs the smaller meeting id wins.
+    links = find_links(
+        [
+            _member("b", transcript, source="other", first_sync=early),
+            _member("a", transcript, source="recorder", first_sync=early),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": None, "b": "a"}
+
+
+def test_removed_primary_promotes_next_without_touching_content(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _content(tmp_path, "eng", recorder)
+
+    (tmp_path / "notes" / MEETING_NAME).unlink()
+    out = _sync_and_build(capsys)
+
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert f"{notes}: removed" in out
+    assert f"{recorder}: unchanged" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert _content(tmp_path, "eng", recorder) == before
+
+
+def test_copies_in_two_collections_are_never_linked(tmp_path, monkeypatch, capsys):
+    rules = ["{source: recorder, collection: eng}", "{source: notes, collection: finance}"]
+    _project(tmp_path, monkeypatch, rules=rules)
+    _exact_copies(tmp_path)
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert _links(tmp_path, "finance") == {notes: None}
+    assert not any("duplicate" in line for line in out)
+    assert _pairs(tmp_path) == []
+
+
+def test_removal_only_rewrite_promotes_the_next_primary(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _content(tmp_path, "eng", recorder)
+
+    rules = ["{source: notes, collection: finance}", *SAME_SOURCE_RULES]
+    _write_config(tmp_path, rules=rules, priority=["notes", "recorder"])
+    code, out, err = _run(capsys, "build", "--collection", "finance")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "finance") == {notes: None}
+    # Resolution 1: eng only loses the notes meeting, and no meeting points at it.
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert f"{notes}: removed" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert _content(tmp_path, "eng", recorder) == before
+
+
+def test_links_are_transitive_and_pairs_inside_a_group_are_not_listed(
+    tmp_path, monkeypatch, capsys
+):
+    _project(tmp_path, monkeypatch)
+    a = synthetic_words(1)
+    b = replace_every(a, 10, "b")
+    c = replace_every(b, 20, "c", start=5)
+    similarity = {
+        "ab": jaccard(_shingles(a), _shingles(b)),
+        "bc": jaccard(_shingles(b), _shingles(c)),
+        "ac": jaccard(_shingles(a), _shingles(c)),
+    }
+    assert similarity["ab"] >= 0.5 and similarity["bc"] >= 0.5
+    # A and C alone would only be a review-band pair.
+    assert 0.3 <= similarity["ac"] < 0.5
+    names = {"2026-11-03-a.txt": a, "2026-11-03-b.txt": b, "2026-11-03-c.txt": c}
+    for name, words in names.items():
+        write_meeting(tmp_path / "recorder" / name, words)
+    (tmp_path / "notes").mkdir()
+
+    _sync_and_build(capsys)
+
+    ids = sorted(_meeting_id(tmp_path, "recorder", name) for name in names)
+    primary = ids[0]
+    assert _links(tmp_path, "eng") == {ids[0]: None, ids[1]: primary, ids[2]: primary}
+    assert _pairs(tmp_path) == []
+    code, out, _ = _run(capsys, "review")
+    assert (code, out) == (0, ["nothing to review"])
