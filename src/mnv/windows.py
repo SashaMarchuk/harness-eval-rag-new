@@ -139,11 +139,12 @@ def _split_turn(turn: list[Record], max_tokens: int) -> list[Window]:
     """Split one turn over the budget into piece windows (LAY-004 long turn, D-05, D-18).
 
     With T the turn's tokens and n pieces, piece i ends after the word at which the running
-    count first reaches round(i * T / n), half up, and after the zero-cost words that follow
+    count first reaches round(i * T / n), half up, and after the zero-step words that follow
     it. n starts at ceil(T / max_tokens) and grows by one until every piece fits. Each
     utterance a piece touches renders with its `Name: ` prefix, so a piece that starts
-    inside an utterance repeats it. D-18: when the prefix alone reaches the budget, each
-    piece holds the prefix and one token, the only window allowed over the budget.
+    inside an utterance repeats it. D-18: when the prefix alone reaches the budget, there
+    is one piece per word where the running count goes up; each piece holds the prefix
+    and at most one token, the only window allowed over the budget.
     """
     speaker = turn[0].speaker
     prefix = token_count(f"{speaker}: ") if speaker is not None else 0
@@ -173,7 +174,8 @@ def _split_turn(turn: list[Record], max_tokens: int) -> list[Window]:
         spans: list[tuple[int, int]] = []
         start = 0
         for end in ends:
-            # Zero-cost words after the word that reaches the target stay in this piece.
+            # Zero-step words (the running count does not go up) after the word that
+            # reaches the target stay in this piece.
             end = bisect_right(running, running[end]) - 1
             if end >= start:
                 spans.append((start, end))
@@ -220,7 +222,8 @@ def _split_turn(turn: list[Record], max_tokens: int) -> list[Window]:
                 if all(token_count(window.text) <= max_tokens for window in windows):
                     return windows
             n += 1
-    # D-18 (and the last resort): one piece per word, each word costing one token here.
+    # D-18 (and the last resort): one piece per word where the running count goes up;
+    # each piece holds the prefix and at most one token.
     return render(pieces(positive or [len(words) - 1]))
 
 
