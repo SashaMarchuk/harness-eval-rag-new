@@ -521,6 +521,36 @@ def test_empty_collection_is_skipped(
     assert f"index/{empty_collection}/layers.duckdb" in line
 
 
+@pytest.mark.parametrize(
+    ("prepare", "args"),
+    [
+        (_old_finance_store, ["budget"]),
+        (_remove_finance_store, ["budget", "--collection", "eng", "--collection", "finance"]),
+    ],
+    ids=["old-format", "missing"],
+)
+def test_every_store_is_checked_before_any_embedder(
+    two_collections: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    prepare,
+    args: list[str],
+) -> None:
+    """WR-01: a bad later store fails before the earlier `eng` store embeds the query."""
+    prepare(two_collections, monkeypatch)
+    loaded = []
+
+    def spy(*args, **kwargs):
+        loaded.append(args)
+        raise AssertionError("embedder loaded")
+
+    monkeypatch.setattr("mnv.find.open_store_embedder", spy)
+    code, lines, err = run_find(capsys, *args)
+    assert (code, lines, loaded) == (1, [], [])
+    (line,) = err
+    assert line.startswith("mnv: error:") and "index/finance/layers.duckdb" in line
+
+
 # Duplicate helpers copied from tests/test_duplicates.py (no cross-module test imports here).
 DUPLICATE_NAME = "2026-11-03-design-review.txt"
 DUPLICATE_CONFIG = """sources:

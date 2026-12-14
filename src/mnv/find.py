@@ -9,7 +9,7 @@ the store's own embedder, and the two top-50 lists are fused by reciprocal rank 
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -338,20 +338,25 @@ def find(
     *,
     role: RoleConfig | None,
 ) -> list[FindHit]:
-    """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003)."""
+    """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003).
+
+    Every store is opened and its format checked before any embedder is loaded, so a missing
+    or old store fails before the query is embedded or sent to a provider (40-REVIEW WR-01).
+    """
     terms = keyword_tokens(query)
     hits: list[FindHit] = []
-    for ref in stores:
-        with closing(open_find_store(ref)) as conn:
+    with ExitStack() as stack:
+        conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
+        for ref, conn in conns:
             with open_store_embedder(conn, role=role) as backend:
                 query_vector = backend.embed_query(query)
             loaded = load_candidates(conn, filters)
             scores = bm25_scores(conn, terms, filters)
-        candidates = {item_id: item for item_id, (item, _) in loaded.items()}
-        bm25 = {item_id: score for item_id, score in scores.items() if item_id in candidates}
-        vector = {
-            item_id: float(np.dot(embedding, query_vector))
-            for item_id, (_, embedding) in loaded.items()
-        }
-        hits.extend(hits_for_store(ref.collection, candidates, bm25, vector))
+            candidates = {item_id: item for item_id, (item, _) in loaded.items()}
+            bm25 = {item_id: score for item_id, score in scores.items() if item_id in candidates}
+            vector = {
+                item_id: float(np.dot(embedding, query_vector))
+                for item_id, (_, embedding) in loaded.items()
+            }
+            hits.extend(hits_for_store(ref.collection, candidates, bm25, vector))
     return merge_hits(hits, limit)
