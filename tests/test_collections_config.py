@@ -54,7 +54,9 @@ def test_collections_and_index_dir_load(tmp_path):
     assert config.collections["ops"].description is None
     assert config.index_dir == Path("index")
     assert config.routing.rules == ()
+    assert config.routing.classify_threshold == 0.8
     assert _load(tmp_path, {"index_dir": "store/idx"}).index_dir == Path("store/idx")
+    assert _load(tmp_path, {"routing": {"classify_threshold": 1}}).routing.classify_threshold == 1.0
 
 
 @pytest.mark.parametrize(
@@ -200,6 +202,11 @@ def test_rule_errors_name_the_rule_number(tmp_path, rule, message, raw):
         ("routing: {rules: {}}\n", "routing.rules must be a list"),
         ("routing: {rules: [eng]}\n", "routing.rules[1] must be a mapping"),
         ("index_dir: ''\n", "index_dir has an invalid value"),
+        *(
+            (f"routing: {{classify_threshold: {value}}}\n",
+             "routing.classify_threshold has an invalid value")
+            for value in ("1.5", "-0.1", "true", "'0.8'", ".nan", ".inf", "null")
+        ),
     ],
 )
 def test_collection_and_routing_shape_errors(tmp_path, text, message):

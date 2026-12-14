@@ -426,6 +426,9 @@ def test_scores_are_cached_by_file_and_question(tmp_path, monkeypatch, capsys, f
     # A changed description is a new question: only that collection is scored again.
     document = yaml.safe_load((tmp_path / "mnv.yaml").read_text(encoding="utf-8"))
     document["collections"]["finance"]["description"] = "Budgets and costs."
+    document["models"]["classify"] = fake_classify.declaration(
+        {ENG_TEXT: 0.85, "Budgets and costs.": 0.75}
+    )
     (tmp_path / "mnv.yaml").write_text(yaml.safe_dump(document), encoding="utf-8")
     config = load_config(tmp_path / "mnv.yaml")
     with closing(open_manifest(config.data_dir)) as conn:

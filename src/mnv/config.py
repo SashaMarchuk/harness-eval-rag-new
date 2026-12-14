@@ -102,6 +102,13 @@ def _positive_number(value: Any) -> bool:
     return type(value) is float and math.isfinite(value) and value > 0
 
 
+def _fraction(value: Any) -> bool:
+    """A number from 0 to 1: an int or a finite float, never a bool."""
+    if type(value) is int:
+        return 0 <= value <= 1
+    return type(value) is float and math.isfinite(value) and 0 <= value <= 1
+
+
 def _argv(value: Any) -> bool:
     return (
         isinstance(value, list)
@@ -276,9 +283,14 @@ class RoutingRule:
     keywords: re.Pattern[str] | None = None
 
 
+CLASSIFY_THRESHOLD_DEFAULT = 0.8
+
+
 @dataclass(frozen=True)
 class RoutingConfig:
     rules: tuple[RoutingRule, ...] = ()
+    # COL-002: the least score that routes a file to its best collection.
+    classify_threshold: float = CLASSIFY_THRESHOLD_DEFAULT
 
 
 @dataclass(frozen=True)
@@ -547,7 +559,7 @@ def _file_routing(document: dict, secrets: set[str]) -> dict:
     if not isinstance(declared, dict):
         raise ConfigError("routing must be a mapping")
     for key in declared:
-        if key != "rules":
+        if key not in ("rules", "classify_threshold"):
             raise ConfigError(f"unknown key {_key_path('routing', key, secrets)}")
     rules = declared.get("rules", [])
     if not isinstance(rules, list):
@@ -559,7 +571,10 @@ def _file_routing(document: dict, secrets: set[str]) -> dict:
         for key in rule:
             if key not in RULE_CONDITIONS and key not in RULE_ACTIONS:
                 raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
-    return {"rules": [rule.copy() for rule in rules]}
+    routing = {"rules": [rule.copy() for rule in rules]}
+    if "classify_threshold" in declared:
+        routing["classify_threshold"] = declared["classify_threshold"]
+    return routing
 
 
 def _file_layers(document: dict, secrets: set[str]) -> dict:
@@ -660,11 +675,15 @@ def _build_routing(
     raw: dict, collections: Mapping[str, CollectionConfig], secrets: set[str]
 ) -> RoutingConfig:
     """Build the rules in file order; no message quotes a value or a pattern (D-05)."""
+    threshold = raw.get("classify_threshold", CLASSIFY_THRESHOLD_DEFAULT)
+    if not _fraction(threshold):
+        raise ConfigError("routing.classify_threshold has an invalid value")
     return RoutingConfig(
         tuple(
             _build_rule(number, declaration, collections)
             for number, declaration in enumerate(raw["rules"], 1)
-        )
+        ),
+        float(threshold),
     )
 
 
