@@ -23,7 +23,7 @@ import os
 import shutil
 import sqlite3
 from contextlib import ExitStack, closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import duckdb
@@ -217,16 +217,22 @@ def _build_locked(
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
-        # Routing keeps no manifest row for an unreadable file; detection needs its source
-        # and first sync (COL-005).
-        unreadable_rows: dict[str, tuple[str, str]] = {}
+        # Routing keeps no manifest row for an unreadable file; detection needs its source,
+        # first sync and the date its reader last found (COL-005). That date is the
+        # previous `routing.date`, not the store's date, which falls back to the meeting id.
+        unreadable_rows: dict[str, tuple[str, str, datetime.date | None]] = {}
         if run.unreadable:
             unreadable = sorted(run.unreadable)
             unreadable_rows = {
-                row["meeting_id"]: (row["source"], row["first_sync"])
+                row["meeting_id"]: (
+                    row["source"],
+                    row["first_sync"],
+                    None if row["date"] is None else datetime.date.fromisoformat(row["date"]),
+                )
                 for row in conn.execute(
-                    "SELECT meeting_id, source, first_sync FROM files"
-                    f" WHERE meeting_id IN ({', '.join('?' * len(unreadable))})",
+                    "SELECT f.meeting_id, f.source, f.first_sync, r.date FROM files f"
+                    " LEFT JOIN routing r USING (meeting_id)"
+                    f" WHERE f.meeting_id IN ({', '.join('?' * len(unreadable))})",
                     unreadable,
                 )
             }
@@ -441,13 +447,15 @@ def _kept_members(
     stored: dict[str, tuple[str, str | None]],
     kept: set[str],
     files: dict[str, ManifestFile],
-    unreadable_rows: dict[str, tuple[str, str]],
+    unreadable_rows: dict[str, tuple[str, str, datetime.date | None]],
 ) -> dict[str, DuplicateMember]:
     """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
 
     The cache copy is used only when its digest equals the stored one: then it is the
     stored content. Any other meeting (an unreadable cache, or new content a plan may not
-    apply) is read from the store; its source and first sync come from the manifest.
+    apply) is read from the store; its source, first sync and date come from the manifest.
+    The date is the one the reader found: the stored date falls back to the meeting id,
+    which would open the Jaccard path for meetings never linked while readable (D-11).
     """
     members = {}
     from_store = set()
@@ -459,17 +467,23 @@ def _kept_members(
             from_store.add(meeting_id)
     for meeting_id, transcript in _stored_transcripts(path, from_store).items():
         file = files.get(meeting_id)
-        source, first_sync = (
-            (file.source, file.first_sync) if file is not None else unreadable_rows[meeting_id]
+        if file is not None:
+            # New content the plan may not apply: nothing keeps the date of the stored
+            # content, so the new parse's date is used.
+            source, first_sync, day = file.source, file.first_sync, file.transcript.date
+        else:
+            source, first_sync, day = unreadable_rows[meeting_id]
+        members[meeting_id] = DuplicateMember(
+            meeting_id, source, first_sync, replace(transcript, date=day)
         )
-        members[meeting_id] = DuplicateMember(meeting_id, source, first_sync, transcript)
     return members
 
 
 def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
-    """The utterance texts, times and date a store keeps, in source order (D-10).
+    """The utterance texts and times a store keeps, in source order (D-10).
 
-    Used only for duplicate detection; the text never reaches an embedder (COL-003).
+    The transcripts have no date: the caller sets the date the reader found. Used only for
+    duplicate detection; the text never reaches an embedder (COL-003).
     """
     if not meeting_ids:
         return {}
@@ -478,9 +492,6 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
     try:
         # Read-only and closed before any write in this process (Pitfall 1, D-16).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
-            dates = conn.execute(
-                f"SELECT meeting_id, date FROM meetings WHERE meeting_id IN ({marks})", ids
-            ).fetchall()
             # `position` is the 1-based source-order index (layers.py), not the time order.
             rows = conn.execute(
                 "SELECT meeting_id, start_seconds, text FROM utterances"
@@ -493,12 +504,8 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
     for meeting_id, start, text in rows:
         utterances.setdefault(meeting_id, []).append(Utterance(None, start, text))
     return {
-        meeting_id: Transcript(
-            title=None,
-            utterances=utterances.get(meeting_id, []),
-            date=None if day is None else datetime.date.fromisoformat(day),
-        )
-        for meeting_id, day in dates
+        meeting_id: Transcript(title=None, utterances=utterances.get(meeting_id, []))
+        for meeting_id in ids
     }
 
 

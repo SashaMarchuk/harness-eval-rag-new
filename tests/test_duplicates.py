@@ -691,3 +691,74 @@ def test_failed_write_links_use_stored_content(tmp_path, monkeypatch, capsys):
     assert _content(tmp_path, "eng", a) == before
 
     _linked_once_applied(tmp_path, capsys, a, b)
+
+
+# The reader finds no date in this name, but the meeting id `2026-11-03-sync` has one, and
+# the store's `meetings.date` falls back to it (layers.py, SRC-008).
+UNDATED_NAME = "2026_11_03 sync.txt"
+
+
+def _stored_dates(tmp_path: Path, collection: str) -> dict[str, str | None]:
+    with closing(duckdb.connect(str(_store(tmp_path, collection)), read_only=True)) as conn:
+        return dict(conn.execute("SELECT meeting_id, date FROM meetings").fetchall())
+
+
+def _undated_near_copies(tmp_path: Path, monkeypatch, capsys) -> tuple[str, str]:
+    """Two near-copies whose reader found no date: never linked while readable (D-11)."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / UNDATED_NAME, words)
+    write_meeting(tmp_path / "notes" / UNDATED_NAME, replace_every(words, 40, "n"))
+    _sync_and_build(capsys)
+    recorder = _meeting_id(tmp_path, "recorder", UNDATED_NAME)
+    notes = _meeting_id(tmp_path, "notes", UNDATED_NAME)
+    assert _links(tmp_path, "eng") == {recorder: None, notes: None}
+    assert _stored_dates(tmp_path, "eng") == {recorder: "2026-11-03", notes: "2026-11-03"}
+    assert _manifest(tmp_path, "SELECT date FROM routing") == [(None,), (None,)]
+    return recorder, notes
+
+
+def test_unreadable_meetings_use_the_date_their_reader_found(tmp_path, monkeypatch, capsys):
+    """COL-005 (review WR-01): an unreadable meeting takes part in detection with the date
+    its reader last found, not the store's id-prefix date, so no new link appears."""
+    recorder, notes = _undated_near_copies(tmp_path, monkeypatch, capsys)
+    before = _file_state(_store(tmp_path, "eng"))
+    _break_cache(tmp_path, recorder)
+    _break_cache(tmp_path, notes)
+
+    code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == {recorder: None, notes: None}
+    assert code == 1
+    assert sorted(line.split(":")[2] for line in err) == sorted(
+        [f" cannot read {recorder}", f" cannot read {notes}"]
+    )
+    assert not any("duplicate of" in line for line in out)
+    assert _file_state(_store(tmp_path, "eng")) == before
+    assert _pairs(tmp_path) == []
+
+
+def test_unapplied_content_uses_the_date_of_its_new_parse(tmp_path, monkeypatch, capsys):
+    """COL-006 (review WR-01): a removal-only plan reads an unreadable meeting and a meeting
+    with new, unapplied content from the store; neither gets the store's id-prefix date."""
+    recorder, notes = _undated_near_copies(tmp_path, monkeypatch, capsys)
+    other = "2026-11-05-other.txt"
+    write_meeting(tmp_path / "recorder" / other, synthetic_words(3))
+    _sync_and_build(capsys)
+    excluded = _meeting_id(tmp_path, "recorder", other)
+    before = _content(tmp_path, "eng", notes)
+    write_meeting(tmp_path / "notes" / UNDATED_NAME, synthetic_words(4))
+    assert _run(capsys, "sync")[0] == 0
+    assert _run(capsys, "review", excluded, "--exclude")[0] == 0
+    _break_cache(tmp_path, recorder)
+
+    code, out, err = _run(capsys, "build", "--collection", "finance")
+
+    assert _links(tmp_path, "eng") == {recorder: None, notes: None}
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {recorder}")
+    assert f"{excluded}: removed" in out
+    assert not any("duplicate of" in line for line in out)
+    assert _content(tmp_path, "eng", notes) == before
+    assert _pairs(tmp_path) == []
