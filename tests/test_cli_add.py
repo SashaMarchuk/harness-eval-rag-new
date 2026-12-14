@@ -273,6 +273,19 @@ def test_add_unreadable_bytes_are_refused(
     assert not (tmp_path / ".mnv").exists()
 
 
+def test_add_damaged_docx_is_refused(tmp_path, monkeypatch, capsys, eof_docx):
+    # CR-01 (37-REVIEW): zipfile raises EOFError on these bytes; `add` refuses the file
+    # with an error line, not a traceback.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "bad.docx").write_bytes(eof_docx)
+
+    code, out, err = _add(capsys, "bad.docx")
+
+    _assert_refused(tmp_path, code, out, err)
+    assert err == ["mnv: error: cannot read bad.docx: cannot read the file as DOCX"]
+    assert not (tmp_path / ".mnv").exists()
+
+
 @pytest.mark.parametrize(
     ("name", "meeting_id", "summary"),
     [

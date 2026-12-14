@@ -913,6 +913,26 @@ def test_sync_undecodable_file_is_an_error_line(tmp_path, monkeypatch, capsys):
     assert len(_cache_files(tmp_path)) == 1
 
 
+def test_sync_damaged_docx_is_an_error_line(tmp_path, monkeypatch, capsys, eof_docx):
+    # CR-01 (37-REVIEW): zipfile raises EOFError on these bytes. The file is one error
+    # line and the sync goes on with the next file (SRC-003).
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "bad.docx").write_bytes(eof_docx)
+    (source / "good.txt").write_bytes(b"Anna: hello\n")
+
+    assert _sync(capsys) == (
+        1,
+        [
+            "error\tteam\tbad.docx\tcannot read the file as DOCX",
+            "new\tteam\tgood.txt\tgood",
+            f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
+        ],
+        [],
+    )
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["good.txt"]
+    assert len(_cache_files(tmp_path)) == 1
+
+
 def test_sync_docx_format_on_a_text_file_is_an_error_line(tmp_path, monkeypatch, capsys):
     # An explicit format wins over the name: the `.docx` file is still read as DOCX,
     # and the text file is refused by the DOCX reader.

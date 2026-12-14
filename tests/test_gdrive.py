@@ -504,6 +504,27 @@ def test_drive_docx_file_is_detected_by_its_name(fake_drive, tmp_path, capsys):
     assert media == ["w1"]
 
 
+def test_drive_damaged_docx_file_is_an_error_line(fake_drive, tmp_path, capsys, eof_docx):
+    # CR-01 (37-REVIEW): zipfile raises EOFError on these bytes. The Word file is one
+    # error line and the other files of the folder still sync (SRC-003).
+    _meeting_tree(fake_drive)
+    fake_drive.tree["root1"][0]["files"].append(_file("w1", "bad.docx", DOCX))
+    fake_drive.blobs["w1"] = eof_docx
+
+    code, out, err = _sync(capsys)
+
+    assert code == 1
+    assert err == []
+    assert out == [
+        "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
+        "error\tdrive\tbad.docx\tcannot read the file as DOCX",
+        "new\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}",
+    ]
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["d1", "v1"]
+
+
 def test_drive_file_without_utterances_is_an_error_line(fake_drive, tmp_path, capsys):
     _meeting_tree(fake_drive)
     good = fake_drive.blobs["v1"]
