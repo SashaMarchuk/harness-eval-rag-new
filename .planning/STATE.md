@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 41
 current_phase_name: "Close milestone v7.0 (ticket #111)"
 status: executing
-stopped_at: Completed 41-01-PLAN.md
-last_updated: "2026-12-14T21:11:29.180Z"
+stopped_at: Completed 41-02-PLAN.md
+last_updated: "2026-12-14T21:24:11.524Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 41 plan 01 executed
-state_head: f91de66db5128f173bb20fa4d153ae7f9cf26612
+last_activity_desc: Phase 41 plan 02 executed
+state_head: b332e3aa400b6e430fc28da6ae83d6b7159fd174
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 20
 ---
 
@@ -27,8 +27,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 41 (Close milestone v7.0 (ticket #111)) — EXECUTING
-Plan: 2 of 4 (41-01 complete: change archived, v7.0 requirement index and phases 38 to 40 archived)
-Status: Executing
+Plan: 3 of 4 (41-02 complete: v7.0 milestone audit and roadmap archive written)
+Status: Ready to execute
 Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
 ## Accumulated Context
@@ -174,6 +174,7 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick tas
 - [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
 - [Phase 41]: 41-01: archived change folder is openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search; later plans link this path
 - [Phase 41]: 41-01: STO-002 and COL-001 to COL-004 ticked in v7.0-REQUIREMENTS.md per orchestrator decision 2; LAY-002 points at the archived layers delta
+- [Phase 41]: 41-02: the v7.0 audit lists two tech-debt items (STO-002 MCP prefix check, #105) and maps phase 41 to 'this closeout PR (ticket #111)', no guessed number
 
 ### Roadmap Evolution
 - Phase 41 added: Close milestone v7.0 (ticket #111)
@@ -307,8 +308,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14T21:11:29.157Z
-Stopped at: Completed 41-01-PLAN.md
+Last session: 2026-12-14T21:24:11.503Z
+Stopped at: Completed 41-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
