@@ -20,3 +20,14 @@ def test_sample_meeting_model_segments():
     assert segment.utterance_ids == [
         f"2026-11-03-weekly-sync#u{n:04}" for n in range(1, 14)
     ]
+
+
+@pytest.mark.model
+def test_three_topics_model_segments():
+    """LAY-006 "Three topics" under model2vec: the segments start at the first window of each topic."""
+    path = Path(__file__).resolve().parent / "fixtures" / "topics.txt"
+    backend = get_embedder("model2vec", local_files_only=True)
+    layers = build_meeting_layers(path.stem, read_transcript(path), backend)
+    assert [s.window_ids[0] for s in layers.segments] == [
+        "topics#w0001", "topics#w0009", "topics#w0017",
+    ]
