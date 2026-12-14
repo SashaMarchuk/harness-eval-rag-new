@@ -78,6 +78,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 
 Plans:
 - [x] 39.1-01-PLAN.md — ticket #104 tests red first, then one kept map (content the store keeps) for full, removal-only and fallback duplicate links
+- [x] 39.1-02-PLAN.md — gap closure: the detection date of a stored meeting comes from the stored content
 
 <canonical_refs>
 - openspec/changes/add-collections-and-hybrid-search/proposal.md

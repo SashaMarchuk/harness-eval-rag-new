@@ -816,9 +816,10 @@ def test_unreadable_meetings_use_the_date_their_reader_found(tmp_path, monkeypat
     assert _pairs(tmp_path) == []
 
 
-def test_unapplied_content_uses_the_date_of_its_new_parse(tmp_path, monkeypatch, capsys):
-    """COL-006 (review WR-01): a removal-only plan reads an unreadable meeting and a meeting
-    with new, unapplied content from the store; neither gets the store's id-prefix date."""
+def test_unapplied_content_uses_the_date_of_its_stored_content(tmp_path, monkeypatch, capsys):
+    """COL-006 (review WR-01, plan 39.1-02): a removal-only plan reads an unreadable meeting
+    and a meeting with new, unapplied content from the store. Each gets the date of its
+    stored content; the store's id-prefix fallback is not a date its reader found."""
     recorder, notes = _undated_near_copies(tmp_path, monkeypatch, capsys)
     other = "2026-11-05-other.txt"
     write_meeting(tmp_path / "recorder" / other, synthetic_words(3))
@@ -843,9 +844,9 @@ def test_unapplied_content_uses_the_date_of_its_new_parse(tmp_path, monkeypatch,
 
 
 def test_unapplied_near_copy_keeps_its_link(tmp_path, monkeypatch, capsys):
-    """COL-006 (review WR-02, iteration 2): a removal-only plan reads a near-copy with new,
-    unapplied content from the store and gives it the date of its new parse. The Jaccard
-    path needs that date, so without it the stored link would be cleared (D-11)."""
+    """COL-006 (review WR-02, iteration 2; plan 39.1-02): a removal-only plan reads a
+    near-copy with new, unapplied content from the store and gives it the date of its stored
+    content. The Jaccard path needs that date, so without it the link would be cleared."""
     _project(tmp_path, monkeypatch)
     words = synthetic_words(1)
     _copy_in_notes(tmp_path, words, replace_every(words, 10, "notes"))
@@ -914,6 +915,41 @@ def test_unapplied_header_date_keeps_the_stored_link(tmp_path, monkeypatch, caps
     assert f"{other}: removed" in out
     assert not any("duplicate" in line for line in out)
     assert _content(tmp_path, "eng", notes) == stored
+
+
+@pytest.mark.parametrize(
+    ("reader_day", "source_file", "cache_path", "created_time", "expected"),
+    [
+        # A reader date that differs from the id prefix is the stored date as it is.
+        (datetime.date(2026, 11, 4), "x.txt", "c/1.txt", None, datetime.date(2026, 11, 4)),
+        # The stored date equals the id prefix: kept only when SRC-008 finds a date again.
+        (None, "2026-11-03 x.txt", "c/1.txt", None, datetime.date(2026, 11, 3)),
+        (None, "2026_11_03 x.txt", "c/1.txt", None, None),
+        (None, "2026-11-03 x", "c/1.txt", None, None),  # a Google Doc export has no name date
+        (None, "x.txt", "c/1.txt", "2026-11-03T10:00:00+00:00", datetime.date(2026, 11, 3)),
+    ],
+    ids=["reader", "name", "undated-name", "doc-export", "drive"],
+)
+def test_stored_date_is_the_date_of_the_stored_content(
+    tmp_path, reader_day, source_file, cache_path, created_time, expected
+):
+    """SRC-008, D-11 (plan 39.1-02): the detection date of a meeting read from the store."""
+    meeting_id = "2026-11-03-x"
+    path = tmp_path / "layers.duckdb"
+    with closing(duckdb.connect(str(path))) as conn:
+        create_store_schema(conn, HashEmbedder(), None)
+        insert_meeting(
+            conn,
+            meeting_id,
+            _transcript(synthetic_words(1), date=reader_day),
+            source_file=source_file,
+            digest="x",
+            embedder=HashEmbedder(),
+            settings=DEFAULT_SETTINGS,
+        )
+    rows = {meeting_id: mnv.build._FileRow("recorder", "2026-12-01", cache_path, created_time)}
+
+    assert mnv.build._stored_dates(path, {meeting_id}, rows) == {meeting_id: expected}
 
 
 def test_stored_transcript_round_trips_detection_input(tmp_path):
@@ -1006,40 +1042,39 @@ def test_unreadable_near_copy_stays_linked_by_its_date(tmp_path, monkeypatch, ca
     assert _pairs(tmp_path) == []
 
 
-def test_malformed_routing_date_is_a_command_error(tmp_path, monkeypatch, capsys):
-    """Review IN-01: a malformed manifest date of an unreadable meeting stops the build with
-    an `mnv: error:` line, not a traceback, and no store changes."""
-    _project(tmp_path, monkeypatch)
-    _exact_copies(tmp_path)
-    _sync_and_build(capsys)
-    recorder = _meeting_id(tmp_path, "recorder")
-    before = _file_state(_store(tmp_path, "eng"))
-    _break_cache(tmp_path, recorder)
+def _malformed_created_time(tmp_path: Path, meeting_id: str) -> None:
+    """A malformed Drive created time: the reader fails, so the file is unreadable too."""
     conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
     with closing(conn), conn:
-        conn.execute("UPDATE routing SET date = 'not a date' WHERE meeting_id = ?", (recorder,))
+        conn.execute(
+            "UPDATE files SET created_time = 'not a date' WHERE meeting_id = ?", (meeting_id,)
+        )
+
+
+def test_malformed_created_time_is_a_command_error(tmp_path, monkeypatch, capsys):
+    """Review IN-01 (plan 39.1-02): a malformed manifest value that the stored date needs
+    stops the build with an `mnv: error:` line, not a traceback, and no store changes.
+    The stored date equals the id prefix and the stored header and name hold no date, so
+    only the Drive created time can tell whether the reader found one."""
+    recorder, _ = _undated_near_copies(tmp_path, monkeypatch, capsys)
+    before = _file_state(_store(tmp_path, "eng"))
+    _malformed_created_time(tmp_path, recorder)
 
     code, out, err = _run(capsys, "build")
 
     assert code == 1
-    assert err == [f"mnv: error: manifest has an invalid date for {recorder}: 'not a date'"]
+    assert err == [f"mnv: error: manifest has an invalid created time for {recorder}: 'not a date'"]
     assert out == []
     assert _file_state(_store(tmp_path, "eng")) == before
 
 
-def test_malformed_routing_date_of_an_excluded_meeting_is_not_read(
+def test_malformed_created_time_of_an_excluded_meeting_is_not_read(
     tmp_path, monkeypatch, capsys
 ):
-    """Review IN-01 (iteration 2): only a meeting whose stored text detection reads has its
-    manifest date parsed, so excluding an unreadable meeting still removes it."""
-    _project(tmp_path, monkeypatch)
-    _exact_copies(tmp_path)
-    _sync_and_build(capsys)
-    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
-    _break_cache(tmp_path, recorder)
-    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
-    with closing(conn), conn:
-        conn.execute("UPDATE routing SET date = 'not a date' WHERE meeting_id = ?", (recorder,))
+    """Review IN-01 (iteration 2, plan 39.1-02): only a meeting whose stored date detection
+    reads has its manifest created time parsed, so excluding it still removes it."""
+    recorder, notes = _undated_near_copies(tmp_path, monkeypatch, capsys)
+    _malformed_created_time(tmp_path, recorder)
     assert _run(capsys, "review", recorder, "--exclude")[0] == 0
 
     code, out, err = _run(capsys, "build")

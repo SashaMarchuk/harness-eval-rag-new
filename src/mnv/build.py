@@ -24,15 +24,17 @@ import shutil
 import sqlite3
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 import duckdb
 
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
-from mnv.ingest import Transcript, Utterance
-from mnv.manifest import ManifestError, open_manifest
+from mnv.ingest import Transcript, Utterance, reader_date
+from mnv.layers import meeting_id_date
+from mnv.manifest import ManifestError, name_suffix, open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.routing import (
@@ -70,6 +72,15 @@ class BuildResult:
     @property
     def failed(self) -> bool:
         return bool(self.errors)
+
+
+class _FileRow(NamedTuple):
+    """The manifest `files` values detection needs for a meeting read from the store."""
+
+    source: str
+    first_sync: str
+    cache_path: str | None
+    created_time: str | None
 
 
 @dataclass
@@ -216,27 +227,19 @@ def _build_locked(
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
-        # Routing keeps no manifest row for an unreadable file; detection needs its source,
-        # first sync and a date (COL-005). The date is the previous `routing.date`, not the
-        # store's date, which falls back to the meeting id. `routing.date` is the date of
-        # the last routed parse, copied forward while the file is unreadable. It can be
-        # newer than the content the store keeps: while the file was readable, `mnv route`
-        # and every build rewrote it without writing this store (a build saves decisions
-        # before any write, so also one that skipped or failed this store's write).
-        # The date stays raw text here: only a meeting whose stored text detection reads
-        # has it parsed (`_kept_members`), so an excluded or held one never blocks a build.
-        unreadable_rows: dict[str, tuple[str, str, str | None]] = {}
-        if run.unreadable:
-            unreadable = sorted(run.unreadable)
-            unreadable_rows = {
-                row["meeting_id"]: (row["source"], row["first_sync"], row["date"])
-                for row in conn.execute(
-                    "SELECT f.meeting_id, f.source, f.first_sync, r.date FROM files f"
-                    " LEFT JOIN routing r USING (meeting_id)"
-                    f" WHERE f.meeting_id IN ({', '.join('?' * len(unreadable))})",
-                    unreadable,
-                )
-            }
+        # A meeting that detection reads from the store (COL-005) takes its source and
+        # first sync from its manifest row, which routing keeps also for an unreadable file.
+        # Its cache path and Drive created time help to rebuild the date of the stored
+        # content (`_stored_dates`). The created time stays raw text here: only a meeting
+        # whose stored date needs it has it parsed, so an excluded one never blocks a build.
+        file_rows = {
+            row["meeting_id"]: _FileRow(
+                row["source"], row["first_sync"], row["cache_path"], row["created_time"]
+            )
+            for row in conn.execute(
+                "SELECT meeting_id, source, first_sync, cache_path, created_time FROM files"
+            )
+        }
         plans = []
         for name in names:
             members = {
@@ -256,7 +259,7 @@ def _build_locked(
                     stored,
                     set(stored) - removals,
                     run.files,
-                    unreadable_rows,
+                    file_rows,
                 )
                 # Resolution 1: held, excluded, moved and removed meetings leave every
                 # store, but nothing is added or replaced outside `--collection` (D-17).
@@ -286,7 +289,7 @@ def _build_locked(
                     stored,
                     set(stored) - removals - members,
                     run.files,
-                    unreadable_rows,
+                    file_rows,
                 )
                 if live is not None
                 else {}
@@ -343,7 +346,7 @@ def _build_locked(
                         plan.stored,
                         set(plan.stored) - plan.removals,
                         run.files,
-                        unreadable_rows,
+                        file_rows,
                     )
                 except StoreError as again:
                     result.errors.append(
@@ -446,17 +449,6 @@ def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
     return kept
 
 
-def _routing_date(meeting_id: str, value: str | None) -> datetime.date | None:
-    """A `routing.date` (the date of the last routed parse) as a date; a malformed one is a
-    command error."""
-    if value is None:
-        return None
-    try:
-        return datetime.date.fromisoformat(value)
-    except ValueError:
-        raise ManifestError(f"manifest has an invalid date for {meeting_id}: {value!r}") from None
-
-
 def _file_member(file: ManifestFile) -> DuplicateMember:
     return DuplicateMember(
         meeting_id=file.meeting_id,
@@ -471,17 +463,14 @@ def _kept_members(
     stored: dict[str, tuple[str, str | None]],
     kept: set[str],
     files: dict[str, ManifestFile],
-    unreadable_rows: dict[str, tuple[str, str, str | None]],
+    file_rows: dict[str, _FileRow],
 ) -> dict[str, DuplicateMember]:
     """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
 
     The cache copy is used only when its digest equals the stored one: then it is the
     stored content. Any other meeting (an unreadable cache, or new content a plan may not
-    apply) is read from the store; its source, first sync and date come from the manifest.
-    The date is the new parse's date, or for an unreadable cache the date of the last routed
-    parse (`routing.date`), which can be newer than the stored content. The stored date is
-    not used: it falls back to the meeting id, which would open the Jaccard path for
-    meetings never linked while readable (D-11).
+    apply) is read from the store: its text and its date are those of the stored content
+    (`_stored_dates`), and its source and first sync come from its manifest row.
     """
     members = {}
     from_store = set()
@@ -491,19 +480,68 @@ def _kept_members(
             members[meeting_id] = _file_member(file)
         else:
             from_store.add(meeting_id)
-    for meeting_id, transcript in _stored_transcripts(path, from_store).items():
-        file = files.get(meeting_id)
-        if file is not None:
-            # New content the plan may not apply: nothing keeps the date of the stored
-            # content, so the new parse's date is used.
-            source, first_sync, day = file.source, file.first_sync, file.transcript.date
-        else:
-            source, first_sync, value = unreadable_rows[meeting_id]
-            day = _routing_date(meeting_id, value)
+    transcripts = _stored_transcripts(path, from_store)
+    dates = _stored_dates(path, from_store, file_rows)
+    for meeting_id, transcript in transcripts.items():
+        row = file_rows[meeting_id]
         members[meeting_id] = DuplicateMember(
-            meeting_id, source, first_sync, replace(transcript, date=day)
+            meeting_id, row.source, row.first_sync, replace(transcript, date=dates[meeting_id])
         )
     return members
+
+
+def _stored_dates(
+    path: Path, meeting_ids: set[str], file_rows: dict[str, _FileRow]
+) -> dict[str, datetime.date | None]:
+    """The date the reader found for the content the store keeps (SRC-008, D-11).
+
+    `meetings.date` is the reader's date, or the meeting id prefix when the reader found
+    none (layers.py). That fallback must not open the Jaccard path, so a stored date equal
+    to the id prefix counts only when the SRC-008 rule finds a date again: in the stored
+    header, the stored file name (not for a Google Doc export, which is read without its
+    name) or the Drive created time.
+    """
+    if not meeting_ids:
+        return {}
+    ids = sorted(meeting_ids)
+    marks = ", ".join("?" * len(ids))
+    try:
+        # Read-only and closed before any write in this process (Pitfall 1, D-16).
+        with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            rows = conn.execute(
+                "SELECT meeting_id, date, metadata, source_file FROM meetings"
+                f" WHERE meeting_id IN ({marks})",
+                ids,
+            ).fetchall()
+    except duckdb.Error as exc:
+        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+    dates = {}
+    for meeting_id, value, header, source_file in rows:
+        try:
+            day = None if value is None else datetime.date.fromisoformat(value)
+        except ValueError:
+            raise StoreError(
+                f"cannot read layer store {path.as_posix()}: {meeting_id} has an invalid date"
+            ) from None
+        if day is not None and value == meeting_id_date(meeting_id):
+            row = file_rows[meeting_id]
+            doc_export = row.cache_path is not None and name_suffix(source_file) != (
+                PurePosixPath(row.cache_path).suffix
+            )
+            found = reader_date(header, None if doc_export else source_file, None)
+            if found is None and row.created_time is not None:
+                try:
+                    created = datetime.datetime.fromisoformat(row.created_time)
+                except ValueError:
+                    raise ManifestError(
+                        f"manifest has an invalid created time for {meeting_id}: "
+                        f"{row.created_time!r}"
+                    ) from None
+                found = reader_date((), None, created)
+            if found is None:
+                day = None
+        dates[meeting_id] = day
+    return dates
 
 
 def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
