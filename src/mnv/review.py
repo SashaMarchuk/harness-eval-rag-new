@@ -4,7 +4,8 @@ Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/colle
 
 A person decision is keyed by the meeting id, which never changes for a file (SRC-004), so
 it survives renames and content changes and wins over rules and scores on every later
-build. Plan 39-06 appends review-band duplicate pairs (D-12) to the list.
+build. Review-band duplicate pairs (COL-004, D-12) follow the held files; no command
+resolves a pair in this phase.
 """
 
 import json
@@ -14,6 +15,7 @@ from mnv.config import Config
 from mnv.manifest import now_utc
 from mnv.routing import Decision, decision_line
 from mnv.search import strip_control_chars
+from mnv.sources import format_line
 
 
 class ReviewError(Exception):
@@ -34,13 +36,13 @@ def _scores(raw: str | None) -> str:
 
 
 def review_lines(conn: sqlite3.Connection) -> list[str]:
-    """One line per held file: meeting id, source, name, date, reason and scores."""
+    """One line per held file, then one line per review-band duplicate pair."""
     rows = conn.execute(
         "SELECT routing.meeting_id, files.source, files.name, routing.date, routing.reason,"
         " routing.scores FROM routing JOIN files ON files.meeting_id = routing.meeting_id"
         " WHERE routing.decision = 'hold' ORDER BY routing.meeting_id"
     ).fetchall()
-    return [
+    held = [
         "\t".join(
             _field(value)
             for value in (
@@ -53,6 +55,19 @@ def review_lines(conn: sqlite3.Connection) -> list[str]:
             )
         )
         for row in rows
+    ]
+    pairs = conn.execute(
+        "SELECT collection, meeting_a, meeting_b, similarity FROM duplicate_pairs"
+        " ORDER BY collection, meeting_a, meeting_b"
+    ).fetchall()
+    return held + [
+        format_line(
+            row["meeting_a"],
+            row["collection"],
+            f"possible duplicate of {row['meeting_b']}",
+            f"similarity {row['similarity']:.2f}",
+        )
+        for row in pairs
     ]
 
 
