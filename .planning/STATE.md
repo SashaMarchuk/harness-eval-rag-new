@@ -2,34 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: "39.1"
-current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
-status: verifying
-stopped_at: Completed 39.1-04-PLAN.md (gap closure)
-last_updated: "2026-12-15T00:00:00.000Z"
+current_phase: "41"
+current_phase_name: "Close milestone v7.0 (ticket #111)"
+status: Awaiting next milestone
+stopped_at: Milestone v7.0 completed and archived
+last_updated: "2026-12-14T21:30:13.264Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 39.1 gap-closure plan 04 executed
-state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
+last_activity_desc: Milestone v7.0 completed and archived
+state_head: ee3e6e6148c7fa4996136289e65ba776ead5a1c2
 progress:
-  total_phases: 4
-  completed_phases: 1
-  total_plans: 25
-  completed_plans: 25
-  percent: 25
+  total_phases: 5
+  completed_phases: 5
+  total_plans: 29
+  completed_plans: 29
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 38 of v7.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is planning the next milestone.
 
 ## Current Position
 
-Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
-Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
-Status: Phase complete — ready for verification
-Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
+Phase: Milestone v7.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-15 — Milestone v7.0 completed and archived
 
 ## Accumulated Context
 
@@ -172,8 +172,14 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick tas
 - [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
 - [Phase 40]: mnv show returns the meeting from the first store, in collection name order, that holds the id; an unknown or empty id is one mnv: error: line with exit 1 (SEM-005, D-13)
 - [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
+- [Phase 41]: 41-01: archived change folder is openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search; later plans link this path
+- [Phase 41]: 41-01: STO-002 and COL-001 to COL-004 ticked in v7.0-REQUIREMENTS.md per orchestrator decision 2; LAY-002 points at the archived layers delta
+- [Phase 41]: 41-02: the v7.0 audit lists two tech-debt items (STO-002 MCP prefix check, #105) and maps phase 41 to 'this closeout PR (ticket #111)', no guessed number
+- [Phase 41]: 41-03: MILESTONES v7.0 closeout names two deferred gaps only (STO-002 MCP prefix check, #105), matching the audit
+- [Phase 41]: 41-03: PROJECT.md Next milestone says only Awaiting milestone planning.; the milestone 8 change is not named
 
 ### Roadmap Evolution
+- Phase 41 added: Close milestone v7.0 (ticket #111)
 - Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
@@ -231,6 +237,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | open, no issue yet | 2026-12-15 | v7.0 |
+| tech_debt | #105: a Google Doc renamed to a `.txt` title (phase 39.1 probe P9) | open issue #105 | 2026-12-15 | v7.0 |
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
@@ -300,14 +308,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P03 | 7 min | 3 tasks | 3 files |
 | Phase 40 P04 | 8 min | 3 tasks | 4 files |
 | Phase 40 P05 | 5min | 2 tasks | 3 files |
+| Phase 41 P01 | 3min | 3 tasks | 98 files |
 
 ## Session
 
-Last session: 2026-12-14T15:36:41.351Z
-Stopped at: Completed 39.1-01-PLAN.md
+Last session: 2026-12-14T21:28:25.687Z
+Stopped at: Milestone v7.0 completed and archived
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan phase 38 (Store format 2, windows and segments) when its ticket is ready.
-- The phase 36 concurrent first-sync gap (Deferred Items) has no tracking issue yet.
+- Start the next milestone with `/gsd-new-milestone`.
+- A person may tag the v7.0 merge commit; the closeout created no tag.
+- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.

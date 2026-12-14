@@ -1,5 +1,23 @@
 # Project Retrospective
 
+## Milestone v7.0 — Collections, turn windows and hybrid search
+
+Shipped 2026-12-15 across five phases and 29 plans.
+
+### What worked
+
+- The fixed fixtures (`tests/fixtures/topics.txt` and the synthetic Ukrainian meeting) and the milestone 5 eval on the format 2 store (hash 0.80 / 1.00 / 0.75, model2vec 0.95 / 1.00 / 0.80) showed that the new store kept retrieval quality.
+- Real-process tests of the `mnv build` swap and lock were mutation-checked (plan 39-08).
+
+### What took longer
+
+- Two review findings on PR #103 needed the inserted phase 39.1 (ticket #104) with three gap-closure plans, and one Google Doc case was split off as #105.
+- STO-002 covers the write path and the read path, so it was built across phase 38, phase 40 and quick task 261215-3w1 (PR #110). The MCP query paths still lack the prefix check.
+
+### Lesson
+
+When a requirement covers both writing and reading a store, list every read path (CLI and MCP) in the phase that owns it.
+
 ## Milestone v6.0 — Providers and readers
 
 Shipped 2026-12-14 across six phases and 37 plans.

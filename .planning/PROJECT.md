@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v7.0 Collections, turn windows and hybrid search** shipped 2026-12-15. Meetings are routed into collections with one store each, and duplicate recordings are linked. `mnv find` and `mnv show` search turn windows, topic segments and a keyword index. See the [milestone archive](milestones/v7.0-ROADMAP.md), [requirement index](milestones/v7.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search/proposal.md).
+
 **v6.0 Providers and readers** shipped 2026-12-14. Optional model providers and roles are configured in one file, and `mnv sync` and `mnv add` bring transcripts in from folders, uploads and Google Drive with a reader per format. See the [milestone archive](milestones/v6.0-ROADMAP.md), [requirement index](milestones/v6.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-14-add-providers-and-readers/proposal.md).
 
 **v5.0 MCP retrieval** shipped 2026-12-10. The local stdio server and retrieval evaluator are available in the installed CLI. See the [milestone archive](milestones/v5.0-ROADMAP.md), [validated requirement index](milestones/v5.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-10-add-mcp-retrieval/proposal.md).
@@ -23,9 +25,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Current Milestone: v7.0 Collections, turn windows and hybrid search
+## Next milestone
 
-Canonical scope: [OpenSpec proposal](../openspec/changes/add-collections-and-hybrid-search/proposal.md). See [REQUIREMENTS.md](REQUIREMENTS.md) and [ROADMAP.md](ROADMAP.md) for the implementation sequence.
+Awaiting milestone planning.
 
 ## Context
 
@@ -36,4 +38,4 @@ Canonical scope: [OpenSpec proposal](../openspec/changes/add-collections-and-hyb
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-14 after milestone v6.0, for milestone v7.0*
+*Last updated: 2026-12-15 after milestone v7.0*

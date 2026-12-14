@@ -4,9 +4,9 @@
   "milestone": "v7.0 — Collections, turn windows and hybrid search",
   "phases": [],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 3 of 4 · 25% · ready to verify"
+    "command": "/gsd-new-milestone",
+    "label": "Plan the next milestone",
+    "reason": "Milestone v7.0 is complete and archived"
   },
-  "updated_at": "2026-12-14T16:35:06.268Z"
+  "updated_at": "2026-12-14T21:30:13.264Z"
 }
