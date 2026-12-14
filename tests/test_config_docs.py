@@ -8,6 +8,7 @@ from mnv import openai_embeddings
 from mnv.config import (
     CLASSIFY_THRESHOLD_DEFAULT,
     DATA_DIR_DEFAULT,
+    DUPLICATE_KEYS,
     INDEX_DIR_DEFAULT,
     LAYER_FIELDS,
     ROLE_DEFAULTS,
@@ -75,9 +76,11 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     expected["routing.classify_threshold", "Any"] = f"`{defaults.routing.classify_threshold}`"
     duplicates = DuplicateSettings()
     assert defaults.duplicates == duplicates
-    expected["duplicates.threshold", "Any"] = f"`{duplicates.threshold}`"
-    expected["duplicates.review_threshold", "Any"] = f"`{duplicates.review_threshold}`"
-    expected["duplicates.source_priority", "Any"] = f"`[{', '.join(duplicates.source_priority)}]`"
+    for name in DUPLICATE_KEYS:
+        value = getattr(duplicates, name)
+        expected[f"duplicates.{name}", "Any"] = (
+            f"`[{', '.join(value)}]`" if isinstance(value, tuple) else f"`{value}`"
+        )
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]

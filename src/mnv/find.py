@@ -8,6 +8,7 @@ type's own statistics, the vector score is the SEM-001 dot product with the quer
 the store's own embedder, and the two top-50 lists are fused by reciprocal rank fusion.
 """
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
@@ -113,8 +114,12 @@ class StoreRef:
 
 
 def store_ref(path: Path) -> StoreRef:
-    """A single store; its collection label is the resolved folder name (D-12)."""
-    return StoreRef(path.resolve().name, path)
+    """A single store; its collection label is the folder's base name (D-12).
+
+    `abspath` normalizes `.`, `..` and a trailing slash but does not follow a symlink, so a
+    store reached through a link keeps the link's name (40-REVIEW IN-04).
+    """
+    return StoreRef(Path(os.path.abspath(path)).name, path)
 
 
 def resolve_stores(
@@ -145,7 +150,7 @@ def resolve_stores(
     else:
         names = sorted(config.collections)
         if not names:
-            raise ConfigError("no collections configured; run mnv build or pass --store DIR")
+            raise ConfigError("no collections configured; add collections to the configuration or pass --store DIR")
     base = config.index_dir if index_dir is None else index_dir
     refs = [StoreRef(name, base / name) for name in names]
     if collections:

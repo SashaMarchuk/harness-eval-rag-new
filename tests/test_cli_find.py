@@ -191,6 +191,17 @@ def test_store_label_is_folder_name(data_store: Path, capsys: pytest.CaptureFixt
     assert {fields[COLLECTION] for fields in lines} == {"custom"}
 
 
+
+def test_store_label_keeps_symlink_name(
+    data_store: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # OQ-2 (D-12): the label is the base name given, so a link is not followed (40-REVIEW IN-04).
+    target = data_store.rename(data_store.with_name("v3"))
+    target.with_name("index").symlink_to(target, target_is_directory=True)
+    code, lines, _ = run_find(capsys, "status", "--store", "index")
+    assert code == 0 and lines
+    assert {fields[COLLECTION] for fields in lines} == {"index"}
+
 def test_store_embedder_used_whatever_environment(
     data_store: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -483,7 +494,7 @@ def _old_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[s
     [
         (_unknown_collection, ["unknown collection nope"]),
         (_remove_finance_store, ["index/finance/layers.duckdb", "mnv build"]),
-        (_no_configuration, ["--store"]),
+        (_no_configuration, ["add collections to the configuration", "--store"]),
         (_old_finance_store, ["unsupported layer store format 1", "mnv build"]),
     ],
     ids=["unknown-collection", "store-not-built", "no-configuration", "old-format"],
