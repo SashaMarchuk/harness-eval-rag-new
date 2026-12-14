@@ -33,6 +33,7 @@ FOLDER = "application/vnd.google-apps.folder"
 DOC = "application/vnd.google-apps.document"
 SHORTCUT = "application/vnd.google-apps.shortcut"
 SHEET = "application/vnd.google-apps.spreadsheet"
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DRIVE_CONFIG = (
     "sources:\n"
     "  drive:\n"
@@ -483,6 +484,24 @@ def test_drive_doc_named_like_a_docx_file_is_read_as_text(fake_drive, tmp_path, 
         [],
     )
     assert ("export_media", {"fileId": "d9", "mimeType": "text/plain"}) in fake_drive.calls
+
+
+def test_drive_docx_file_is_detected_by_its_name(fake_drive, tmp_path, capsys):
+    # A Word file stored in Drive (not a Doc) passes its own name, so `.docx` picks
+    # the DOCX reader (SRC-005). Summary hand-written from document.expected.json.
+    fake_drive.tree["root1"] = [{"files": [_file("w1", "notes.docx", DOCX)]}]
+    fake_drive.blobs["w1"] = (FORMATS / "document.docx").read_bytes()
+    summary = "reader=docx utterances=2 appended=5,7 no_speaker=0 no_time=1 timed=1/2"
+
+    result = _sync(capsys)
+
+    assert result == (
+        0,
+        ["new\tdrive\tnotes.docx\tnotes", f"parsed\tdrive\tnotes.docx\t{summary}"],
+        [],
+    )
+    media = [kwargs["fileId"] for method, kwargs in fake_drive.calls if method == "get_media"]
+    assert media == ["w1"]
 
 
 def test_drive_file_without_utterances_is_an_error_line(fake_drive, tmp_path, capsys):
