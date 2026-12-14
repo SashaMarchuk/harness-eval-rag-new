@@ -1,11 +1,11 @@
 ---
 phase: 40-keyword-and-hybrid-search
-fixed_at: 2026-12-15T12:00:00Z
+fixed_at: 2026-12-14T17:37:34Z
 review_path: .planning/phases/40-keyword-and-hybrid-search/40-REVIEW.md
 iteration: 3
 findings_in_scope: 19
-fixed: 12
-skipped: 7
+fixed: 13
+skipped: 6
 open: 0
 status: all_fixed
 ---
@@ -42,10 +42,10 @@ status: all_fixed
 |----|-------------|--------|------|
 | WR-01 | fixed | 56c65e5 | The `no meetings` and `saved:` lines are added only after the empty store is written. `test_failed_empty_store_write_adds_no_line` fails without the fix. |
 | WR-02 | fixed | 56c65e5 | `test_empty_store_loads_no_local_model` (model2vec constructor raises) and `test_empty_store_with_remote_embedder_probes_once` (one probe, none on the next build). A mutation back to `embedders.get(None)` makes the local test fail. |
-| IN-01 | declined | — | A remote store needs its width, which only the probe gives; option A requires the store. A failed probe is an error for every collection that needs it, as for a collection with meetings. |
+| IN-01 | declined | — | Optional per the reviewer. A remote store needs its width, which only the probe gives, so option A requires the probe. A repeated failed probe and error lines without a collection name happen the same way for collections with meetings; that error wording is older than this change and outside this ticket. |
 | IN-02 | fixed | 56c65e5 | The `resolve_stores` docstring now says "a full `mnv build`". The behaviour after `--collection` follows D-17 and the error hint is correct. |
-| IN-03 | declined | — | Performance only; results are correct. Skipping the query embed for an empty store is outside this ticket. |
-| IN-04 | declined | — | The embedder mismatch check is STO-002 behaviour from phase 38/39; its wording is outside this ticket. |
+| IN-03 | declined | — | Optional per the reviewer. Results are correct, and the embedder check before embedding (second-review WR-01) must stay, so the model loads anyway. Skipping only the query embed for an empty store is an optimisation outside this ticket. |
+| IN-04 | declined | — | Optional per the reviewer. An empty store is a store, so the STO-002 identity check applies to it; that follows from option A. The mismatch message without a path is older than this change; naming the store is a separate improvement for a new ticket. |
 | IN-05 | fixed | 56c65e5 | The `tests/test_build_lifecycle.py` docstring now says resolution 8 is replaced by option A. |
 
 ## Checks
