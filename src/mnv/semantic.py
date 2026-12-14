@@ -59,6 +59,22 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
     raise StoreError("unknown embedder in store")
 
 
+def check_openai_prefixes(
+    prefixes: Mapping[str, str | None], role: RoleConfig, label: str = "store",
+) -> None:
+    """STO-002: refuse a store whose stored prefixes differ from the configured embed role.
+
+    A missing row is refused, the same rule as check_store_identity on ingest.
+    """
+    for key in ("document_prefix", "query_prefix"):
+        stored = prefixes.get(key)
+        configured = role.options.get(key, "")
+        if stored != configured:
+            raise StoreError(
+                f"{label} uses {key} {stored!r}, but configuration sets {key} {configured!r}"
+            )
+
+
 def load_openai_store_embedder(
     name: str, dimension: str | None, role: RoleConfig | None, *, quiet: bool = False,
     prefixes: Mapping[str, str | None] | None = None, label: str = "store",
@@ -67,16 +83,8 @@ def load_openai_store_embedder(
     width = openai_store_dimension(name, dimension, role)
     if prefixes is not None:
         assert role is not None  # openai_store_dimension refuses a missing role
-        # STO-002: the prefixes are part of the embedder identity. Checked before
-        # get_embedder, whose dimension probe is already a provider request. A missing
-        # row is refused, the same rule as check_store_identity on ingest.
-        for key in ("document_prefix", "query_prefix"):
-            stored = prefixes.get(key)
-            configured = role.options.get(key, "")
-            if stored != configured:
-                raise StoreError(
-                    f"{label} uses {key} {stored!r}, but configuration sets {key} {configured!r}"
-                )
+        # Checked before get_embedder, whose dimension probe is already a provider request.
+        check_openai_prefixes(prefixes, role, label)
     try:
         backend = get_embedder("openai", role=role, quiet=quiet)
     except ProviderError as exc:
@@ -92,13 +100,33 @@ def load_openai_store_embedder(
     raise StoreError(f"store uses {name}, but provider returned {backend.name}")
 
 
+def _store_info(conn: duckdb.DuckDBPyConnection) -> dict[str, str]:
+    return dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+
+
+def check_store_embedder(
+    conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None, label: str = "store",
+) -> None:
+    """Refuse an openai store that the configured embed role does not match, offline.
+
+    Checks the model, dimension and prefixes without contacting the provider, so a caller
+    that opens several stores can check them all before any store probes its provider.
+    """
+    name, alias = read_stored_embedder(conn)
+    if alias == "openai":
+        info = _store_info(conn)
+        openai_store_dimension(name, info.get("dimension"), role)
+        assert role is not None  # openai_store_dimension refuses a missing role
+        check_openai_prefixes(info, role, label)
+
+
 def store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
     label: str = "store",
 ) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
-        info = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+        info = _store_info(conn)
         return load_openai_store_embedder(
             name,
             info.get("dimension"),

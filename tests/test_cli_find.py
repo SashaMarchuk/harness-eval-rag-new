@@ -798,3 +798,55 @@ def test_openai_prefixes_must_match_store(
     assert expected in line
     assert secret not in out and secret not in err
     assert fake.requests[4:] == []
+
+
+def test_openai_prefix_mismatch_in_a_later_store_sends_no_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    openai_transport,
+) -> None:
+    """STO-002: every selected store's prefixes are checked before any store probes the
+    provider, so a matching `a` store sends nothing when the later `b` store mismatches."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TEST_FIND_OPENAI_KEY", "synthetic-find-prefix-credential")
+    config = tmp_path / "mnv.yaml"
+    matching = (
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    api_key_env: TEST_FIND_OPENAI_KEY\n"
+        "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n"
+        "collections:\n  a: {}\n  b: {}\n"
+    )
+    (tmp_path / "synthetic.txt").write_text(
+        "[00:00:04] Ada: raised a billing issue\n", encoding="utf-8"
+    )
+
+    def response() -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [2, 0, 0]}]})
+
+    # Four replies for each ingest only: a probe or query request would find no reply.
+    fake = openai_transport(*(response() for _ in range(8)))
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    ingest = ["ingest", "synthetic.txt", "--embedder", "openai", "--store"]
+    config.write_text(matching, encoding="utf-8")
+    assert main(["--config", str(config), *ingest, "index/a"]) == 0
+    config.write_text(matching.replace("'question: '", "'q: '"), encoding="utf-8")
+    assert main(["--config", str(config), *ingest, "index/b"]) == 0
+    capsys.readouterr()
+    assert len(fake.requests) == 8
+    config.write_text(matching, encoding="utf-8")
+
+    code = main(["--config", str(config), "find", "x"])
+    out, err = capsys.readouterr()
+    assert (code, out) == (1, "")
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    assert "store index/b uses query_prefix 'q: ', but configuration sets query_prefix 'question: '" in line
+    assert fake.requests[8:] == []
