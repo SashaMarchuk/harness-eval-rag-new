@@ -14,11 +14,11 @@ provides:
 affects: [38-05]
 
 actuals:
-  tokens: 3088
+  tokens: 3301
   tasks: 2
-  commits: 4
+  commits: 7  # ledger range; includes 2 docs commits (SUMMARY, STATE) and the follow-up test commit
 plan_head_before: 6baa9ec43c15dc84a874528c8efed2af062b5840
-plan_head_after: fe2327739d95cbad1041865e61f5ec1657b4cdb8
+plan_head_after: 7c894a0ebf2fded2b5fb60a9ff044fcc8eba5fce
 
 tech-stack:
   added: []
@@ -125,6 +125,7 @@ status: complete
 | inline WebVTT | 4, 6, 10, 16 |
 | inline WebVTT, cue in the header block | 2 |
 | inline SRT, three cues in one block | 1, 4, 8 |
+| inline SRT, stray line above the cue number | 1, 6 |
 | `tests/fixtures/formats/whisper.json` | None, None, None |
 
 In `document.docx`:
@@ -140,6 +141,7 @@ In `document.docx`:
 2. **Task 2: Caption readers record the cue line; Whisper JSON has none**
    - `9509017` (test, RED)
    - `fe23277` (feat, GREEN)
+   - `7c894a0` (test, added after review): pins that a cue never starts at its block's first line
 
 **Plan metadata:** see the docs commit after this SUMMARY.
 
@@ -159,10 +161,10 @@ In `document.docx`:
 
 ## Files Created/Modified
 - `src/mnv/ingest.py`: `Utterance.source_line`, `_Cue.line`, and the line passed by the speaker-lines, paragraphs, caption and merge code.
-- `tests/test_ingest_source_line.py`: 6 test functions, 13 test cases.
+- `tests/test_ingest_source_line.py`: 6 test functions, 14 test cases.
 
 ## Decisions Made
-- A timed cue starts at its identifier or timing line, never at `block[0]`. Stray lines can come before the identifier in the same block, and they are a separate utterance.
+- A timed cue starts at its identifier or timing line, never at `block[0]`. Stray lines can come before the identifier in the same block. They are appended to the previous cue, or form a stray utterance before the first cue. The `srt-stray-before-number` case pins this. With the cue line changed to the block's first line, that case fails (mutation-checked, then restored).
 - Several timing lines can share one SRT block. There, a later cue starts at its number line only when the reader accepts that line as the next cue number (the `end -= 1` branch). A rejected number line stays text of the previous cue, so the later cue starts at its timing line. The inline SRT case pins both branches.
 - A cue in the `WEBVTT` header block starts at its timing line, not at line 1.
 - The inline caption texts are built with a `_lines(*lines)` helper. A literal `"\n".join([...])` fails ruff FLY002.
@@ -176,10 +178,10 @@ In `document.docx`:
 - **Issue:** the fixtures alone do not reach three branches: a paragraph block after a `#` header, a cue in the WEBVTT header block, and several cues in one SRT block. A wrong line in any of them would go unseen.
 - **Fix:** the new tests cover these cases:
   - `test_paragraph_block_after_header_starts_at_its_first_line`
-  - the `webvtt-header-cue` and `inline-srt` cases
+  - the `webvtt-header-cue`, `inline-srt` and `srt-stray-before-number` cases
   - `test_inline_captions_keep_their_text`, which pins the cue structure that the inline line numbers rely on
 - **Files modified:** `tests/test_ingest_source_line.py`
-- **Committed in:** `efdfc86`, `9509017`
+- **Committed in:** `efdfc86`, `9509017`, `7c894a0`
 
 ---
 
@@ -189,9 +191,9 @@ The plan was written for a parallel worktree. It ran here after 38-01 and 38-02,
 
 ## Verification (plan-level)
 
-- `uv run pytest tests/test_ingest_source_line.py -q`: `13 passed`.
+- `uv run pytest tests/test_ingest_source_line.py -q`: `14 passed`.
 - The eight existing reader test files: `393 passed`. None of them was edited.
-- `uv run pytest -q`: `1740 passed, 4 deselected in 118.16s`. Before this plan the count was 1727, and the 13 new cases make 1740. The 4 deselected tests are the `-m model` tests.
+- `uv run pytest -q` on the final code (`7c894a0`): `1741 passed, 4 deselected in 118.74s`. Before this plan the count was 1727, and the 14 new cases make 1741. The 4 deselected tests are the `-m model` tests.
 - `uv run ruff check .`: `All checks passed!`
 - `grep -c "compare=False" src/mnv/ingest.py`: `1`.
 
@@ -207,7 +209,9 @@ None.
 
 ## Requirements Status
 
-`requirements-completed` copies the plan's `[LAY-001, STO-001]`, as the template asks. Sibling plans of phase 38 also declare both IDs and have no SUMMARY yet. So `requirements.ready-ids` decides whether `REQUIREMENTS.md` ticks them now.
+`requirements-completed` copies the plan's `[LAY-001, STO-001]`, as the template asks. `REQUIREMENTS.md` does not tick them yet. `requirements.ready-ids` blocked both, because sibling plans of phase 38 also declare them and have no SUMMARY yet. They are ticked when the last declaring plan finishes.
+
+`roadmap.update-plan-progress 38 38-03 complete` made no change. `ROADMAP.md` already showed phase 38 as In Progress, and the tool counted 3 of 8 summaries.
 
 ## User Setup Required
 
@@ -219,7 +223,7 @@ None - no external service configuration required.
 ## Self-Check: PASSED
 
 - FOUND: `tests/test_ingest_source_line.py`, `src/mnv/ingest.py`
-- FOUND commits: `efdfc86`, `8706382`, `9509017`, `fe23277`
+- FOUND commits: `efdfc86`, `8706382`, `9509017`, `fe23277`, `7c894a0`
 
 ---
 *Phase: 38-store-format-2-windows-and-segments*
