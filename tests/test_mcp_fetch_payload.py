@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import duckdb
 import pytest
 
@@ -6,6 +8,7 @@ from mnv.store import STORE_FILE, StoreError, ingest
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
+TOPICS = Path(__file__).resolve().parent / "fixtures" / "topics.txt"
 ROW_QUERIES = {
     "meeting": "SELECT * EXCLUDE (embedding) FROM meetings WHERE meeting_id = ?",
     "segment": "SELECT * EXCLUDE (embedding) FROM segments WHERE segment_id = ?",
@@ -44,8 +47,41 @@ def quoted_transcript_store(tmp_path):
 
 
 @pytest.fixture
-def reordered_transcript_store(quoted_transcript_store):
-    store, meeting_id = quoted_transcript_store
+def quoted_topics_store(tmp_path):
+    """The topics text as a WebVTT meeting with a quoted id and several segments (D-08)."""
+    meeting_id = "Omar's ordering#u0042"
+    folder = tmp_path / "topics-source"
+    folder.mkdir()
+    source = folder / f"{meeting_id}.vtt"
+    blocks = TOPICS.read_text(encoding="utf-8").strip().split("\n\n")
+    assert blocks[0] == "# Three topics"
+    paragraphs = [" ".join(block.splitlines()) for block in blocks[1:]]
+    assert len(paragraphs) == 24
+    # Start times are permuted inside each block of 8 cues only, so time order keeps each
+    # topic together while source positions differ from time order.
+    offsets = [2, 0, 1, 5, 3, 4, 7, 6]
+    cue_times = [10 + 10 * (n // 8) + offsets[n % 8] for n in range(24)]
+    # SRC-007 merges consecutive same-speaker cues under 2 s apart, so speakers alternate
+    # to keep all 24 cues as separate utterances.
+    cues = [
+        f"00:00:{start:02}.000 --> 00:00:{start:02}.500\n"
+        f"<v {'Omar' if n % 2 else 'Priya'}>{paragraph}"
+        for n, (start, paragraph) in enumerate(zip(cue_times, paragraphs, strict=True), start=1)
+    ]
+    source.write_text("WEBVTT\n\n" + "\n\n".join(cues), encoding="utf-8")
+    store = tmp_path / "quoted-topics-store"
+    ingest(source, store, embedder_name="hash")
+    with duckdb.connect(str(store / STORE_FILE)) as connection:
+        suffix = "\nSecond line."
+        connection.execute("UPDATE meetings SET summary = summary || ?", [suffix])
+        connection.execute("UPDATE segments SET text = text || ?", [suffix])
+        connection.execute("UPDATE utterances SET text = text || ?", [suffix])
+    return store, meeting_id
+
+
+@pytest.fixture
+def reordered_transcript_store(quoted_topics_store):
+    store, meeting_id = quoted_topics_store
     with duckdb.connect(str(store / STORE_FILE)) as connection:
         segments = connection.execute("SELECT segment_id FROM segments ORDER BY position").fetchall()
         segment_ids = [row[0] for row in segments]
@@ -79,9 +115,10 @@ def test_fetch_payload_plain_item(retrieval_store, quoted_transcript_store):
         omar = _stored_item(connection, "utterance", INCIDENT_UTTERANCE)
     assert omar["speaker"] == "Omar"
     assert omar["start_seconds"] == 13
-    assert fetch_payload(retrieval_store, INCIDENT_UTTERANCE) == {
-        "item": omar, "parent": None, "children": []
-    }
+    plain = fetch_payload(retrieval_store, INCIDENT_UTTERANCE)
+    assert plain == {"item": omar, "parent": None, "children": []}
+    # MCP-006: the item comes without its embedding.
+    assert "embedding" not in plain["item"]
 
     store, meeting_id = quoted_transcript_store
     with duckdb.connect(str(store / STORE_FILE), read_only=True) as connection:

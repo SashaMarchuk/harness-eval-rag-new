@@ -19,6 +19,8 @@ MNV = Path(sys.executable).with_name("mnv")
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
 PRODUCT_MEETING = "2026-11-10-product-review"
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
+TOPICS = Path(__file__).resolve().parent / "fixtures" / "topics.txt"
+TOPICS_MEETING = "topics"
 SEARCH_ROWS = {
     "utterance": "SELECT meeting_id, segment_id, speaker, start_seconds, text, embedding "
     "FROM utterances WHERE utterance_id = ?",
@@ -406,10 +408,13 @@ def test_fetch_meeting_segments(retrieval_store):
     asyncio.run(check())
 
 
-def test_fetch_edges_and_order(retrieval_store):
+def test_fetch_edges_and_order(tmp_path):
+    """D-08: the multi-segment checks run on the topics meeting, which has 3 segments."""
+    store = tmp_path / "topics-store"
+    ingest(TOPICS, store, "hash")
     long_text = "A note about résumé review and deployment 🙂. " * 8
-    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
-        meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+    with duckdb.connect(str(store / STORE_FILE)) as conn:
+        meeting = _stored_item(conn, "meeting", TOPICS_MEETING)
         segment_ids = sorted(meeting["segment_ids"], reverse=True)
         assert len(segment_ids) > 1 and segment_ids != meeting["segment_ids"]
         segment = _stored_item(conn, "segment", meeting["segment_ids"][0])
@@ -417,7 +422,7 @@ def test_fetch_edges_and_order(retrieval_store):
         assert len(utterance_ids) > 1 and utterance_ids != segment["utterance_ids"]
         conn.execute(
             "UPDATE meetings SET segment_ids = ?, summary = ? WHERE meeting_id = ?",
-            [segment_ids, long_text, WEEKLY_MEETING],
+            [segment_ids, long_text, TOPICS_MEETING],
         )
         conn.execute(
             "UPDATE segments SET utterance_ids = ?, text = ? WHERE segment_id = ?",
@@ -428,9 +433,9 @@ def test_fetch_edges_and_order(retrieval_store):
         )
 
     async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            with open_store_reader(retrieval_store, guarded=True) as conn:
-                meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+        async with mcp.Client(create_server(store)) as client:
+            with open_store_reader(store, guarded=True) as conn:
+                meeting = _stored_item(conn, "meeting", TOPICS_MEETING)
                 segments = await _fetch_children(client, conn, meeting, "segment", segment_ids)
                 reordered = next(child for child in segments if child["id"] == segment["id"])
                 utterances = await _fetch_children(
@@ -438,7 +443,7 @@ def test_fetch_edges_and_order(retrieval_store):
                 )
             leaf = utterances[0]
             assert leaf["text"] == reordered["text"] == meeting["summary"] == long_text
-            root = await _call(client, "fetch", id=WEEKLY_MEETING, expand="parent")
+            root = await _call(client, "fetch", id=TOPICS_MEETING, expand="parent")
             assert root == {"item": meeting, "parent": None, "children": []}
             empty_leaf = await _call(client, "fetch", id=leaf["id"], expand="children")
             assert empty_leaf == {"item": leaf, "parent": None, "children": []}
