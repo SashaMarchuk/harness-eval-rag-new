@@ -205,3 +205,25 @@ def test_layers_invalid_values(tmp_path, monkeypatch, text, environ, message):
         load_config(environ=environ)
     expected = message if " " in message else f"{message} has an invalid value"
     assert str(error.value) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "environ"),
+    [
+        ("layers: {synthetic-layer-secret: 1}", {}),
+        ("", {"MNV_LAYERS__SYNTHETIC-LAYER-SECRET": "1"}),
+    ],
+    ids=["file", "environment"],
+)
+def test_layers_unknown_key_redacts_credential(tmp_path, text, environ):
+    """T-38-12: a credential value used as a `layers` key name is never printed."""
+    path = tmp_path / "mnv.yaml"
+    path.write_text(
+        "models: {answer: {type: openai, base_url: local, model: example, api_key_env: KEY}}\n"
+        + text + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError) as error:
+        load_config(path, environ={"KEY": "synthetic-layer-secret", **environ})
+    assert str(error.value) == "unknown key <redacted>"
