@@ -4,17 +4,17 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 37
 current_phase_name: Wire readers into sync and add
-status: executing
-stopped_at: Completed 37-02-PLAN.md
-last_updated: "2026-12-14T00:47:17.794Z"
+status: verifying
+stopped_at: Completed 37-03-PLAN.md
+last_updated: "2026-12-14T00:59:00.545Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 37 execution started
-state_head: fff65f4772e20b9d85f1dac5aa1663d6b6601a09
+state_head: 50fd9ec30a8b64133937477c9f46ea0d003adf90
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 37
-  completed_plans: 36
+  completed_plans: 37
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 37 (Wire readers into sync and add) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 37 execution started
 
 ## Accumulated Context
@@ -115,6 +115,8 @@ Last activity: 2026-12-14 — Phase 37 execution started
 - [Phase 37]: 37-01: UnicodeDecodeError gets the fixed reason 'cannot decode the file as UTF-8 or UTF-16'; other reader errors keep their mnv text
 - [Phase 37]: 37-02: folder sync parses each accepted file with parse_summary before _record; a ValueError is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data with status error
 - [Phase 37]: 37-02: _record takes an optional keyword summary and appends the parsed line only after a successful status line; _sync_drive is unchanged until 37-03
+- [Phase 37]: 37-03: a Google Doc is parsed with filename=None, so a Doc titled *.docx reads as its exported text; every other Drive file passes item.name, so a real .docx file is still detected by name (RESEARCH A1)
+- [Phase 37]: 37-03: _record requires summary as a keyword-only str; a Drive file the reader cannot read is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -217,11 +219,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 36 P05 | 9 min | 3 tasks | 7 files |
 | Phase 37 P01 | 10 min | 3 tasks | 7 files |
 | Phase 37 P02 | 7min | 2 tasks | 5 files |
+| Phase 37 P03 | 8 min | 2 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-14T00:47:17.648Z
-Stopped at: Completed 37-02-PLAN.md
+Last session: 2026-12-14T00:59:00.371Z
+Stopped at: Completed 37-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
