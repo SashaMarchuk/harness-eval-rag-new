@@ -67,4 +67,3 @@ Scope: `git diff d8bb9e1..HEAD`. Commit 7600921 added the quick-task VERIFICATIO
 - `.planning/MILESTONES.md` has the v6.0 entry; the three `v6.0-*.md` files and `v6.0-phases/` (32 to 37) exist.
 - `.planning/ROADMAP.md`: v7.0 active, phases 38, 39 and 40.
 - No local user folder path in the quick-task files.
-
