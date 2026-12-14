@@ -10,7 +10,9 @@ process opens no DuckDB connection to a live store: DuckDB keeps one instance pe
 process, so an open connection would hide the swapped file (39-RESEARCH Pitfall 1).
 """
 
+import os
 import select
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +50,17 @@ print(conn.execute("SELECT count(*) FROM meetings").fetchone()[0], flush=True)
 sys.stdin.readline()
 print(conn.execute("SELECT count(*) FROM meetings").fetchone()[0], flush=True)
 conn.close()
+"""
+# Holds the build lock (D-15) until one stdin line arrives.
+LOCKER_SRC = """
+import fcntl
+import os
+import sys
+
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o644)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("locked", flush=True)
+sys.stdin.readline()
 """
 COUNT_SRC = """
 import sys
@@ -91,6 +104,14 @@ def _store(tmp_path: Path) -> Path:
     return tmp_path / "index" / "eng" / "layers.duckdb"
 
 
+def _routing(tmp_path: Path) -> list[tuple]:
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        return sorted(conn.execute("SELECT * FROM routing").fetchall())
+    finally:
+        conn.close()
+
+
 def _readline(process: subprocess.Popen) -> str:
     """One stdout line of a helper process, or fail after TIMEOUT seconds."""
     ready, _, _ = select.select([process.stdout], [], [], TIMEOUT)
@@ -131,3 +152,63 @@ def test_reader_keeps_old_store_while_build_swaps(tmp_path, monkeypatch, capsys)
     )
     # A new connection in a new process reads the new store.
     assert (fresh.returncode, fresh.stdout.strip(), fresh.stderr) == (0, "2", "")
+
+
+def test_second_build_exits_while_first_holds_the_lock(tmp_path, monkeypatch, capsys):
+    eng = _setup(tmp_path, monkeypatch)
+    _sync_and_build(capsys)
+    _add(eng, SECOND)
+    code, _, err = _run(capsys, "sync")
+    assert (code, err) == (0, [])
+    store = _store(tmp_path)
+    real_replace = os.replace
+    seen = []
+
+    def replace(src, dst, *args, **kwargs):
+        # Only records: build.py turns an OSError here into a StoreError.
+        if not seen and Path(dst).name == "layers.duckdb":
+            before = (_routing(tmp_path), store.read_bytes())
+            second = subprocess.run(
+                [Path(sys.executable).with_name("mnv"), "build"],
+                cwd=tmp_path, capture_output=True, text=True, timeout=TIMEOUT, check=False,
+            )
+            seen.append((second, before, (_routing(tmp_path), store.read_bytes())))
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", replace)
+    code, _, err = _run(capsys, "build")
+    assert (code, err) == (0, [])
+    assert len(seen) == 1
+    second, before, after = seen[0]
+    assert second.returncode == 1
+    assert second.stderr.splitlines() == ["mnv: error: a build is running"]
+    assert second.stdout == ""
+    assert before[0], "the first build saved routing rows before its swap"
+    assert after == before
+
+
+def test_build_refuses_while_lock_file_is_held(tmp_path, monkeypatch, capsys):
+    _setup(tmp_path, monkeypatch)
+    code, _, err = _run(capsys, "sync")
+    assert (code, err) == (0, [])
+    index = tmp_path / "index"
+    index.mkdir()
+    locker = subprocess.Popen(
+        [sys.executable, "-c", LOCKER_SRC, str(index / ".build.lock")],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    try:
+        assert _readline(locker) == "locked"
+        code, out, err = _run(capsys, "build")
+        assert (code, out, err) == (1, [], ["mnv: error: a build is running"])
+        assert _routing(tmp_path) == []
+        assert not (index / "eng").exists()
+        # The lock ends with its process (D-15), so the next build runs.
+        locker.communicate("\n", timeout=TIMEOUT)
+        assert locker.returncode == 0
+    finally:
+        _end(locker)
+    code, _, err = _run(capsys, "build")
+    assert (code, err) == (0, [])
+    assert [row[0] for row in _routing(tmp_path)] == ["2026-01-05-eng-standup"]
+    assert _store(tmp_path).exists()
