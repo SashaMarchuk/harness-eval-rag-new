@@ -5,11 +5,11 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: verifying
-stopped_at: Completed 38-08-PLAN.md
-last_updated: "2026-12-14T07:41:27.452Z"
+stopped_at: Phase 40 context gathered (blocked on phase 39 and open questions)
+last_updated: "2026-12-14T09:25:03.726Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 0fa8368426adbce7743556861a877e1affffa6ec
+state_head: 1ae216c8c0ae2a1e2b81689adef85ef12c5fab96
 progress:
   total_phases: 3
   completed_phases: 0
@@ -256,9 +256,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14T07:41:27.414Z
-Stopped at: Completed 38-08-PLAN.md
-Resume file: None
+Last session: 2026-12-14T09:25:03.685Z
+Stopped at: Phase 40 context gathered (blocked on phase 39 and open questions)
+Resume file: .planning/phases/40-keyword-and-hybrid-search/40-CONTEXT.md
 
 ## Operator Next Steps
 
