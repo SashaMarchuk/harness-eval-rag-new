@@ -116,37 +116,121 @@ def test_catalogue_describes_every_store_table(tmp_path):
                 assert len(description.splitlines()) == 1, (name, column["name"])
 
 
+# The format 1 schema (phase 35 to 37), the same as FORMAT_1_DDL in tests/test_store.py:
+# no windows, terms or term_docs tables, and none of the format 2 columns.
+FORMAT_1_DDL = """
+    CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
+    CREATE TABLE meetings (
+        meeting_id VARCHAR PRIMARY KEY,
+        title VARCHAR NOT NULL,
+        date VARCHAR,
+        participants VARCHAR[] NOT NULL,
+        duration_seconds BIGINT,
+        summary VARCHAR NOT NULL,
+        segment_ids VARCHAR[] NOT NULL,
+        source_file VARCHAR NOT NULL,
+        source_sha256 VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+    CREATE TABLE segments (
+        segment_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        start_seconds BIGINT,
+        last_start_seconds BIGINT,
+        speakers VARCHAR[] NOT NULL,
+        utterance_ids VARCHAR[] NOT NULL,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+    CREATE TABLE utterances (
+        utterance_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        segment_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        speaker VARCHAR,
+        start_seconds BIGINT,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+"""
+FORMAT_1_COLUMNS = {
+    "meetings": [
+        "meeting_id", "title", "date", "participants", "duration_seconds", "summary",
+        "segment_ids", "source_file", "source_sha256", "embedding",
+    ],
+    "segments": [
+        "segment_id", "meeting_id", "position", "start_seconds", "last_start_seconds",
+        "speakers", "utterance_ids", "text", "embedding",
+    ],
+    "utterances": [
+        "utterance_id", "meeting_id", "segment_id", "position", "speaker", "start_seconds",
+        "text", "embedding",
+    ],
+    "store_info": ["key", "value"],
+}
+FORMAT_1_COUNTS = {"meetings": 3, "segments": 3, "utterances": 28, "store_info": 3}
+
+
 def _make_format_1(store):
-    """Turn a built store into a format 1 store: no windows or keyword tables (D-06, D-16)."""
+    """Rewrite a built store as format 1 wrote it: FORMAT_1_DDL holding the built rows."""
+    built = store.with_name("built.duckdb")
+    store.rename(built)
     with duckdb.connect(str(store)) as conn:
-        conn.execute("DROP TABLE windows; DROP TABLE terms; DROP TABLE term_docs")
-        conn.execute("UPDATE store_info SET value = '1' WHERE key = 'format_version'")
+        conn.execute(FORMAT_1_DDL)
+        conn.execute(f"ATTACH '{built.as_posix()}' AS built (READ_ONLY)")
+        for table in ("meetings", "segments", "utterances"):
+            columns = ", ".join(FORMAT_1_COLUMNS[table])
+            conn.execute(f"INSERT INTO {table} SELECT {columns} FROM built.{table}")
+        conn.execute(
+            "INSERT INTO store_info SELECT key, value FROM built.store_info "
+            "WHERE key IN ('embedder', 'dimension')"
+        )
+        conn.execute("INSERT INTO store_info VALUES ('format_version', '1')")
+        conn.execute("DETACH built")
+    built.unlink()
 
 
-FORMAT_1_LINE = (
-    "unsupported layer store format 1: delete the store and rebuild it with mnv ingest"
-)
+def assert_format_1_catalogue(tables):
+    """The catalogue of a format 1 store: its four tables and their columns, all described."""
+    assert list(tables) == list(FORMAT_1_COLUMNS)
+    for name, columns in FORMAT_1_COLUMNS.items():
+        assert [column["name"] for column in tables[name]["columns"]] == columns, name
+        assert all(
+            column["description"].strip() and len(column["description"].splitlines()) == 1
+            for column in tables[name]["columns"]
+        ), name
+        assert tables[name]["row_count"] == FORMAT_1_COUNTS[name], name
 
 
-def test_catalogue_refuses_format_1_store_with_one_line(store):
-    """Review WR-04: a format 1 store gives one rebuild line, not a DuckDB catalog error."""
+def test_catalogue_describes_a_format_1_store(store):
+    """D-16, review WR-05: describe_schema keeps working on a format 1 store.
+
+    It lists only the tables the store has, each column with its description.
+    """
     _make_format_1(store)
-    with (
-        duckdb.connect(str(store), read_only=True) as conn,
-        pytest.raises(StoreError) as caught,
-    ):
-        mcp_query.schema_catalogue(conn)
-    assert str(caught.value) == FORMAT_1_LINE
+    with duckdb.connect(str(store), read_only=True) as conn:
+        assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
+            "format_version": "1", "embedder": "hash-256-v1", "dimension": "256",
+        }
+        catalogue = mcp_query.schema_catalogue(conn)
+        for name in FORMAT_1_COLUMNS:
+            assert [(c["name"], c["type"]) for c in catalogue["tables"][name]["columns"]] == [
+                (column, data_type)
+                for column, data_type, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
+            ]
+    assert_format_1_catalogue(catalogue["tables"])
+    assert catalogue["embedder"] == {"name": "hash-256-v1", "dimension": 256}
 
 
-def test_catalogue_names_a_missing_format_version(store):
+def test_catalogue_does_not_read_the_format_version(store):
+    """D-16, review WR-05: the catalogue follows the tables, not the format_version value."""
     with duckdb.connect(str(store)) as conn:
         conn.execute("DELETE FROM store_info WHERE key = 'format_version'")
-    with (
-        duckdb.connect(str(store), read_only=True) as conn,
-        pytest.raises(StoreError, match=r"^unsupported layer store format unknown: .*rebuild"),
-    ):
-        mcp_query.schema_catalogue(conn)
+    with duckdb.connect(str(store), read_only=True) as conn:
+        catalogue = mcp_query.schema_catalogue(conn)
+    assert list(catalogue["tables"]) == list(SAMPLE_COUNTS)
+    assert catalogue["tables"]["store_info"]["row_count"] == 4
 
 
 def test_catalogue_refuses_an_undescribed_column(store):
@@ -426,15 +510,13 @@ async def test_schema_lists_the_layers(client, store):
 
 
 @pytest.mark.anyio
-async def test_schema_on_format_1_store_is_one_rebuild_line(store, anyio_backend):
-    """Review WR-04: describe_schema says to rebuild; run_query still reads the store (D-16)."""
+async def test_schema_on_format_1_store_lists_its_tables(store, anyio_backend):
+    """D-16, review WR-05: describe_schema and run_query both work on a format 1 store."""
     _make_format_1(store)
     async with mcp.Client(create_server(store.parent)) as client:
-        result = await client.call_tool("describe_schema", {})
-        assert result.is_error
-        (line,) = result.content[0].text.splitlines()
-        assert line == f"Error executing tool describe_schema: error: {FORMAT_1_LINE}"
-        assert "Catalog" not in line
+        schema = await _call(client, "describe_schema")
+        assert_format_1_catalogue(schema["tables"])
+        assert schema["embedder"] == {"name": "hash-256-v1", "dimension": 256}
         count = await _call(client, "run_query", sql="SELECT count(*) AS n FROM meetings")
         assert count["rows"] == [[3]]
 

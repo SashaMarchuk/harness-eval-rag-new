@@ -9,9 +9,10 @@ from mnv.config import RoleConfig
 from mnv.embeddings import ModelLoadError, get_embedder
 from mnv.providers import ProviderError
 from mnv.semantic import load_openai_store_embedder, read_stored_embedder
-from mnv.store import FORMAT_VERSION, StoreError
+from mnv.store import StoreError
 
-# D-12: every table of a format 2 store, in catalogue order, each column described.
+# D-12: every table of a format 2 store, in catalogue order, each column described. A format 1
+# store has a subset of these tables and columns, so the same descriptions cover it (D-16).
 _COLUMN_DESCRIPTIONS = {
     "meetings": {
         "meeting_id": "Meeting ID derived from the transcript filename.",
@@ -117,19 +118,18 @@ def embedding_dimension(conn: duckdb.DuckDBPyConnection) -> int:
 
 def schema_catalogue(conn: duckdb.DuckDBPyConnection) -> dict[str, object]:
     """Read the current layer catalogue using application-owned SQL."""
-    # The catalogue describes format 2 tables only. Other readers stay open to a format 1
-    # store (D-16); this one gives one rebuild line instead of a DuckDB catalog error.
-    metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
-    found = metadata.get("format_version", "unknown")
-    if found != FORMAT_VERSION:
-        raise StoreError(
-            f"unsupported layer store format {found}: delete the store and rebuild it with "
-            "mnv ingest"
-        )
     embedder, _ = read_stored_embedder(conn)
     dimension = embedding_dimension(conn)
+    present = {
+        name for (name,) in conn.execute(
+            "SELECT table_name FROM duckdb_tables() "
+            "WHERE database_name = current_database() AND schema_name = 'main'"
+        ).fetchall()
+    }
     tables = {}
     for table, descriptions in _COLUMN_DESCRIPTIONS.items():
+        if table not in present:
+            continue  # a format 1 store has no windows or keyword tables (D-16)
         columns = conn.execute(f"DESCRIBE {table}").fetchall()
         [(row_count,)] = conn.execute(f"SELECT count(*) FROM {table}").fetchall()
         undescribed = [name for name, *_ in columns if name not in descriptions]
