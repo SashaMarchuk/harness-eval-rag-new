@@ -1,6 +1,7 @@
 """Read model role declarations, `data_dir`, `sources` (SRC-001) and `layers` settings.
 
-Phase 39 adds `index_dir`, `collections` and `routing.rules` (D-04, D-05, COL-001):
+Phase 39 adds `index_dir`, `collections`, `routing` and `duplicates` (D-04 to D-06,
+COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar keys (CFG-001):
 openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 """
 
@@ -41,6 +42,7 @@ RULE_CONDITIONS = ("source", "folder", "name", "participants", "keywords")
 # Conditions read as case-insensitive regular expressions (COL-001 "Condition forms").
 RULE_PATTERNS = ("name", "participants", "keywords")
 RULE_ACTIONS = ("collection", "exclude", "hold")
+DUPLICATE_KEYS = ("threshold", "review_threshold", "source_priority")
 
 
 class ConfigError(Exception):
@@ -313,6 +315,7 @@ class Config:
     index_dir: Path = Path(INDEX_DIR_DEFAULT)
     collections: dict[str, CollectionConfig] = field(default_factory=dict)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
+    duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -464,7 +467,8 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name not in (
-            "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing"
+            "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
+            "duplicates",
         ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
@@ -531,6 +535,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "index_dir": document.get("index_dir", INDEX_DIR_DEFAULT),
         "collections": _file_collections(document, secrets),
         "routing": _file_routing(document, secrets),
+        "duplicates": _file_duplicates(document, secrets),
     }
 
 
@@ -586,6 +591,17 @@ def _file_routing(document: dict, secrets: set[str]) -> dict:
     return routing
 
 
+def _file_duplicates(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `duplicates` (D-06), and return its raw values."""
+    declared = document.get("duplicates", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("duplicates must be a mapping")
+    for key in declared:
+        if key not in DUPLICATE_KEYS:
+            raise ConfigError(f"unknown key {_key_path('duplicates', key, secrets)}")
+    return declared.copy()
+
+
 def _file_layers(document: dict, secrets: set[str]) -> dict:
     """Check the shape and keys of `layers`, and return its raw values."""
     declared = document.get("layers", {})
@@ -607,6 +623,27 @@ def _build_layers(raw: dict) -> LayerSettings:
     if values["overlap_max_tokens"] >= values["window_max_tokens"]:
         raise ConfigError("layers.overlap_max_tokens has an invalid value")
     return LayerSettings(**values)
+
+
+def _build_duplicates(raw: dict) -> DuplicateSettings:
+    """Check merged `duplicates` values (D-06): each key, then review_threshold <= threshold."""
+    defaults = DuplicateSettings()
+    threshold = raw.get("threshold", defaults.threshold)
+    review_threshold = raw.get("review_threshold", defaults.review_threshold)
+    for key, value in (("threshold", threshold), ("review_threshold", review_threshold)):
+        if not _fraction(value):
+            raise ConfigError(f"duplicates.{key} has an invalid value")
+    if review_threshold > threshold:
+        raise ConfigError("duplicates.review_threshold has an invalid value")
+    # Source names, not configured sources only: uploads use the source `upload`.
+    priority = raw.get("source_priority", list(defaults.source_priority))
+    if (
+        not isinstance(priority, list)
+        or not all(isinstance(name, str) and SOURCE_NAME.fullmatch(name) for name in priority)
+        or len(set(priority)) != len(priority)
+    ):
+        raise ConfigError("duplicates.source_priority has an invalid value")
+    return DuplicateSettings(float(threshold), float(review_threshold), tuple(priority))
 
 
 def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
@@ -868,6 +905,21 @@ def _source_override(parts: list[str], path: str, source_path: str) -> tuple[str
     return name, key
 
 
+def _collection_override(parts: list[str], path: str, collection_path: str, safe: bool) -> str:
+    """Check `MNV_COLLECTIONS__<NAME>__DESCRIPTION` like a source override (CFG-001)."""
+    if len(parts) == 1:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    name = parts[1]
+    # The name becomes a folder under index_dir and reaches later diagnostics (T-39-11).
+    if not safe or not COLLECTION_NAME.fullmatch(name):
+        raise ConfigError(f"invalid collection name {collection_path}")
+    if len(parts) == 2:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    if parts[2:] != ["description"]:
+        raise ConfigError(f"unknown key {path}")
+    return name
+
+
 def _override_path(parts: list[str], normalized_name: str, normalized_secrets: set[str]) -> str:
     if any(secret in normalized_name for secret in normalized_secrets):
         return redaction_marker(normalized_secrets)
@@ -905,6 +957,22 @@ def _apply_overrides(
             if len(parts) != 2 or parts[1] not in LAYER_FIELDS:
                 raise ConfigError(f"unknown key {path}")
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
+        elif parts == ["index_dir"]:
+            settings["index_dir"] = _scalar_override(environ[name], path)
+        elif parts in (["routing", "classify_threshold"], ["duplicates", "threshold"],
+                       ["duplicates", "review_threshold"]):
+            settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
+        elif parts in (["routing"], ["routing", "rules"], ["duplicates"],
+                       ["duplicates", "source_priority"]):
+            raise ConfigError(f"{path} does not accept a scalar override")
+        elif parts[0] == "collections":
+            collection_path = _override_path(parts[:2], normalized_name, normalized_secrets)
+            safe = len(parts) < 2 or _override_path(
+                parts[1:2], parts[1], normalized_secrets
+            ) == parts[1]
+            collection = _collection_override(parts, path, collection_path, safe)
+            value = _scalar_override(environ[name], path)
+            _set_override(settings["collections"], collection, "description", value)
         else:
             raise ConfigError(f"unknown key {path}")
 
@@ -975,6 +1043,7 @@ def load_config(
         raise ConfigError("index_dir has an invalid value")
     collections = _build_collections(settings["collections"], secrets)
     routing = _build_routing(settings["routing"], collections, secrets)
+    duplicates = _build_duplicates(settings["duplicates"])
     return Config(
         roles,
         credentials,
@@ -985,4 +1054,5 @@ def load_config(
         index_dir=Path(index_dir),
         collections=collections,
         routing=routing,
+        duplicates=duplicates,
     )
