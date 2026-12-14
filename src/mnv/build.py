@@ -531,8 +531,13 @@ def _stored_dates(
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
-            doc_export = row.cache_path is not None and name_suffix(source_file) != (
-                PurePosixPath(row.cache_path).suffix
+            # Sync caches a Doc export as `.txt` and any other file under its own suffix.
+            # A rename with a new suffix and the same bytes changes the cache suffix but
+            # not the stored name, so only a `.txt` cache can mean an export.
+            doc_export = (
+                row.cache_path is not None
+                and PurePosixPath(row.cache_path).suffix == ".txt"
+                and name_suffix(source_file) != ".txt"
             )
             found = reader_date(header, None if doc_export else source_file, None)
             if found is None and row.created_time is not None:
