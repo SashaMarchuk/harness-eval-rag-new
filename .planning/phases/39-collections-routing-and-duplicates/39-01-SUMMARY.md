@@ -17,11 +17,11 @@ provides:
 affects: [39-02, 39-03, 39-04, 39-05, 39-06, 39-07, 39-08, phase-40]
 
 actuals:
-  tokens: 14400
+  tokens: 14642
   tasks: 2
-  commits: 2
+  commits: 4
 plan_head_before: 207cc4306880d61dc2fb89d9db0019c43fa8e1e7
-plan_head_after: 87f5f067fddc52fd68d5b76fe134e4f20bdc17f2
+plan_head_after: 979a7ca7b42d1c20b8676eefcdf7d3c1e9fdf25f
 
 tech-stack:
   added: []
@@ -52,8 +52,8 @@ patterns-established:
   - "Build output: per collection in name order, one line per meeting sorted by id (removed, unchanged or the STO-001 insert line), then saved:, then held: <n>"
   - "Rule errors name routing.rules[N] (1-based) and never quote the value or the pattern"
 
+# COL-001 and COL-006 are advanced, not complete: later phase 39 plans own open scenarios.
 requirements-completed: []
-requirements-advanced: [COL-001, COL-006]
 
 coverage:
   - id: D1
@@ -141,6 +141,9 @@ status: complete
 
 1. **Task 1: Tracer, `mnv sync` then `mnv build` writes `index/eng` and `index/finance`**: `ffb4397` (feat)
 2. **Task 2: Collection and rule configuration errors**: `87f5f06` (test)
+3. **Test hardening after review**: `979a7ca` (test). Name cases no longer share the credential environment; path-like names and `--collection ../x` are covered (T-39-01); the moved-meeting terms check first proves the terms rows exist.
+
+The measured `commits: 4` also counts the first docs commit `e0ccbd3`.
 
 ## Files Created/Modified
 
@@ -150,7 +153,7 @@ status: complete
 - `src/mnv/manifest.py`: `SCHEMA_VERSION = 2`, `files.source_path`, four new tables, `_migrate`.
 - `src/mnv/store.py`: `check_store_identity`, `create_store_schema`, `load_embedder`, `delete_meeting`, `insert_meeting`.
 - `src/mnv/cli.py`: `build` subcommand, `_run_build`, `BuildError` in the `main` except tuple.
-- `tests/test_build.py`: five build tests. `tests/test_collections_config.py`: 27 configuration cases. `tests/test_manifest.py`: migration test and version 2 assertion.
+- `tests/test_build.py`: five build tests. `tests/test_collections_config.py`: 31 configuration cases. `tests/test_manifest.py`: migration test and version 2 assertion.
 
 ## Decisions Made
 
@@ -186,7 +189,7 @@ Task 2 (`tdd="true"`) had no failing RED run. Task 1 had already built the confi
 
 ## Issues Encountered
 
-- `tests/test_command_provider.py` failed once in each of two runs (psutil errors on darwin), in tests this plan does not touch. Logged in `deferred-items.md`. The final full suite passed: 1866 passed, 5 deselected.
+- `tests/test_command_provider.py` failed once in each of two runs (psutil errors on darwin), in tests this plan does not touch. Logged in `deferred-items.md`. The final full suite passed: 1870 passed, 5 deselected.
 
 ## Known Stubs
 
@@ -194,7 +197,7 @@ None. Unreadable files: a stored meeting whose cache file cannot be read is not 
 
 ## Threat Flags
 
-None beyond the plan's threat model. T-39-01 (collection name as a path part): `COLLECTION_NAME.fullmatch` runs at load, and `--collection` must name a configured collection. T-39-02: only decisions with action `collection` are inserted. T-39-03 and T-39-05: covered by the lock and the temp-file cleanup. T-39-06: errors name key paths only. T-39-SC: no package installed.
+None beyond the plan's threat model. T-39-01 (collection name as a path part): `COLLECTION_NAME.fullmatch` runs at load (tests refuse `..`, `a/b`, `a.b`), and `--collection` must name a configured collection (`test_unknown_collection_option_is_one_error_line`). T-39-02: only decisions with action `collection` are inserted. T-39-03 and T-39-05: covered by the lock and the temp-file cleanup. T-39-06: errors name key paths only. T-39-SC: no package installed.
 
 ## Next Phase Readiness
 
@@ -204,4 +207,4 @@ None beyond the plan's threat model. T-39-01 (collection name as a path part): `
 ## Self-Check: PASSED
 
 - Files found: src/mnv/routing.py, src/mnv/build.py, tests/test_build.py, tests/test_collections_config.py
-- Commits found in HEAD history: ffb4397, 87f5f06
+- Commits found in HEAD history: ffb4397, 87f5f06, 979a7ca
