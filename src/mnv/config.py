@@ -13,6 +13,7 @@ from typing import Any
 import yaml
 
 from mnv.gdrive import DRIVE_ID
+from mnv.ingest import READERS
 
 ROLE_DEFAULTS = {
     "embed": "model2vec",
@@ -267,7 +268,10 @@ class Config:
                     raise ConfigError(f"missing required key models.{role}.{name}")
 
     def validate_sources(self, names: Collection[str] | None = None) -> None:
-        """Require the type and mandatory options of each named source (default: all)."""
+        """Require the type, the mandatory options and a reader name in `format` (SRC-005).
+
+        Checks each named source (default: all) before any of its files is read.
+        """
         for name in sorted(self.sources if names is None else names):
             source = self.sources[name]
             if source.type is None:
@@ -275,6 +279,11 @@ class Config:
             for key, description in source_fields(source.type).items():
                 if description.required and key not in source.options:
                     raise ConfigError(f"missing required key sources.{name}.{key}")
+            if source.format is not None and source.format not in READERS:
+                raise ConfigError(
+                    f"sources.{name}.format has an invalid value: expected one of"
+                    f" {', '.join(READERS)}"
+                )
 
 
 def _parse_yaml(text: str, context: str) -> Any:

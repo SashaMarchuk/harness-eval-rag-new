@@ -1,9 +1,11 @@
-"""Sync configured sources into the cache and the manifest (SRC-001, SRC-002, SRC-003).
+"""Sync configured sources into the cache and the manifest.
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+SRC-001, SRC-002, SRC-003, SRC-005, SRC-009. Requirement text:
+openspec/changes/add-providers-and-readers/specs/sources/spec.md
 
 A sync never writes inside a source folder: it reads files and writes only under
-`<data_dir>/cache/` and the manifest.
+`<data_dir>/cache/` and the manifest. Each accepted file is read with the reader that
+the source `format` names, or else the SRC-005 order, and gets one `parsed` summary line.
 """
 
 import hashlib
@@ -18,6 +20,7 @@ from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
 from mnv.config import Config, SourceConfig
+from mnv.ingest import format_parse_report, parse_transcript_bytes
 from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
 from mnv.search import strip_control_chars
 
@@ -60,6 +63,24 @@ def format_line(status: str, source: str, label: str, detail: str | None = None)
         strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
         for value in fields
     )
+
+
+def parse_summary(content: bytes, *, filename: str | None, format: str | None) -> str:
+    """Read the bytes with the named reader, else the SRC-005 order; return the SRC-009 summary.
+
+    Raises ValueError, including EmptyTranscriptError and UnicodeDecodeError, when the
+    file cannot be read.
+    """
+    report = parse_transcript_bytes(content, filename=filename, format=format).report
+    return format_parse_report(report)
+
+
+def parse_error_reason(exc: ValueError) -> str:
+    """The reason printed for a file that cannot be read, on one line."""
+    if isinstance(exc, UnicodeDecodeError):
+        # The codec message names an internal codec and byte offsets; give a stable text.
+        return "cannot decode the file as UTF-8 or UTF-16"
+    return " ".join(str(exc).split()) or "cannot read"
 
 
 def safe_name(name: str) -> str:
@@ -250,9 +271,13 @@ def _record(
     source: str,
     key: str,
     label: str,
+    summary: str,
     **fields,
 ) -> None:
-    """Record one file and add its line; a write failure is that file's error line."""
+    """Record one file and add its status line, then its `parsed` line (SRC-009).
+
+    A write failure is that file's error line, with no `parsed` line.
+    """
     try:
         status, meeting_id = record_entry(conn, data_dir, source=source, key=key, **fields)
     except RECORD_ERRORS as exc:
@@ -261,6 +286,7 @@ def _record(
             _mark_error(conn, source, key)
         return
     result.lines.append(format_line(status, source, label, meeting_id))
+    result.lines.append(format_line("parsed", source, label, summary))
 
 
 def _write_reason(exc: BaseException) -> str:
@@ -365,6 +391,17 @@ def _sync_folder(
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, label)
             continue
+        try:
+            # Read in memory before anything is written: a file the reader cannot
+            # read gets no cache copy and no new row (SRC-009). Its name is passed
+            # so that a `.docx` file is detected by name (SRC-005).
+            summary = parse_summary(content, filename=part, format=source.format)
+        except ValueError as exc:
+            result.lines.append(format_line("error", name, label, parse_error_reason(exc)))
+            with suppress(sqlite3.Error):
+                # An existing row keeps its sha256, cache copy and meeting id.
+                _mark_error(conn, name, label)
+            continue
         _record(
             conn,
             data_dir,
@@ -372,6 +409,7 @@ def _sync_folder(
             source=name,
             key=label,
             label=label,
+            summary=summary,
             name=part,
             content=content,
             modified_time=modified_time,
@@ -429,6 +467,20 @@ def _sync_drive(
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, item.id)
             continue
+        try:
+            # A Doc export is plain text, never a DOCX package: its title (which may
+            # end in `.docx`) must not choose the reader. Other files pass their name.
+            summary = parse_summary(
+                content,
+                filename=None if item.mime_type == gdrive.DOC_MIME else item.name,
+                format=source.format,
+            )
+        except ValueError as exc:
+            result.lines.append(format_line("error", name, item.label, parse_error_reason(exc)))
+            with suppress(sqlite3.Error):
+                # An existing row keeps its sha256, cache copy and meeting id.
+                _mark_error(conn, name, item.id)
+            continue
         _record(
             conn,
             data_dir,
@@ -436,6 +488,7 @@ def _sync_drive(
             source=name,
             key=item.id,
             label=item.label,
+            summary=summary,
             name=item.name,
             content=content,
             modified_time=item.modified_time,

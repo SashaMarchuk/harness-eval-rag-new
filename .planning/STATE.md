@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 36
-current_phase_name: Sources and the manifest
-status: Phase 36 verified, ready for pull request
-stopped_at: Completed phase 36 review, verification and UI check
-last_updated: "2026-12-14T00:00:00Z"
+current_phase: 37
+current_phase_name: Wire readers into sync and add
+status: Phase 37 verified, ready for pull request
+stopped_at: Completed phase 37 review, verification and UI check
+last_updated: "2026-12-14T00:59:00.545Z"
 last_activity: 2026-12-14
-last_activity_desc: Prepared ticket 77 for pull request
-state_head: f5845c350ae415a5f5ab05bf4303a23453eace02
+last_activity_desc: Prepared ticket 93 for pull request
+state_head: 50fd9ec30a8b64133937477c9f46ea0d003adf90
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 1
-  total_plans: 34
-  completed_plans: 34
-  percent: 20
+  total_plans: 37
+  completed_plans: 37
+  percent: 17
 ---
 
 # Project State
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 36 (Sources and the manifest) — VERIFIED
-Plan: 5 of 5
-Status: Phase 36 verified (54/55, one edge gap deferred), ready for pull request
-Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase 35 (Readers, ticket #76) from the integration branch.
+Phase: 37 (Wire readers into sync and add) — VERIFIED
+Plan: 3 of 3
+Status: Phase 37 verified (10/10 acceptance criteria; 5 judgment prohibitions and 2 backstop truths routed to human review), ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #93 for pull request.
 
 ## Accumulated Context
 
@@ -110,6 +110,13 @@ Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase
 - [Phase 36]: 36-04: a missing file gives the same one-line not-a-regular-file refusal as a directory or a symlink; every check runs before the manifest opens
 - [Phase 36]: 36-05: Drive rows are keyed by Drive file id; a removed Drive row is printed by its stored name, and a dot-named Drive folder is skipped and not entered
 - [Phase 36]: 36-05: Drive credential failures use fixed texts only; a failed page or incompleteSearch disables the removal pass for that source
+- [Phase 37]: 37-01: mnv add reads the file with the --format reader (else the SRC-005 order) before the manifest opens and prints a second parsed line holding the format_parse_report text
+- [Phase 37]: 37-01: an unknown --format is an argparse usage error (exit 2); a source format outside READERS is a ConfigError in validate_sources (exit 1), not at load time
+- [Phase 37]: 37-01: UnicodeDecodeError gets the fixed reason 'cannot decode the file as UTF-8 or UTF-16'; other reader errors keep their mnv text
+- [Phase 37]: 37-02: folder sync parses each accepted file with parse_summary before _record; a ValueError is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data with status error
+- [Phase 37]: 37-02: _record takes an optional keyword summary and appends the parsed line only after a successful status line; _sync_drive is unchanged until 37-03
+- [Phase 37]: 37-03: a Google Doc is parsed with filename=None, so a Doc titled *.docx reads as its exported text; every other Drive file passes item.name, so a real .docx file is still detected by name (RESEARCH A1)
+- [Phase 37]: 37-03: _record requires summary as a keyword-only str; a Drive file the reader cannot read is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -129,6 +136,7 @@ Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase
 - Phase 19 added: mnv serve: run the web app locally (ticket 29)
 - Phase 20 added: mnv search: --limit N option (ticket 38, SRCH-002)
 - Phase 27 added: MCP server (ticket 58, MCP-001).
+- Phase 37 added: Wire readers into sync and add (ticket #93, SRC-005, SRC-009, SRC-004)
 
 - Phase 28-01 integrated the server and bounded executor in f41b99d. The six public-client scenarios are in tests/test_mcp_query.py.
 
@@ -142,7 +150,7 @@ Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase
 ### Blockers/Concerns
 
 - The owner checkpoint closed with commit `e1bf095` and its context test in `fd79420`.
-- Ticket #77 (phase 36) caches bytes and stores `format` only. Three checks wait for the readers of ticket #76 (see `pending_checks` in Deferred Items). The work that wires readers into `mnv sync` and `mnv add` adds their tests.
+- The three reader checks left by ticket #77 (phase 36) are resolved by phase 37 (ticket #93). `mnv sync` and `mnv add` now read each file with its reader and print the parse summary. The `pending_checks` rows in Deferred Items name the covering tests.
 
 ### Quick Tasks Completed
 
@@ -165,9 +173,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| pending_checks | SRC-005: a source format reaches the reader through mnv sync (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
-| pending_checks | SRC-005: mnv add --format selects the reader (ticket #77 stores it on the manifest row) | blocked by #76 | 2026-12-13 | v6.0 |
-| pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read | blocked by #76 | 2026-12-13 | v6.0 |
+| pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
+| pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
+| pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, follow-up ticket | 2026-12-14 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
@@ -209,11 +217,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 36 P03 | 7 min | 2 tasks | 3 files |
 | Phase 36 P04 | 8 min | 3 tasks | 4 files |
 | Phase 36 P05 | 9 min | 3 tasks | 7 files |
+| Phase 37 P01 | 10 min | 3 tasks | 7 files |
+| Phase 37 P02 | 7min | 2 tasks | 5 files |
+| Phase 37 P03 | 8 min | 2 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-13T16:31:24.942Z
-Stopped at: Completed 36-05-PLAN.md
+Last session: 2026-12-14T00:59:00.371Z
+Stopped at: Completed phase 37 review, verification and UI check
 Resume file: None
 
 ## Operator Next Steps

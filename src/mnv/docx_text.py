@@ -42,9 +42,11 @@ def docx_lines(raw: bytes) -> list[str]:
         TypeError,
         # zipfile raises these while it reads a damaged entry: RuntimeError for an encrypted
         # entry (NotImplementedError, a subclass, for an unknown compression method),
-        # zlib.error, OSError and lzma.LZMAError for a damaged deflate, bzip2 or LZMA stream.
+        # zlib.error, OSError and lzma.LZMAError for a damaged deflate, bzip2 or LZMA stream,
+        # and EOFError when a damaged header points an entry's data past the end of the bytes.
         # The input is bytes in memory, so an OSError here never comes from a real file.
         RuntimeError,
+        EOFError,
         zlib.error,
         OSError,
         lzma.LZMAError,

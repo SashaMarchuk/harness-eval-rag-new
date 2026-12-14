@@ -186,3 +186,18 @@ def retrieval_store(tmp_path):
     store = tmp_path / "index"
     ingest(data, store, "hash")
     return store
+
+
+@pytest.fixture
+def eof_docx() -> bytes:
+    """tests/fixtures/formats/document.docx with two header bytes damaged (37-REVIEW CR-01).
+
+    The local header of ``_rels/.rels`` gets a large extra-field length, and the central
+    directory points ``word/document.xml`` far into the file. zipfile then reads past the end
+    of the bytes and raises EOFError, not BadZipFile.
+    """
+    path = Path(__file__).resolve().parent / "fixtures" / "formats" / "document.docx"
+    raw = bytearray(path.read_bytes())
+    raw[508] = 0x1D  # high byte of the extra-field length in the local header of _rels/.rels
+    raw[1581] = 0x15  # high byte of the local-header offset of word/document.xml
+    return bytes(raw)

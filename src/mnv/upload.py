@@ -1,4 +1,4 @@
-"""`mnv add`: register one transcript file as a folder source would (SRC-004 Upload).
+"""`mnv add`: register one transcript file as a folder source would (SRC-004, SRC-005, SRC-009).
 
 Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
 
@@ -17,18 +17,27 @@ from pathlib import Path, PurePosixPath
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.manifest import open_manifest
 from mnv.search import strip_control_chars
-from mnv.sources import SourceError, accepted, format_line, record_entry, safe_name
+from mnv.sources import (
+    SourceError,
+    accepted,
+    format_line,
+    parse_error_reason,
+    parse_summary,
+    record_entry,
+    safe_name,
+)
 
 UPLOAD_SOURCE = "upload"
 
 
 def add_file(
     config: Config, path: Path, *, source: str = UPLOAD_SOURCE, format: str | None = None
-) -> str:
-    """Copy one file into the cache, record it and return its output line.
+) -> list[str]:
+    """Copy one file into the cache, record it and return its status line and `parsed` line.
 
-    Every check runs before the manifest is opened, so a refused file creates nothing.
-    `format` is stored as given; reader names are not checked here.
+    `format` names the reader (SRC-005); without it the SRC-005 order chooses. Every check,
+    including the read of the file by its reader (SRC-009), runs before the manifest is
+    opened, so a refused file creates nothing.
     """
     label = strip_control_chars(safe_name(str(path)))
     try:
@@ -59,6 +68,10 @@ def add_file(
         content = path.read_bytes()
     except OSError as exc:
         raise SourceError(f"cannot read {label}: {exc.strerror or 'read failed'}") from None
+    try:
+        summary = parse_summary(content, filename=path.name, format=format)
+    except ValueError as exc:
+        raise SourceError(f"cannot read {label}: {parse_error_reason(exc)}") from None
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")
 
     with closing(open_manifest(config.data_dir)) as conn:
@@ -74,4 +87,5 @@ def add_file(
             format=format,
             cache_suffix=PurePosixPath(path.name).suffix,
         )
-    return format_line(status, source, key, meeting_id)
+    # Separate lines: the CLI redacts secrets line by line.
+    return [format_line(status, source, key, meeting_id), format_line("parsed", source, key, summary)]

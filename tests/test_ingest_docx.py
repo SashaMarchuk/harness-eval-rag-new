@@ -153,6 +153,12 @@ def test_docx_name_with_bytes_that_are_not_docx_is_refused(raw):
         ingest.parse_transcript_bytes(raw, filename="x.docx")
 
 
+def test_docx_with_a_damaged_zip_header_is_refused(eof_docx):
+    """CR-01 (37-REVIEW): zipfile's EOFError reaches the caller as the same ValueError."""
+    with pytest.raises(ValueError, match=f"^{NOT_DOCX}$"):
+        ingest.parse_transcript_bytes(eof_docx, filename="bad.docx")
+
+
 def test_readers_hold_the_six_ids_in_the_src005_order():
     """SRC-005, 35-D02: the final reader ids, in choice order."""
     assert ingest.READERS == ("docx", "whisper", "webvtt", "srt", "speaker-lines", "paragraphs")

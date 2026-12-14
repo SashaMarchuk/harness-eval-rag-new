@@ -251,6 +251,17 @@ def test_a_damaged_zip_entry_raises_the_same_clear_error(compression, damage, ra
     assert isinstance(caught.value.__cause__, raised)
 
 
+def test_a_zip_entry_that_ends_past_the_bytes_raises_the_same_clear_error(eof_docx):
+    """CR-01 (37-REVIEW): zipfile's EOFError on a damaged header becomes the promised ValueError.
+
+    The cause check proves that the damaged bytes reach EOFError, not BadZipFile.
+    """
+    with pytest.raises(ValueError, match=f"^{NOT_DOCX}$") as caught:
+        docx_lines(eof_docx)
+
+    assert type(caught.value.__cause__) is EOFError
+
+
 def test_external_entities_are_not_resolved(tmp_path):
     marker = "XXE-MARKER-5e1f0c"
     secret = tmp_path / "secret.txt"
