@@ -12,8 +12,10 @@ import sqlite3
 import subprocess
 import sys
 import types
+from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 
 import mnv.sources
@@ -762,3 +764,142 @@ def test_importing_cli_loads_no_google_module():
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]"
+
+
+# Drive paths and `folder` rules (COL-001, D-07, resolution 6). Requirement text:
+# openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+
+
+def _build_config(tmp_path: Path, rule: str) -> None:
+    """DRIVE_CONFIG's source, the collection eng and one routing rule."""
+    text = DRIVE_CONFIG + f"collections:\n  eng: {{}}\nrouting:\n  rules:\n    - {rule}\n"
+    (tmp_path / "mnv.yaml").write_text(text, encoding="utf-8")
+
+
+def _build(capsys) -> tuple[int, list[str], list[str]]:
+    code = main(["build"])
+    captured = capsys.readouterr()
+    return code, captured.out.splitlines(), captured.err.splitlines()
+
+
+def _routing(tmp_path: Path) -> dict[str, tuple]:
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        rows = conn.execute("SELECT meeting_id, decision, collection, reason FROM routing")
+        return {row[0]: row[1:] for row in rows.fetchall()}
+    finally:
+        conn.close()
+
+
+def _stored(tmp_path: Path, query: str) -> list[tuple]:
+    """Rows of the eng store, read and closed before the next `main` call."""
+    path = tmp_path / "index" / "eng" / "layers.duckdb"
+    with closing(duckdb.connect(str(path), read_only=True)) as conn:
+        return conn.execute(query).fetchall()
+
+
+def _sync_ok(capsys) -> None:
+    code, _, err = _sync(capsys)
+    assert (code, err) == (0, [])
+
+
+def _paths(tmp_path: Path) -> dict[str, tuple]:
+    return {row["source_file_id"]: (row["status"], row["source_path"]) for row in _rows(tmp_path)}
+
+
+def test_drive_path_is_stored_on_every_sync(fake_drive, tmp_path, capsys):
+    """D-07: sync stores the path inside the source, and it follows a Drive move."""
+    _meeting_tree(fake_drive)
+    _sync_ok(capsys)
+    assert _paths(tmp_path) == {
+        "d1": ("new", "Meetings/Q3 plan v2.1"),
+        "v1": ("new", "call.vtt"),
+    }
+
+    _sync_ok(capsys)
+    assert _paths(tmp_path) == {
+        "d1": ("unchanged", "Meetings/Q3 plan v2.1"),
+        "v1": ("unchanged", "call.vtt"),
+    }
+
+    # The same file, same bytes, now listed in the Meetings folder.
+    fake_drive.tree["root1"] = [{"files": [_file("sub1", "Meetings", FOLDER)]}]
+    fake_drive.tree["sub1"] = [
+        {"files": [_file("d1", "Q3 plan v2.1", DOC), _file("v1", "call.vtt")]}
+    ]
+    code, out, err = _sync(capsys)
+
+    assert (code, err) == (0, [])
+    assert "unchanged\tdrive\tMeetings/call.vtt\tcall" in out
+    assert _paths(tmp_path) == {
+        "d1": ("unchanged", "Meetings/Q3 plan v2.1"),
+        "v1": ("unchanged", "Meetings/call.vtt"),
+    }
+
+
+def test_folder_rule_routes_drive_subfolder_file(fake_drive, tmp_path, capsys):
+    """COL-001 Condition forms (D-07): `folder` reads the Drive path of a Drive file."""
+    _meeting_tree(fake_drive)
+    _build_config(tmp_path, '{folder: "Meetings/", collection: eng}')
+    _sync_ok(capsys)
+
+    code, out, err = _build(capsys)
+
+    assert (code, err) == (0, [])
+    assert _stored(tmp_path, "SELECT meeting_id FROM meetings") == [("q3-plan-v2-1",)]
+    assert _routing(tmp_path) == {
+        "q3-plan-v2-1": ("collection", "eng", "rule 1"),
+        "call": ("hold", None, "no rule matched"),
+    }
+    assert out[-1] == "held: 1"
+
+
+def test_drive_doc_export_builds_as_text_with_created_date(fake_drive, tmp_path, capsys):
+    """Resolution 6, SRC-008: a Doc titled `Plan.docx` is built as text, dated by Drive."""
+    fake_drive.tree["root1"] = [{"files": [_file("d9", "Plan.docx", DOC)]}]
+    fake_drive.blobs["d9"] = b"\xef\xbb\xbfAnna: plan for Q3\r\n"
+    _build_config(tmp_path, "{source: drive, collection: eng}")
+    _sync_ok(capsys)
+
+    code, out, err = _build(capsys)
+
+    assert (code, err) == (0, [])
+    assert "saved: index/eng/layers.duckdb" in out
+    assert _routing(tmp_path) == {"plan-docx": ("collection", "eng", "rule 1")}
+    # A Doc gets no file-name date, so the date is the Drive created time.
+    assert _stored(tmp_path, "SELECT meeting_id, date FROM meetings") == [
+        ("plan-docx", "2026-11-30")
+    ]
+    # Read as text: a DOCX reader would have refused the bytes or kept other text.
+    assert _stored(tmp_path, "SELECT speaker, text FROM utterances") == [
+        ("Anna", "plan for Q3")
+    ]
+
+
+def test_drive_row_without_path_routes_after_next_sync(fake_drive, tmp_path, capsys):
+    """D-07: a Drive row synced before this phase has no path until the next sync."""
+    _meeting_tree(fake_drive)
+    _build_config(tmp_path, '{folder: "Meetings/", collection: eng}')
+    _sync_ok(capsys)
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        conn.execute("UPDATE files SET source_path = NULL WHERE source_file_id = 'd1'")
+        conn.commit()
+    finally:
+        conn.close()
+
+    code, out, err = _build(capsys)
+
+    assert (code, err) == (0, [])
+    assert out[-1] == "held: 2"
+    assert _routing(tmp_path)["q3-plan-v2-1"] == ("hold", None, "no rule matched")
+    assert not (tmp_path / "index" / "eng" / "layers.duckdb").exists()
+
+    _sync_ok(capsys)
+    assert _paths(tmp_path)["d1"] == ("unchanged", "Meetings/Q3 plan v2.1")
+    code, out, err = _build(capsys)
+
+    assert (code, err) == (0, [])
+    assert "saved: index/eng/layers.duckdb" in out
+    assert _routing(tmp_path)["q3-plan-v2-1"] == ("collection", "eng", "rule 1")
+    assert _stored(tmp_path, "SELECT meeting_id FROM meetings") == [("q3-plan-v2-1",)]
