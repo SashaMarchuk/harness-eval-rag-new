@@ -4,11 +4,11 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 37
 current_phase_name: Wire readers into sync and add
-status: verifying
-stopped_at: Completed 37-03-PLAN.md
+status: Phase 37 verified, ready for pull request
+stopped_at: Completed phase 37 review, verification and UI check
 last_updated: "2026-12-14T00:59:00.545Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 37 execution started
+last_activity_desc: Prepared ticket 93 for pull request
 state_head: 50fd9ec30a8b64133937477c9f46ea0d003adf90
 progress:
   total_phases: 6
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 37 (Wire readers into sync and add) — EXECUTING
+Phase: 37 (Wire readers into sync and add) — VERIFIED
 Plan: 3 of 3
-Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 37 execution started
+Status: Phase 37 verified (10/10 acceptance criteria; 5 judgment prohibitions and 2 backstop truths routed to human review), ready for pull request
+Last activity: 2026-12-14 — Prepared ticket #93 for pull request.
 
 ## Accumulated Context
 
@@ -224,7 +224,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-14T00:59:00.371Z
-Stopped at: Completed 37-03-PLAN.md
+Stopped at: Completed phase 37 review, verification and UI check
 Resume file: None
 
 ## Operator Next Steps
