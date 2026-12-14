@@ -681,16 +681,31 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
         ("team", "webvtt"),
     ]
 
-    # The bytes are unchanged; only the configured format moves. No reader name is checked.
-    for format_name in ("srt", "no-such-reader"):
-        _write_config(tmp_path, config.format(format=format_name))
-        assert _sync(capsys) == (
-            0, ["unchanged\tplain\tb.txt\tb", "unchanged\tteam\ta.txt\ta"], []
-        )
-        assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
-            ("plain", None),
-            ("team", format_name),
-        ]
+    # The bytes are unchanged; only the configured format moves.
+    _write_config(tmp_path, config.format(format="srt"))
+    assert _sync(capsys) == (
+        0, ["unchanged\tplain\tb.txt\tb", "unchanged\tteam\ta.txt\ta"], []
+    )
+    assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
+        ("plain", None),
+        ("team", "srt"),
+    ]
+
+    # An unknown reader name is a config error before any file is read (D-05).
+    # The old expectation, an unknown name accepted and stored, is what D-05 forbids;
+    # exact exit code, exact stderr and unchanged rows are at least as strict (D-03 rule).
+    before = [tuple(row) for row in _rows(tmp_path)]
+    _write_config(tmp_path, config.format(format="no-such-reader"))
+    message = (
+        "mnv: error: sources.team.format has an invalid value: expected one of"
+        " docx, whisper, webvtt, srt, speaker-lines, paragraphs"
+    )
+    assert _sync(capsys) == (1, [], [message])
+    assert [tuple(row) for row in _rows(tmp_path)] == before
+    assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
+        ("plain", None),
+        ("team", "srt"),
+    ]
 
 
 def _fail_cache_write(monkeypatch, content: bytes) -> None:

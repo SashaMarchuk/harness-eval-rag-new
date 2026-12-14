@@ -13,6 +13,12 @@ import pytest
 
 from mnv.cli import main
 from mnv.config import DEFAULT_SUFFIXES, ConfigError, load_config
+from mnv.ingest import READERS
+
+FORMAT_ERROR = (
+    "mnv: error: sources.team.format has an invalid value: expected one of"
+    " docx, whisper, webvtt, srt, speaker-lines, paragraphs"
+)
 
 
 def _write_config(tmp_path: Path, text: str) -> Path:
@@ -62,6 +68,42 @@ def test_data_dir_override_moves_the_manifest(tmp_path, monkeypatch, capsys):
     assert code == 0, err
     assert out == ["new\tteam\ta.txt\ta"]
     assert (tmp_path / "store" / "manifest.sqlite").is_file()
+    assert not (tmp_path / ".mnv").exists()
+
+
+@pytest.mark.parametrize("value", ["nope", "SRT"])
+def test_config_check_rejects_an_unknown_source_format(tmp_path, monkeypatch, capsys, value):
+    monkeypatch.chdir(tmp_path)
+    _clear_mnv_environment(monkeypatch)
+    _write_config(tmp_path, f"sources: {{team: {{type: folder, path: src, format: {value}}}}}")
+
+    code = main(["config", "check"])
+
+    assert code == 1
+    assert capsys.readouterr().err.splitlines() == [FORMAT_ERROR]
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_source_format_accepts_every_reader_name(tmp_path, reader):
+    path = _write_config(
+        tmp_path, f"sources: {{team: {{type: folder, path: src, format: {reader}}}}}"
+    )
+
+    config = load_config(path, environ={})
+
+    config.validate_sources()
+    assert config.sources["team"].format == reader
+
+
+def test_unknown_source_format_override_stops_sync_before_reading(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    _clear_mnv_environment(monkeypatch)
+    _write_config(tmp_path, "sources: {team: {type: folder, path: src}}")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.txt").write_text("Ann: hello\n", encoding="utf-8")
+    monkeypatch.setenv("MNV_SOURCES__TEAM__FORMAT", "nope")
+
+    assert _sync(capsys) == (1, [], [FORMAT_ERROR])
     assert not (tmp_path / ".mnv").exists()
 
 
