@@ -10,7 +10,7 @@ mnv sync (SRC-003) and mnv add (SRC-004) are specified in
 openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
 and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
 
-mnv build (COL-001, COL-006) is specified in
+mnv build (COL-001, COL-006) and mnv route (COL-001, COL-003) are specified in
 openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
 """
 
@@ -19,6 +19,7 @@ import os
 import re
 import sqlite3
 import sys
+from contextlib import closing
 from copy import deepcopy
 from logging import LogRecord
 from pathlib import Path
@@ -41,7 +42,7 @@ from mnv.config import (
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
-from mnv.manifest import ManifestError
+from mnv.manifest import MANIFEST_FILE, ManifestError, open_manifest
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
@@ -184,6 +185,12 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument(
         "--collection", metavar="NAME", help="rebuild only this collection"
     )
+    route_parser = subparsers.add_parser(
+        "route", help="route every synced file and print each decision"
+    )
+    route_parser.add_argument(
+        "--dry-run", action="store_true", help="print the decisions and change nothing"
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -248,6 +255,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_add(args, config, secrets)
     if args.command == "build":
         return _run_build(args, config, secrets)
+    if args.command == "route":
+        return _run_route(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -331,6 +340,28 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
+
+
+def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    """D-02: route every manifest file and print each decision; builds no store."""
+    from mnv.routing import decision_line, route_manifest, save_decisions
+
+    if not config.collections:
+        raise ConfigError("no collections configured")
+    # Resolution 7: without a manifest there is nothing to route, and opening one would
+    # create it, so a dry run on a fresh project writes nothing.
+    if not (config.data_dir / MANIFEST_FILE).is_file():
+        return 0
+    with closing(open_manifest(config.data_dir)) as conn:
+        run = route_manifest(conn, config)
+        if not args.dry_run:
+            save_decisions(conn, run)
+    lines = [decision_line(meeting_id, run.decisions[meeting_id]) for meeting_id in sorted(run.decisions)]
+    if lines:
+        _print_output(secrets, *lines)
+    for message in run.errors:
+        _command_error(message, secrets)
+    return 1 if run.errors else 0
 
 
 def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
