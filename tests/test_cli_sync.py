@@ -5,8 +5,10 @@ Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.
 
 import errno
 import hashlib
+import json
 import os
 import pathlib
+import shutil
 import sqlite3
 import stat
 from contextlib import closing, contextmanager, nullcontext
@@ -30,6 +32,14 @@ MANIFEST_COLUMNS = (
     "status",
     "meeting_id",
 )
+FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
+# Hand-written parse summaries (SRC-009), one per kind of input bytes.
+SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
+PARAGRAPH_ONE = "reader=paragraphs utterances=1 appended=none no_speaker=1 no_time=1 timed=0/1"
+WEBVTT_ONE = "reader=webvtt utterances=1 appended=none no_speaker=1 no_time=0 timed=1/1"
+FIXTURE_SUMMARIES = {
+    "turns.txt": "reader=speaker-lines utterances=5 appended=7 no_speaker=0 no_time=2 timed=3/5",
+}
 
 
 def _write_config(tmp_path: Path, text: str) -> Path:
@@ -103,7 +113,9 @@ def test_sync_twice_reports_new_then_unchanged(tmp_path, monkeypatch, capsys):
     assert err == []
     assert out == [
         "new\tteam\tWeekly Sync.txt\tweekly-sync",
+        f"parsed\tteam\tWeekly Sync.txt\t{SPEAKER_ONE}",
         "new\tteam\tsub/Retro.vtt\tretro",
+        f"parsed\tteam\tsub/Retro.vtt\t{WEBVTT_ONE}",
     ]
 
     code, out, err = _sync(capsys)
@@ -111,7 +123,9 @@ def test_sync_twice_reports_new_then_unchanged(tmp_path, monkeypatch, capsys):
     assert err == []
     assert out == [
         "unchanged\tteam\tWeekly Sync.txt\tweekly-sync",
+        f"parsed\tteam\tWeekly Sync.txt\t{SPEAKER_ONE}",
         "unchanged\tteam\tsub/Retro.vtt\tretro",
+        f"parsed\tteam\tsub/Retro.vtt\t{WEBVTT_ONE}",
     ]
 
     rows = _rows(tmp_path)
@@ -150,7 +164,11 @@ def test_sync_reports_changed_and_removed(tmp_path, monkeypatch, capsys):
 
     assert code == 0
     assert err == []
-    assert out == ["changed\tteam\ta.txt\ta", "removed\tteam\tb.txt\tb"]
+    assert out == [
+        "changed\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
+        "removed\tteam\tb.txt\tb",
+    ]
     changed, removed = _rows(tmp_path)
     assert changed["status"] == "changed"
     assert changed["sha256"] == hashlib.sha256(b"first, edited\n").hexdigest()
@@ -175,7 +193,7 @@ def test_sync_detects_a_same_size_change(tmp_path, monkeypatch, capsys):
     code, out, _ = _sync(capsys)
 
     assert code == 0
-    assert out == ["changed\tteam\ta.txt\ta"]
+    assert out == ["changed\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}"]
     assert _rows(tmp_path)[0]["sha256"] == hashlib.sha256(b"bbbb\n").hexdigest()
 
 
@@ -190,7 +208,11 @@ def test_sync_unreadable_file_is_an_error_line(tmp_path, monkeypatch, capsys):
 
     assert code == 1
     assert err == []
-    assert out == ["error\tteam\tbad.txt\tPermission denied", "new\tteam\tgood.txt\tgood"]
+    assert out == [
+        "error\tteam\tbad.txt\tPermission denied",
+        "new\tteam\tgood.txt\tgood",
+        f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
+    ]
     rows = _rows(tmp_path)
     assert [row["source_file_id"] for row in rows] == ["good.txt"]
     assert (tmp_path / ".mnv" / rows[0]["cache_path"]).read_bytes() == b"Anna: hello\n"
@@ -208,7 +230,11 @@ def test_sync_error_keeps_the_existing_row(tmp_path, monkeypatch, capsys):
         code, out, _ = _sync(capsys)
 
     assert code == 1
-    assert out == ["error\tteam\tbad.txt\tPermission denied", "unchanged\tteam\tgood.txt\tgood"]
+    assert out == [
+        "error\tteam\tbad.txt\tPermission denied",
+        "unchanged\tteam\tgood.txt\tgood",
+        f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
+    ]
     row = _rows(tmp_path)[0]
     assert row["status"] == "error"
     assert row["last_sync"] >= synced["last_sync"]
@@ -258,7 +284,7 @@ def test_sync_unreadable_subfolder_removes_nothing(tmp_path, monkeypatch, capsys
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert out == ["unchanged\tteam\ta.txt\ta"]
+    assert out == ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}"]
     assert len(err) == 1
     assert err[0].startswith("mnv: error: source team: ")
     assert "sub" in err[0]
@@ -302,11 +328,29 @@ def test_sync_source_option_selects_one_source(tmp_path, monkeypatch, capsys):
         (tmp_path / f"src-{name}").mkdir()
         (tmp_path / f"src-{name}" / file_name).write_text(f"{name}\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\ta\tone.txt\tone", "new\tb\ttwo.txt\ttwo"], [])
     assert _sync(capsys) == (
-        0, ["unchanged\ta\tone.txt\tone", "unchanged\tb\ttwo.txt\ttwo"], []
+        0,
+        [
+            "new\ta\tone.txt\tone",
+            f"parsed\ta\tone.txt\t{PARAGRAPH_ONE}",
+            "new\tb\ttwo.txt\ttwo",
+            f"parsed\tb\ttwo.txt\t{PARAGRAPH_ONE}",
+        ],
+        [],
     )
-    assert _sync(capsys, "--source", "b") == (0, ["unchanged\tb\ttwo.txt\ttwo"], [])
+    assert _sync(capsys) == (
+        0,
+        [
+            "unchanged\ta\tone.txt\tone",
+            f"parsed\ta\tone.txt\t{PARAGRAPH_ONE}",
+            "unchanged\tb\ttwo.txt\ttwo",
+            f"parsed\tb\ttwo.txt\t{PARAGRAPH_ONE}",
+        ],
+        [],
+    )
+    assert _sync(capsys, "--source", "b") == (
+        0, ["unchanged\tb\ttwo.txt\ttwo", f"parsed\tb\ttwo.txt\t{PARAGRAPH_ONE}"], []
+    )
     assert _sync(capsys, "--source", "zzz") == (1, [], ["mnv: error: unknown source zzz"])
 
 
@@ -325,7 +369,7 @@ def test_sync_control_characters_in_names(tmp_path, monkeypatch, capsys):
 
     assert code == 0
     assert err == []
-    assert out == ["new\tteam\ta b.txt\ta-b"]
+    assert out == ["new\tteam\ta b.txt\ta-b", f"parsed\tteam\ta b.txt\t{PARAGRAPH_ONE}"]
     row = _rows(tmp_path)[0]
     assert row["source_file_id"] == "a\tb.txt"
     assert row["name"] == "a\tb.txt"
@@ -339,7 +383,7 @@ def test_sync_unicode_line_separators_in_names(tmp_path, monkeypatch, capsys):
 
     assert code == 0
     assert err == []
-    assert out == ["new\tteam\ta b c.txt\ta-b-c"]
+    assert out == ["new\tteam\ta b c.txt\ta-b-c", f"parsed\tteam\ta b c.txt\t{PARAGRAPH_ONE}"]
     assert _rows(tmp_path)[0]["name"] == "a b c.txt"
 
 
@@ -360,9 +404,13 @@ def test_sync_lists_removed_lines_last(tmp_path, monkeypatch, capsys):
     assert code == 0
     assert out == [
         "new\tteam\tb.txt\tb",
+        f"parsed\tteam\tb.txt\t{PARAGRAPH_ONE}",
         "unchanged\tteam\tc.txt\tc",
+        f"parsed\tteam\tc.txt\t{PARAGRAPH_ONE}",
         "new\tteam\tsub.txt\tsub",
+        f"parsed\tteam\tsub.txt\t{PARAGRAPH_ONE}",
         "unchanged\tteam\tsub/x.txt\tx",
+        f"parsed\tteam\tsub/x.txt\t{PARAGRAPH_ONE}",
         "removed\tteam\ta.txt\ta",
         "removed\tteam\td.txt\td",
     ]
@@ -376,7 +424,9 @@ def test_sync_never_writes_to_the_source_folder(tmp_path, monkeypatch, capsys):
     (source / ".hidden").mkdir()
     (source / ".hidden" / "h.txt").write_text("hidden\n", encoding="utf-8")
     (source / "sub").mkdir()
-    (source / "sub" / "b.vtt").write_text("WEBVTT\n", encoding="utf-8")
+    (source / "sub" / "b.vtt").write_text(
+        "WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n", encoding="utf-8"
+    )
 
     before = _snapshot(source)
     assert _sync(capsys)[0] == 0
@@ -401,7 +451,7 @@ def _cache_files(tmp_path: Path, data_dir: str = ".mnv") -> list[Path]:
 def _not_accepted_folder(tmp_path: Path, monkeypatch) -> Path:
     source = _team_source(tmp_path, monkeypatch)
     (source / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
-    (source / "README.md").write_text("# Notes\n", encoding="utf-8")
+    (source / "README.md").write_text("# Notes\nfirst point\n", encoding="utf-8")
     (source / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
     (source / "notes.pdf").write_bytes(b"%PDF-1.4\n")
     return source
@@ -417,6 +467,7 @@ def test_sync_skips_files_that_are_not_accepted(tmp_path, monkeypatch, capsys):
         "skipped\tteam\t.DS_Store",
         "skipped\tteam\tREADME.md",
         "new\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{SPEAKER_ONE}",
         "skipped\tteam\tnotes.pdf",
     ]
     rows = _rows(tmp_path)
@@ -430,7 +481,9 @@ def test_sync_skips_files_that_are_not_accepted(tmp_path, monkeypatch, capsys):
     assert out == [
         "skipped\tteam\t.DS_Store",
         "new\tteam\tREADME.md\treadme",
+        f"parsed\tteam\tREADME.md\t{PARAGRAPH_ONE}",
         "unchanged\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{SPEAKER_ONE}",
         "skipped\tteam\tnotes.pdf",
     ]
     rows = _rows(tmp_path)
@@ -443,7 +496,7 @@ def test_sync_no_longer_accepted_file_is_removed(tmp_path, monkeypatch, capsys):
     _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt, .md]\n")
     assert _sync(capsys)[0] == 0
     readme_cache = tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"]
-    assert readme_cache.read_bytes() == b"# Notes\n"
+    assert readme_cache.read_bytes() == b"# Notes\nfirst point\n"
 
     _write_config(tmp_path, TEAM_CONFIG)
     code, out, err = _sync(capsys)
@@ -454,6 +507,7 @@ def test_sync_no_longer_accepted_file_is_removed(tmp_path, monkeypatch, capsys):
         "skipped\tteam\t.DS_Store",
         "skipped\tteam\tREADME.md",
         "unchanged\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{SPEAKER_ONE}",
         "skipped\tteam\tnotes.pdf",
         "removed\tteam\tREADME.md\treadme",
     ]
@@ -483,6 +537,7 @@ def test_sync_skips_symlinks_without_reading_targets(tmp_path, monkeypatch, caps
         "skipped\tteam\tlink.txt",
         "skipped\tteam\tlinkdir",
         "new\tteam\treal.txt\treal",
+        f"parsed\tteam\treal.txt\t{SPEAKER_ONE}",
     ]
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["real.txt"]
     cached = _cache_files(tmp_path)
@@ -527,8 +582,14 @@ def test_sync_skips_the_data_dir_inside_a_source(tmp_path, monkeypatch, capsys):
     source.mkdir()
     (source / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta", "skipped\tteam\tstore/"], [])
-    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta", "skipped\tteam\tstore/"], [])
+    assert _sync(capsys) == (
+        0, ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}", "skipped\tteam\tstore/"], []
+    )
+    assert _sync(capsys) == (
+        0,
+        ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}", "skipped\tteam\tstore/"],
+        [],
+    )
 
     rows = _rows(tmp_path, "src/store")
     assert [row["source_file_id"] for row in rows] == ["a.txt"]
@@ -546,19 +607,19 @@ def test_sync_suffix_edges(tmp_path, monkeypatch, capsys):
 
     code, out, err = _sync(capsys)
 
-    assert code == 0
+    # SRC-009: an accepted file with zero utterances is an error line, never an empty
+    # meeting. The old expectation, an empty meeting, is what SRC-009 forbids (D-03).
+    assert code == 1
     assert err == []
     assert out == [
         "skipped\tteam\t.txt",
         "skipped\tteam\tREADME",
         "new\tteam\ta.tar.txt\ta-tar",
-        "new\tteam\tempty.txt\tempty",
+        f"parsed\tteam\ta.tar.txt\t{SPEAKER_ONE}",
+        "error\tteam\tempty.txt\ttranscript contains no utterances",
     ]
-    rows = {row["source_file_id"]: row for row in _rows(tmp_path)}
-    assert sorted(rows) == ["a.tar.txt", "empty.txt"]
-    assert rows["empty.txt"]["size"] == 0
-    assert rows["empty.txt"]["sha256"] == hashlib.sha256(b"").hexdigest()
-    assert (tmp_path / ".mnv" / rows["empty.txt"]["cache_path"]).read_bytes() == b""
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["a.tar.txt"]
+    assert [path.read_bytes() for path in _cache_files(tmp_path)] == [b"Anna: hello\n"]
 
 
 def test_sync_suffix_case_is_exact(tmp_path, monkeypatch, capsys):
@@ -569,7 +630,9 @@ def test_sync_suffix_case_is_exact(tmp_path, monkeypatch, capsys):
     assert _rows(tmp_path) == []
 
     _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.TXT]\n")
-    assert _sync(capsys) == (0, ["new\tteam\tMEETING.TXT\tmeeting"], [])
+    assert _sync(capsys) == (
+        0, ["new\tteam\tMEETING.TXT\tmeeting", f"parsed\tteam\tMEETING.TXT\t{SPEAKER_ONE}"], []
+    )
 
 
 def test_sync_id_clash_across_two_sources(tmp_path, monkeypatch, capsys):
@@ -584,12 +647,23 @@ def test_sync_id_clash_across_two_sources(tmp_path, monkeypatch, capsys):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "Weekly Sync.txt").write_text(f"{folder}\n", encoding="utf-8")
 
-    assert _sync(capsys, "--source", "a") == (0, ["new\ta\tWeekly Sync.txt\tweekly-sync"], [])
+    assert _sync(capsys, "--source", "a") == (
+        0,
+        ["new\ta\tWeekly Sync.txt\tweekly-sync", f"parsed\ta\tWeekly Sync.txt\t{PARAGRAPH_ONE}"],
+        [],
+    )
     code, out, err = _sync(capsys, "--source", "b")
 
     second = "weekly-sync-" + hashlib.sha256(b"b\nWeekly Sync.txt").hexdigest()[:8]
     assert second == "weekly-sync-57ea6b9d"
-    assert (code, out, err) == (0, ["new\tb\tWeekly Sync.txt\tweekly-sync-57ea6b9d"], [])
+    assert (code, out, err) == (
+        0,
+        [
+            "new\tb\tWeekly Sync.txt\tweekly-sync-57ea6b9d",
+            f"parsed\tb\tWeekly Sync.txt\t{PARAGRAPH_ONE}",
+        ],
+        [],
+    )
     assert [(row["source"], row["meeting_id"]) for row in _rows(tmp_path)] == [
         ("a", "weekly-sync"),
         ("b", "weekly-sync-57ea6b9d"),
@@ -601,7 +675,11 @@ def test_sync_folder_move_gets_new_key_and_clash_id(tmp_path, monkeypatch, capsy
     (source / "a").mkdir()
     (source / "b").mkdir()
     (source / "a" / "Weekly Sync.txt").write_text("Anna: hello\n", encoding="utf-8")
-    assert _sync(capsys) == (0, ["new\tteam\ta/Weekly Sync.txt\tweekly-sync"], [])
+    assert _sync(capsys) == (
+        0,
+        ["new\tteam\ta/Weekly Sync.txt\tweekly-sync", f"parsed\tteam\ta/Weekly Sync.txt\t{SPEAKER_ONE}"],
+        [],
+    )
 
     (source / "a" / "Weekly Sync.txt").rename(source / "b" / "Weekly Sync.txt")
     code, out, err = _sync(capsys)
@@ -610,6 +688,7 @@ def test_sync_folder_move_gets_new_key_and_clash_id(tmp_path, monkeypatch, capsy
     assert err == []
     assert out == [
         "new\tteam\tb/Weekly Sync.txt\tweekly-sync-c77a0954",
+        f"parsed\tteam\tb/Weekly Sync.txt\t{SPEAKER_ONE}",
         "removed\tteam\ta/Weekly Sync.txt\tweekly-sync",
     ]
     old, new = _rows(tmp_path)
@@ -626,14 +705,14 @@ def test_sync_reappearing_file_keeps_its_id(tmp_path, monkeypatch, capsys):
     clock = iter(f"2026-01-01T00:00:{second:02d}+00:00" for second in range(60))
     monkeypatch.setattr(mnv.sources, "now_utc", lambda: next(clock))
     (source / "a.txt").write_text("first\n", encoding="utf-8")
-    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}"], [])
     first_sync = _rows(tmp_path)[0]["first_sync"]
 
     (source / "a.txt").unlink()
     assert _sync(capsys) == (0, ["removed\tteam\ta.txt\ta"], [])
 
     (source / "a.txt").write_text("first, back again\n", encoding="utf-8")
-    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}"], [])
 
     rows = _rows(tmp_path)
     assert len(rows) == 1
@@ -648,7 +727,16 @@ def test_sync_identical_files_get_two_ids(tmp_path, monkeypatch, capsys):
     (source / "one.txt").write_text("same words\n", encoding="utf-8")
     (source / "two.txt").write_text("same words\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\tteam\tone.txt\tone", "new\tteam\ttwo.txt\ttwo"], [])
+    assert _sync(capsys) == (
+        0,
+        [
+            "new\tteam\tone.txt\tone",
+            f"parsed\tteam\tone.txt\t{PARAGRAPH_ONE}",
+            "new\tteam\ttwo.txt\ttwo",
+            f"parsed\tteam\ttwo.txt\t{PARAGRAPH_ONE}",
+        ],
+        [],
+    )
     rows = _rows(tmp_path)
     assert [row["meeting_id"] for row in rows] == ["one", "two"]
     assert rows[0]["sha256"] == rows[1]["sha256"]
@@ -659,7 +747,9 @@ def test_sync_unicode_names_keep_letters(tmp_path, monkeypatch, capsys):
     source = _team_source(tmp_path, monkeypatch)
     (source / "Нарада.txt").write_text("Анна: привіт\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\tteam\tНарада.txt\tнарада"], [])
+    assert _sync(capsys) == (
+        0, ["new\tteam\tНарада.txt\tнарада", f"parsed\tteam\tНарада.txt\t{SPEAKER_ONE}"], []
+    )
     assert _rows(tmp_path)[0]["meeting_id"] == "нарада"
 
 
@@ -675,7 +765,17 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / name).write_text(f"{name}\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\tplain\tb.txt\tb", "new\tteam\ta.txt\ta"], [])
+    webvtt_a = "reader=webvtt utterances=1 appended=none no_speaker=1 no_time=1 timed=0/1"
+    assert _sync(capsys) == (
+        0,
+        [
+            "new\tplain\tb.txt\tb",
+            f"parsed\tplain\tb.txt\t{PARAGRAPH_ONE}",
+            "new\tteam\ta.txt\ta",
+            f"parsed\tteam\ta.txt\t{webvtt_a}",
+        ],
+        [],
+    )
     assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
         ("plain", None),
         ("team", "webvtt"),
@@ -683,8 +783,16 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
 
     # The bytes are unchanged; only the configured format moves.
     _write_config(tmp_path, config.format(format="srt"))
+    srt_a = "reader=srt utterances=1 appended=none no_speaker=1 no_time=1 timed=0/1"
     assert _sync(capsys) == (
-        0, ["unchanged\tplain\tb.txt\tb", "unchanged\tteam\ta.txt\ta"], []
+        0,
+        [
+            "unchanged\tplain\tb.txt\tb",
+            f"parsed\tplain\tb.txt\t{PARAGRAPH_ONE}",
+            "unchanged\tteam\ta.txt\ta",
+            f"parsed\tteam\ta.txt\t{srt_a}",
+        ],
+        [],
     )
     assert [(row["source"], row["format"]) for row in _rows(tmp_path)] == [
         ("plain", None),
@@ -706,6 +814,29 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
         ("plain", None),
         ("team", "srt"),
     ]
+
+
+def test_sync_source_format_chooses_the_reader(tmp_path, monkeypatch, capsys):
+    # SRC-005: the source `format` names the reader; without it, the detection order runs.
+    source = _team_source(tmp_path, monkeypatch)
+    _write_config(tmp_path, TEAM_CONFIG + "    format: paragraphs\n")
+    shutil.copy(FORMATS / "turns.txt", source / "turns.txt")
+
+    assert _sync(capsys) == (
+        0, ["new\tteam\tturns.txt\tturns", f"parsed\tteam\tturns.txt\t{PARAGRAPH_ONE}"], []
+    )
+    assert [row["format"] for row in _rows(tmp_path)] == ["paragraphs"]
+
+    _write_config(tmp_path, TEAM_CONFIG)
+    code, out, err = _sync(capsys)
+
+    detected = FIXTURE_SUMMARIES["turns.txt"]
+    assert (code, out, err) == (
+        0, ["unchanged\tteam\tturns.txt\tturns", f"parsed\tteam\tturns.txt\t{detected}"], []
+    )
+    oracle = json.loads((FORMATS / "turns.expected.json").read_text(encoding="utf-8"))
+    assert out[1].split("\t")[3].split()[0] == f"reader={oracle['reader']}"
+    assert [row["format"] for row in _rows(tmp_path)] == [None]
 
 
 def _fail_cache_write(monkeypatch, content: bytes) -> None:
@@ -733,8 +864,10 @@ def test_sync_cache_write_failure_does_not_stop_the_others(tmp_path, monkeypatch
     assert err == []
     assert out == [
         "new\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
         "error\tteam\tb.txt\tNo space left on device",
         "new\tteam\tc.txt\tc",
+        f"parsed\tteam\tc.txt\t{PARAGRAPH_ONE}",
     ]
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["a.txt", "c.txt"]
 
@@ -742,7 +875,14 @@ def test_sync_cache_write_failure_does_not_stop_the_others(tmp_path, monkeypatch
     monkeypatch.chdir(tmp_path)
     assert _sync(capsys) == (
         0,
-        ["unchanged\tteam\ta.txt\ta", "new\tteam\tb.txt\tb", "unchanged\tteam\tc.txt\tc"],
+        [
+            "unchanged\tteam\ta.txt\ta",
+            f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
+            "new\tteam\tb.txt\tb",
+            f"parsed\tteam\tb.txt\t{PARAGRAPH_ONE}",
+            "unchanged\tteam\tc.txt\tc",
+            f"parsed\tteam\tc.txt\t{PARAGRAPH_ONE}",
+        ],
         [],
     )
 
@@ -768,12 +908,20 @@ def test_sync_cache_delete_failure_keeps_the_row_for_the_next_sync(
 
     assert code == 1
     assert err == []
-    assert out == ["unchanged\tteam\ta.txt\ta", "error\tteam\tb.txt\tPermission denied"]
+    assert out == [
+        "unchanged\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
+        "error\tteam\tb.txt\tPermission denied",
+    ]
     assert cache.is_file()
     assert _rows(tmp_path)[1]["status"] != "removed"
 
     monkeypatch.setattr(pathlib.Path, "unlink", real_unlink)
-    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta", "removed\tteam\tb.txt\tb"], [])
+    assert _sync(capsys) == (
+        0,
+        ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}", "removed\tteam\tb.txt\tb"],
+        [],
+    )
     assert not cache.exists()
 
 
@@ -805,7 +953,11 @@ def test_sync_name_that_is_not_utf8_gets_a_safe_label(tmp_path, monkeypatch, cap
 
     assert code == 0
     assert err == []
-    assert out == ["skipped\tteam\tcaf\\xe9.md", "new\tteam\tcaf\\xe9.txt\tcaf-xe9"]
+    assert out == [
+        "skipped\tteam\tcaf\\xe9.md",
+        "new\tteam\tcaf\\xe9.txt\tcaf-xe9",
+        f"parsed\tteam\tcaf\\xe9.txt\t{SPEAKER_ONE}",
+    ]
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["caf\\xe9.txt"]
 
 
@@ -816,7 +968,9 @@ def test_sync_restores_a_missing_cache_copy_of_an_unchanged_file(tmp_path, monke
     cache = tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"]
     cache.unlink()
 
-    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta"], [])
+    assert _sync(capsys) == (
+        0, ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"], []
+    )
     assert cache.read_bytes() == b"Anna: hello\n"
     assert tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"] == cache
 
@@ -877,8 +1031,10 @@ def test_sync_reads_a_source_folder_beside_the_cache_in_the_data_dir(tmp_path, m
     (tmp_path / "meetings" / "raw").mkdir(parents=True)
     (tmp_path / "meetings" / "raw" / "a.txt").write_text("Anna: hello\n", encoding="utf-8")
 
-    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta"], [])
-    assert _sync(capsys) == (0, ["unchanged\tteam\ta.txt\ta"], [])
+    assert _sync(capsys) == (0, ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"], [])
+    assert _sync(capsys) == (
+        0, ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"], []
+    )
     assert len(_rows(tmp_path, "meetings")) == 1
 
 
@@ -890,7 +1046,9 @@ def test_sync_source_option_checks_only_that_source(tmp_path, monkeypatch, capsy
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "x.txt").write_text("Anna: hello\n", encoding="utf-8")
 
-    assert _sync(capsys, "--source", "a") == (0, ["new\ta\tx.txt\tx"], [])
+    assert _sync(capsys, "--source", "a") == (
+        0, ["new\ta\tx.txt\tx", f"parsed\ta\tx.txt\t{SPEAKER_ONE}"], []
+    )
     assert _sync(capsys) == (1, [], ["mnv: error: missing required key sources.b.path"])
 
 
@@ -947,7 +1105,11 @@ def test_sync_manifest_failure_on_a_read_error_does_not_stop_the_others(
 
     assert code == 1
     assert err == []
-    assert out == ["error\tteam\tbad.txt\tPermission denied", "new\tteam\tgood.txt\tgood"]
+    assert out == [
+        "error\tteam\tbad.txt\tPermission denied",
+        "new\tteam\tgood.txt\tgood",
+        f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
+    ]
 
 
 def test_sync_manifest_failure_in_one_source_keeps_lines_and_other_sources(
@@ -972,7 +1134,14 @@ def test_sync_manifest_failure_in_one_source_keeps_lines_and_other_sources(
     monkeypatch.setattr(mnv.sources, "_remove_missing", remove_missing)
 
     assert _sync(capsys) == (
-        1, ["new\ta\ta.txt\ta", "new\tb\tb.txt\tb"], ["mnv: error: source a: database is locked"]
+        1,
+        [
+            "new\ta\ta.txt\ta",
+            f"parsed\ta\ta.txt\t{PARAGRAPH_ONE}",
+            "new\tb\tb.txt\tb",
+            f"parsed\tb\tb.txt\t{PARAGRAPH_ONE}",
+        ],
+        ["mnv: error: source a: database is locked"],
     )
 
 

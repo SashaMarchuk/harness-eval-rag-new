@@ -20,6 +20,8 @@ import mnv.sources
 from mnv.cli import main
 
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+# Hand-written parse summary of one `Name: text` line (SRC-009).
+SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
 FOLDER = "application/vnd.google-apps.folder"
 DOC = "application/vnd.google-apps.document"
 SHORTCUT = "application/vnd.google-apps.shortcut"
@@ -569,7 +571,7 @@ def test_drive_without_extra_is_one_error_line(fake_drive, tmp_path, monkeypatch
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert out == ["new\tteam\ta.txt\ta"]
+    assert out == ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"]
     assert len(err) == 1
     assert err[0].startswith("mnv: error: source drive: ")
     assert "uv sync --extra gdrive" in err[0]

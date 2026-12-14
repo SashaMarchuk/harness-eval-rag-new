@@ -15,6 +15,8 @@ from mnv.cli import main
 from mnv.config import DEFAULT_SUFFIXES, ConfigError, load_config
 from mnv.ingest import READERS
 
+# Hand-written parse summary of one `Name: text` line (SRC-009).
+SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
 FORMAT_ERROR = (
     "mnv: error: sources.team.format has an invalid value: expected one of"
     " docx, whisper, webvtt, srt, speaker-lines, paragraphs"
@@ -51,7 +53,10 @@ def test_source_path_override_reaches_sync(tmp_path, monkeypatch, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 0, err
-    assert out == ["new\tteam\tWeekly Sync.txt\tweekly-sync"]
+    assert out == [
+        "new\tteam\tWeekly Sync.txt\tweekly-sync",
+        f"parsed\tteam\tWeekly Sync.txt\t{SPEAKER_ONE}",
+    ]
     assert err == []
 
 
@@ -66,7 +71,7 @@ def test_data_dir_override_moves_the_manifest(tmp_path, monkeypatch, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 0, err
-    assert out == ["new\tteam\ta.txt\ta"]
+    assert out == ["new\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"]
     assert (tmp_path / "store" / "manifest.sqlite").is_file()
     assert not (tmp_path / ".mnv").exists()
 

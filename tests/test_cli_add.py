@@ -358,7 +358,8 @@ def test_add_id_clash_with_a_synced_meeting(tmp_path, monkeypatch, capsys):
     _transcript(tmp_path, "src/Weekly Sync.txt")
     assert main(["sync"]) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "new\tteam\tWeekly Sync.txt\tweekly-sync"
+        "new\tteam\tWeekly Sync.txt\tweekly-sync",
+        f"parsed\tteam\tWeekly Sync.txt\t{SPEAKER_ONE}",
     ]
     _transcript(tmp_path, "other/Weekly Sync.txt", "Marco: a different meeting\n")
     resolved = str((tmp_path / "other" / "Weekly Sync.txt").resolve())
