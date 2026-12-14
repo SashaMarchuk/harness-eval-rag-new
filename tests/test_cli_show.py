@@ -58,3 +58,178 @@ def test_sample_meeting_positions(
     # The same command prints the same output again.
     assert main(["show", SAMPLE_ID, "--store", "index"]) == 0
     assert capsys.readouterr() == (out, "")
+
+
+@pytest.fixture
+def sample_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Path:
+    """A store of data/ at `index` in a `chdir`'d tmp_path."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    return tmp_path
+
+
+@pytest.mark.parametrize("meeting_id", ["2026-01-01-nothing", ""])
+def test_unknown_meeting_id(
+    sample_project: Path, capsys: pytest.CaptureFixture[str], meeting_id: str
+) -> None:
+    assert main(["show", meeting_id, "--store", "index"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:")
+    assert f"unknown meeting id {meeting_id}".rstrip() in err
+
+
+def _expected_lines(store_dir: Path, meeting_id: str) -> list[str]:
+    title, date, rows = _stored_meeting(store_dir, meeting_id)
+    return [f"{title}\t{date or 'no date'}"] + [
+        f"{position} {format_time(start)} {display_speaker(speaker)}: {text}"
+        for position, start, speaker, text in rows
+    ]
+
+
+def test_show_reads_every_configured_collection(
+    two_collections: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """D-13: with neither option, every configured collection in the index_dir is read."""
+    finance = _expected_lines(two_collections / "index" / "finance", "2026-01-07-budget-review")
+    eng = _expected_lines(two_collections / "index" / "eng", "2026-01-05-eng-standup")
+    assert finance[1:] == [
+        "1 --:--:-- Dana: The quarterly budget is under plan.",
+        "2 --:--:-- Eli: Travel costs went up again.",
+    ]
+
+    # The finance meeting lives in the second store in name order.
+    assert main(["show", "2026-01-07-budget-review"]) == 0
+    assert capsys.readouterr() == ("\n".join(finance) + "\n", "")
+    assert main(["show", "2026-01-05-eng-standup"]) == 0
+    assert capsys.readouterr() == ("\n".join(eng) + "\n", "")
+
+    # --collection reads only that collection.
+    assert main(["show", "2026-01-07-budget-review", "--collection", "finance"]) == 0
+    assert capsys.readouterr() == ("\n".join(finance) + "\n", "")
+    assert main(["show", "2026-01-07-budget-review", "--collection", "eng"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:") and "unknown meeting id" in err
+
+    # An unconfigured name is one error line before any path is built.
+    assert main(["show", "2026-01-07-budget-review", "--collection", "nope"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:") and "nope" in err
+
+
+def test_show_store_and_collection_are_exclusive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """D-05: --store and --collection together are a usage error."""
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as error:
+        main(["show", "x", "--store", "index", "--collection", "eng"])
+    assert error.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "usage: mnv show" in err
+    # An unknown option also exits 2; this message proves the exclusive group.
+    assert "argument --collection: not allowed with argument --store" in err
+    assert not list(tmp_path.iterdir())
+
+
+def test_show_untimed_and_cleaned_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Untimed, speakerless paragraphs print as --:--:-- and Unknown, in position order, and
+    control characters, U+2028 and U+2029 print as spaces so each utterance stays one line."""
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    (folder / "notes.txt").write_text(
+        "Quarterly zebra budget planning.\n\nHiring roadmap for zebra teams.\n", encoding="utf-8"
+    )
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    title, date, _rows = _stored_meeting(tmp_path / "index", "notes")
+    header = f"{title}\t{date or 'no date'}"
+
+    assert main(["show", "notes", "--store", "index"]) == 0
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert out.splitlines() == [
+        header,
+        "1 --:--:-- Unknown: Quarterly zebra budget planning.",
+        "2 --:--:-- Unknown: Hiring roadmap for zebra teams.",
+    ]
+
+    with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE))) as conn:
+        conn.execute("UPDATE meetings SET title = ? WHERE meeting_id = 'notes'", ["Notes\u2029v2"])
+        conn.execute(
+            "UPDATE utterances SET text = ? WHERE meeting_id = 'notes' AND position = 1",
+            ["Quarterly\x1bzebra\u2028budget\nplanning."],
+        )
+        # Position 2 gets an earlier time than untimed position 1: lines still follow position.
+        conn.execute(
+            "UPDATE utterances SET speaker = ?, start_seconds = 5 "
+            "WHERE meeting_id = 'notes' AND position = 2",
+            ["Ana\u2028Lee"],
+        )
+    assert main(["show", "notes", "--store", "index"]) == 0
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert out.splitlines() == [
+        f"Notes v2\t{date or 'no date'}",
+        "1 --:--:-- Unknown: Quarterly zebra budget planning.",
+        "2 00:00:05 Ana Lee: Hiring roadmap for zebra teams.",
+    ]
+
+
+def _snapshot(root: Path) -> dict[Path, bytes]:
+    return {
+        path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()
+    }
+
+
+def test_find_and_show_write_nothing(
+    two_collections: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SEM-004 and SEM-005 only read stores: every file under the project is unchanged."""
+    before = _snapshot(two_collections)
+    assert any(path.name == STORE_FILE for path in before)
+
+    assert main(["find", "budget"]) == 0
+    assert main(["find", "budget", "--collection", "eng", "--type", "utterance"]) == 0
+    assert main(["show", "2026-01-07-budget-review"]) == 0
+    capsys.readouterr()
+
+    assert _snapshot(two_collections) == before
+
+
+def test_show_output_redacts_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    secret = "synthetic-show-credential"
+    monkeypatch.setenv("TEST_SHOW_KEY", secret)
+    (tmp_path / "mnv.yaml").write_text(
+        "models:\n  summarize:\n    type: openai\n"
+        "    base_url: https://chat.example.test/v1\n    model: m\n"
+        "    api_key_env: TEST_SHOW_KEY\n",
+        encoding="utf-8",
+    )
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    (folder / "secret.txt").write_text(
+        f"[00:00:01] Ada: the token is {secret}\n", encoding="utf-8"
+    )
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+
+    assert main(["show", "secret", "--store", "index"]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()
+    assert secret not in out and secret not in err
