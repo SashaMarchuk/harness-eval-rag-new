@@ -29,7 +29,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
 Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed
+Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
 ## Accumulated Context
 
@@ -223,6 +223,7 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed
 | 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
 | 261210-20a | Reconcile phase 31 with reviewed MCP integration | 2026-12-10 | 1676083 | Verified | [261210-20a](./quick/261210-20a-reconcile-phase-31-with-reviewed-integra/) |
 | 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (EMB-001 strict warning accepted, #96) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
+| 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
 
 ## Deferred Items
 

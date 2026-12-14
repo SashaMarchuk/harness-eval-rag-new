@@ -716,3 +716,137 @@ def test_openai_model_mismatch(
     assert "openai:remote:small:3" in line and "openai:remote:large" in line
     assert secret not in out and secret not in err
     assert fake.requests[4:] == []
+
+
+@pytest.mark.parametrize(
+    ("key", "stored", "configured"),
+    [
+        (None, None, None),
+        ("query_prefix", "question: ", "q: "),
+        ("document_prefix", "passage: ", "doc: "),
+    ],
+    ids=["matching", "query_prefix", "document_prefix"],
+)
+def test_openai_prefixes_must_match_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    openai_transport,
+    key: str | None,
+    stored: str | None,
+    configured: str | None,
+) -> None:
+    """STO-002: a query prefix differing from the stored one is refused before any request."""
+    cwd = tmp_path / "working"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    # Not a substring of the meeting id: the CLI redacts the secret from its output.
+    secret = "synthetic-find-prefix-credential"
+    monkeypatch.setenv("TEST_FIND_OPENAI_KEY", secret)
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    api_key_env: TEST_FIND_OPENAI_KEY\n"
+        "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    (cwd / "synthetic.txt").write_text("[00:00:04] Ada: raised a billing issue\n", encoding="utf-8")
+
+    def response() -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [2, 0, 0]}]})
+
+    # Four replies for the ingest; the probe and the query get replies only when matching.
+    replies = 4 if key is not None else 6
+    fake = openai_transport(*(response() for _ in range(replies)))
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    ingest = ["ingest", "synthetic.txt", "--store", "remote-store", "--embedder", "openai"]
+    assert main(["--config", str(config), *ingest]) == 0
+    capsys.readouterr()
+    assert len(fake.requests) == 4
+    if key is not None:
+        before = config.read_text(encoding="utf-8")
+        after = before.replace(f"{key}: '{stored}'", f"{key}: '{configured}'")
+        assert after != before
+        config.write_text(after, encoding="utf-8")
+
+    code = main(["--config", str(config), "find", "x", "--store", "remote-store"])
+    out, err = capsys.readouterr()
+    if key is None:
+        assert code == 0
+        assert err == ""
+        (line,) = out.splitlines()
+        fields = line.split("\t")
+        assert fields[0] == "remote-store"
+        assert fields[2] == "synthetic#w0001"
+        inputs = [request["body"]["input"] for request in fake.requests[4:]]
+        assert inputs == [["dimension probe"], ["question: x"]]
+        return
+    assert code == 1
+    assert out == ""
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    expected = (
+        f"store remote-store uses {key} {stored!r}, but configuration sets {key} {configured!r}"
+    )
+    assert expected in line
+    assert secret not in out and secret not in err
+    assert fake.requests[4:] == []
+
+
+def test_openai_prefix_mismatch_in_a_later_store_sends_no_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    openai_transport,
+) -> None:
+    """STO-002: every selected store's prefixes are checked before any store probes the
+    provider, so a matching `a` store sends nothing when the later `b` store mismatches."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TEST_FIND_OPENAI_KEY", "synthetic-find-prefix-credential")
+    config = tmp_path / "mnv.yaml"
+    matching = (
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    api_key_env: TEST_FIND_OPENAI_KEY\n"
+        "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n"
+        "collections:\n  a: {}\n  b: {}\n"
+    )
+    (tmp_path / "synthetic.txt").write_text(
+        "[00:00:04] Ada: raised a billing issue\n", encoding="utf-8"
+    )
+
+    def response() -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [2, 0, 0]}]})
+
+    # Four replies for each ingest only: a probe or query request would find no reply.
+    fake = openai_transport(*(response() for _ in range(8)))
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    ingest = ["ingest", "synthetic.txt", "--embedder", "openai", "--store"]
+    config.write_text(matching, encoding="utf-8")
+    assert main(["--config", str(config), *ingest, "index/a"]) == 0
+    config.write_text(matching.replace("'question: '", "'q: '"), encoding="utf-8")
+    assert main(["--config", str(config), *ingest, "index/b"]) == 0
+    capsys.readouterr()
+    assert len(fake.requests) == 8
+    config.write_text(matching, encoding="utf-8")
+
+    code = main(["--config", str(config), "find", "x"])
+    out, err = capsys.readouterr()
+    assert (code, out) == (1, "")
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    assert "store index/b uses query_prefix 'q: ', but configuration sets query_prefix 'question: '" in line
+    assert fake.requests[8:] == []

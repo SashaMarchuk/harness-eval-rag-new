@@ -19,7 +19,7 @@ import numpy as np
 
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.index import K1, B
-from mnv.semantic import open_store_embedder
+from mnv.semantic import check_store_embedder, open_store_embedder
 from mnv.store import FORMAT_VERSION, STORE_FILE, StoreError, open_store_reader
 from mnv.terms import fold, keyword_tokens
 
@@ -354,8 +354,20 @@ def find(
     hits: list[FindHit] = []
     with ExitStack() as stack:
         conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
+        # STO-002: every store's stored identity is checked offline first, so a later
+        # mismatching store fails before an earlier openai store probes its provider.
+        for ref, conn in conns:
+            check_store_embedder(conn, role=role, label=f"store {ref.store_dir.as_posix()}")
         backends = [
-            (ref, conn, stack.enter_context(open_store_embedder(conn, role=role)))
+            (
+                ref,
+                conn,
+                stack.enter_context(
+                    open_store_embedder(
+                        conn, role=role, label=f"store {ref.store_dir.as_posix()}"
+                    )
+                ),
+            )
             for ref, conn in conns
         ]
         for ref, conn, backend in backends:
