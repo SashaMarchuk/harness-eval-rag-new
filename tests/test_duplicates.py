@@ -978,6 +978,30 @@ def test_malformed_routing_date_is_a_command_error(tmp_path, monkeypatch, capsys
     assert _file_state(_store(tmp_path, "eng")) == before
 
 
+def test_malformed_routing_date_of_an_excluded_meeting_is_not_read(
+    tmp_path, monkeypatch, capsys
+):
+    """Review IN-01 (iteration 2): only a meeting whose stored text detection reads has its
+    manifest date parsed, so excluding an unreadable meeting still removes it."""
+    _project(tmp_path, monkeypatch)
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    _break_cache(tmp_path, recorder)
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    with closing(conn), conn:
+        conn.execute("UPDATE routing SET date = 'not a date' WHERE meeting_id = ?", (recorder,))
+    assert _run(capsys, "review", recorder, "--exclude")[0] == 0
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {recorder}")
+    assert _links(tmp_path, "eng") == {notes: None}
+    assert f"{recorder}: removed" in out
+
+
 def test_stored_meeting_without_utterances_is_a_store_error(tmp_path):
     """Review IN-03: a damaged store with a meeting but no utterance rows is an error, not an
     empty text that the exact path would link with every other empty one (D-10)."""

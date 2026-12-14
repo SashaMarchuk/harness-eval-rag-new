@@ -219,15 +219,13 @@ def _build_locked(
         # Routing keeps no manifest row for an unreadable file; detection needs its source,
         # first sync and the date its reader last found (COL-005). That date is the
         # previous `routing.date`, not the store's date, which falls back to the meeting id.
-        unreadable_rows: dict[str, tuple[str, str, datetime.date | None]] = {}
+        # The date stays raw text here: only a meeting whose stored text detection reads
+        # has it parsed (`_kept_members`), so an excluded or held one never blocks a build.
+        unreadable_rows: dict[str, tuple[str, str, str | None]] = {}
         if run.unreadable:
             unreadable = sorted(run.unreadable)
             unreadable_rows = {
-                row["meeting_id"]: (
-                    row["source"],
-                    row["first_sync"],
-                    _routing_date(row["meeting_id"], row["date"]),
-                )
+                row["meeting_id"]: (row["source"], row["first_sync"], row["date"])
                 for row in conn.execute(
                     "SELECT f.meeting_id, f.source, f.first_sync, r.date FROM files f"
                     " LEFT JOIN routing r USING (meeting_id)"
@@ -468,7 +466,7 @@ def _kept_members(
     stored: dict[str, tuple[str, str | None]],
     kept: set[str],
     files: dict[str, ManifestFile],
-    unreadable_rows: dict[str, tuple[str, str, datetime.date | None]],
+    unreadable_rows: dict[str, tuple[str, str, str | None]],
 ) -> dict[str, DuplicateMember]:
     """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
 
@@ -493,7 +491,8 @@ def _kept_members(
             # content, so the new parse's date is used.
             source, first_sync, day = file.source, file.first_sync, file.transcript.date
         else:
-            source, first_sync, day = unreadable_rows[meeting_id]
+            source, first_sync, value = unreadable_rows[meeting_id]
+            day = _routing_date(meeting_id, value)
         members[meeting_id] = DuplicateMember(
             meeting_id, source, first_sync, replace(transcript, date=day)
         )
