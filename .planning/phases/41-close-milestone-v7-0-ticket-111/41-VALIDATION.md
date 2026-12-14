@@ -37,7 +37,20 @@ created: "2026-12-15"
 
 ## Per-Task Verification Map
 
-Filled by the planner per task, using the check IDs 1a–9 of 41-RESEARCH.md.
+Filled by the planner per task, using the check IDs 1a–9 of 41-RESEARCH.md. "Script IDs" means: the verify extracts the research check script into a temp file, guards that it is complete, runs it and counts the FAIL lines of those IDs (must be 0).
+
+| Task ID | Plan | Wave | Ticket AC | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|---------|------|------|-----------|------------|-----------------|-----------|-------------------|-------------|--------|
+| 41-01-01 | 01 | 1 | AC1 | T-41-01, T-41-03 | Only `openspec archive` writes requirement text; milestone 8 untouched | script | Script IDs 1a, 1b, 1c, 1d, 8 | ✅ | ⬜ pending |
+| 41-01-02 | 01 | 1 | AC2 | T-41-02 | IDs and titles only, no requirement text | script | Script IDs 2d, 2b REQUIREMENTS, 3c requirements-left | ✅ | ⬜ pending |
+| 41-01-03 | 01 | 1 | AC2 (phase archive) | T-41-04 | Moves are pure renames | git + script | R100 rename gate; script ID 2e | ✅ | ⬜ pending |
+| 41-02-01 | 02 | 2 | AC2 | T-41-05, T-41-06 | Phase-to-PR map from git history; no guessed PR number | script + link check | Script IDs 2b MILESTONE-AUDIT, 2c; link check on the audit | ✅ | ⬜ pending |
+| 41-02-02 | 02 | 2 | AC2 | T-41-06, T-41-07 | Links rewritten to `../../` depth | script + link check | Script ID 2b ROADMAP; link check on v7.0-ROADMAP.md | ✅ | ⬜ pending |
+| 41-03-01 | 03 | 3 | AC2 | T-41-08 | No requirement text | script + link check | Script ID 2a; link check on MILESTONES.md, RETROSPECTIVE.md | ✅ | ⬜ pending |
+| 41-03-02 | 03 | 3 | AC3 (PROJECT part) | T-41-09, T-41-10 | No next milestone started | script + link check | Script IDs 3c project-current, 3c project-link; link check on PROJECT.md | ✅ | ⬜ pending |
+| 41-04-01 | 04 | 4 | AC3 | T-41-11, T-41-12 | Phase 41 details archived before the live section goes | script + link + JSON check | Script IDs 3a, 3b, 6; link check on ROADMAP.md, STATE.md; state.json check | ✅ | ⬜ pending |
+| 41-04-02 | 04 | 4 | AC4 (+ AC1, AC2 re-check) | T-41-13, T-41-14 | No product code changed; no absolute path in tracked files | full suite + script | `uv run ruff check .`; `uv run pytest -q`; whole script; `uv run pytest -q tests/test_no_local_paths.py` | ✅ | ⬜ pending |
+| 41-04-03 | 04 | 4 | Scope item 2 (phase archive) | T-41-11 | GSD still resolves phase 41 | gsd-tools + script | `find-phase 41 --pick directory`; folder presence; whole script from the archived RESEARCH; `tests/test_no_local_paths.py` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
