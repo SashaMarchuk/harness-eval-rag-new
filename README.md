@@ -58,7 +58,7 @@ Google Drive sources need the optional extra `gdrive`. Install it with `uv sync 
 
 ## Collections and routing
 
-Each collection is its own store at `<index_dir>/<collection>/layers.duckdb`. The default `index_dir` is `index`. `mnv build` routes every synced file in this order. First comes a person's decision. Then comes the first rule whose conditions all match. Last comes the optional `classify` pre-score. A file that nothing decides is held. Held and excluded files are never embedded or stored. Only the `classify` pre-score, when it is on, sees the first 5,000 characters of a file that no rule decides.
+Each collection is its own store at `<index_dir>/<collection>/layers.duckdb`. The default `index_dir` is `index`. `mnv build` routes every synced file in this order. First comes a person's decision. Then comes the first rule whose conditions all match. Last comes the optional `classify` pre-score. A file that nothing decides is held. Held and excluded files are never embedded or stored in a configured collection. If you remove a collection from the configuration, `mnv build` ignores its folder with a warning. The folder keeps its meetings, held and excluded ones too, until you delete the folder. Only the `classify` pre-score, when it is on, sees the first 5,000 characters of a file that no rule decides.
 
 ### Routing example
 

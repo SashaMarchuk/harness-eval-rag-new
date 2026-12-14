@@ -258,6 +258,12 @@ def _build_locked(
                 )
             )
         save_decisions(conn, run)
+        # A collection that left the configuration gets no plan, so nothing would ever
+        # replace its review-band pairs; they go here (D-12, D-18).
+        conn.execute(
+            f"DELETE FROM duplicate_pairs WHERE collection NOT IN ({', '.join('?' * len(names))})",
+            names,
+        )
 
     result = BuildResult(warnings=warnings, errors=list(run.errors))
     with ExitStack() as resources:

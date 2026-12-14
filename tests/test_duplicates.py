@@ -493,6 +493,34 @@ def test_review_pairs_are_replaced_when_the_store_is_not_written(tmp_path, monke
     assert (code, out) == (0, ["nothing to review"])
 
 
+def test_review_pairs_of_a_removed_collection_are_dropped(tmp_path, monkeypatch, capsys):
+    """COL-006 and D-12 (WR-04): when a collection leaves the configuration, its folder is
+    ignored with a warning and its review-band pairs leave `mnv review` on the next build."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 7, "notes"))
+    _sync_and_build(capsys)
+    assert [row[0] for row in _pairs(tmp_path)] == ["eng"]
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    (tmp_path / "mnv.yaml").write_text(
+        "sources:\n"
+        "  recorder: {type: folder, path: recorder}\n"
+        "  notes: {type: folder, path: notes}\n"
+        "collections:\n"
+        "  finance: {}\n",
+        encoding="utf-8",
+    )
+
+    code, _, err = _run(capsys, "build")
+
+    assert (code, err) == (0, ["mnv: warning: index/eng is not a configured collection; ignored"])
+    assert _pairs(tmp_path) == []
+    code, out, err = _run(capsys, "review")
+    assert (code, err) == (0, [])
+    assert [line.split("\t")[0] for line in out] == sorted([recorder, notes])
+    assert not any("possible duplicate" in line for line in out)
+
+
 def test_unchanged_linked_group_is_not_rewritten(tmp_path, monkeypatch, capsys):
     _project(tmp_path, monkeypatch)
     _exact_copies(tmp_path)

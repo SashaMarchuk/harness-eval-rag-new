@@ -94,3 +94,13 @@ def test_readme_backup_section_names_the_folders():
         "mnv build",
     ):
         assert phrase in section, phrase
+
+
+def test_readme_says_a_removed_collection_keeps_its_store():
+    """COL-006 (WR-04): the folder of a removed collection is ignored, not emptied, so the
+    README must not let "held and excluded files are never stored" stand without it."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.partition("\n## Collections and routing\n")[2].split("\n### ", 1)[0]
+
+    for phrase in ("remove a collection", "warning", "keeps its meetings", "delete the folder"):
+        assert phrase in section, phrase
