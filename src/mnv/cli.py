@@ -9,6 +9,9 @@ openspec/specs/.
 mnv sync (SRC-003) and mnv add (SRC-004) are specified in
 openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
 and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
+
+mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
+specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
 """
 
 import argparse
@@ -16,6 +19,7 @@ import os
 import re
 import sqlite3
 import sys
+from contextlib import closing
 from copy import deepcopy
 from logging import LogRecord
 from pathlib import Path
@@ -25,6 +29,7 @@ import uvicorn
 from uvicorn.logging import DefaultFormatter
 
 from mnv.api import MAX_K, create_app
+from mnv.build import BuildError
 from mnv.config import (
     Config,
     ConfigError,
@@ -37,7 +42,8 @@ from mnv.config import (
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
-from mnv.manifest import ManifestError
+from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
+from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
@@ -174,6 +180,29 @@ def main(argv: list[str] | None = None) -> int:
     add_parser.add_argument(
         "--format", type=_parse_format, metavar="READER", help="reader to use for the file"
     )
+    build_parser = subparsers.add_parser(
+        "build", help="route meetings and build one store per collection"
+    )
+    build_parser.add_argument(
+        "--collection", metavar="NAME", help="rebuild only this collection"
+    )
+    route_parser = subparsers.add_parser(
+        "route", help="route every synced file and print each decision"
+    )
+    route_parser.add_argument(
+        "--dry-run", action="store_true", help="print the decisions and change nothing"
+    )
+    review_parser = subparsers.add_parser(
+        "review", help="list held files or record a person's decision"
+    )
+    review_parser.add_argument("key", nargs="?", metavar="KEY", help="meeting id")
+    review_choice = review_parser.add_mutually_exclusive_group()
+    review_choice.add_argument(
+        "--collection", metavar="NAME", help="route the meeting to this collection"
+    )
+    review_choice.add_argument(
+        "--exclude", action="store_true", help="keep the meeting out of every collection"
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -187,6 +216,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.parse_args(arguments, namespace=args)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
+        if args.command == "review":
+            chosen = args.collection is not None or args.exclude
+            if args.key is not None and not chosen:
+                review_parser.error("give --collection NAME or --exclude with a meeting id")
+            if args.key is None and chosen:
+                review_parser.error("--collection and --exclude need a meeting id")
         if args.command == "serve":
             if not args.host:
                 serve_parser.error("--host must not be empty")
@@ -212,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
         return _dispatch(args, config, secrets)
     except (
         ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
-        ManifestError, duckdb.Error, sqlite3.Error, OSError,
+        ManifestError, BuildError, ReviewError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
         return _command_error(str(exc), secrets)
 
@@ -236,6 +271,12 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_sync(args, config, secrets)
     if args.command == "add":
         return _run_add(args, config, secrets)
+    if args.command == "build":
+        return _run_build(args, config, secrets)
+    if args.command == "route":
+        return _run_route(args, config, secrets)
+    if args.command == "review":
+        return _run_review(args, config, secrets)
     return _run_index(args, secrets)
 
 
@@ -306,6 +347,68 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
+
+
+def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.build import build
+
+    result = build(config, args.collection)
+    if result.lines:
+        _print_output(secrets, *result.lines)
+    for warning in result.warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return 1 if result.failed else 0
+
+
+def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    """D-02: route every manifest file and print each decision; builds no store."""
+    from mnv.routing import all_decisions, decision_line, route_manifest, save_decisions
+
+    if not config.collections:
+        raise ConfigError("no collections configured")
+    # Resolution 7: without a manifest there is nothing to route, and opening one would
+    # create it, so a dry run on a fresh project writes nothing.
+    if not (config.data_dir / MANIFEST_FILE).is_file():
+        return 0
+    if args.dry_run:
+        # COL-003: a dry run reads a private copy, so even an old manifest is not migrated.
+        with manifest_snapshot(config.data_dir) as conn:
+            run = route_manifest(conn, config)
+    else:
+        with closing(open_manifest(config.data_dir)) as conn:
+            run = route_manifest(conn, config)
+            save_decisions(conn, run)
+    decisions = all_decisions(run)
+    lines = [decision_line(meeting_id, decisions[meeting_id]) for meeting_id in sorted(decisions)]
+    if lines:
+        _print_output(secrets, *lines)
+    for message in run.errors:
+        _command_error(message, secrets)
+    return 1 if run.errors else 0
+
+
+def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    """D-01, D-03: list held files, or record a person's decision for one meeting id."""
+    exists = (config.data_dir / MANIFEST_FILE).is_file()
+    if args.key is None:
+        lines = []
+        if exists:
+            # Listing only reads, so an old manifest is not migrated by it.
+            with manifest_snapshot(config.data_dir) as conn:
+                lines = review_lines(conn)
+        _print_output(secrets, *(lines or ["nothing to review"]))
+        return 0
+    collection = None if args.exclude else args.collection
+    # T-39-18: the name is checked before any manifest is opened.
+    check_collection(config, collection)
+    if not exists:
+        raise ReviewError(f"unknown meeting id {args.key}")
+    with closing(open_manifest(config.data_dir)) as conn:
+        line = record_decision(conn, config, args.key, collection)
+    _print_output(secrets, line)
+    return 0
 
 
 def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
