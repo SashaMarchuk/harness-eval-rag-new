@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
 current_phase: 40
 current_phase_name: Keyword and hybrid search
-status: executing
-stopped_at: Completed 40-04-PLAN.md
-last_updated: "2026-12-14T16:23:13.076Z"
+status: verifying
+stopped_at: Completed 40-05-PLAN.md
+last_updated: "2026-12-14T16:35:07.103Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 40 execution started
-state_head: 8f56da08f1e0d8b3945b79310f53f39c9af3475e
+state_head: d51dab8118c4bcd3b009f036eb907dbca0d42a7d
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 21
-  completed_plans: 20
+  completed_plans: 21
   percent: 33
 ---
 
@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 40 (Keyword and hybrid search) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 40 execution started
 
 ## Accumulated Context
@@ -166,6 +166,8 @@ Last activity: 2026-12-14 — Phase 40 execution started
 - [Phase 40]: 40-04: mnv.find.resolve_stores picks --store, chosen collections (checked against config.collections before any path is built) or every configured collection in name order; unknown and no-collection cases are ConfigError lines with exit 1
 - [Phase 40]: 40-04: open_find_store refuses a store whose format_version is not 2 (rebuild hint), closing the connection first; the existing missing-store line also covers an unbuilt collection store
 - [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
+- [Phase 40]: mnv show returns the meeting from the first store, in collection name order, that holds the id; an unknown or empty id is one mnv: error: line with exit 1 (SEM-005, D-13)
+- [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -290,11 +292,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P02 | 5 min | 2 tasks | 3 files |
 | Phase 40 P03 | 7 min | 3 tasks | 3 files |
 | Phase 40 P04 | 8 min | 3 tasks | 4 files |
+| Phase 40 P05 | 5min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T16:23:12.988Z
-Stopped at: Completed 40-04-PLAN.md
+Last session: 2026-12-14T16:35:07.007Z
+Stopped at: Completed 40-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
