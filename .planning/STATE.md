@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
-status: executing
-stopped_at: Completed 38-07-PLAN.md
-last_updated: "2026-12-14T07:29:10.810Z"
+status: verifying
+stopped_at: Completed 38-08-PLAN.md
+last_updated: "2026-12-14T07:41:27.452Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 3a5103d614c5e02f0362bea5188b0ea0be1f57da
+state_head: 0fa8368426adbce7743556861a877e1affffa6ec
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 38 execution started
 
 ## Accumulated Context
@@ -139,6 +139,8 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-07: the prefix check is ingest-only; semantic.py and mcp_query_safety.py (query side of STO-002) still check only model and dimension
 - [Phase 38]: 38-07: mnv ingest takes SRC-002 types through mnv.sources.accepted(name, DEFAULT_SUFFIXES); mnv index keeps TRANSCRIPT_SUFFIXES
 - [Phase 38]: 38-07: STO-002 left unticked in REQUIREMENTS.md; only its ingest part is done, mnv build is phase 39 and the openai query refusal is phase 40
+- [Phase 38]: 38-08: src/mnv/layers.py unchanged; every LAY-006 and D-11 check passed on the code from plans 38-01, 38-04 and 38-05, so the tests went in as test-only commits
+- [Phase 38]: 38-08 (D-09): format 2 eval numbers are hash 0.80 / 1.00 / 0.75 and model2vec 0.95 / 1.00 / 0.80 (utterance_hit@5 / segment_hit@3 / meeting_hit@1); both meet EVAL-001
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -250,11 +252,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P05 | 10 min | 2 tasks | 8 files |
 | Phase 38 P06 | 5 min | 2 tasks | 2 files |
 | Phase 38 P07 | 8 min | 2 tasks | 4 files |
+| Phase 38 P08 | 11 min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T07:26:09.658Z
-Stopped at: Completed 38-07-PLAN.md
+Last session: 2026-12-14T07:41:27.414Z
+Stopped at: Completed 38-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
