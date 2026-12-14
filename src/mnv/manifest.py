@@ -11,7 +11,10 @@ is never given to another meeting.
 import hashlib
 import re
 import sqlite3
+import tempfile
 import unicodedata
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -92,6 +95,27 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+@contextmanager
+def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
+    """Yield a private copy of the manifest, so a reader never writes the real one.
+
+    COL-003: `mnv route --dry-run` changes nothing, even on a version 1 manifest that
+    `open_manifest` would migrate. The real file is opened read-only and copied with the
+    SQLite backup API, which also takes committed WAL pages; the copy is then opened and
+    migrated in a temporary folder that is deleted afterwards.
+    """
+    source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=ro"
+    with tempfile.TemporaryDirectory(prefix="mnv-manifest-") as folder:
+        copy_dir = Path(folder)
+        with (
+            closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as source,
+            closing(sqlite3.connect(copy_dir / MANIFEST_FILE)) as copy,
+        ):
+            source.backup(copy)
+        with closing(open_manifest(copy_dir)) as conn:
+            yield conn
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

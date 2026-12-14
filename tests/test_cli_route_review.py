@@ -370,3 +370,46 @@ def test_person_decision_for_a_removed_collection_holds(tmp_path, monkeypatch, c
     assert _routing(tmp_path)[C] == (
         "hold", None, "person", None, "person decision names unknown collection finance"
     )
+
+
+def _downgrade_to_version_1(tmp_path: Path) -> None:
+    """Turn the manifest into what the code before phase 39 wrote (schema version 1)."""
+    with closing(_manifest(tmp_path)) as conn:
+        for table in MANIFEST_TABLES[1:]:
+            conn.execute(f"DROP TABLE {table}")
+        conn.execute("ALTER TABLE files DROP COLUMN source_path")
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+
+
+def test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged(
+    tmp_path, monkeypatch, capsys
+):
+    """COL-003, COL-001 "When routing runs": a dry run writes nothing, even on an old manifest.
+
+    The first command of the new code on a version 1 manifest may be a dry run; it must
+    not migrate the manifest. Listing held files only reads, so it does not migrate either.
+    """
+    _project(tmp_path, monkeypatch)
+    _ok(capsys, "sync")
+    _downgrade_to_version_1(tmp_path)
+    manifest = tmp_path / ".mnv" / "manifest.sqlite"
+    before = (manifest.read_bytes(), _listing(manifest.parent))
+
+    dry = _ok(capsys, "route", "--dry-run")
+    listing = _ok(capsys, "review")
+
+    # A read-only SQLite reader may leave an empty -wal and -shm file; it writes no data.
+    assert (manifest.read_bytes(), _listing(manifest.parent)) == before
+    wal = manifest.with_name("manifest.sqlite-wal")
+    assert not wal.exists() or wal.stat().st_size == 0
+    with closing(_manifest(tmp_path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert dry == [f"{A}\teng\trule 1", f"{B}\tfinance\trule 2", f"{C}\theld\tno rule matched"]
+    assert listing == ["nothing to review"]
+    assert not (tmp_path / "index").exists()
+
+    # A real route migrates the manifest and prints the same decisions.
+    assert _ok(capsys, "route") == dry
+    with closing(_manifest(tmp_path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2

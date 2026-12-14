@@ -42,7 +42,7 @@ from mnv.config import (
 from mnv.eval import EvalError
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
-from mnv.manifest import MANIFEST_FILE, ManifestError, open_manifest
+from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
 from mnv.sources import SourceError, sync
@@ -372,9 +372,13 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     # create it, so a dry run on a fresh project writes nothing.
     if not (config.data_dir / MANIFEST_FILE).is_file():
         return 0
-    with closing(open_manifest(config.data_dir)) as conn:
-        run = route_manifest(conn, config)
-        if not args.dry_run:
+    if args.dry_run:
+        # COL-003: a dry run reads a private copy, so even an old manifest is not migrated.
+        with manifest_snapshot(config.data_dir) as conn:
+            run = route_manifest(conn, config)
+    else:
+        with closing(open_manifest(config.data_dir)) as conn:
+            run = route_manifest(conn, config)
             save_decisions(conn, run)
     decisions = all_decisions(run)
     lines = [decision_line(meeting_id, decisions[meeting_id]) for meeting_id in sorted(decisions)]
@@ -391,7 +395,8 @@ def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     if args.key is None:
         lines = []
         if exists:
-            with closing(open_manifest(config.data_dir)) as conn:
+            # Listing only reads, so an old manifest is not migrated by it.
+            with manifest_snapshot(config.data_dir) as conn:
                 lines = review_lines(conn)
         _print_output(secrets, *(lines or ["nothing to review"]))
         return 0
