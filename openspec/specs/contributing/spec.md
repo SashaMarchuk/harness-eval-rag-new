@@ -1,7 +1,7 @@
 # contributing Specification
 
 ## Purpose
-TBD - created by archiving change add-web-ui. Update Purpose after archive.
+Keep pull requests that change a user-facing page reviewable by showing the change.
 
 ## Requirements
 

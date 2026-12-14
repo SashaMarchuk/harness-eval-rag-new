@@ -1,7 +1,7 @@
 # index Specification
 
 ## Purpose
-TBD - created by archiving change add-search-core. Update Purpose after archive.
+Build and save a keyword (BM25) index of transcript chunks for later search.
 
 ## Requirements
 

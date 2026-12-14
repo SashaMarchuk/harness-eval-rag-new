@@ -1,7 +1,7 @@
 # web Specification
 
 ## Purpose
-TBD - created by archiving change add-web-ui. Update Purpose after archive.
+Let a user search meetings in a browser and open a meeting at the cited moment.
 
 ## Requirements
 

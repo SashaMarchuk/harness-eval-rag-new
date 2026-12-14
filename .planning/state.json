@@ -1,12 +1,28 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v6.0 — Providers and readers",
-  "phases": [],
+  "milestone": "v7.0 — Collections, turn windows and hybrid search",
+  "phases": [
+    {
+      "number": "38",
+      "name": "Store format 2, windows and segments",
+      "status": "pending"
+    },
+    {
+      "number": "39",
+      "name": "Collections, routing and duplicates",
+      "status": "pending"
+    },
+    {
+      "number": "40",
+      "name": "Keyword and hybrid search",
+      "status": "pending"
+    }
+  ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Open the pull request for phase 36",
-    "reason": "Phase 36 verified · ready for pull request"
+    "command": "/gsd-plan-phase 38",
+    "label": "Plan phase 38",
+    "reason": "Milestone v7.0 initialized; phase 38 is ready to plan"
   },
-  "updated_at": "2026-12-13T16:31:24.054Z"
+  "updated_at": "2026-12-14T02:31:50.000Z"
 }

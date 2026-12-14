@@ -1,5 +1,23 @@
 # Project Retrospective
 
+## Milestone v6.0 — Providers and readers
+
+Shipped 2026-12-14 across six phases and 37 plans.
+
+### What worked
+
+- Fake servers and fake commands started by the tests kept every provider test offline, so CI never called a network model.
+- Synthetic fixtures with expected values next to them made each reader easy to check, including an unpunctuated Ukrainian transcript.
+
+### What took longer
+
+- The readers (phase 35) and the sources (phase 36) were built as separate tickets, so `mnv sync` and `mnv add` did not use the readers until an extra phase 37 (ticket #93).
+- Verification found a concurrency gap in the first manifest write that no test covered. It is deferred as tech debt.
+
+### Lesson
+
+When one task group produces a part that another group consumes, plan the wiring in the consuming phase. Add a concurrency test whenever a phase introduces a shared file or database.
+
 ## Milestone v5.0 — MCP retrieval
 
 Shipped 2026-12-10 across five implementation phases and nine plans.
