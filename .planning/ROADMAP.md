@@ -115,11 +115,11 @@ Plans:
 **Goal:** Close milestone v7.0 as v6.0 was closed in ticket #95 (PR #97), without starting milestone 8: archive the OpenSpec change `add-collections-and-hybrid-search` into the canonical specs, and write the v7.0 milestone audit, phase archive, requirement index and MILESTONES.md entry. Planning and OpenSpec files only.
 **Requirements**: none (closeout; no requirement text changes)
 **Depends on:** Phase 40
-**Plans:** 4 plans
+**Plans:** 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 41-01-PLAN.md — Tracer: archive the OpenSpec change with the exact strict-validation result, write the v7.0 requirement index, archive phases 38 to 40
+- [x] 41-01-PLAN.md — Tracer: archive the OpenSpec change with the exact strict-validation result, write the v7.0 requirement index, archive phases 38 to 40
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 41-02-PLAN.md — Write the v7.0 milestone audit (phase-to-PR map) and the v7.0 roadmap archive

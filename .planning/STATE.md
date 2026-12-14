@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 41
 current_phase_name: "Close milestone v7.0 (ticket #111)"
 status: executing
-stopped_at: Completed 39.1-04-PLAN.md (gap closure)
-last_updated: "2026-12-14T21:07:50.956Z"
+stopped_at: Completed 41-01-PLAN.md
+last_updated: "2026-12-14T21:11:29.180Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 39.1 gap-closure plan 04 executed
-state_head: c51d77698d46b87163a2801a5fef99e2d5801d33
+last_activity_desc: Phase 41 plan 01 executed
+state_head: f91de66db5128f173bb20fa4d153ae7f9cf26612
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 29
-  completed_plans: 25
+  total_plans: 4
+  completed_plans: 1
   percent: 20
 ---
 
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 41 (Close milestone v7.0 (ticket #111)) — READY TO EXECUTE
-Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
-Status: Ready to execute
+Phase: 41 (Close milestone v7.0 (ticket #111)) — EXECUTING
+Plan: 2 of 4 (41-01 complete: change archived, v7.0 requirement index and phases 38 to 40 archived)
+Status: Executing
 Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
 ## Accumulated Context
@@ -172,6 +172,8 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick tas
 - [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
 - [Phase 40]: mnv show returns the meeting from the first store, in collection name order, that holds the id; an unknown or empty id is one mnv: error: line with exit 1 (SEM-005, D-13)
 - [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
+- [Phase 41]: 41-01: archived change folder is openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search; later plans link this path
+- [Phase 41]: 41-01: STO-002 and COL-001 to COL-004 ticked in v7.0-REQUIREMENTS.md per orchestrator decision 2; LAY-002 points at the archived layers delta
 
 ### Roadmap Evolution
 - Phase 41 added: Close milestone v7.0 (ticket #111)
@@ -301,11 +303,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P03 | 7 min | 3 tasks | 3 files |
 | Phase 40 P04 | 8 min | 3 tasks | 4 files |
 | Phase 40 P05 | 5min | 2 tasks | 3 files |
+| Phase 41 P01 | 3min | 3 tasks | 98 files |
 
 ## Session
 
-Last session: 2026-12-14T15:36:41.351Z
-Stopped at: Completed 39.1-01-PLAN.md
+Last session: 2026-12-14T21:11:29.157Z
+Stopped at: Completed 41-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
