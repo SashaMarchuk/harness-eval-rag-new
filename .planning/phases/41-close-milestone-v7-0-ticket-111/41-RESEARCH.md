@@ -419,18 +419,23 @@ Phase dir names are from `ls .planning/phases` `[VERIFIED]`.
 | A3 | `phase complete 41`, if any flow step runs it, does not break the closed ROADMAP or STATE. | Pattern 5 | Re-assert both files at the end (Validation checks 3a, 3b and 6). |
 | A4 | Writing one Purpose sentence in `openspec/specs/collections/spec.md` is allowed under "GSD never edits openspec/". | Pitfall 1 | Without it, acceptance criterion 1 fails. The precedent is 65f5643. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Phase 41 folder (A2). This one is a decision, not a default.**
    - Known: ticket scope item 2 covers "any later v7.0 phase" in "the phase archive". The executor cannot move its own folder mid-run (Pattern 5).
    - Options: (a) a separate post-verification `git mv` commit, or (b) leave the folder and let milestone 8 sweep it, recording the deviation in the audit.
    - Recommendation: (a) if the harness or a person can run a step after verification; otherwise (b), with the deviation stated.
+   - RESOLVED: orchestrator decision 1. The phase 41 folder moves into `.planning/milestones/v7.0-phases/` with `git mv` as the last task of plan 41-04 (Task 3), after every other check passed, and `find-phase 41` must print the archived path.
 2. **Phase 41 PR number in the audit.**
    - Known: the PR does not exist when the files are written. The next free number is probably #112, but that is not certain.
    - Recommendation: write "this closeout PR (ticket #111)" in the audit row and in MILESTONES. Do not guess a number.
+   - RESOLVED: orchestrator decision 3. The audit row for phase 41 says "this closeout PR (ticket #111)" (plan 41-02 Task 1).
 3. **STO-002 tick (A1).** Recommendation: tick it and record the debt (as v6.0 did for phase 36). Name the MCP prefix follow-up in STATE Deferred Items as "no issue yet".
+   - RESOLVED: orchestrator decision 2. STO-002 and COL-001 to COL-004 are ticked (plan 41-01 Task 2). The MCP prefix gap and #105 are recorded as tech debt in the audit (plan 41-02) and in STATE.md Deferred Items (plan 41-04).
 4. **Audit score for phases.** Recommendation: `phases: 5/5` and range 38–41, because 41 is a v7.0 roadmap phase.
+   - RESOLVED: orchestrator decision 4. The range is "Phases 38–41" and the audit scores phases 5/5.
 5. **Git tag `v7.0`.** `create_tag: true`, but v6.0 was not tagged, and a tag on a lane branch would point at a pre-merge commit. Recommendation: no tag in this phase. Mention in the audit or STATE that a person may tag the merge commit.
+   - RESOLVED: orchestrator decision 5. No git tag. The audit and STATE.md say a person may tag the merge commit.
 
 ## Environment Availability
 
