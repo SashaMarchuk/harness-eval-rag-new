@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: 39
-current_phase_name: Collections, routing and duplicates
+current_phase: 40
+current_phase_name: Keyword and hybrid search
 status: verifying
-stopped_at: Completed 39-06-PLAN.md
-last_updated: "2026-12-14T12:26:31.670Z"
+stopped_at: Completed 40-05-PLAN.md
+last_updated: "2026-12-14T16:35:07.103Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 39 execution started
-state_head: df1cc620a30c6d160a97383c97185ec2ef06288a
+last_activity_desc: Phase 40 execution started
+state_head: d51dab8118c4bcd3b009f036eb907dbca0d42a7d
 progress:
   total_phases: 3
-  completed_phases: 0
-  total_plans: 16
-  completed_plans: 16
-  percent: 0
+  completed_phases: 1
+  total_plans: 21
+  completed_plans: 21
+  percent: 33
 ---
 
 # Project State
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 8 of 8
+Phase: 40 (Keyword and hybrid search) — EXECUTING
+Plan: 5 of 5
 Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 39 execution started
+Last activity: 2026-12-14 — Phase 40 execution started
 
 ## Accumulated Context
 
@@ -157,6 +157,17 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
 - [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
 - [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
+- [Phase 40]: 40-01: load_candidates returns item id -> (Candidate, embedding); find splits it into candidate and vector-score maps
+- [Phase 40]: 40-01: mnv.find is imported at the top of cli.py (mnv.semantic and numpy already load at CLI start)
+- [Phase 40]: 40-01: store format check for mnv find deferred (Pitfall 6, A13 optional)
+- [Phase 40]: 40-02: README lists one row per routing rule condition and action (routing.rules[].<name>), built in the docs test from RULE_CONDITIONS and RULE_ACTIONS (A7 decided against research)
+- [Phase 40]: 40-03: the mnv find speaker filter (mnv.find.speaker_matches, D-14) runs in load_candidates, before either top-50 list is cut (D-06)
+- [Phase 40]: 40-03: with only unbuilt --type values, _run_find opens and closes each store but never calls find, so no embedder loads; the D-16 line goes to stderr with exit 0
+- [Phase 40]: 40-04: mnv.find.resolve_stores picks --store, chosen collections (checked against config.collections before any path is built) or every configured collection in name order; unknown and no-collection cases are ConfigError lines with exit 1
+- [Phase 40]: 40-04: open_find_store refuses a store whose format_version is not 2 (rebuild hint), closing the connection first; the existing missing-store line also covers an unbuilt collection store
+- [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
+- [Phase 40]: mnv show returns the meeting from the first store, in collection name order, that holds the id; an unknown or empty id is one mnv: error: line with exit 1 (SEM-005, D-13)
+- [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -277,11 +288,16 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P05 | 6min | 2 tasks | 4 files |
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
+| Phase 40 P01 | 7 min | 3 tasks | 3 files |
+| Phase 40 P02 | 5 min | 2 tasks | 3 files |
+| Phase 40 P03 | 7 min | 3 tasks | 3 files |
+| Phase 40 P04 | 8 min | 3 tasks | 4 files |
+| Phase 40 P05 | 5min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T12:26:31.598Z
-Stopped at: Completed 39-06-PLAN.md
+Last session: 2026-12-14T16:35:07.007Z
+Stopped at: Completed 40-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

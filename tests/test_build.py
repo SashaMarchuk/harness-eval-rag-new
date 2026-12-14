@@ -235,4 +235,5 @@ def test_person_decision_wins_over_the_rules(tmp_path, monkeypatch, capsys):
     assert routing["2026-01-12-eng-retro"] == ("exclude", None, "person", None, "person")
     assert _ids(_store(tmp_path, "finance"))["meetings"] == FINANCE_IDS | {"2026-01-05-eng-standup"}
     assert "eng: no meetings" in out
-    assert not _store(tmp_path, "eng").exists()
+    # Ticket 100, option A: a collection with no meetings gets an empty store.
+    assert _ids(_store(tmp_path, "eng")) == {table: set() for table in STORE_TABLES}

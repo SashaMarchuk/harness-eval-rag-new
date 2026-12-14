@@ -100,7 +100,8 @@ def test_upload_has_no_folder_but_a_source_rule_matches(tmp_path, monkeypatch, c
     }
     assert "saved: index/finance/layers.duckdb" in out
     assert _stored_ids(tmp_path, "finance") == {"2026-11-03-upload"}
-    assert not (tmp_path / "index" / "eng" / "layers.duckdb").exists()
+    # Ticket 100, option A: eng gets an empty store.
+    assert _stored_ids(tmp_path, "eng") == set()
 
 
 def test_folder_condition_is_a_literal_prefix(tmp_path, monkeypatch, capsys):
