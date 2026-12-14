@@ -13,11 +13,11 @@ provides:
 affects: [phase-40]
 
 actuals:
-  tokens: 2724
+  tokens: 2231
   tasks: 2
-  commits: 2
+  commits: 5
 plan_head_before: 00e13007b59fe7ce06ebfa2639b9147e51670d74
-plan_head_after: a9a530426519bdff11ddff1d4acb78e480a92e2d
+plan_head_after: eb9b01f92ec943995010869d76049b2070153c39
 
 tech-stack:
   added: []
@@ -124,9 +124,9 @@ status: complete
 ## Task Commits
 
 1. **Task 1: Fold, keyword tokens and term rows**: `0a51b98` (test)
-2. **Task 2: Synthetic Ukrainian meeting, terms find the right window, offline and locked**: `a9a5304` (test)
+2. **Task 2: Synthetic Ukrainian meeting, terms find the right window, offline and locked**: `a9a5304` (test), plus `eb9b01f` (test). `eb9b01f` came after review: the locked test now also asserts that the set of function providers is not empty, so the check cannot pass on an empty set.
 
-**Plan metadata:** the docs commit that follows this SUMMARY.
+**Plan metadata:** `d140ddd` (SUMMARY), `8ac8fb4` (STATE, REQUIREMENTS and ledger). `commits: 5` counts every commit from `plan_head_before` to `eb9b01f`, docs commits included. `actuals.tokens` is the character count of the two created files divided by 4 (`wc -m`).
 
 ## TDD Gate Compliance
 
@@ -192,7 +192,7 @@ None beyond the deviations above.
 
 - `uv run pytest tests/test_terms.py -q -k "fold or term_rows"`: 10 passed.
 - `uv run pytest tests/test_terms.py -q`: **15 passed**.
-- `uv run pytest -q`: **1811 passed, 4 deselected**. Before this plan, 1796 passed.
+- `uv run pytest -q`: **1811 passed, 4 deselected**. Before this plan, 1796 passed. The suite was run again at `8ac8fb4`, with every file tracked, and gave the same result. After `eb9b01f`, `tests/test_terms.py` and `tests/test_no_local_paths.py` were run: 17 passed.
 - `uv run ruff check .`: **All checks passed!**
 - `grep -c "перенесли реліз на п'ятницю" tests/fixtures/ukrainian-meeting.txt` prints 1.
 - `grep -cE '\b(INSTALL|LOAD)\b' src/mnv/store.py` prints 0.
