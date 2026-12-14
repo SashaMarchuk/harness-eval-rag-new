@@ -7,11 +7,13 @@ keeps one instance per path in a process, so an open connection would hide the s
 file (39-RESEARCH Pitfall 1).
 """
 
+import hashlib
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from mnv.cli import main
 
@@ -175,3 +177,196 @@ def test_route_without_a_manifest_creates_nothing(tmp_path, monkeypatch, capsys)
     assert _ok(capsys, "route", "--dry-run") == []
     assert not (tmp_path / ".mnv").exists()
     assert not (tmp_path / "index").exists()
+
+
+HELD = "2026-11-03-standup"
+HELD_FILES = {
+    "eng": {
+        "2026-01-05 standup.txt": "Anna: The deploy pipeline is green again.\n",
+        "2026-01-12 retro.txt": "Anna: The release slipped by two days.\n",
+    },
+    "finance": {"2026-01-07 budget.txt": "Dana: The quarterly budget is under plan.\n"},
+    "other": {"2026-11-03-standup.txt": "Gus: The printer on floor two is fixed.\n"},
+}
+
+
+def _term_items(path: Path, meeting_ids: set[str]) -> tuple[set[tuple], set[tuple]]:
+    """(term_docs items of these meetings, every item that still has a terms row)."""
+    with closing(duckdb.connect(str(path), read_only=True)) as conn:
+        docs = {
+            (item_type, item_id)
+            for item_type, item_id, meeting_id in conn.execute(
+                "SELECT item_type, item_id, meeting_id FROM term_docs"
+            ).fetchall()
+            if meeting_id in meeting_ids
+        }
+        terms = set(conn.execute("SELECT DISTINCT item_type, item_id FROM terms").fetchall())
+    return docs, terms
+
+
+def _person_decisions(tmp_path: Path) -> dict[str, str | None]:
+    with closing(_manifest(tmp_path)) as conn:
+        return dict(conn.execute("SELECT meeting_id, collection FROM person_decisions"))
+
+
+def test_review_lists_held_files_with_id_first(tmp_path, monkeypatch, capsys):
+    """D-01, D-03, COL-003: one line per held file, meeting id first, then the COL-003 fields."""
+    files = {**HELD_FILES, "other": {**HELD_FILES["other"], "offsite notes.txt": "Fay: Booked.\n"}}
+    _project(tmp_path, monkeypatch, files)
+    _ok(capsys, "sync")
+    assert _ok(capsys, "review") == ["nothing to review"]
+    _ok(capsys, "route")
+
+    out = _ok(capsys, "review")
+
+    assert out == [
+        f"{HELD}\tteam\t2026-11-03-standup.txt\t2026-11-03\tno rule matched\t-",
+        "offsite-notes\tteam\toffsite notes.txt\tno date\tno rule matched\t-",
+    ]
+
+
+def test_review_lines_clean_fields_and_format_scores(tmp_path, monkeypatch, capsys):
+    """T-39-19: a name cannot split a line; scores print as sorted name=score pairs."""
+    name = "2026-11-04 a b c.txt"
+    _project(tmp_path, monkeypatch, {"other": {name: "Gus: Hello there.\n"}})
+    _ok(capsys, "sync")
+    _ok(capsys, "route")
+    with closing(_manifest(tmp_path)) as conn:
+        conn.execute("UPDATE routing SET scores = ?", ('{"finance": 0.4, "eng": 0.25}',))
+        conn.commit()
+
+    out = _ok(capsys, "review")
+
+    fields = ["2026-11-04-a-b-c", "team", "2026-11-04 a b c.txt", "2026-11-04", "no rule matched"]
+    assert out == ["\t".join([*fields, "eng=0.25 finance=0.40"])]
+
+
+def test_person_decision_survives_change_sync_and_build(tmp_path, monkeypatch, capsys):
+    """COL-003 "A person decides", ticket check 3: the decision wins on every later build."""
+    _project(tmp_path, monkeypatch, HELD_FILES)
+    _ok(capsys, "sync")
+    _ok(capsys, "route")
+
+    assert _ok(capsys, "review", HELD, "--collection", "finance") == [f"{HELD}\tfinance\tperson"]
+    assert _ok(capsys, "review") == ["nothing to review"]
+    _ok(capsys, "build")
+    assert HELD in _ids(_store(tmp_path, "finance"))["meetings"]
+
+    source = tmp_path / "meetings" / "other" / "2026-11-03-standup.txt"
+    source.write_text("Gus: The printer on floor two broke again.\n", encoding="utf-8")
+    config = (tmp_path / "mnv.yaml").read_text(encoding="utf-8")
+    config = config.replace(
+        "  rules:\n", '  rules:\n    - folder: "other/"\n      collection: eng\n'
+    )
+    (tmp_path / "mnv.yaml").write_text(config, encoding="utf-8")
+    _ok(capsys, "sync")
+    _ok(capsys, "build")
+
+    new_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    with closing(duckdb.connect(str(_store(tmp_path, "finance")), read_only=True)) as conn:
+        stored = conn.execute(
+            "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [HELD]
+        ).fetchall()
+    assert stored == [(new_sha,)]
+    assert all(HELD not in ids for ids in _ids(_store(tmp_path, "eng")).values())
+    assert _routing(tmp_path)[HELD] == ("collection", "finance", "person", None, "person")
+
+
+def test_person_move_leaves_no_rows_in_old_store(tmp_path, monkeypatch, capsys):
+    """COL-006 "A file moves", ticket check 6: a meeting built in eng moves to finance."""
+    _project(tmp_path, monkeypatch, HELD_FILES)
+    _ok(capsys, "sync")
+    _ok(capsys, "build")
+    assert A in _ids(_store(tmp_path, "eng"))["meetings"]
+    items, terms = _term_items(_store(tmp_path, "eng"), {A})
+    assert items and items <= terms
+
+    assert _ok(capsys, "review", A, "--collection", "finance") == [f"{A}\tfinance\tperson"]
+    _ok(capsys, "build")
+
+    assert all(A in ids for ids in _ids(_store(tmp_path, "finance")).values())
+    assert all(A not in ids for ids in _ids(_store(tmp_path, "eng")).values())
+    _, eng_terms = _term_items(_store(tmp_path, "eng"), set())
+    assert not items & eng_terms
+
+
+def test_person_exclude_removes_meeting_and_route_shows_it(tmp_path, monkeypatch, capsys):
+    """T-39-21: an excluded meeting leaves its store on the next build."""
+    _project(tmp_path, monkeypatch, HELD_FILES)
+    _ok(capsys, "sync")
+    _ok(capsys, "build")
+
+    assert _ok(capsys, "review", A, "--exclude") == [f"{A}\texcluded\tperson"]
+    assert f"{A}\texcluded\tperson" in _ok(capsys, "route", "--dry-run")
+    _ok(capsys, "build")
+
+    stores = sorted((tmp_path / "index").glob("*/layers.duckdb"))
+    assert stores
+    for store in stores:
+        assert all(A not in ids for ids in _ids(store).values())
+    assert _person_decisions(tmp_path) == {A: None}
+
+
+def test_review_errors_are_one_line(tmp_path, monkeypatch, capsys):
+    """D-01, D-03, T-39-18: unknown id, unknown collection or removed meeting: one line, exit 1."""
+    _project(tmp_path, monkeypatch)
+    # Without a manifest: the collection is checked first, and no manifest is created.
+    assert _run(capsys, "review", A, "--collection", "nope") == (
+        1, [], ["mnv: error: unknown collection nope"]
+    )
+    assert _run(capsys, "review", A, "--exclude") == (
+        1, [], [f"mnv: error: unknown meeting id {A}"]
+    )
+    assert not (tmp_path / ".mnv").exists()
+    _ok(capsys, "sync")
+    (tmp_path / "meetings" / "other" / "2026-01-09 offsite.txt").unlink()
+    _ok(capsys, "sync")
+
+    assert _run(capsys, "review", "nope", "--collection", "eng") == (
+        1, [], ["mnv: error: unknown meeting id nope"]
+    )
+    assert _run(capsys, "review", A, "--collection", "nope") == (
+        1, [], ["mnv: error: unknown collection nope"]
+    )
+    assert _run(capsys, "review", C, "--exclude") == (
+        1, [], [f"mnv: error: meeting {C} is removed"]
+    )
+    assert _person_decisions(tmp_path) == {}
+
+
+def test_review_usage_errors(tmp_path, monkeypatch, capsys):
+    """D-03: a key needs one option, an option needs a key, and the options exclude each other."""
+    _project(tmp_path, monkeypatch)
+    _ok(capsys, "sync")
+    for args in (
+        ["review", A],
+        ["review", "--exclude"],
+        ["review", "--collection", "eng"],
+        ["review", A, "--collection", "eng", "--exclude"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            main(args)
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.splitlines()[-1].startswith("mnv review: error: ")
+    assert _person_decisions(tmp_path) == {}
+
+
+def test_person_decision_for_a_removed_collection_holds(tmp_path, monkeypatch, capsys):
+    """Resolution 9: a person decision naming a dropped collection holds the file."""
+    _project(tmp_path, monkeypatch)
+    _ok(capsys, "sync")
+    _ok(capsys, "review", C, "--collection", "finance")
+    config = (tmp_path / "mnv.yaml").read_text(encoding="utf-8")
+    config = config.replace("  finance: {}\n", "").replace(
+        '    - folder: "finance/"\n      collection: finance\n', ""
+    )
+    (tmp_path / "mnv.yaml").write_text(config, encoding="utf-8")
+
+    out = _ok(capsys, "route")
+
+    assert f"{C}\theld\tperson decision names unknown collection finance" in out
+    assert _routing(tmp_path)[C] == (
+        "hold", None, "person", None, "person decision names unknown collection finance"
+    )
