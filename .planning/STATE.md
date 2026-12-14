@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: 40
-current_phase_name: Keyword and hybrid search
+current_phase: "39.1"
+current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
 status: verifying
-stopped_at: Completed 40-05-PLAN.md
-last_updated: "2026-12-14T19:07:46.853Z"
-last_activity: 2026-12-14
-last_activity_desc: Phase 40 execution started
-state_head: 1b849f30b22e5e5a5026f201a63a8cdabc8418c2
+stopped_at: Completed 39.1-04-PLAN.md (gap closure)
+last_updated: "2026-12-15T00:00:00.000Z"
+last_activity: 2026-12-15
+last_activity_desc: Phase 39.1 gap-closure plan 04 executed
+state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 1
-  total_plans: 21
-  completed_plans: 21
-  percent: 33
+  total_plans: 25
+  completed_plans: 25
+  percent: 25
 ---
 
 # Project State
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 40 (Keyword and hybrid search) — EXECUTING
-Plan: 5 of 5
+Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
+Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 - Completed quick task 261215-3w1: mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002)
+Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
 ## Accumulated Context
 
@@ -157,6 +157,10 @@ Last activity: 2026-12-15 - Completed quick task 261215-3w1: mnv find refuses op
 - [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
 - [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
 - [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
+- [Phase 39.1]: Duplicate detection runs over every meeting a store keeps, unreadable ones included, with the content the store keeps; the cache is used only when its digest equals the stored one (ticket #104)
+- [Phase 39.1]: Unreadable meetings take source and first_sync from their manifest files row, read once per build with bound placeholders
+- [Phase 39.1]: The failed-write fallback reuses plan.kept and does no new store read; the cache-only _links helper is removed
+- [Phase 39.1]: 39.1-04: every kept meeting a build does not rewrite takes text and date from the store; only inserted meetings use a fresh parse. A Doc export is told from the current manifest row (name suffix differs from cache suffix), as routing does
 - [Phase 40]: 40-01: load_candidates returns item id -> (Candidate, embedding); find splits it into candidate and vector-score maps
 - [Phase 40]: 40-01: mnv.find is imported at the top of cli.py (mnv.semantic and numpy already load at CLI start)
 - [Phase 40]: 40-01: store format check for mnv find deferred (Pitfall 6, A13 optional)
@@ -197,6 +201,7 @@ Last activity: 2026-12-15 - Completed quick task 261215-3w1: mnv find refuses op
 - Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
 
 - Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
+- Phase 39.1 inserted after Phase 39: Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104) (URGENT)
 
 ### Blockers/Concerns
 
@@ -289,6 +294,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P05 | 6min | 2 tasks | 4 files |
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
+| Phase 39.1 P01 | 8min | 3 tasks | 2 files |
 | Phase 40 P01 | 7 min | 3 tasks | 3 files |
 | Phase 40 P02 | 5 min | 2 tasks | 3 files |
 | Phase 40 P03 | 7 min | 3 tasks | 3 files |
@@ -297,8 +303,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14T16:35:07.007Z
-Stopped at: Completed 40-05-PLAN.md
+Last session: 2026-12-14T15:36:41.351Z
+Stopped at: Completed 39.1-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
