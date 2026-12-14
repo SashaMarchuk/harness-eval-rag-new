@@ -12,12 +12,14 @@ import pytest
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.ingest import read_transcript
+from mnv.windows import token_count
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 WEEKLY_SYNC = DATA_DIR / "2026-11-03-weekly-sync.txt"
 PRODUCT_REVIEW = DATA_DIR / "2026-11-10-product-review.txt"
 INCIDENT_RETRO = DATA_DIR / "2026-11-17-incident-retro.vtt"
 MNV = Path(sys.executable).with_name("mnv")
+WHISPER_JSON = Path(__file__).resolve().parent / "fixtures" / "formats" / "whisper.json"
 
 
 def run_mnv(
@@ -771,3 +773,85 @@ def test_successful_ingest_redacts_credential_ending_at_output_boundary(tmp_path
     ]
     assert secret not in result.stdout
     assert (tmp_path / "ordinary-store" / "layers.duckdb").is_file()
+
+
+def test_ingest_uses_layers_settings(tmp_path, monkeypatch):
+    """D-01: `mnv ingest` builds windows with the configured `layers.*` settings.
+
+    The weekly sync has 187 window tokens and no turn over 36 tokens, so a budget of
+    100 (valid with the default overlap of 60, D-15) needs more than one window and no
+    long-turn split.
+    """
+    monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
+
+    result = run_mnv(tmp_path, "ingest", str(WEEKLY_SYNC), "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    meeting_line, saved = result.stdout.splitlines()
+    assert saved == "saved: index/layers.duckdb"
+    prefix = f"{WEEKLY_SYNC.stem}: 13 utterances, "
+    assert meeting_line.startswith(prefix)
+    windows = int(meeting_line.removeprefix(prefix).split(" windows, ")[0])
+    assert windows > 1
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        texts = [text for (text,) in conn.execute("SELECT text FROM windows").fetchall()]
+    assert len(texts) == windows
+    assert max(token_count(text) for text in texts) <= 100
+
+
+def test_ingest_refuses_unknown_layers_key(tmp_path, monkeypatch):
+    """D-01: an unknown key under `layers` is one error line that names it; no store."""
+    monkeypatch.setenv("MNV_LAYERS__X", "1")
+
+    result = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert len(result.stderr.splitlines()) == 1
+    assert "unknown key layers.x" in result.stderr
+    assert not (tmp_path / "index").exists()
+
+
+def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
+    """D-16: a changed `layers.*` value alone does not mark an unchanged file as changed."""
+    initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    database = tmp_path / "index" / "layers.duckdb"
+    before = snapshot(database)
+    monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
+
+    repeated = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert repeated.returncode == 0, repeated.stderr
+    assert repeated.stderr == ""
+    assert repeated.stdout.splitlines() == [
+        "2026-11-03-weekly-sync: unchanged",
+        "2026-11-10-product-review: unchanged",
+        "2026-11-17-incident-retro: unchanged",
+        "saved: index/layers.duckdb",
+    ]
+    assert snapshot(database) == before
+
+
+def test_ingest_stores_source_lines(tmp_path):
+    """D-02: `utterances.source_line` is the reader's starting line; NULL for Whisper JSON."""
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
+    assert result.returncode == 0, result.stderr
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        lines = conn.execute("SELECT source_line FROM utterances ORDER BY position").fetchall()
+    # Line 1 is the title; the nine speaker lines are lines 2 to 10 of the file.
+    assert [line for (line,) in lines] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+    # `mnv ingest` takes only .txt and .vtt names, and the reader is chosen by content,
+    # so a .txt copy of the JSON goes through the Whisper reader.
+    whisper = tmp_path / "whisper" / "vendor-review.txt"
+    whisper.parent.mkdir()
+    shutil.copyfile(WHISPER_JSON, whisper)
+    result = run_mnv(tmp_path, "ingest", str(whisper), "--store", "whisper-store")
+    assert result.returncode == 0, result.stderr
+    with duckdb.connect(str(tmp_path / "whisper-store" / "layers.duckdb"), read_only=True) as conn:
+        rows = conn.execute("SELECT text, source_line FROM utterances ORDER BY position").fetchall()
+    assert rows
+    assert rows[0][0] == "Good afternoon, this is the vendor review."
+    assert all(line is None for _, line in rows)
