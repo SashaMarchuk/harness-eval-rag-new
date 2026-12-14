@@ -35,6 +35,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
   6. Verify the [LAY-005 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-005-window-rows-and-headers).
   7. Verify the [LAY-006 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-006-topic-segments-over-windows).
   8. Build the `terms` table of [SEM-002](../openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md#requirement-sem-002-keyword-index-for-any-script), as [task group 1](../openspec/changes/add-collections-and-hybrid-search/tasks.md) says. Its ranking is verified in phase 40.
+  9. Remove the old topic segment layer, as the [LAY-002 removal](../openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md#requirement-lay-002-topic-segment-layer) says.
 
 <canonical_refs>
 - openspec/changes/add-collections-and-hybrid-search/proposal.md

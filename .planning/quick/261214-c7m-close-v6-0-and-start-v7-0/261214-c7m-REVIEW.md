@@ -7,9 +7,9 @@ status: clean
 findings:
   critical: 0
   warning: 0
-  info: 8
-  fixed: 3
-  declined: 5
+  info: 11
+  fixed: 5
+  declined: 6
 ---
 
 # Code review — quick task 261214-c7m (close v6.0, start v7.0)
@@ -67,3 +67,21 @@ Scope: `git diff d8bb9e1..HEAD`. Commit 7600921 added the quick-task VERIFICATIO
 - `.planning/MILESTONES.md` has the v6.0 entry; the three `v6.0-*.md` files and `v6.0-phases/` (32 to 37) exist.
 - `.planning/ROADMAP.md`: v7.0 active, phases 38, 39 and 40.
 - No local user folder path in the quick-task files.
+
+## Re-review after commit 2496403 (LAY-002 corrective round)
+
+Scope: `git diff 86453cc..2496403`. Commits c5c5f21 and ec71613 touch only the verify and ship records. Commit 2496403 adds LAY-002 (Topic segment layer, removed) to `.planning/REQUIREMENTS.md` and to the phase 38 requirement list, after the validator found the index short of the change's 19 `### Requirement:` headings.
+
+### IN-09 (fixed): Phase 38 maps LAY-002 but has no success criterion for it
+Every other ID on the phase 38 requirement line has a success criterion, so the phase 38 verifier had nothing to check for LAY-002. Fixed: criterion 9 says to remove the old topic segment layer and links the LAY-002 heading in the layers delta spec. No requirement text is copied.
+
+### IN-10 (fixed): SUMMARY.md task 4 still said 18 IDs
+The corrective-round section said 19, but the task 4 line still said 18. Fixed: task 4 now says 18 at first and 19 after the corrective round.
+
+### IN-11 (declined): PLAN.md D-04, this review's earlier checks and VERIFICATION.md say 18 IDs
+They record the state when each was written. SUMMARY.md records that D-04 changed. The verify step rewrites VERIFICATION.md when it runs again. The earlier re-checks above are history; the current count is below.
+
+### Re-checks on the current branch
+- `.planning/REQUIREMENTS.md`: 19 IDs, each once, equal to the 19 `### Requirement:` headings of `add-collections-and-hybrid-search` (titles and spec paths match). No line contains SHALL.
+- `.planning/ROADMAP.md`: phase 38 lists LAY-002 (removed), matching tasks.md group 1 "(LAY-002 removed)". The new criterion's anchor matches the heading.
+- Gates: `uv run ruff check .` All checks passed!; `uv run pytest` 1714 passed, 4 deselected; `openspec validate --all --strict` 17 passed, 1 failed (`spec/embeddings`, the allowed EMB-001 length warning only).
