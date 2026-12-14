@@ -876,3 +876,29 @@ def test_malformed_routing_date_is_a_command_error(tmp_path, monkeypatch, capsys
     assert err == [f"mnv: error: manifest has an invalid date for {recorder}: 'not a date'"]
     assert out == []
     assert _file_state(_store(tmp_path, "eng")) == before
+
+
+def test_stored_meeting_without_utterances_is_a_store_error(tmp_path):
+    """Review IN-03: a damaged store with a meeting but no utterance rows is an error, not an
+    empty text that the exact path would link with every other empty one (D-10)."""
+    path = tmp_path / "layers.duckdb"
+    with closing(duckdb.connect(str(path))) as conn:
+        create_store_schema(conn, HashEmbedder(), None)
+        for meeting_id in ("2026-11-03-a", "2026-11-03-b"):
+            insert_meeting(
+                conn,
+                meeting_id,
+                Transcript(title=None, utterances=[Utterance("A", 0, meeting_id)]),
+                source_file=meeting_id,
+                digest="x",
+                embedder=HashEmbedder(),
+                settings=DEFAULT_SETTINGS,
+            )
+        conn.execute("DELETE FROM utterances WHERE meeting_id = '2026-11-03-b'")
+
+    assert set(mnv.build._stored_transcripts(path, {"2026-11-03-a"})) == {"2026-11-03-a"}
+    with pytest.raises(StoreError) as caught:
+        mnv.build._stored_transcripts(path, {"2026-11-03-a", "2026-11-03-b"})
+    assert str(caught.value) == (
+        f"cannot read layer store {path.as_posix()}: 2026-11-03-b has no utterances"
+    )

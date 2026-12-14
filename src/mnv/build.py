@@ -510,9 +510,15 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
     utterances: dict[str, list[Utterance]] = {}
     for meeting_id, start, text in rows:
         utterances.setdefault(meeting_id, []).append(Utterance(None, start, text))
+    # A build never stores a meeting without a nonblank utterance (layers.py); an empty
+    # text would link with every other empty one on the exact path, so it is an error.
+    for meeting_id in ids:
+        if meeting_id not in utterances:
+            raise StoreError(
+                f"cannot read layer store {path.as_posix()}: {meeting_id} has no utterances"
+            )
     return {
-        meeting_id: Transcript(title=None, utterances=utterances.get(meeting_id, []))
-        for meeting_id in ids
+        meeting_id: Transcript(title=None, utterances=utterances[meeting_id]) for meeting_id in ids
     }
 
 
