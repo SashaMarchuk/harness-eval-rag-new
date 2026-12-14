@@ -26,6 +26,26 @@ SPEAKER_SQL = (
 )
 
 
+# D-12: every table of the format 2 store, in catalogue order. A count of None means the
+# live count is checked to be positive (the terms count follows the tokenized text).
+SAMPLE_COUNTS = {
+    "meetings": 3,
+    "segments": 3,
+    "windows": 3,
+    "utterances": 28,
+    "terms": None,
+    "term_docs": 37,
+    "store_info": 5,
+}
+
+
+def assert_count(name, row_count, expected):
+    if expected is None:
+        assert row_count > 0, name
+    else:
+        assert row_count == expected, name
+
+
 @pytest.fixture
 def store(tmp_path):
     ingest(DATA, tmp_path, "hash")
@@ -35,10 +55,13 @@ def store(tmp_path):
 @pytest.mark.parametrize(
     ("source", "counts"),
     [
-        (DATA, {"meetings": 3, "segments": 6, "utterances": 28, "store_info": 3}),
+        (DATA, SAMPLE_COUNTS),
         (
             DATA / "2026-11-03-weekly-sync.txt",
-            {"meetings": 1, "segments": 3, "utterances": 13, "store_info": 3},
+            {
+                "meetings": 1, "segments": 1, "windows": 1, "utterances": 13,
+                "terms": None, "term_docs": 16, "store_info": 5,
+            },
         ),
     ],
 )
@@ -64,8 +87,33 @@ def test_catalogue_reads_column_types_and_live_counts(source, counts, tmp_path, 
                 col["description"].strip() and len(col["description"].splitlines()) == 1
                 for col in table["columns"]
             )
-            assert table["row_count"] == expected_count
-            assert conn.execute(f"SELECT count(*) FROM {name}").fetchone() == (expected_count,)
+            (live_count,) = conn.execute(f"SELECT count(*) FROM {name}").fetchone()
+            assert table["row_count"] == live_count
+            assert_count(name, live_count, expected_count)
+
+
+def test_catalogue_describes_every_store_table(tmp_path):
+    """D-12: describe_schema lists every table of the store, each column described."""
+    ingest(DATA, tmp_path, "hash")
+    with duckdb.connect(str(tmp_path / STORE_FILE), read_only=True) as conn:
+        catalogue = mcp_query.schema_catalogue(conn)
+        stored = {
+            name for (name,) in conn.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        assert set(catalogue["tables"]) == stored
+        assert list(catalogue["tables"]) == list(SAMPLE_COUNTS)
+        for name in stored:
+            columns = catalogue["tables"][name]["columns"]
+            assert [(c["name"], c["type"]) for c in columns] == [
+                (column, data_type)
+                for column, data_type, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
+            ]
+            for column in columns:
+                description = column["description"]
+                assert description.strip(), (name, column["name"])
+                assert len(description.splitlines()) == 1, (name, column["name"])
 
 
 def test_built_in_examples_produce_expected_sample_rows(store):
@@ -306,12 +354,12 @@ async def test_rank_utterances_by_meaning(client, monkeypatch):
 async def test_schema_lists_the_layers(client, store):
     schema = await _call(client, "describe_schema")
     assert schema["embedder"] == {"name": "hash-256-v1", "dimension": 256}
-    counts = {"meetings": 3, "segments": 6, "utterances": 28, "store_info": 3}
-    assert schema["tables"].keys() == counts.keys()
+    assert list(schema["tables"]) == list(SAMPLE_COUNTS)
     with duckdb.connect(str(store), read_only=True) as conn:
-        for name, count in counts.items():
+        for name, count in SAMPLE_COUNTS.items():
             table = schema["tables"][name]
-            assert table["row_count"] == count
+            assert table["row_count"] == conn.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
+            assert_count(name, table["row_count"], count)
             columns = table["columns"]
             assert [(c["name"], c["type"]) for c in columns] == [
                 (n, t) for n, t, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
