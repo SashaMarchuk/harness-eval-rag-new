@@ -364,7 +364,7 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 
 def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     """D-02: route every manifest file and print each decision; builds no store."""
-    from mnv.routing import decision_line, route_manifest, save_decisions
+    from mnv.routing import all_decisions, decision_line, route_manifest, save_decisions
 
     if not config.collections:
         raise ConfigError("no collections configured")
@@ -376,7 +376,8 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         run = route_manifest(conn, config)
         if not args.dry_run:
             save_decisions(conn, run)
-    lines = [decision_line(meeting_id, run.decisions[meeting_id]) for meeting_id in sorted(run.decisions)]
+    decisions = all_decisions(run)
+    lines = [decision_line(meeting_id, decisions[meeting_id]) for meeting_id in sorted(decisions)]
     if lines:
         _print_output(secrets, *lines)
     for message in run.errors:

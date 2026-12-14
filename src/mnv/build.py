@@ -32,7 +32,13 @@ from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.manifest import open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
-from mnv.routing import ManifestFile, RoutingRun, route_manifest, save_decisions
+from mnv.routing import (
+    ManifestFile,
+    RoutingRun,
+    all_decisions,
+    route_manifest,
+    save_decisions,
+)
 from mnv.store import (
     STORE_FILE,
     Backend,
@@ -300,7 +306,7 @@ def _build_locked(
                     continue
             # Only a plan that was written replaces the collection's pairs.
             _save_pairs(manifest, plan)
-    held = sum(decision.action == "hold" for decision in run.decisions.values())
+    held = sum(decision.action == "hold" for decision in all_decisions(run).values())
     if held:
         result.lines.append(f"held: {held}")
     return result

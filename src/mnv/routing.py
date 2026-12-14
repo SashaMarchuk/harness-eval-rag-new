@@ -278,6 +278,25 @@ def save_decisions(conn: sqlite3.Connection, run: RoutingRun) -> None:
                     routed_at,
                 ),
             )
+        # A person decision needs no content, so an unreadable file still gets it as its
+        # row (COL-001, COL-003); the date stays as stored, since the file cannot be parsed.
+        for meeting_id, decision in run.unreadable_decisions.items():
+            previous = conn.execute(
+                "SELECT date FROM routing WHERE meeting_id = ?", (meeting_id,)
+            ).fetchone()
+            conn.execute(
+                "INSERT OR REPLACE INTO routing (meeting_id, decision, collection, basis, rule,"
+                " reason, scores, date, routed_at) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?)",
+                (
+                    meeting_id,
+                    decision.action,
+                    decision.collection,
+                    decision.basis,
+                    decision.reason,
+                    None if previous is None else previous[0],
+                    routed_at,
+                ),
+            )
         conn.executemany(
             "INSERT OR IGNORE INTO classify_scores (sha256, question, score) VALUES (?, ?, ?)",
             run.new_scores,
@@ -292,6 +311,11 @@ def save_decisions(conn: sqlite3.Connection, run: RoutingRun) -> None:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+
+
+def all_decisions(run: RoutingRun) -> dict[str, Decision]:
+    """Every decision of the run: the routed files and the person decisions of unreadable ones."""
+    return {**run.unreadable_decisions, **run.decisions}
 
 
 def decision_line(meeting_id: str, decision: Decision) -> str:

@@ -343,6 +343,17 @@ def test_person_decision_for_removed_collection_removes_unreadable_rows(
     assert _ids(_store(tmp_path, "eng")) == {table: set() for table in STORE_TABLES}
     # The finance folder is no configured collection now: it is ignored, not changed.
     assert _ids(_store(tmp_path, "finance")) == finance_before
+    # WR-05: the hold is stored, so `mnv review` and `mnv route --dry-run` show it.
+    assert _routing(tmp_path)[STANDUP] == ("hold", None)
+    # The held count includes it next to the finance meeting no rule routes now.
+    assert "held: 2" in out
+    code, out, _ = _run(capsys, "review")
+    assert code == 0
+    reason = "person decision names unknown collection finance"
+    assert any(line.startswith(f"{STANDUP}\t") and reason in line for line in out), out
+    code, out, _ = _run(capsys, "route", "--dry-run")
+    assert code == 1
+    assert any(line.startswith(f"{STANDUP}\theld") for line in out), out
 
 
 def test_embedder_mismatch_changes_nothing_and_loads_no_model(
