@@ -37,15 +37,15 @@ None — all findings were skipped.
 - The reviewer's fix is to file a follow-up issue. That is an outward action this unattended run may not take. **Open human action:** file an issue for the STO-002 prefix check on the MCP query paths (`src/mnv/mcp_query.py`, `src/mnv/mcp_embed_worker.py`), then cite it in the v7.0 audit and in STATE.md. The STO-002 text stays unchanged.
 **Original issue:** STO-002 says a query on an `openai` store SHALL refuse when the configured prefixes differ from the store's. The MCP query path calls `load_openai_store_embedder` without `prefixes=`, so `check_openai_prefixes` is skipped.
 
-### IN-01: the collections Purpose says "one collection" (Info, out of scope)
+### IN-01: The hand-written Purpose of the collections spec overstates routing
 
 **File:** `openspec/specs/collections/spec.md:4`
-**Reason:** declined. Info-level and optional. The requirements state the held and excluded cases exactly, and GSD does not edit `openspec/`.
+**Reason:** declined (Info, out of the Critical+Warning fix scope). Optional wording. The requirements state the held and excluded cases exactly, and GSD does not edit `openspec/`.
 
-### IN-02: SEM-005 cites EVAL-003 from the active change (Info, out of scope)
+### IN-02: SEM-005 cites EVAL-003, which no canonical spec defines yet
 
 **File:** `openspec/specs/semantic-search/spec.md`
-**Reason:** declined. The text matches the archived delta, and this ticket may not change requirement text. The reference resolves when `add-answers-and-evals` is archived.
+**Reason:** declined (Info, out of the Critical+Warning fix scope). The text matches the archived delta, and this ticket may not change requirement text. The reference resolves when `add-answers-and-evals` is archived.
 
 ## Gates on the final HEAD
 
