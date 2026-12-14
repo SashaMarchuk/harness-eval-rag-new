@@ -1,4 +1,9 @@
-"""Read model role declarations, `data_dir`, `sources` (SRC-001) and `layers` settings."""
+"""Read model role declarations, `data_dir`, `sources` (SRC-001) and `layers` settings.
+
+Phase 39 adds `index_dir`, `collections`, `routing` and `duplicates` (D-04 to D-06,
+COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar keys (CFG-001):
+openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+"""
 
 import math
 import os
@@ -30,6 +35,14 @@ DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
 # a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
 SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 _SUFFIX = re.compile(r"\.[^./\\]+")
+INDEX_DIR_DEFAULT = "index"
+# COL-001: the name becomes a folder under index_dir, so no "/", "." or upper case.
+COLLECTION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+RULE_CONDITIONS = ("source", "folder", "name", "participants", "keywords")
+# Conditions read as case-insensitive regular expressions (COL-001 "Condition forms").
+RULE_PATTERNS = ("name", "participants", "keywords")
+RULE_ACTIONS = ("collection", "exclude", "hold")
+DUPLICATE_KEYS = ("threshold", "review_threshold", "source_priority")
 
 
 class ConfigError(Exception):
@@ -89,6 +102,13 @@ def _positive_number(value: Any) -> bool:
     if type(value) is int:
         return value > 0
     return type(value) is float and math.isfinite(value) and value > 0
+
+
+def _fraction(value: Any) -> bool:
+    """A number from 0 to 1: an int or a finite float, never a bool."""
+    if type(value) is int:
+        return 0 <= value <= 1
+    return type(value) is float and math.isfinite(value) and 0 <= value <= 1
 
 
 def _argv(value: Any) -> bool:
@@ -244,6 +264,47 @@ class SourceConfig:
 
 
 @dataclass(frozen=True)
+class CollectionConfig:
+    """One named entry of the `collections` section (D-04)."""
+
+    name: str
+    description: str | None = None
+
+
+@dataclass(frozen=True)
+class RoutingRule:
+    """One entry of `routing.rules`, numbered from 1 in file order (D-05)."""
+
+    number: int
+    action: str
+    collection: str | None = None
+    source: str | None = None
+    folder: str | None = None
+    name: re.Pattern[str] | None = None
+    participants: re.Pattern[str] | None = None
+    keywords: re.Pattern[str] | None = None
+
+
+CLASSIFY_THRESHOLD_DEFAULT = 0.8
+
+
+@dataclass(frozen=True)
+class RoutingConfig:
+    rules: tuple[RoutingRule, ...] = ()
+    # COL-002: the least score that routes a file to its best collection.
+    classify_threshold: float = CLASSIFY_THRESHOLD_DEFAULT
+
+
+@dataclass(frozen=True)
+class DuplicateSettings:
+    """The `duplicates` section (D-06): link, review band and primary order (COL-004, COL-005)."""
+
+    threshold: float = 0.5
+    review_threshold: float = 0.3
+    source_priority: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
@@ -251,6 +312,10 @@ class Config:
     data_dir: Path = Path(DATA_DIR_DEFAULT)
     sources: dict[str, SourceConfig] = field(default_factory=dict)
     layers: LayerSettings = field(default_factory=LayerSettings)
+    index_dir: Path = Path(INDEX_DIR_DEFAULT)
+    collections: dict[str, CollectionConfig] = field(default_factory=dict)
+    routing: RoutingConfig = field(default_factory=RoutingConfig)
+    duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -401,7 +466,10 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
-        if name not in ("models", "data_dir", "sources", "layers"):
+        if name not in (
+            "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
+            "duplicates",
+        ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
     if "models" not in document:
@@ -464,7 +532,74 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "data_dir": document.get("data_dir", DATA_DIR_DEFAULT),
         "sources": sources,
         "layers": _file_layers(document, secrets),
+        "index_dir": document.get("index_dir", INDEX_DIR_DEFAULT),
+        "collections": _file_collections(document, secrets),
+        "routing": _file_routing(document, secrets),
+        "duplicates": _file_duplicates(document, secrets),
     }
+
+
+def _file_collections(document: dict, secrets: set[str]) -> dict:
+    """Check the shape, names and keys of `collections` (D-04), and return its raw values."""
+    declared = document.get("collections", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("collections must be a mapping")
+    collections = {}
+    for name, declaration in declared.items():
+        # The name becomes a folder under index_dir and reaches later diagnostics.
+        if (
+            not isinstance(name, str)
+            or not COLLECTION_NAME.fullmatch(name)
+            or contains_credential(name, secrets)
+        ):
+            raise ConfigError(
+                "invalid collection name " + _key_path("collections", name, secrets)
+            )
+        if declaration is None:
+            declaration = {}
+        if not isinstance(declaration, dict):
+            raise ConfigError(f"collections.{name} must be a mapping")
+        for key in declaration:
+            if key != "description":
+                path = _key_path(f"collections.{name}", key, secrets)
+                raise ConfigError(f"unknown key {path}")
+        collections[name] = declaration.copy()
+    return collections
+
+
+def _file_routing(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `routing` and each rule (D-05), and return its raw values."""
+    declared = document.get("routing", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("routing must be a mapping")
+    for key in declared:
+        if key not in ("rules", "classify_threshold"):
+            raise ConfigError(f"unknown key {_key_path('routing', key, secrets)}")
+    rules = declared.get("rules", [])
+    if not isinstance(rules, list):
+        raise ConfigError("routing.rules must be a list")
+    for number, rule in enumerate(rules, 1):
+        path = f"routing.rules[{number}]"
+        if not isinstance(rule, dict):
+            raise ConfigError(f"{path} must be a mapping")
+        for key in rule:
+            if key not in RULE_CONDITIONS and key not in RULE_ACTIONS:
+                raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+    routing = {"rules": [rule.copy() for rule in rules]}
+    if "classify_threshold" in declared:
+        routing["classify_threshold"] = declared["classify_threshold"]
+    return routing
+
+
+def _file_duplicates(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `duplicates` (D-06), and return its raw values."""
+    declared = document.get("duplicates", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("duplicates must be a mapping")
+    for key in declared:
+        if key not in DUPLICATE_KEYS:
+            raise ConfigError(f"unknown key {_key_path('duplicates', key, secrets)}")
+    return declared.copy()
 
 
 def _file_layers(document: dict, secrets: set[str]) -> dict:
@@ -488,6 +623,27 @@ def _build_layers(raw: dict) -> LayerSettings:
     if values["overlap_max_tokens"] >= values["window_max_tokens"]:
         raise ConfigError("layers.overlap_max_tokens has an invalid value")
     return LayerSettings(**values)
+
+
+def _build_duplicates(raw: dict) -> DuplicateSettings:
+    """Check merged `duplicates` values (D-06): each key, then review_threshold <= threshold."""
+    defaults = DuplicateSettings()
+    threshold = raw.get("threshold", defaults.threshold)
+    review_threshold = raw.get("review_threshold", defaults.review_threshold)
+    for key, value in (("threshold", threshold), ("review_threshold", review_threshold)):
+        if not _fraction(value):
+            raise ConfigError(f"duplicates.{key} has an invalid value")
+    if review_threshold > threshold:
+        raise ConfigError("duplicates.review_threshold has an invalid value")
+    # Source names, not configured sources only: uploads use the source `upload`.
+    priority = raw.get("source_priority", list(defaults.source_priority))
+    if (
+        not isinstance(priority, list)
+        or not all(isinstance(name, str) and SOURCE_NAME.fullmatch(name) for name in priority)
+        or len(set(priority)) != len(priority)
+    ):
+        raise ConfigError("duplicates.source_priority has an invalid value")
+    return DuplicateSettings(float(threshold), float(review_threshold), tuple(priority))
 
 
 def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
@@ -515,6 +671,66 @@ def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, Source
             options[key] = tuple(value) if isinstance(value, list) else value
         sources[name] = SourceConfig(name, source_type, options)
     return Path(data_dir), sources
+
+
+def _build_collections(raw: dict, secrets: set[str]) -> dict[str, CollectionConfig]:
+    """Check merged collection values; names were checked when the file was read."""
+    collections = {}
+    for name, declaration in raw.items():
+        description = declaration.get("description")
+        if "description" in declaration and not _nonempty(description):
+            raise ConfigError(f"collections.{name}.description has an invalid value")
+        collections[name] = CollectionConfig(name, description)
+    return collections
+
+
+def _build_rule(
+    number: int, declaration: dict, collections: Mapping[str, CollectionConfig]
+) -> RoutingRule:
+    """Check one rule (D-05). Messages name the rule number and never quote a value."""
+    path = f"routing.rules[{number}]"
+    actions = [key for key in RULE_ACTIONS if key in declaration]
+    if len(actions) != 1:
+        raise ConfigError(f"{path} needs exactly one of {', '.join(RULE_ACTIONS)}")
+    action = actions[0]
+    conditions = [key for key in RULE_CONDITIONS if key in declaration]
+    if not conditions:
+        raise ConfigError(f"{path} needs at least one condition")
+    collection = None
+    if action == "collection":
+        collection = declaration["collection"]
+        if not isinstance(collection, str) or collection not in collections:
+            raise ConfigError(f"{path}.collection names an unknown collection")
+    elif declaration[action] is not True:
+        raise ConfigError(f"{path}.{action} has an invalid value")
+    values: dict[str, Any] = {}
+    for key in conditions:
+        value = declaration[key]
+        if not _nonempty(value):
+            raise ConfigError(f"{path}.{key} has an invalid value")
+        if key in RULE_PATTERNS:
+            try:
+                value = re.compile(value, re.IGNORECASE)
+            except (re.error, RecursionError, OverflowError):
+                raise ConfigError(f"{path}.{key} has an invalid value") from None
+        values[key] = value
+    return RoutingRule(number, action, collection, **values)
+
+
+def _build_routing(
+    raw: dict, collections: Mapping[str, CollectionConfig], secrets: set[str]
+) -> RoutingConfig:
+    """Build the rules in file order; no message quotes a value or a pattern (D-05)."""
+    threshold = raw.get("classify_threshold", CLASSIFY_THRESHOLD_DEFAULT)
+    if not _fraction(threshold):
+        raise ConfigError("routing.classify_threshold has an invalid value")
+    return RoutingConfig(
+        tuple(
+            _build_rule(number, declaration, collections)
+            for number, declaration in enumerate(raw["rules"], 1)
+        ),
+        float(threshold),
+    )
 
 
 def _declared_credentials(models: dict, sources: dict) -> frozenset[str]:
@@ -689,6 +905,21 @@ def _source_override(parts: list[str], path: str, source_path: str) -> tuple[str
     return name, key
 
 
+def _collection_override(parts: list[str], path: str, collection_path: str, safe: bool) -> str:
+    """Check `MNV_COLLECTIONS__<NAME>__DESCRIPTION` like a source override (CFG-001)."""
+    if len(parts) == 1:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    name = parts[1]
+    # The name becomes a folder under index_dir and reaches later diagnostics (T-39-11).
+    if not safe or not COLLECTION_NAME.fullmatch(name):
+        raise ConfigError(f"invalid collection name {collection_path}")
+    if len(parts) == 2:
+        raise ConfigError(f"{path} does not accept a scalar override")
+    if parts[2:] != ["description"]:
+        raise ConfigError(f"unknown key {path}")
+    return name
+
+
 def _override_path(parts: list[str], normalized_name: str, normalized_secrets: set[str]) -> str:
     if any(secret in normalized_name for secret in normalized_secrets):
         return redaction_marker(normalized_secrets)
@@ -726,6 +957,22 @@ def _apply_overrides(
             if len(parts) != 2 or parts[1] not in LAYER_FIELDS:
                 raise ConfigError(f"unknown key {path}")
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
+        elif parts == ["index_dir"]:
+            settings["index_dir"] = _scalar_override(environ[name], path)
+        elif parts in (["routing", "classify_threshold"], ["duplicates", "threshold"],
+                       ["duplicates", "review_threshold"]):
+            settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
+        elif parts in (["routing"], ["routing", "rules"], ["duplicates"],
+                       ["duplicates", "source_priority"]):
+            raise ConfigError(f"{path} does not accept a scalar override")
+        elif parts[0] == "collections":
+            collection_path = _override_path(parts[:2], normalized_name, normalized_secrets)
+            safe = len(parts) < 2 or _override_path(
+                parts[1:2], parts[1], normalized_secrets
+            ) == parts[1]
+            collection = _collection_override(parts, path, collection_path, safe)
+            value = _scalar_override(environ[name], path)
+            _set_override(settings["collections"], collection, "description", value)
         else:
             raise ConfigError(f"unknown key {path}")
 
@@ -791,6 +1038,21 @@ def load_config(
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
     data_dir, sources = _build_sources(settings, secrets)
     layers = _build_layers(settings["layers"])
+    index_dir = settings["index_dir"]
+    if not _nonempty(index_dir):
+        raise ConfigError("index_dir has an invalid value")
+    collections = _build_collections(settings["collections"], secrets)
+    routing = _build_routing(settings["routing"], collections, secrets)
+    duplicates = _build_duplicates(settings["duplicates"])
     return Config(
-        roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources, layers=layers
+        roles,
+        credentials,
+        diagnostic_names,
+        data_dir=data_dir,
+        sources=sources,
+        layers=layers,
+        index_dir=Path(index_dir),
+        collections=collections,
+        routing=routing,
+        duplicates=duplicates,
     )

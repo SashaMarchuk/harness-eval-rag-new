@@ -1,0 +1,539 @@
+"""Duplicate recordings and their primary (COL-004, COL-005, D-10 to D-13, ticket checks 4, 5).
+
+Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D4.
+
+Meetings are synthetic: `synthetic_words` gives distinct tokens, and `replace_every` swaps
+every k-th word for a token that occurs nowhere in the meeting, as the COL-004 scenarios
+describe. Stores are read only inside `closing(...)` and closed before the next `main`
+call: DuckDB keeps one instance per path in a process (39-RESEARCH Pitfall 1).
+"""
+
+import datetime
+import hashlib
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import duckdb
+
+from mnv.cli import main
+from mnv.config import DuplicateSettings
+from mnv.duplicates import (
+    DuplicateMember,
+    find_links,
+    jaccard,
+    normalized_text,
+    text_hash,
+    word_shingles,
+)
+from mnv.ingest import Transcript, Utterance
+
+MEETING_NAME = "2026-11-03-design-review.txt"
+SAME_SOURCE_RULES = ["{source: recorder, collection: eng}", "{source: notes, collection: eng}"]
+
+
+def synthetic_words(seed: int, count: int = 600) -> list[str]:
+    return [f"t{seed}w{index}" for index in range(count)]
+
+
+def replace_every(words: list[str], k: int, tag: str, start: int | None = None) -> list[str]:
+    """Replace the words at 1-based positions start, start + k, ... (start defaults to k)."""
+    first = k if start is None else start
+    copy = list(words)
+    for position in range(first, len(words) + 1, k):
+        copy[position - 1] = f"{tag}x{position}"
+    return copy
+
+
+def meeting_bytes(words: list[str], *, crlf: bool = False) -> bytes:
+    """12 speaker lines of 50 words, alternating Ada and Bo, 30 seconds apart."""
+    lines = []
+    for number in range(len(words) // 50):
+        speaker = "Ada" if number % 2 == 0 else "Bo"
+        stamp = datetime.timedelta(seconds=30 * number)
+        hours, rest = divmod(int(stamp.total_seconds()), 3600)
+        text = " ".join(words[number * 50 : (number + 1) * 50])
+        lines.append(f"[{hours:02}:{rest // 60:02}:{rest % 60:02}] {speaker}: {text}")
+    newline = "\r\n" if crlf else "\n"
+    return (newline.join(lines) + newline).encode("utf-8")
+
+
+def write_meeting(path: Path, words: list[str], *, crlf: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(meeting_bytes(words, crlf=crlf))
+
+
+def _write_config(
+    tmp_path: Path,
+    rules: list[str] = SAME_SOURCE_RULES,
+    priority: list[str] | None = None,
+    review_threshold: float | None = None,
+) -> None:
+    lines = [
+        "sources:",
+        "  recorder: {type: folder, path: recorder}",
+        "  notes: {type: folder, path: notes}",
+        "collections:",
+        "  eng: {}",
+        "  finance: {}",
+        "routing:",
+        "  rules:",
+        *(f"    - {rule}" for rule in rules),
+    ]
+    duplicates = []
+    if priority is not None:
+        duplicates.append(f"source_priority: [{', '.join(priority)}]")
+    if review_threshold is not None:
+        duplicates.append(f"review_threshold: {review_threshold}")
+    if duplicates:
+        lines.append(f"duplicates: {{{', '.join(duplicates)}}}")
+    (tmp_path / "mnv.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _project(tmp_path: Path, monkeypatch, **config) -> None:
+    monkeypatch.chdir(tmp_path)
+    _write_config(tmp_path, **config)
+
+
+def _run(capsys, *args: str) -> tuple[int, list[str], list[str]]:
+    code = main(list(args))
+    captured = capsys.readouterr()
+    return code, captured.out.splitlines(), captured.err.splitlines()
+
+
+def _sync_and_build(capsys, *build_args: str) -> list[str]:
+    code, _, err = _run(capsys, "sync")
+    assert (code, err) == (0, [])
+    code, out, err = _run(capsys, "build", *build_args)
+    assert (code, err) == (0, [])
+    return out
+
+
+def _manifest(tmp_path: Path, sql: str, params: tuple = ()) -> list[tuple]:
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        return conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+
+def _meeting_id(tmp_path: Path, source: str, name: str = MEETING_NAME) -> str:
+    rows = _manifest(
+        tmp_path, "SELECT meeting_id FROM files WHERE source = ? AND name = ?", (source, name)
+    )
+    assert len(rows) == 1
+    return rows[0][0]
+
+
+def _store(tmp_path: Path, collection: str) -> Path:
+    return tmp_path / "index" / collection / "layers.duckdb"
+
+
+def _links(tmp_path: Path, collection: str) -> dict[str, str | None]:
+    with closing(duckdb.connect(str(_store(tmp_path, collection)), read_only=True)) as conn:
+        return dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
+
+
+def _pairs(tmp_path: Path) -> list[tuple]:
+    return _manifest(tmp_path, "SELECT * FROM duplicate_pairs ORDER BY collection, meeting_a")
+
+
+def _transcript(
+    words: list[str],
+    *,
+    date: datetime.date | None = datetime.date(2026, 11, 3),
+    last_start: int | None = 330,
+) -> Transcript:
+    """Two utterances; the duration is the start of the last one, unknown when it is None."""
+    half = len(words) // 2
+    return Transcript(
+        title=None,
+        utterances=[
+            Utterance("Ada", None if last_start is None else 0, " ".join(words[:half])),
+            Utterance("Bo", last_start, " ".join(words[half:])),
+        ],
+        date=date,
+    )
+
+
+def _member(
+    meeting_id: str,
+    transcript: Transcript,
+    *,
+    source: str = "recorder",
+    first_sync: str = "2026-12-01T00:00:00+00:00",
+) -> DuplicateMember:
+    return DuplicateMember(meeting_id, source, first_sync, transcript)
+
+
+def test_normalized_text_ignores_case_width_and_spacing():
+    loud = Transcript(title=None, utterances=[Utterance("A", None, "Hello  WORLD ﬁne")])
+    quiet = Transcript(title=None, utterances=[Utterance("B", 7, "hello world fine")])
+    assert normalized_text(loud) == "hello world fine"
+    assert text_hash(normalized_text(loud)) == text_hash(normalized_text(quiet))
+
+
+def test_exact_copy_with_crlf_is_linked(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / MEETING_NAME, words, crlf=True)
+    lf = (tmp_path / "recorder" / MEETING_NAME).read_bytes()
+    crlf = (tmp_path / "notes" / MEETING_NAME).read_bytes()
+    # The files differ, so only the normalized text can link them (D-10).
+    assert hashlib.sha256(lf).digest() != hashlib.sha256(crlf).digest()
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    links = _links(tmp_path, "eng")
+    assert set(links) == {recorder, notes}
+    primaries = [meeting_id for meeting_id, target in links.items() if target is None]
+    assert len(primaries) == 1
+    (copy,) = set(links) - set(primaries)
+    assert links[copy] == primaries[0]
+    assert f"{copy}: duplicate of {primaries[0]}" in out
+
+
+def _shingles(words: list[str]) -> frozenset:
+    return word_shingles(" ".join(words))
+
+
+def _copy_in_notes(tmp_path: Path, original: list[str], copy: list[str]) -> None:
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, original)
+    write_meeting(tmp_path / "notes" / MEETING_NAME, copy)
+
+
+def test_word_shingle_jaccard_matches_design_d4():
+    words = synthetic_words(1)
+    tenth = jaccard(_shingles(words), _shingles(replace_every(words, 10, "r")))
+    seventh = jaccard(_shingles(words), _shingles(replace_every(words, 7, "r")))
+    assert 0.53 <= tenth <= 0.55
+    assert 0.39 <= seventh <= 0.41
+
+
+def test_second_transcription_is_linked(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 10, "notes"))
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    links = _links(tmp_path, "eng")
+    # No priority is set and both share one first sync, so the smaller id is primary.
+    primary, copy = sorted([recorder, notes])
+    assert links == {primary: None, copy: primary}
+    assert f"{copy}: duplicate of {primary}" in out
+    assert _pairs(tmp_path) == []
+
+
+def test_review_band_pair_is_listed_not_linked(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 7, "notes"))
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {recorder: None, notes: None}
+    assert not any("duplicate of" in line for line in out)
+    first, second = sorted([recorder, notes])
+    ((collection, meeting_a, meeting_b, similarity),) = _pairs(tmp_path)
+    assert (collection, meeting_a, meeting_b) == ("eng", first, second)
+    assert 0.39 <= similarity <= 0.41
+    code, out, err = _run(capsys, "review")
+    assert (code, err) == (0, [])
+    assert out == [f"{first}\teng\tpossible duplicate of {second}\tsimilarity 0.40"]
+
+
+def test_two_meetings_on_one_day_are_not_linked(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    _copy_in_notes(tmp_path, synthetic_words(1), synthetic_words(2))
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {recorder: None, notes: None}
+    assert not any("duplicate of" in line for line in out)
+    assert _pairs(tmp_path) == []
+    code, out, _ = _run(capsys, "review")
+    assert (code, out) == (0, ["nothing to review"])
+
+
+def _linked(original: Transcript, copy: Transcript) -> bool:
+    links = find_links([_member("a", original), _member("b", copy)], DuplicateSettings())
+    return links.duplicate_of == {"a": None, "b": "a"}
+
+
+def test_jaccard_path_needs_equal_known_dates_and_close_durations():
+    words = synthetic_words(1)
+    tenth = replace_every(words, 10, "r")
+    other_day = datetime.date(2026, 11, 4)
+    assert _linked(_transcript(words), _transcript(tenth))
+    # D-11: both dates known and equal.
+    assert not _linked(_transcript(words), _transcript(tenth, date=other_day))
+    assert not _linked(_transcript(words), _transcript(tenth, date=None))
+    assert not _linked(_transcript(words, date=None), _transcript(tenth, date=None))
+    # Known durations differ by at most 10 percent of the longer one.
+    assert not _linked(_transcript(words, last_start=100), _transcript(tenth, last_start=115))
+    assert _linked(_transcript(words, last_start=100), _transcript(tenth, last_start=109))
+    # One unknown duration skips the guard.
+    assert _linked(_transcript(words, last_start=100), _transcript(tenth, last_start=None))
+    # The exact path has no date or duration guard.
+    assert _linked(
+        _transcript(words, last_start=100),
+        _transcript(words, date=other_day, last_start=200),
+    )
+
+
+def _content(tmp_path: Path, collection: str, meeting_id: str) -> dict[str, list[tuple]]:
+    """Every stored row of one meeting, embeddings included, except `duplicate_of`."""
+    with closing(duckdb.connect(str(_store(tmp_path, collection)), read_only=True)) as conn:
+        columns = [
+            row[0]
+            for row in conn.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_name = 'meetings' ORDER BY ordinal_position"
+            ).fetchall()
+            if row[0] != "duplicate_of"
+        ]
+        rows = {
+            "meetings": conn.execute(
+                f"SELECT {', '.join(columns)} FROM meetings WHERE meeting_id = ?", [meeting_id]
+            ).fetchall()
+        }
+        for table, key in (
+            ("segments", "segment_id"),
+            ("windows", "window_id"),
+            ("utterances", "utterance_id"),
+            ("term_docs", "item_type, item_id"),
+        ):
+            rows[table] = conn.execute(
+                f"SELECT * FROM {table} WHERE meeting_id = ? ORDER BY {key}", [meeting_id]
+            ).fetchall()
+        rows["terms"] = conn.execute(
+            "SELECT * FROM terms WHERE (item_type, item_id) IN"
+            " (SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)"
+            " ORDER BY item_type, item_id, term",
+            [meeting_id],
+        ).fetchall()
+    assert all(rows.values())
+    return rows
+
+
+def _exact_copies(tmp_path: Path) -> None:
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / MEETING_NAME, words, crlf=True)
+
+
+def test_source_priority_chooses_primary(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+
+    _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = {meeting_id: _content(tmp_path, "eng", meeting_id) for meeting_id in (recorder, notes)}
+
+    # First syncs and ids stay the same, so only the priority can flip the primary.
+    _write_config(tmp_path, priority=["recorder", "notes"])
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "eng") == {recorder: None, notes: recorder}
+    assert f"{recorder}: unchanged" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert f"{notes}: unchanged" in out
+    assert f"{notes}: duplicate of {recorder}" in out
+    assert {meeting_id: _content(tmp_path, "eng", meeting_id) for meeting_id in before} == before
+
+
+def test_unlisted_sources_then_first_sync_then_id_break_ties():
+    transcript = _transcript(synthetic_words(1))
+    early, late = "2026-12-01T00:00:00+00:00", "2026-12-02T00:00:00+00:00"
+    listed = DuplicateSettings(source_priority=("notes",))
+
+    # A listed source beats an unlisted one that was synced earlier.
+    links = find_links(
+        [
+            _member("a", transcript, source="other", first_sync=early),
+            _member("b", transcript, source="notes", first_sync=late),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": "b", "b": None}
+    # Between two unlisted sources the earlier first sync wins.
+    links = find_links(
+        [
+            _member("a", transcript, source="other", first_sync=late),
+            _member("b", transcript, source="recorder", first_sync=early),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": "b", "b": None}
+    # With equal first syncs the smaller meeting id wins.
+    links = find_links(
+        [
+            _member("b", transcript, source="other", first_sync=early),
+            _member("a", transcript, source="recorder", first_sync=early),
+        ],
+        listed,
+    )
+    assert links.duplicate_of == {"a": None, "b": "a"}
+
+
+def test_removed_primary_promotes_next_without_touching_content(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _content(tmp_path, "eng", recorder)
+
+    (tmp_path / "notes" / MEETING_NAME).unlink()
+    out = _sync_and_build(capsys)
+
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert f"{notes}: removed" in out
+    assert f"{recorder}: unchanged" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert _content(tmp_path, "eng", recorder) == before
+
+
+def test_copies_in_two_collections_are_never_linked(tmp_path, monkeypatch, capsys):
+    rules = ["{source: recorder, collection: eng}", "{source: notes, collection: finance}"]
+    _project(tmp_path, monkeypatch, rules=rules)
+    _exact_copies(tmp_path)
+
+    out = _sync_and_build(capsys)
+
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert _links(tmp_path, "finance") == {notes: None}
+    assert not any("duplicate" in line for line in out)
+    assert _pairs(tmp_path) == []
+
+
+def test_removal_only_rewrite_promotes_the_next_primary(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _content(tmp_path, "eng", recorder)
+
+    rules = ["{source: notes, collection: finance}", *SAME_SOURCE_RULES]
+    _write_config(tmp_path, rules=rules, priority=["notes", "recorder"])
+    code, out, err = _run(capsys, "build", "--collection", "finance")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "finance") == {notes: None}
+    # Resolution 1: eng only loses the notes meeting, and no meeting points at it.
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert f"{notes}: removed" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert _content(tmp_path, "eng", recorder) == before
+
+
+def test_links_are_transitive_and_pairs_inside_a_group_are_not_listed(
+    tmp_path, monkeypatch, capsys
+):
+    _project(tmp_path, monkeypatch)
+    a = synthetic_words(1)
+    b = replace_every(a, 10, "b")
+    c = replace_every(b, 20, "c", start=5)
+    similarity = {
+        "ab": jaccard(_shingles(a), _shingles(b)),
+        "bc": jaccard(_shingles(b), _shingles(c)),
+        "ac": jaccard(_shingles(a), _shingles(c)),
+    }
+    assert similarity["ab"] >= 0.5 and similarity["bc"] >= 0.5
+    # A and C alone would only be a review-band pair.
+    assert 0.3 <= similarity["ac"] < 0.5
+    names = {"2026-11-03-a.txt": a, "2026-11-03-b.txt": b, "2026-11-03-c.txt": c}
+    for name, words in names.items():
+        write_meeting(tmp_path / "recorder" / name, words)
+    (tmp_path / "notes").mkdir()
+
+    _sync_and_build(capsys)
+
+    ids = sorted(_meeting_id(tmp_path, "recorder", name) for name in names)
+    primary = ids[0]
+    assert _links(tmp_path, "eng") == {ids[0]: None, ids[1]: primary, ids[2]: primary}
+    assert _pairs(tmp_path) == []
+    code, out, _ = _run(capsys, "review")
+    assert (code, out) == (0, ["nothing to review"])
+
+
+def _file_state(path: Path) -> tuple[bytes, int]:
+    return path.read_bytes(), path.stat().st_mtime_ns
+
+
+def test_review_pairs_are_replaced_when_the_store_is_not_written(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 7, "notes"))
+    _sync_and_build(capsys)
+    assert len(_pairs(tmp_path)) == 1
+    before = _file_state(_store(tmp_path, "eng"))
+
+    # About 0.40 is now below the review band, so the pair goes and nothing else changes.
+    _write_config(tmp_path, review_threshold=0.45)
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert _file_state(_store(tmp_path, "eng")) == before
+    assert not any(line.startswith("saved:") for line in out)
+    assert _pairs(tmp_path) == []
+    code, out, _ = _run(capsys, "review")
+    assert (code, out) == (0, ["nothing to review"])
+
+
+def test_review_pairs_of_a_removed_collection_are_dropped(tmp_path, monkeypatch, capsys):
+    """COL-006 and D-12 (WR-04): when a collection leaves the configuration, its folder is
+    ignored with a warning and its review-band pairs leave `mnv review` on the next build."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 7, "notes"))
+    _sync_and_build(capsys)
+    assert [row[0] for row in _pairs(tmp_path)] == ["eng"]
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    (tmp_path / "mnv.yaml").write_text(
+        "sources:\n"
+        "  recorder: {type: folder, path: recorder}\n"
+        "  notes: {type: folder, path: notes}\n"
+        "collections:\n"
+        "  finance: {}\n",
+        encoding="utf-8",
+    )
+
+    code, _, err = _run(capsys, "build")
+
+    assert (code, err) == (0, ["mnv: warning: index/eng is not a configured collection; ignored"])
+    assert _pairs(tmp_path) == []
+    code, out, err = _run(capsys, "review")
+    assert (code, err) == (0, [])
+    assert [line.split("\t")[0] for line in out] == sorted([recorder, notes])
+    assert not any("possible duplicate" in line for line in out)
+
+
+def test_unchanged_linked_group_is_not_rewritten(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    links = _links(tmp_path, "eng")
+    assert sorted(target is None for target in links.values()) == [False, True]
+    before = _file_state(_store(tmp_path, "eng"))
+
+    code, out, err = _run(capsys, "build")
+
+    # D-16: a stored link that still holds is no change.
+    assert (code, err) == (0, [])
+    assert _file_state(_store(tmp_path, "eng")) == before
+    unchanged = [f"{meeting_id}: unchanged" for meeting_id in sorted(links)]
+    assert out == [*unchanged, "finance: no meetings"]
+    assert _links(tmp_path, "eng") == links

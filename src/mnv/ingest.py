@@ -884,6 +884,31 @@ def parse_transcript_bytes(
     return Transcript(title, utterances, tuple(header), day, _report(reader, utterances, appended))
 
 
+def transcript_text(raw: bytes, *, filename: str | None = None, format: str | None = None) -> str:
+    """The text routing reads for `keywords` and the classify pre-score (D-08, COL-001, COL-002).
+
+    The reader is chosen as `parse_transcript_bytes` chooses it. Line-based formats (txt, vtt,
+    srt) give the decoded file text. DOCX gives its paragraph lines joined by "\\n". Whisper
+    JSON gives its segment texts, stripped and joined by "\\n", so JSON syntax never reaches a
+    keyword rule (phase 39 resolution 2, a refinement of D-08). Bytes that cannot be decoded
+    raise the same ValueError family as the readers.
+    """
+    if format == "docx" or (format is None and _is_docx_name(filename)):
+        # Imported here so that importing mnv.ingest does not load python-docx and lxml.
+        from mnv.docx_text import docx_lines
+
+        return "\n".join(docx_lines(raw))
+    text = _decode(raw)
+    segments = _whisper_segments(text) if format in (None, "whisper") else None
+    if segments is not None:
+        return "\n".join(
+            segment["text"].strip()
+            for segment in segments
+            if isinstance(segment, dict) and isinstance(segment.get("text"), str)
+        )
+    return text
+
+
 def format_parse_report(report: ParseReport) -> str:
     """SRC-009: the one-line summary; timed=<k>/<n> is exact, nothing is rounded (35-D08)."""
     appended = ",".join(str(number) for number in report.appended_lines) or "none"

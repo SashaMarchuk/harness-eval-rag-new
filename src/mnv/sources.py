@@ -181,8 +181,14 @@ def record_entry(
     cache_suffix: str,
     created_time: str | None = None,
     strip_suffix: bool = True,
+    source_path: str | None = None,
 ) -> tuple[str, str]:
-    """Copy one file into the cache and record it; return (status, meeting id)."""
+    """Copy one file into the cache and record it; return (status, meeting id).
+
+    `source_path` is the file's path inside its source, read by `folder` rules (D-07).
+    Every write sets it, so the path follows a Drive move with unchanged content. An
+    upload passes none and keeps NULL.
+    """
     digest = hashlib.sha256(content).hexdigest()
     target = (PurePosixPath("cache") / source / cache_name(key, cache_suffix)).as_posix()
     now = now_utc()
@@ -204,9 +210,12 @@ def record_entry(
                 written, cache_path = target, target
             conn.execute(
                 "UPDATE files SET name = ?, modified_time = ?, last_sync = ?, status = ?,"
-                " format = ?, created_time = ?, cache_path = ?"
+                " format = ?, created_time = ?, cache_path = ?, source_path = ?"
                 " WHERE source = ? AND source_file_id = ?",
-                (name, modified_time, now, status, format, created_time, cache_path, source, key),
+                (
+                    name, modified_time, now, status, format, created_time, cache_path,
+                    source_path, source, key,
+                ),
             )
         else:
             if row is None:
@@ -227,21 +236,21 @@ def record_entry(
                 conn.execute(
                     "INSERT INTO files (source, source_file_id, name, modified_time, size,"
                     " sha256, first_sync, last_sync, status, meeting_id, origin, format,"
-                    " cache_path, created_time)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " cache_path, created_time, source_path)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         source, key, name, modified_time, len(content), digest, now, now,
-                        status, meeting_id, origin, format, target, created_time,
+                        status, meeting_id, origin, format, target, created_time, source_path,
                     ),
                 )
             else:
                 conn.execute(
                     "UPDATE files SET name = ?, modified_time = ?, size = ?, sha256 = ?,"
-                    " last_sync = ?, status = ?, format = ?, cache_path = ?, created_time = ?"
-                    " WHERE source = ? AND source_file_id = ?",
+                    " last_sync = ?, status = ?, format = ?, cache_path = ?, created_time = ?,"
+                    " source_path = ? WHERE source = ? AND source_file_id = ?",
                     (
                         name, modified_time, len(content), digest, now, status, format,
-                        target, created_time, source, key,
+                        target, created_time, source_path, source, key,
                     ),
                 )
         conn.execute("COMMIT")
@@ -416,6 +425,7 @@ def _sync_folder(
             origin="sync",
             format=source.format,
             cache_suffix=PurePosixPath(label).suffix,
+            source_path=label,
         )
 
     if not listing.complete:
@@ -497,6 +507,7 @@ def _sync_drive(
             format=source.format,
             cache_suffix=cache_suffix,
             strip_suffix=strip_suffix,
+            source_path=item.label,
         )
 
     if not listing.complete:

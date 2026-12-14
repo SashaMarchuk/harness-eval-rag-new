@@ -16,7 +16,7 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
+from mnv.ingest import EmptyTranscriptError, Transcript, parse_transcript_bytes
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -167,12 +167,103 @@ def _create_schema(
     )
 
 
+Embedder = HashEmbedder | Model2VecEmbedder | OpenAIEmbedder
+Backend = type[HashEmbedder] | type[Model2VecEmbedder] | type[OpenAIEmbedder]
+
+
+def create_store_schema(
+    conn: duckdb.DuckDBPyConnection, identity: Embedder | Backend, remote_role: RoleConfig | None
+) -> None:
+    """Create a format 2 store for one embedder identity (a loaded embedder or a local backend)."""
+    prefixes = (
+        (
+            remote_role.options.get("query_prefix", ""),
+            remote_role.options.get("document_prefix", ""),
+        )
+        if remote_role is not None
+        else ("", "")
+    )
+    _create_schema(conn, identity.name, identity.dimension, *prefixes)
+
+
+def check_store_identity(
+    metadata: dict[str, str],
+    label: str,
+    backend: Backend,
+    remote_role: RoleConfig | None,
+    *,
+    command: str = "mnv ingest",
+) -> int | None:
+    """Refuse a store of another format or embedder; return the stored openai width or None."""
+    # STO-001 "An old store": refused before any embedder check or model load (D-06).
+    found = metadata.get("format_version", "unknown")
+    if found != FORMAT_VERSION:
+        raise StoreError(
+            f"unsupported layer store format {found}: delete {label} and rebuild it with {command}"
+        )
+    stored_name = metadata.get("embedder", "unknown")
+    stored_width = None
+    if remote_role is not None:
+        stored_width = openai_store_dimension(stored_name, metadata.get("dimension"), remote_role)
+        # D-04: the prefixes are part of the embedder identity. Checked once, before
+        # the unchanged check and before any provider request, so an unchanged
+        # source is refused too and no text leaves for a store that is refused.
+        for key in ("document_prefix", "query_prefix"):
+            stored = metadata.get(key)
+            configured = remote_role.options.get(key, "")
+            if stored != configured:
+                raise StoreError(
+                    f"store uses {key} {stored!r}, but configuration sets "
+                    f"{key} {configured!r}. delete the store to rebuild"
+                )
+    elif stored_name != backend.name:
+        raise StoreError(
+            f"store uses {stored_name}, but selected {backend.name}. "
+            "delete the store to rebuild"
+        )
+    if remote_role is None and metadata.get("dimension") != str(backend.dimension):
+        raise StoreError(f"cannot add layers for {backend.name} to this store")
+    return stored_width
+
+
+def load_embedder(
+    alias: str,
+    backend: Backend,
+    remote_role: RoleConfig | None,
+    resources: ExitStack,
+    stored_width: int | None,
+) -> Embedder:
+    """Load the selected embedder; a remote one is closed with `resources`."""
+    if remote_role is None:
+        return get_embedder(alias)
+    embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
+    if stored_width is not None and embedder.dimension != stored_width:
+        raise StoreError(
+            f"store uses dimension {stored_width}, "
+            f"but provider returned dimension {embedder.dimension}"
+        )
+    return embedder
+
+
+def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
+    """Delete every row of one meeting from a format 2 store."""
+    # terms has no meeting id, so its rows go through term_docs. Never match by
+    # id prefix: meeting `a` would take the rows of meeting `a#b`.
+    conn.execute(
+        "DELETE FROM terms WHERE (item_type, item_id) IN "
+        "(SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)",
+        [meeting_id],
+    )
+    for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
+        conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
+
+
 def _insert_transcript(
     conn: duckdb.DuckDBPyConnection,
     source: Path,
     raw: bytes,
     digest: str,
-    embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
+    embedder: Embedder,
     settings: LayerSettings,
 ) -> str:
     try:
@@ -183,13 +274,35 @@ def _insert_transcript(
         raise StoreError(f"cannot read {source.name}: invalid UTF-8") from exc
     except ValueError as exc:
         raise StoreError(f"cannot read {source.name}: invalid transcript data") from exc
+    return insert_meeting(
+        conn,
+        source.stem,
+        transcript,
+        source_file=source.name,
+        digest=digest,
+        embedder=embedder,
+        settings=settings,
+    )
 
+
+def insert_meeting(
+    conn: duckdb.DuckDBPyConnection,
+    meeting_id: str,
+    transcript: Transcript,
+    *,
+    source_file: str,
+    digest: str,
+    embedder: Embedder,
+    settings: LayerSettings,
+    duplicate_of: str | None = None,
+) -> str:
+    """Build and insert one meeting's layers; return its STO-001 output line."""
     try:
-        layers = build_meeting_layers(source.stem, transcript, embedder, settings)
+        layers = build_meeting_layers(meeting_id, transcript, embedder, settings)
     except (ValueError, RuntimeError) as exc:
         # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
         # layer build failure.
-        raise StoreError(f"{source.name}: cannot build layers") from exc
+        raise StoreError(f"{source_file}: cannot build layers") from exc
 
     meeting = layers.meeting
     conn.execute(
@@ -203,9 +316,10 @@ def _insert_transcript(
             meeting.summary,
             meeting.metadata,
             meeting.segment_ids,
-            source.name,
+            source_file,
             digest,
-            None,  # duplicate_of: linked by collections (COL-004), not by ingest (D-03)
+            # Linked by collections (COL-004); mnv ingest passes None (D-03).
+            duplicate_of,
             meeting.embedding.tolist(),
         ],
     )
@@ -334,49 +448,13 @@ def _write_store(
         conn.begin()
         if initialize:
             if remote_role is not None:
-                embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
-            identity = embedder if embedder is not None else backend
-            prefixes = (
-                (
-                    remote_role.options.get("query_prefix", ""),
-                    remote_role.options.get("document_prefix", ""),
-                )
-                if remote_role is not None
-                else ("", "")
-            )
-            _create_schema(conn, identity.name, identity.dimension, *prefixes)
+                embedder = load_embedder(alias, backend, remote_role, resources, None)
+            create_store_schema(conn, embedder if embedder is not None else backend, remote_role)
         else:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
-            # STO-001 "An old store": refused before any embedder check or model load (D-06).
-            found = metadata.get("format_version", "unknown")
-            if found != FORMAT_VERSION:
-                raise StoreError(
-                    f"unsupported layer store format {found}: delete {database.as_posix()} "
-                    "and rebuild it with mnv ingest"
-                )
-            stored_name = metadata.get("embedder", "unknown")
-            if remote_role is not None:
-                stored_width = openai_store_dimension(
-                    stored_name, metadata.get("dimension"), remote_role
-                )
-                # D-04: the prefixes are part of the embedder identity. Checked once, before
-                # the unchanged check and before any provider request, so an unchanged
-                # source is refused too and no text leaves for a store that is refused.
-                for key in ("document_prefix", "query_prefix"):
-                    stored = metadata.get(key)
-                    configured = remote_role.options.get(key, "")
-                    if stored != configured:
-                        raise StoreError(
-                            f"store uses {key} {stored!r}, but configuration sets "
-                            f"{key} {configured!r}. delete the store to rebuild"
-                        )
-            elif stored_name != backend.name:
-                raise StoreError(
-                    f"store uses {stored_name}, but selected {backend.name}. "
-                    "delete the store to rebuild"
-                )
-            if remote_role is None and metadata.get("dimension") != str(backend.dimension):
-                raise StoreError(f"cannot add layers for {backend.name} to this store")
+            stored_width = check_store_identity(
+                metadata, database.as_posix(), backend, remote_role
+            )
 
         lines = []
         for source in sources:
@@ -393,25 +471,9 @@ def _write_store(
                 lines.append(f"{meeting_id}: unchanged")
                 continue
             if embedder is None:
-                if remote_role is None:
-                    embedder = get_embedder(alias)
-                else:
-                    embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
-                    if embedder.dimension != stored_width:
-                        raise StoreError(
-                            f"store uses dimension {stored_width}, "
-                            f"but provider returned dimension {embedder.dimension}"
-                        )
+                embedder = load_embedder(alias, backend, remote_role, resources, stored_width)
             if previous is not None:
-                # terms has no meeting id, so its rows go through term_docs. Never match by
-                # id prefix: meeting `a` would take the rows of meeting `a#b`.
-                conn.execute(
-                    "DELETE FROM terms WHERE (item_type, item_id) IN "
-                    "(SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)",
-                    [meeting_id],
-                )
-                for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
-                    conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
+                delete_meeting(conn, meeting_id)
             # D-16: settings are not stored; only the file digest marks a change.
             lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings))
         conn.commit()
