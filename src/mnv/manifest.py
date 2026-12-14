@@ -102,11 +102,14 @@ def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
     """Yield a private copy of the manifest, so a reader never writes the real one.
 
     COL-003: `mnv route --dry-run` changes nothing, even on a version 1 manifest that
-    `open_manifest` would migrate. The real file is opened read-only and copied with the
-    SQLite backup API, which also takes committed WAL pages; the copy is then opened and
-    migrated in a temporary folder that is deleted afterwards.
+    `open_manifest` would migrate. The real file is copied with the SQLite backup API,
+    which also takes committed WAL pages; the copy is then opened and migrated in a
+    temporary folder that is deleted afterwards. The source is opened with `mode=rw`, not
+    `mode=ro`: only a read-write connection removes the `-wal` and `-shm` files it creates
+    when it closes, so the data folder is left as it was. The backup writes nothing; only a
+    WAL left by a crashed writer is folded into the main file on close, as `open_manifest` does.
     """
-    source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=ro"
+    source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=rw"
     with tempfile.TemporaryDirectory(prefix="mnv-manifest-") as folder:
         copy_dir = Path(folder)
         with (

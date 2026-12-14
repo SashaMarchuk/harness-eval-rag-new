@@ -395,14 +395,14 @@ def test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged(
     _downgrade_to_version_1(tmp_path)
     manifest = tmp_path / ".mnv" / "manifest.sqlite"
     before = (manifest.read_bytes(), _listing(manifest.parent))
+    files_before = sorted(path.name for path in manifest.parent.iterdir())
 
     dry = _ok(capsys, "route", "--dry-run")
     listing = _ok(capsys, "review")
 
-    # A read-only SQLite reader may leave an empty -wal and -shm file; it writes no data.
     assert (manifest.read_bytes(), _listing(manifest.parent)) == before
-    wal = manifest.with_name("manifest.sqlite-wal")
-    assert not wal.exists() or wal.stat().st_size == 0
+    # Not even the SQLite -wal and -shm files are left behind in the data folder.
+    assert sorted(path.name for path in manifest.parent.iterdir()) == files_before
     with closing(_manifest(tmp_path)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     assert dry == [f"{A}\teng\trule 1", f"{B}\tfinance\trule 2", f"{C}\theld\tno rule matched"]

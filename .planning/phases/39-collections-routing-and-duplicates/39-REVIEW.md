@@ -1,99 +1,79 @@
 ---
 phase: 39-collections-routing-and-duplicates
-reviewed: 2026-12-14T13:20:44Z
+reviewed: 2026-12-14T13:57:09Z
 depth: standard
-iteration: 3
-files_reviewed: 5
+iteration: 4
+files_reviewed: 3
 files_reviewed_list:
-  - src/mnv/build.py
   - src/mnv/cli.py
-  - src/mnv/routing.py
-  - src/mnv/review.py
-  - tests/test_build_lifecycle.py
+  - src/mnv/manifest.py
+  - tests/test_cli_route_review.py
 findings:
   critical: 0
   warning: 0
-  info: 12
-  total: 12
+  info: 14
+  total: 14
   necessity: 0
 status: clean
 ---
 
-# Phase 39: Code Review Report (iteration 3)
+# Phase 39: Code Review Report (iteration 4)
 
-**Reviewed:** 2026-12-14T13:20:44Z
+**Reviewed:** 2026-12-14T13:57:09Z
 **Depth:** standard
-**Files Reviewed:** 5
+**Files Reviewed:** 3
 **Status:** clean
 
 ## Summary
 
-This is the third and final review of phase 39 (collections, routing and duplicates). It checks commit `dd0ad5a`, the fix for WR-05, against COL-001 and COL-003 in `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md`.
+This is the fourth review of phase 39 (collections, routing and duplicates). It is incremental: it checks only commit `b1a45d6`, which came after the iteration-3 review commit `3ddd8ac`. `b1a45d6` makes `mnv route --dry-run` and the `mnv review` listing read a private copy of the manifest, so that they never migrate it. I checked it against COL-001 ("prints the same decisions and writes nothing") and COL-003 ("without changing anything") in `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md`.
 
-`dd0ad5a` changes `src/mnv/build.py`, `src/mnv/cli.py`, `src/mnv/routing.py` and `tests/test_build_lifecycle.py`. I also read `src/mnv/review.py`, because `mnv review` reads the routing rows that the fix now writes. `git diff --name-only 25c5f94..HEAD` shows that no other file changed since the iteration-2 review. The Info items in those other files (`src/mnv/manifest.py`, `src/mnv/config.py`, `tests/test_collections_acceptance.py`) are carried over unchanged. Their line numbers did not move.
+`git diff --name-only 3ddd8ac..HEAD` shows `src/mnv/cli.py`, `src/mnv/manifest.py`, `tests/test_cli_route_review.py` and `39-VERIFICATION.md`. For context I also read `route_manifest` and `save_decisions` in `src/mnv/routing.py` and `review_lines` in `src/mnv/review.py`. Those files did not change.
 
-Gates on this tree: `uv run pytest` passed with 2004 tests (5 deselected). `uv run ruff check .` is clean.
+Gates on this tree: `uv run pytest` passed with 2005 tests (5 deselected). `uv run ruff check .` is clean.
 
-WR-05 is fixed. No Critical or Warning finding is open, so the status is `clean`.
+The fix closes IN-01: the manifest file keeps its bytes and its `user_version`. No Critical or Warning finding is open, so the status is `clean`. The new items are Info.
 
-The status of all findings:
+The main new item is IN-13. The old code left the `.mnv` folder unchanged in the common case: a version 2 manifest that no process has open. The new code leaves a 32 KB `manifest.sqlite-shm` and an empty `manifest.sqlite-wal` there after every dry run and every review listing. I count it as Info, not Warning, for two reasons:
+
+- Plan 39-04 (`39-04-PLAN.md:119`) defines the "writes nothing" check with folder listings that ignore these two names.
+- The manifest data does not change.
+
+If a person reads "writes nothing" strictly, so that SQLite's helper files count too, IN-13 is a Warning. Its one-line fix is tested (see IN-13).
 
 | Finding | Status |
 |---|---|
-| WR-01 (classify failure removes stored meetings) | Declined (spec-bound), not counted |
-| WR-02 (one failed store write stops the build) | Fixed in iteration 2 |
-| WR-03 (`--exclude` of an unreadable file) | Fixed in iteration 2; its hold-case gap was WR-05 |
-| WR-04 (stale review pairs of a removed collection) | Fixed in iteration 2 |
-| WR-05 (a hold of an unreadable file is not stored) | Fixed in `dd0ad5a`, see "Verified fixes" |
-| IN-01 to IN-11 | Still present, carried over as Info; line numbers updated |
-| IN-12 | New Info, a held-count gap that existed before the fix |
+| WR-01 | Declined (spec-bound), not counted |
+| WR-02 to WR-05 | Fixed in iterations 2 and 3 |
+| IN-01 (dry run and review listing migrate a version 1 manifest) | Fixed in `b1a45d6`. The side effect that is left is IN-13 |
+| IN-02 to IN-12 | Carried over unchanged. Their files and lines did not change |
+| IN-13 to IN-15 | New Info |
 
-I assessed necessity with `necessity-review.md`. The new code guards only states that can occur. For example, `previous` in `save_decisions` can be `None`: a routing row is dropped when its file leaves the manifest, and a person decision is never dropped. So there are no necessity findings.
+I assessed necessity with `necessity-review.md`. The new code has no guard for a state that cannot occur. The on-disk copy is needed because `open_manifest` requires WAL mode, which `:memory:` does not support (IN-15 suggests another way). The `timeout=30` on the source connection covers a real wait: the source can be in a non-WAL journal mode or hold a lock. So there are no necessity findings.
 
 ## Verified fixes
 
-**WR-05 (`src/mnv/routing.py:281-299`, `src/mnv/routing.py:316-318`, `src/mnv/build.py:309`, `src/mnv/cli.py:379-380`).** `save_decisions` now writes the person decision of each unreadable file as its routing row. It does so inside the same `BEGIN IMMEDIATE` transaction as the other rows. The stored `date` is kept, because the file cannot be parsed for a new one. `rule` and `scores` are `NULL`, as `record_decision` writes them (`src/mnv/review.py:107-119`). The new rows are not added to `run.decisions`, so the `run.files[meeting_id]` lookup at `routing.py:265` cannot raise `KeyError`. `all_decisions` merges two dicts whose keys never overlap: `route_manifest` puts an unreadable file only in `unreadable_decisions` (`routing.py:239-248`). Both the `held: N` count and the `mnv route` output use `all_decisions`.
+**IN-01 (`src/mnv/manifest.py:100-118`, `src/mnv/cli.py:375-382`, `src/mnv/cli.py:397-400`), fixed in `b1a45d6`.** `manifest_snapshot` opens the real file with `?mode=ro`. It copies the file with the SQLite backup API into a `TemporaryDirectory`. Then it runs `open_manifest` (schema and migration) on the copy only. I checked each point the task names, with scratch scripts outside the repository:
 
-I checked each case the task names. I ran scratch tests built on the helpers in `tests/test_build_lifecycle.py`. All passed.
-
-- **Hold.** The routing row becomes `('hold', None)` with the reason `person decision names unknown collection finance`. `mnv review` lists the file with its stored date `2026-01-05`, not `no date`. `held: 2` counts it next to `2026-02-01-f1`.
-- **Exclusion and move.** I set the routing row of an unreadable file to a stale `hold` with direct SQL, to simulate the IN-09 race (the `person_decisions` row stayed intact). The build repaired the row to `('exclude', None)` and to `('collection', 'finance')`. The date stayed `2026-01-05` in both cases. Before the fix, such a stale row was kept until the file became readable again.
-- **`mnv route --dry-run`.** It prints `2026-01-05-eng-standup\theld\tperson decision names unknown collection finance` and the `cannot read` error, and exits 1. The routing rows, including `routed_at`, are the same before and after. `mnv review` still prints `nothing to review`. A plain `mnv route` then writes the hold row. This matches COL-001 ("prints the same decisions and writes nothing") and COL-003.
-- **`--collection`.** `mnv build --collection ops` with `finance` removed from the configuration removed the meeting from `eng` and wrote the hold row. It printed `held: 2`. Routing rows are written for every file in every build, whatever `--collection` names, as before.
-- **Repeat and reversal.** A second build exits 1, prints `held: 2` and no second `removed` line. After `finance` is configured again, the row flips back to `('collection', 'finance')` and the file leaves the `mnv review` list.
-- **Removed file.** When the source file is deleted and `mnv sync` runs, `route_manifest` skips the file (`status != 'removed'`, `routing.py:230`). It is in neither `run.unreadable` nor `unreadable_decisions`, so `save_decisions` deletes its routing row. The next build prints `held: 1` and exits 0. Between the sync and the build, `mnv review` still lists the removed file. That is the existing IN-02, not a regression.
-
-The committed test (`tests/test_build_lifecycle.py:346-356`) now asserts the hold row, the `held: 2` line, the `mnv review` line and the dry-run line. It does not assert that the dry run writes nothing, nor the date. The scratch tests above covered both.
-
-One side effect: a moved unreadable file now prints as `2026-01-05-eng-standup\tfinance\tperson` in the dry run (reproduced, exit 1), while it is in no store. This is not a defect. The routing row records the person's decision, and the build exits 1 and names the meeting in a `cannot read` error. No spec sentence says the routing row must match the store contents.
-
-**WR-02 (`src/mnv/build.py:274-308`), fixed in iteration 2.** The loop catches `StoreError` for each plan and goes on to the next plan. `run.errors` goes into `result.errors` before any write (line 274), so a store failure no longer hides routing errors. A failed full plan that had removals is written once more as a removal-only plan (lines 290-306). Its links cover `stored & members`, so a failed insert is never a link target. The retry has its own `try`, and a second failure is recorded (line 303). `_save_pairs` runs only for a plan that was written. Removal-only plans never load the embedder. IN-11 is a small leftover.
-
-**WR-03 (`src/mnv/routing.py:238-248`, `src/mnv/build.py:224`, `src/mnv/build.py:372-384`), fixed in iteration 2.** `route_manifest` saves the person decision of an unreadable file in `run.unreadable_decisions`. `_unreadable_kept` handles each case as the spec needs:
-
-- With no person decision, the file keeps its rows (T-39-16, the earlier threat-model decision to keep the rows of an unreadable file).
-- With an exclusion or a hold, the file leaves every store.
-- With a decision for collection X, the file leaves every store except X.
-
-`removals` is computed before the `--collection` branch, so the removals also run outside `--collection`. Since `dd0ad5a`, the routing row of the file is also written by `save_decisions` (see WR-05).
-
-**WR-04 (`src/mnv/build.py:267-272`), fixed in iteration 2.** Every build deletes the `duplicate_pairs` rows of collections that are no longer configured. The manifest connection is autocommit (`src/mnv/manifest.py:82`, `isolation_level=None`), so the `DELETE` is committed without an explicit transaction. `names` is never empty because `build` refuses an empty collection list (line 148). The SQL uses only `?` placeholders.
+- **The new test is a real regression test.** I put the `3ddd8ac` versions of `cli.py` and `manifest.py` under the current tests. `test_dry_run_and_review_list_leave_a_version_1_manifest_unchanged` then fails on the byte comparison at line 403.
+- **Committed WAL data is copied.** A writer kept its connection open with frames in the WAL that were not checkpointed. The snapshot saw the committed row.
+- **A transaction in progress is skipped.** A writer held `BEGIN IMMEDIATE` with an uncommitted insert. The snapshot did not see that row and did not wait. WAL readers do not block on a writer.
+- **A crashed writer.** A child process committed and then called `os._exit` (non-empty WAL, no checkpoint). The `mode=ro` snapshot saw the row and left the main file byte-identical.
+- **Exceptions.** An exception raised inside `with manifest_snapshot(...)` closes the copy connection, and the `mnv-manifest-*` temp folder is removed. On error, `contextmanager` throws into the generator at `yield`, so `closing` and `TemporaryDirectory` both unwind.
+- **Unusual paths.** A data folder named `a b#c?d%20e` works. `Path.as_uri()` percent-encodes `#`, `?` and `%`, so `?mode=ro` stays the only query.
+- **Same output.** `route_manifest` reads transcripts through `config.data_dir / cache_path`, not through the connection's file, and the classify cache is written only by `save_decisions`. So the dry run on the copy routes the same files with the same cached scores. The test asserts `route == dry` (line 413).
+- **The review listing sees the same rows.** `review_lines` only reads. The version 2 listing tests pass through the snapshot: `tests/test_cli_route_review.py:220`, `:238` and `tests/test_build_lifecycle.py:350`.
+- **No other read path migrates.** `open_manifest` is now called only by commands that write: `mnv sync` (`sources.py:525`), `mnv add` (`upload.py:77`), `mnv build` (`build.py:213`, `build.py:277`), `mnv route` without `--dry-run` (`cli.py:380`) and `mnv review KEY` (`cli.py:408`). No other module calls `sqlite3.connect` on the manifest.
 
 ## Declined (spec-bound)
 
-**WR-01: a classify failure removes meetings that were already stored** (`src/mnv/routing.py:97-103`, `src/mnv/build.py:224`). The behaviour is still present: a classify `ProviderError` holds the file, and the build removes its stored rows. It does not violate the spec. COL-002 says a file without a confident score is held. COL-003 says held files "SHALL NOT be ... stored in a collection". The fix proposed in the first review would keep stored rows for a held file, which contradicts COL-003. The cost is a full re-embed after classify recovers. Changing this needs an OpenSpec change first. It is not counted as an open finding.
+**WR-01: a classify failure removes meetings that were already stored** (`src/mnv/routing.py:97-103`, `src/mnv/build.py:224`). Unchanged since iteration 3. COL-002 and COL-003 require this behaviour, so it is not counted.
 
 ## Narrative Findings (AI reviewer)
 
 No Critical or Warning finding is open. The Info items follow.
 
 ## Info
-
-### IN-01: `mnv route --dry-run` and `mnv review` migrate a version 1 manifest
-
-**File:** `src/mnv/manifest.py:87-90`, `src/mnv/cli.py:375-378`, `src/mnv/cli.py:390-395`
-**Issue:** `open_manifest` always runs `executescript(SCHEMA)`. When `user_version < 2`, it also runs `_migrate`. COL-001 and COL-003 say the dry run "writes nothing", but the first run after an upgrade changes the manifest. The migration itself does no harm. Not changed since iteration 1.
-**Fix:** Open the manifest read-only for the dry run and the review listing (`file:...?mode=ro`). Or tell the user to run `mnv sync` first.
 
 ### IN-02: `mnv review` lists held files that a later sync removed (logged in deferred-items.md)
 
@@ -161,8 +141,49 @@ No Critical or Warning finding is open. The Info items follow.
 **Issue:** An unreadable file with no person decision keeps its previous routing row (T-39-16). When that row is a `hold` (for example `no rule matched`), `mnv review` lists the file. But `held: N` counts only `all_decisions(run)`, which has no entry for this file. So the build's count is lower than the `mnv review` list. This existed before `dd0ad5a`; the fix closed the same gap only for files with a person decision. The build still names the file in a `cannot read` error and exits 1. Reproduced: with only the `eng/` rule, `2026-02-01-f1` is held and the first build prints `held: 1`. After its cache is damaged, the next build prints no `held:` line, while `mnv review` still lists `2026-02-01-f1` with `no rule matched`.
 **Fix:** Count the kept `hold` rows of `run.unreadable - set(run.unreadable_decisions)` in `held: N`. Or document that the count covers only files routed in this build.
 
+### IN-13: The snapshot leaves `manifest.sqlite-shm` and `manifest.sqlite-wal` in the data folder, and the test cannot see them
+
+**File:** `src/mnv/manifest.py:109-116`, `tests/test_cli_route_review.py:95-101`, `tests/test_cli_route_review.py:402-405`
+**Issue:** The source connection opens the real manifest with `mode=ro`. A read-only connection to a WAL database creates the `-shm` and `-wal` files when they are missing. It cannot delete them when it closes, because only a read-write connection removes them. I reproduced this with the CLI on a version 2 manifest after `mnv sync` and `mnv route`:
+
+- Before `b1a45d6`: `mnv route --dry-run` and `mnv review` left only `manifest.sqlite`. The read-write `open_manifest` connection removed both files when it closed.
+- At `b1a45d6`: both commands leave `manifest.sqlite-shm` (32768 bytes) and `manifest.sqlite-wal` (0 bytes). The files stay until the next write command closes the manifest.
+
+The data is not at risk: the main file keeps its bytes, and SQLite rebuilds the `-shm` index. Plan 39-04 ignores these two names in its "writes nothing" check (`39-04-PLAN.md:119`), so this item is Info. But the commit's goal, "a reader never writes the real one", is not met at folder level. The test cannot catch it, for three reasons:
+
+- `_listing` drops both names.
+- The test checks only the size of the `-wal` file.
+- The comment on line 402 says the `-shm` file is empty. It is 32 KB of WAL index.
+
+The iteration-3 text of IN-01 suggested `file:...?mode=ro`, and the commit followed it. This item replaces that advice with `mode=rw`.
+**Fix:** Open the source with `mode=rw` instead of `mode=ro`. `mode=rw` never creates the file, and the backup issues no write. As the last connection, it removes `-wal` and `-shm` when it closes. I tested this one-line change on a scratch copy of the tree:
+
+- `tests/test_cli_route_review.py`, `tests/test_manifest.py` and `tests/test_build_lifecycle.py` pass (50 tests).
+- After the dry run and the review listing, the folder holds only `manifest.sqlite`.
+- A clean version 1 manifest stays at `user_version` 1, byte-identical.
+- With another writer open, nothing is deleted.
+- A WAL left non-empty by a crashed writer is checkpointed into the main file. The content is the same but the bytes change, as with the old `open_manifest`.
+
+```python
+source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=rw"
+```
+
+In the new test, compare the full folder listing without ignoring `-wal` and `-shm`. For example, compare `sorted(p.name for p in manifest.parent.iterdir())` before and after. Then remove the comment on line 402 and the `-wal` size check. Also update the `manifest_snapshot` docstring: the real file is opened only to read, but not with a read-only flag.
+
+### IN-14: A read-only data folder fails the dry run and the listing with "attempt to write a readonly database"
+
+**File:** `src/mnv/manifest.py:109-116`, `src/mnv/cli.py:377`, `src/mnv/cli.py:399`
+**Issue:** When `.mnv/` is read-only and no `-shm` file exists, SQLite cannot create the WAL index. `manifest_snapshot` then raises `sqlite3.OperationalError: attempt to write a readonly database`. The CLI prints this for two commands that now promise only to read. This is not a regression: before `b1a45d6`, `open_manifest` failed with the same error (reproduced). The `mode=rw` fix from IN-13 fails the same way (tested). But the message points the user at a write that the command does not make.
+**Fix:** Catch `sqlite3.OperationalError` around the source open and raise `ManifestError("cannot read the manifest: <folder> is not writable, and SQLite needs it for the WAL index")`. Or document this limit.
+
+### IN-15: Each dry run and review listing writes a full copy of the manifest to the system temp folder
+
+**File:** `src/mnv/manifest.py:110-118`
+**Issue:** The copy holds meeting names, source paths, person decisions and classify scores. `TemporaryDirectory` creates the folder with mode 0700, and a normal exit or an exception removes it (verified). But a `SIGKILL` or a power loss leaves the copy in the system temp folder, outside `.mnv/`. A large manifest can also fill a small tmpfs (`database or disk is full`).
+**Fix:** Back up into `sqlite3.connect(":memory:")`, then run the schema and `_migrate` on that connection. To do this, split the schema-and-migrate part out of `open_manifest` (for example `_prepare(conn)`), and skip the WAL check for the copy. Nothing then reaches the disk.
+
 ---
 
-_Reviewed: 2026-12-14T13:20:44Z_
+_Reviewed: 2026-12-14T13:57:09Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
