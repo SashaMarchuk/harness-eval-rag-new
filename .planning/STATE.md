@@ -13,8 +13,8 @@ state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 20
-  completed_plans: 20
+  total_plans: 25
+  completed_plans: 25
   percent: 25
 ---
 
@@ -161,6 +161,17 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed
 - [Phase 39.1]: Unreadable meetings take source and first_sync from their manifest files row, read once per build with bound placeholders
 - [Phase 39.1]: The failed-write fallback reuses plan.kept and does no new store read; the cache-only _links helper is removed
 - [Phase 39.1]: 39.1-04: every kept meeting a build does not rewrite takes text and date from the store; only inserted meetings use a fresh parse. A Doc export is told from the current manifest row (name suffix differs from cache suffix), as routing does
+- [Phase 40]: 40-01: load_candidates returns item id -> (Candidate, embedding); find splits it into candidate and vector-score maps
+- [Phase 40]: 40-01: mnv.find is imported at the top of cli.py (mnv.semantic and numpy already load at CLI start)
+- [Phase 40]: 40-01: store format check for mnv find deferred (Pitfall 6, A13 optional)
+- [Phase 40]: 40-02: README lists one row per routing rule condition and action (routing.rules[].<name>), built in the docs test from RULE_CONDITIONS and RULE_ACTIONS (A7 decided against research)
+- [Phase 40]: 40-03: the mnv find speaker filter (mnv.find.speaker_matches, D-14) runs in load_candidates, before either top-50 list is cut (D-06)
+- [Phase 40]: 40-03: with only unbuilt --type values, _run_find opens and closes each store but never calls find, so no embedder loads; the D-16 line goes to stderr with exit 0
+- [Phase 40]: 40-04: mnv.find.resolve_stores picks --store, chosen collections (checked against config.collections before any path is built) or every configured collection in name order; unknown and no-collection cases are ConfigError lines with exit 1
+- [Phase 40]: 40-04: open_find_store refuses a store whose format_version is not 2 (rebuild hint), closing the connection first; the existing missing-store line also covers an unbuilt collection store
+- [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
+- [Phase 40]: mnv show returns the meeting from the first store, in collection name order, that holds the id; an unknown or empty id is one mnv: error: line with exit 1 (SEM-005, D-13)
+- [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -283,6 +294,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
 | Phase 39.1 P01 | 8min | 3 tasks | 2 files |
+| Phase 40 P01 | 7 min | 3 tasks | 3 files |
+| Phase 40 P02 | 5 min | 2 tasks | 3 files |
+| Phase 40 P03 | 7 min | 3 tasks | 3 files |
+| Phase 40 P04 | 8 min | 3 tasks | 4 files |
+| Phase 40 P05 | 5min | 2 tasks | 3 files |
 
 ## Session
 
