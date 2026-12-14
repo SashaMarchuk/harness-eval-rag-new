@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Completed 39-02-PLAN.md
-last_updated: "2026-12-14T11:18:06.431Z"
+stopped_at: Completed 39-04-PLAN.md
+last_updated: "2026-12-14T11:29:23.801Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: 5530b1b8d2abde280283fa2d7b843bc510b21e0c
+state_head: eabc4fd9f7ab0a054afe890706c0f83844fff398
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
@@ -146,6 +146,8 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-02: routing text is transcript_text (decoded lines, DOCX paragraphs, Whisper segment texts joined by newlines); keywords read its first 5,000 characters
 - [Phase 39]: 39-02: only files with basis none reach classify; a ProviderError holds the file with the redacted first error line only; scores cached in classify_scores by (sha256, question) and written by save_decisions
 - [Phase 39]: 39-02: MNV_COLLECTIONS__<NAME>__DESCRIPTION may create a collection entry after the name and credential checks; list and mapping keys refuse scalar overrides
+- [Phase 39]: 39-04: mnv review KEY without a manifest reports unknown meeting id and creates no .mnv folder; the collection name is checked before any manifest opens
+- [Phase 39]: 39-04: mnv route --dry-run on a project with no manifest prints nothing and creates nothing (resolution 7)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -260,11 +262,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P08 | 11 min | 2 tasks | 3 files |
 | Phase 39 P01 | 15min | 2 tasks | 9 files |
 | Phase 39 P02 | 12min | 3 tasks | 6 files |
+| Phase 39 P04 | 7min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T11:18:06.363Z
-Stopped at: Completed 39-02-PLAN.md
+Last session: 2026-12-14T11:29:23.731Z
+Stopped at: Completed 39-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
