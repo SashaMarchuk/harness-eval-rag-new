@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 37
 current_phase_name: Wire readers into sync and add
 status: executing
-stopped_at: Completed 37-01-PLAN.md
-last_updated: "2026-12-14T00:31:31.387Z"
+stopped_at: Completed 37-02-PLAN.md
+last_updated: "2026-12-14T00:47:17.794Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 37 execution started
-state_head: b36b909f421a5b9e56c02f2ae31573df5da3da0c
+state_head: fff65f4772e20b9d85f1dac5aa1663d6b6601a09
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 37
-  completed_plans: 35
+  completed_plans: 36
   percent: 17
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 37 (Wire readers into sync and add) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 37 execution started
 
@@ -113,6 +113,8 @@ Last activity: 2026-12-14 — Phase 37 execution started
 - [Phase 37]: 37-01: mnv add reads the file with the --format reader (else the SRC-005 order) before the manifest opens and prints a second parsed line holding the format_parse_report text
 - [Phase 37]: 37-01: an unknown --format is an argparse usage error (exit 2); a source format outside READERS is a ConfigError in validate_sources (exit 1), not at load time
 - [Phase 37]: 37-01: UnicodeDecodeError gets the fixed reason 'cannot decode the file as UTF-8 or UTF-16'; other reader errors keep their mnv text
+- [Phase 37]: 37-02: folder sync parses each accepted file with parse_summary before _record; a ValueError is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data with status error
+- [Phase 37]: 37-02: _record takes an optional keyword summary and appends the parsed line only after a successful status line; _sync_drive is unchanged until 37-03
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -214,11 +216,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 36 P04 | 8 min | 3 tasks | 4 files |
 | Phase 36 P05 | 9 min | 3 tasks | 7 files |
 | Phase 37 P01 | 10 min | 3 tasks | 7 files |
+| Phase 37 P02 | 7min | 2 tasks | 5 files |
 
 ## Session
 
-Last session: 2026-12-14T00:31:31.245Z
-Stopped at: Completed 37-01-PLAN.md
+Last session: 2026-12-14T00:47:17.648Z
+Stopped at: Completed 37-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
