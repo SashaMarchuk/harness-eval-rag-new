@@ -2,34 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: 41
+current_phase: "41"
 current_phase_name: "Close milestone v7.0 (ticket #111)"
-status: executing
-stopped_at: Completed 41-03-PLAN.md
-last_updated: "2026-12-14T21:28:25.708Z"
+status: Awaiting next milestone
+stopped_at: Milestone v7.0 completed and archived
+last_updated: "2026-12-14T21:30:13.264Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 41 plan 03 executed
+last_activity_desc: Milestone v7.0 completed and archived
 state_head: ee3e6e6148c7fa4996136289e65ba776ead5a1c2
 progress:
   total_phases: 5
-  completed_phases: 1
-  total_plans: 4
-  completed_plans: 3
-  percent: 20
+  completed_phases: 5
+  total_plans: 29
+  completed_plans: 29
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is Phase 38 of v7.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is planning the next milestone.
 
 ## Current Position
 
-Phase: 41 (Close milestone v7.0 (ticket #111)) — EXECUTING
-Plan: 4 of 4 (41-03 complete: v7.0 entries written in MILESTONES, RETROSPECTIVE and PROJECT)
-Status: Ready to execute
-Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
+Phase: Milestone v7.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-15 — Milestone v7.0 completed and archived
 
 ## Accumulated Context
 
@@ -237,6 +237,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | open, no issue yet | 2026-12-15 | v7.0 |
+| tech_debt | #105: a Google Doc renamed to a `.txt` title (phase 39.1 probe P9) | open issue #105 | 2026-12-15 | v7.0 |
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
@@ -311,10 +313,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-14T21:28:25.687Z
-Stopped at: Completed 41-03-PLAN.md
+Stopped at: Milestone v7.0 completed and archived
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan phase 38 (Store format 2, windows and segments) when its ticket is ready.
-- The phase 36 concurrent first-sync gap (Deferred Items) has no tracking issue yet.
+- Start the next milestone with `/gsd-new-milestone`.
+- A person may tag the v7.0 merge commit; the closeout created no tag.
+- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
