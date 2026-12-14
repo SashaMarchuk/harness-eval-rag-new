@@ -21,7 +21,7 @@ import pytest
 import mnv.build
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
-from mnv.store import StoreError
+from mnv.store import StoreError, ingest
 
 STORE_TABLES = ("meetings", "segments", "windows", "utterances", "term_docs")
 BASE_RULES = [
@@ -345,4 +345,72 @@ def test_build_requires_embed_role(tmp_path, monkeypatch, capsys):
     code, out, err = _run(capsys, "build")
 
     assert (code, out, err) == (1, [], ["mnv: error: build requires the embed role, which is off"])
+    assert not (tmp_path / "index").exists()
+
+
+def test_removed_source_file_leaves_the_store(tmp_path, monkeypatch, capsys):
+    """COL-006: a meeting whose source file was removed leaves its store and its routing
+    row on the next build."""
+    _project(tmp_path, monkeypatch, {**ENG, **FINANCE})
+    _sync_and_build(capsys)
+    (tmp_path / "meetings" / "finance" / "2026-02-01 f1.txt").unlink()
+    _sync(capsys)
+    assert _manifest_rows(tmp_path, f"SELECT status FROM files WHERE meeting_id = '{F1}'") == [
+        ("removed",)
+    ]
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert f"{F1}: removed" in out
+    assert _ids(_store(tmp_path, "finance")) == {table: {F2, F3, F4} for table in STORE_TABLES}
+    assert F1 not in _routing(tmp_path)
+
+
+def test_collection_without_meetings_gets_no_store(tmp_path, monkeypatch, capsys):
+    """Resolution 8: a configured collection that no meeting is routed to gets no folder."""
+    _project(tmp_path, monkeypatch, ENG)
+    _write_config(tmp_path, BASE_RULES, collections=("archive", "eng", "finance"))
+    _sync(capsys)
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert "archive: no meetings" in out
+    assert not (tmp_path / "index" / "archive").exists()
+
+
+def test_unconfigured_folder_is_warned_once_and_left_alone(tmp_path, monkeypatch, capsys):
+    """D-18: a folder under `index_dir` that is no configured collection gets one warning
+    and is not touched; dot folders and files in `index_dir` get none."""
+    _project(tmp_path, monkeypatch, {**ENG, "old/2026-03-01 old sync.txt": "Jo: Old notes.\n"})
+    _write_config(
+        tmp_path, [*BASE_RULES, '{folder: "old/", collection: old}'], ("eng", "finance", "old")
+    )
+    _sync_and_build(capsys)
+    single = tmp_path / "single" / "2026-03-02 single.txt"
+    single.parent.mkdir()
+    single.write_text("Kim: One meeting for mnv ingest.\n", encoding="utf-8")
+    ingest(single, tmp_path / "index", "hash")
+    (tmp_path / "index" / ".layers-tmp").mkdir(exist_ok=True)
+    kept = [_store(tmp_path, "old"), tmp_path / "index" / "layers.duckdb"]
+    before = [_file_state(path) for path in kept]
+    _write_config(tmp_path, BASE_RULES)
+
+    code, _, err = _run(capsys, "build")
+
+    assert (code, err) == (0, ["mnv: warning: index/old is not a configured collection; ignored"])
+    assert [_file_state(path) for path in kept] == before
+
+
+def test_build_without_collections_is_an_error(tmp_path, monkeypatch, capsys):
+    """A build with no `collections` is one error line and creates nothing."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(
+        "sources:\n  team:\n    type: folder\n    path: meetings\n", encoding="utf-8"
+    )
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, out, err) == (1, [], ["mnv: error: no collections configured"])
     assert not (tmp_path / "index").exists()
