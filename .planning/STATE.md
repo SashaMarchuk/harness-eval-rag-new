@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Phase 39 context gathered
-last_updated: "2026-12-14T10:40:53.611Z"
+stopped_at: Completed 39-01-PLAN.md
+last_updated: "2026-12-14T10:58:50.778Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 38 execution started
-state_head: 57adaee1ec37046c230e507d2c45dca53ba9be31
+last_activity_desc: Phase 39 execution started
+state_head: 87f5f067fddc52fd68d5b76fe134e4f20bdc17f2
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 39 (Collections, routing and duplicates) — READY TO EXECUTE
-Plan: 8 of 8
+Phase: 39 (Collections, routing and duplicates) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-14 — Phase 38 execution started
+Last activity: 2026-12-14 — Phase 39 execution started
 
 ## Accumulated Context
 
@@ -141,6 +141,8 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-07: STO-002 left unticked in REQUIREMENTS.md; only its ingest part is done, mnv build is phase 39 and the openai query refusal is phase 40
 - [Phase 38]: 38-08: src/mnv/layers.py unchanged; every LAY-006 and D-11 check passed on the code from plans 38-01, 38-04 and 38-05, so the tests went in as test-only commits
 - [Phase 38]: 38-08 (D-09): format 2 eval numbers are hash 0.80 / 1.00 / 0.75 and model2vec 0.95 / 1.00 / 0.80 (utterance_hit@5 / segment_hit@3 / meeting_hit@1); both meet EVAL-001
+- [Phase 39]: 39-01: mnv build prints '<name>: no meetings' whenever a collection has no members and nothing to remove, also for an empty existing store
+- [Phase 39]: 39-01: COL-001 and COL-006 stay unticked until the later phase 39 plans that also list them are done
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -253,12 +255,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P06 | 5 min | 2 tasks | 2 files |
 | Phase 38 P07 | 8 min | 2 tasks | 4 files |
 | Phase 38 P08 | 11 min | 2 tasks | 3 files |
+| Phase 39 P01 | 15min | 2 tasks | 9 files |
 
 ## Session
 
-Last session: 2026-12-14T09:24:52.064Z
-Stopped at: Phase 39 context gathered
-Resume file: .planning/phases/39-collections-routing-and-duplicates/39-CONTEXT.md
+Last session: 2026-12-14T10:58:50.709Z
+Stopped at: Completed 39-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
