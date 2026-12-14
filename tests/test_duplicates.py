@@ -842,6 +842,31 @@ def test_unapplied_content_uses_the_date_of_its_new_parse(tmp_path, monkeypatch,
     assert _pairs(tmp_path) == []
 
 
+def test_unapplied_near_copy_keeps_its_link(tmp_path, monkeypatch, capsys):
+    """COL-006 (review WR-02, iteration 2): a removal-only plan reads a near-copy with new,
+    unapplied content from the store and gives it the date of its new parse. The Jaccard
+    path needs that date, so without it the stored link would be cleared (D-11)."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 10, "notes"))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(3))
+    _sync_and_build(capsys)
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    before = _links(tmp_path, "eng")
+    assert sorted(target is None for target in before.values()) == [False, True, True]
+    # New near-copy content for notes; the same dated name, so the same date.
+    write_meeting(tmp_path / "notes" / MEETING_NAME, replace_every(words, 10, "edit"))
+    assert _run(capsys, "sync")[0] == 0
+    assert _run(capsys, "review", other, "--exclude")[0] == 0
+
+    code, out, err = _run(capsys, "build", "--collection", "finance")
+
+    assert (code, err) == (0, [])
+    assert _links(tmp_path, "eng") == {k: v for k, v in before.items() if k != other}
+    assert f"{other}: removed" in out
+    assert not any("duplicate" in line for line in out)
+
+
 def test_stored_transcript_round_trips_detection_input(tmp_path):
     """D-10 (review WR-02): the text and duration rebuilt from stored rows equal those of the
     original transcript, also when the store keeps utterances in time order."""
