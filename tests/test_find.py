@@ -13,7 +13,18 @@ import pytest
 
 from mnv import store
 from mnv.cli import main
-from mnv.find import Filters, find, store_ref
+from mnv.find import (
+    RRF_K,
+    Candidate,
+    Filters,
+    FindHit,
+    find,
+    fuse,
+    hits_for_store,
+    merge_hits,
+    ranked_ids,
+    store_ref,
+)
 
 UKRAINIAN_MEETING = Path(__file__).resolve().parent / "fixtures" / "ukrainian-meeting.txt"
 RELEASE_PHRASE = "перенесли реліз на п'ятницю"
@@ -66,3 +77,78 @@ def test_find_missing_store(
     assert line.startswith("mnv: error:")
     assert "mnv ingest" in line
     assert list(tmp_path.iterdir()) == []
+
+
+def _candidate(item_id: str) -> Candidate:
+    return Candidate("window", item_id, "m", "Title", None, None, (None,), f"text {item_id}")
+
+
+def _hit(fused: float, collection: str, item_id: str, vector: float, matched: bool) -> FindHit:
+    return FindHit(
+        collection, "window", item_id, fused, vector, matched, "m", "Title", None, None, (), ""
+    )
+
+
+def test_fusion_arithmetic() -> None:
+    keyword = ["a", "b", "x"]
+    vector = ["y", "b", "a"]
+    scores = fuse(keyword, vector)
+    assert scores["a"] == pytest.approx(1 / 61 + 1 / 63)
+    assert scores["b"] == pytest.approx(2 / 62)
+    assert scores["x"] == pytest.approx(1 / 63)
+    assert scores["y"] == pytest.approx(1 / 61)
+    # Both print as 0.0323, so the ranking must use the unrounded sums (Pitfall 2).
+    assert scores["a"] > scores["b"]
+    assert f"{scores['a']:.4f}" == f"{scores['b']:.4f}" == "0.0323"
+    assert ranked_ids(scores)[:2] == ["a", "b"]
+    assert keyword == ["a", "b", "x"]
+    assert vector == ["y", "b", "a"]
+    assert fuse(keyword, vector) == scores
+
+
+def test_lists_hold_top_50() -> None:
+    ids = [f"i{index:02d}" for index in range(60)]
+    candidates = {item_id: _candidate(item_id) for item_id in ids}
+    vector = {item_id: 1.0 - index / 100 for index, item_id in enumerate(ids)}
+
+    hits = {hit.item_id: hit for hit in hits_for_store("eng", candidates, {}, vector)}
+    assert len(hits) == 50
+    assert hits["i49"].fused == pytest.approx(1 / (RRF_K + 50))
+    assert hits["i49"].fused == pytest.approx(1 / 110)
+    assert "i50" not in hits
+    assert not any(hit.keyword_matched for hit in hits.values())
+
+    hits = {hit.item_id: hit for hit in hits_for_store("eng", candidates, {"i59": 1.0}, vector)}
+    assert len(hits) == 51
+    assert hits["i59"].keyword_matched is True
+    assert hits["i59"].vector_score == vector["i59"]
+    assert hits["i59"].fused == pytest.approx(1 / 61)
+    assert "i50" not in hits
+
+
+def test_fusion_of_empty_lists() -> None:
+    assert fuse([], []) == {}
+    scores = fuse([], ["b", "a"])
+    assert scores == pytest.approx({"b": 1 / 61, "a": 1 / 62})
+    assert ranked_ids(scores) == ["b", "a"]
+
+
+def test_merge_order_and_hit_fields() -> None:
+    hits = [
+        _hit(0.5, "eng", "z", 0.11, True),
+        _hit(0.5, "eng", "a", 0.22, False),
+        _hit(0.5, "dev", "q", 0.33, True),
+        _hit(0.7, "zeta", "m", 0.44, False),
+    ]
+    merged = merge_hits(hits, 3)
+    assert [(hit.collection, hit.item_id) for hit in merged] == [
+        ("zeta", "m"),
+        ("dev", "q"),
+        ("eng", "a"),
+    ]
+    assert [(hit.vector_score, hit.keyword_matched) for hit in merged] == [
+        (0.44, False),
+        (0.33, True),
+        (0.22, False),
+    ]
+    assert merged == [hits[3], hits[2], hits[1]]
