@@ -5,11 +5,11 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: Ready to plan
-stopped_at: Milestone v6.0 completed and archived; milestone v7.0 initialized
-last_updated: "2026-12-14T02:31:50.000Z"
+stopped_at: Phase 38 context gathered
+last_updated: "2026-12-14T03:56:40.638Z"
 last_activity: 2026-12-14
-last_activity_desc: Closed milestone v6.0 and initialized milestone v7.0 (ticket #95)
-state_head: 897644cc0e731180298f9ad7577225cb056fbdac
+last_activity_desc: Closed milestone v6.0 and initialized milestone v7.0 (ticket
+state_head: 8b37f0f179459d063e2dbb6f9383df91c8f47433
 progress:
   total_phases: 3
   completed_phases: 0
@@ -224,9 +224,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14
-Stopped at: Milestone v6.0 completed and archived; milestone v7.0 initialized
-Resume file: None
+Last session: 2026-12-14T03:56:40.616Z
+Stopped at: Phase 38 context gathered
+Resume file: .planning/phases/38-store-format-2-windows-and-segments/38-CONTEXT.md
 
 ## Operator Next Steps
 
