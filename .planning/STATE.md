@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: 38
-current_phase_name: Store format 2, windows and segments
+current_phase: 39
+current_phase_name: Collections, routing and duplicates
 status: verifying
-stopped_at: Phase 40 context gathered (blocked on phase 39 and open questions)
-last_updated: "2026-12-14T09:25:03.726Z"
+stopped_at: Completed 39-06-PLAN.md
+last_updated: "2026-12-14T12:26:31.670Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 38 execution started
-state_head: 1ae216c8c0ae2a1e2b81689adef85ef12c5fab96
+last_activity_desc: Phase 39 execution started
+state_head: df1cc620a30c6d160a97383c97185ec2ef06288a
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 8
-  completed_plans: 8
+  total_plans: 16
+  completed_plans: 16
   percent: 0
 ---
 
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 38 (Store format 2, windows and segments) — EXECUTING
+Phase: 39 (Collections, routing and duplicates) — EXECUTING
 Plan: 8 of 8
 Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 38 execution started
+Last activity: 2026-12-14 — Phase 39 execution started
 
 ## Accumulated Context
 
@@ -141,6 +141,22 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-07: STO-002 left unticked in REQUIREMENTS.md; only its ingest part is done, mnv build is phase 39 and the openai query refusal is phase 40
 - [Phase 38]: 38-08: src/mnv/layers.py unchanged; every LAY-006 and D-11 check passed on the code from plans 38-01, 38-04 and 38-05, so the tests went in as test-only commits
 - [Phase 38]: 38-08 (D-09): format 2 eval numbers are hash 0.80 / 1.00 / 0.75 and model2vec 0.95 / 1.00 / 0.80 (utterance_hit@5 / segment_hit@3 / meeting_hit@1); both meet EVAL-001
+- [Phase 39]: 39-01: mnv build prints '<name>: no meetings' whenever a collection has no members and nothing to remove, also for an empty existing store
+- [Phase 39]: 39-01: COL-001 and COL-006 stay unticked until the later phase 39 plans that also list them are done
+- [Phase 39]: 39-02: routing text is transcript_text (decoded lines, DOCX paragraphs, Whisper segment texts joined by newlines); keywords read its first 5,000 characters
+- [Phase 39]: 39-02: only files with basis none reach classify; a ProviderError holds the file with the redacted first error line only; scores cached in classify_scores by (sha256, question) and written by save_decisions
+- [Phase 39]: 39-02: MNV_COLLECTIONS__<NAME>__DESCRIPTION may create a collection entry after the name and credential checks; list and mapping keys refuse scalar overrides
+- [Phase 39]: 39-04: mnv review KEY without a manifest reports unknown meeting id and creates no .mnv folder; the collection name is checked before any manifest opens
+- [Phase 39]: 39-04: mnv route --dry-run on a project with no manifest prints nothing and creates nothing (resolution 7)
+- [Phase 39]: 39-08: build.py unchanged; real-process tests prove the D2 swap and the D-15 lock (mutation-checked)
+- [Phase 39]: 39-03: mnv build --collection NAME gives every other existing store a removal-only plan (deletes only, no embedder load, no truncated-inputs line); unreadable cache files never enter a removal set
+- [Phase 39]: 39-03: D-18 warnings for stray folders under index_dir are collected after the lock; a build that then fails prints only its error line
+- [Phase 39]: 39-05: sync writes files.source_path on every write (unchanged rows too); folder sync stores the relative path, Drive the label, uploads NULL; routing.py unchanged
+- [Phase 39]: 39-05: upload folder test also uses the upload's absolute parent folder as prefix (T-39-23); a Doc titled *.txt taking a file-name date is deferred (needs mime type in manifest)
+- [Phase 39]: 39-07: README Collections and routing is its own section with no table; the Configuration table stays for phase 40
+- [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
+- [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
+- [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -253,12 +269,20 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P06 | 5 min | 2 tasks | 2 files |
 | Phase 38 P07 | 8 min | 2 tasks | 4 files |
 | Phase 38 P08 | 11 min | 2 tasks | 3 files |
+| Phase 39 P01 | 15min | 2 tasks | 9 files |
+| Phase 39 P02 | 12min | 3 tasks | 6 files |
+| Phase 39 P04 | 7min | 2 tasks | 3 files |
+| Phase 39 P08 | 6min | 2 tasks | 1 files |
+| Phase 39 P03 | 7min | 3 tasks | 2 files |
+| Phase 39 P05 | 6min | 2 tasks | 4 files |
+| Phase 39 P07 | 4min | 2 tasks | 3 files |
+| Phase 39 P06 | 10min | 3 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-14T09:25:03.685Z
-Stopped at: Phase 40 context gathered (blocked on phase 39 and open questions)
-Resume file: .planning/phases/40-keyword-and-hybrid-search/40-CONTEXT.md
+Last session: 2026-12-14T12:26:31.598Z
+Stopped at: Completed 39-06-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

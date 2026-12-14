@@ -104,7 +104,75 @@ def test_manifest_is_wal_with_unique_meeting_ids(tmp_path, conn):
     other = sqlite3.connect(tmp_path / "d" / "manifest.sqlite")
     try:
         assert other.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        assert other.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+        assert other.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
         assert other.execute("SELECT meeting_id FROM files").fetchall() == [("weekly-sync",)]
     finally:
         other.close()
+
+
+_VERSION_1_FILES = """
+CREATE TABLE files (
+    source TEXT NOT NULL, source_file_id TEXT NOT NULL, name TEXT NOT NULL,
+    modified_time TEXT, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+    first_sync TEXT NOT NULL, last_sync TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('new', 'changed', 'unchanged', 'removed', 'error')),
+    meeting_id TEXT NOT NULL UNIQUE, origin TEXT NOT NULL CHECK (origin IN ('sync', 'add')),
+    format TEXT, cache_path TEXT, created_time TEXT,
+    PRIMARY KEY (source, source_file_id)
+);
+"""
+
+
+def _schema(path) -> tuple[int, list[tuple]]:
+    other = sqlite3.connect(path)
+    try:
+        version = other.execute("PRAGMA user_version").fetchone()[0]
+        return version, other.execute(
+            "SELECT type, name, sql FROM sqlite_master ORDER BY name"
+        ).fetchall()
+    finally:
+        other.close()
+
+
+def test_version_1_manifest_migrates_to_version_2(tmp_path):
+    """D-14: a version 1 manifest keeps its rows and gains source_path and the routing tables."""
+    data_dir = tmp_path / "d"
+    data_dir.mkdir()
+    path = data_dir / "manifest.sqlite"
+    old = sqlite3.connect(path)
+    try:
+        old.executescript(_VERSION_1_FILES)
+        old.execute(
+            "INSERT INTO files VALUES ('team', 'a.txt', 'a.txt', NULL, 3, ?, 't', 't', 'new',"
+            " 'a', 'sync', NULL, 'cache/team/x.txt', NULL)",
+            ("0" * 64,),
+        )
+        old.execute("PRAGMA user_version = 1")
+        old.commit()
+    finally:
+        old.close()
+
+    conn = open_manifest(data_dir)
+    try:
+        row = conn.execute("SELECT * FROM files").fetchone()
+        tables = {
+            item[0]
+            for item in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+    finally:
+        conn.close()
+    assert row["meeting_id"] == "a"
+    assert row["cache_path"] == "cache/team/x.txt"
+    assert row.keys()[-1] == "source_path"
+    assert row["source_path"] is None
+    assert {"routing", "person_decisions", "duplicate_pairs", "classify_scores"} <= tables
+    migrated = _schema(path)
+    assert migrated[0] == 2
+
+    # A second open finds version 2 and changes neither the schema nor the row.
+    again = open_manifest(data_dir)
+    try:
+        assert tuple(again.execute("SELECT * FROM files").fetchone()) == tuple(row)
+    finally:
+        again.close()
+    assert _schema(path) == migrated
