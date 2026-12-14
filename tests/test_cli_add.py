@@ -245,6 +245,70 @@ def test_add_unknown_format_is_a_usage_error(tmp_path, monkeypatch, capsys, name
     assert not (tmp_path / ".mnv").exists()
 
 
+@pytest.mark.parametrize(
+    ("name", "content", "options", "reason"),
+    [
+        ("bad.txt", b"caf\xe9\n", [], "cannot decode the file as UTF-8 or UTF-16"),
+        ("notes.txt", b"Anna: hello\n", ["--format", "docx"], "cannot read the file as DOCX"),
+        (
+            "notes.json",
+            b"Anna: hello\n",
+            ["--format", "whisper"],
+            "cannot read the file as Whisper JSON",
+        ),
+    ],
+    ids=["undecodable", "docx-on-text", "whisper-on-text"],
+)
+def test_add_unreadable_bytes_are_refused(
+    tmp_path, monkeypatch, capsys, name, content, options, reason
+):
+    # A named reader never falls back to detection (SRC-005): the file is refused.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / name).write_bytes(content)
+
+    code, out, err = _add(capsys, name, *options)
+
+    _assert_refused(tmp_path, code, out, err)
+    assert err == [f"mnv: error: cannot read {name}: {reason}"]
+    assert not (tmp_path / ".mnv").exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "meeting_id", "summary"),
+    [
+        (
+            "document.docx",
+            "document",
+            "reader=docx utterances=2 appended=5,7 no_speaker=0 no_time=1 timed=1/2",
+        ),
+        (
+            "whisper.json",
+            "whisper",
+            "reader=whisper utterances=3 appended=none no_speaker=0 no_time=0 timed=3/3",
+        ),
+    ],
+    ids=["document.docx", "whisper.json"],
+)
+def test_add_without_format_detects_the_reader(
+    tmp_path, monkeypatch, capsys, name, meeting_id, summary
+):
+    # DOCX is chosen by the file name, Whisper by the JSON `segments` content (SRC-005).
+    monkeypatch.chdir(tmp_path)
+    shutil.copy(FORMATS / name, tmp_path / name)
+    resolved = str((tmp_path / name).resolve())
+
+    code, out, err = _add(capsys, name)
+
+    assert (code, out, err) == (
+        0,
+        [f"new\tupload\t{resolved}\t{meeting_id}", f"parsed\tupload\t{resolved}\t{summary}"],
+        [],
+    )
+    oracle = FORMATS / f"{name.rsplit('.', 1)[0]}.expected.json"
+    expected = json.loads(oracle.read_text(encoding="utf-8"))
+    assert summary.split()[0] == f"reader={expected['reader']}"
+
+
 def test_add_twice_is_unchanged(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     path = _transcript(tmp_path, "notes/Weekly Sync.txt")
