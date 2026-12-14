@@ -460,8 +460,9 @@ def _unknown_collection(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[
 
 
 def _remove_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    # Named with --collection, a missing store stays an error; the default skips it (CR-01).
     (project / "index" / "finance" / STORE_FILE).unlink()
-    return ["budget"]
+    return ["budget", "--collection", "finance"]
 
 
 def _no_configuration(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -501,6 +502,23 @@ def test_collection_errors(
     assert line.startswith("mnv: error:")
     for text in expected:
         assert text in line
+
+
+def test_empty_collection_is_skipped(
+    two_collections: Path, empty_collection: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CR-01: a configured collection that mnv build wrote no store for is skipped by default."""
+    code, lines, err = run_find(capsys, "budget")
+    assert (code, err) == (0, [])
+    assert {fields[COLLECTION] for fields in lines} == {"eng", "finance"}
+    assert (lines[0][COLLECTION], lines[0][ID]) == ("finance", "2026-01-07-budget-review#w0001")
+
+    # Named with --collection, the missing store is still one error line.
+    code, lines, err = run_find(capsys, "budget", "--collection", empty_collection)
+    assert (code, lines) == (1, [])
+    (line,) = err
+    assert line.startswith("mnv: error:")
+    assert f"index/{empty_collection}/layers.duckdb" in line
 
 
 # Duplicate helpers copied from tests/test_duplicates.py (no cross-module test imports here).

@@ -135,6 +135,26 @@ def test_show_reads_every_configured_collection(
     assert capsys.readouterr() == ("\n".join(finance) + "\n", "")
 
 
+def test_show_skips_empty_collection(
+    two_collections: Path, empty_collection: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CR-01: a configured collection that mnv build wrote no store for is skipped by default."""
+    for meeting_id, collection in [
+        ("2026-01-05-eng-standup", "eng"),
+        ("2026-01-07-budget-review", "finance"),
+    ]:
+        expected = _expected_lines(two_collections / "index" / collection, meeting_id)
+        assert main(["show", meeting_id]) == 0
+        assert capsys.readouterr() == ("\n".join(expected) + "\n", "")
+
+    # Named with --collection, the missing store is still one error line.
+    assert main(["show", "2026-01-05-eng-standup", "--collection", empty_collection]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:") and f"index/{empty_collection}/layers.duckdb" in err
+
+
 def test_show_store_and_collection_are_exclusive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

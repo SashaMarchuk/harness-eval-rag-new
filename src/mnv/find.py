@@ -129,6 +129,11 @@ def resolve_stores(
     `--store DIR` is one store labelled by its folder name. Otherwise each chosen collection,
     or else every configured one, in name order, is read at `<index_dir>/<name>`. A name must
     be a configured collection before any path is built from it.
+
+    A named collection whose store is missing stays in the list, so opening it is an error.
+    By default a configured collection without a store is skipped: `mnv build` writes no store
+    for a collection with no meetings (40-REVIEW CR-01). It is an error only when no
+    configured collection has a store.
     """
     if store is not None:
         return [store_ref(store)]
@@ -142,7 +147,13 @@ def resolve_stores(
         if not names:
             raise ConfigError("no collections configured; run mnv build or pass --store DIR")
     base = config.index_dir if index_dir is None else index_dir
-    return [StoreRef(name, base / name) for name in names]
+    refs = [StoreRef(name, base / name) for name in names]
+    if collections:
+        return refs
+    built = [ref for ref in refs if (ref.store_dir / STORE_FILE).is_file()]
+    if not built:
+        raise StoreError(f"no collection store under {base.as_posix()}; run mnv build first")
+    return built
 
 
 @dataclass(frozen=True)

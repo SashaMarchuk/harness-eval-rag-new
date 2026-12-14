@@ -240,6 +240,25 @@ def two_collections(tmp_path, monkeypatch, capsys):
     return tmp_path
 
 
+@pytest.fixture(params=["alpha", "zz"])
+def empty_collection(request, two_collections, capsys) -> str:
+    """`two_collections` plus one configured collection that no rule routes a meeting to.
+
+    `mnv build` succeeds and writes no store for it (40-REVIEW CR-01). The name sorts before
+    `eng` (`alpha`) or after `finance` (`zz`); the fixture returns it.
+    """
+    from mnv.cli import main
+
+    name = request.param
+    config = two_collections / "mnv.yaml"
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace("collections:\n", f"collections:\n  {name}: {{}}\n"), "utf-8")
+    assert main(["build"]) == 0
+    assert f"{name}: no meetings" in capsys.readouterr().out
+    assert not (two_collections / "index" / name).exists()
+    return name
+
+
 @pytest.fixture
 def eof_docx() -> bytes:
     """tests/fixtures/formats/document.docx with two header bytes damaged (37-REVIEW CR-01).
