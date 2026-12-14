@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from mnv.config import RoleConfig, provider_fields
+from mnv.config import DEFAULT_SUFFIXES, RoleConfig, provider_fields
 from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
@@ -16,11 +16,11 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
+from mnv.sources import accepted
 from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
@@ -280,11 +280,23 @@ def _insert_transcript(
 
 
 def _find_sources(path: Path) -> list[Path]:
+    # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
+    # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
-            sources = collect_transcripts(path)
+            sources = sorted(
+                (
+                    item
+                    for item in path.iterdir()
+                    if accepted(item.name, DEFAULT_SUFFIXES) and item.is_file()
+                ),
+                key=lambda item: item.name,
+            )
             if not sources:
-                raise StoreError(f"no .txt or .vtt transcripts in {path}")
+                raise StoreError(
+                    f"no transcripts of an accepted type ({', '.join(DEFAULT_SUFFIXES)}) "
+                    f"in {path}"
+                )
             seen = set()
             for source in sources:
                 if source.stem in seen:
@@ -292,8 +304,8 @@ def _find_sources(path: Path) -> list[Path]:
                 seen.add(source.stem)
             return sources
         if path.is_file():
-            if path.suffix not in TRANSCRIPT_SUFFIXES:
-                raise StoreError(f"expected a .txt or .vtt transcript: {path}")
+            if not accepted(path.name, DEFAULT_SUFFIXES):
+                raise StoreError(f"not an accepted transcript type: {path}")
             return [path]
     except OSError as exc:
         raise StoreError(f"cannot access transcripts at {path}: {exc.strerror}") from exc
