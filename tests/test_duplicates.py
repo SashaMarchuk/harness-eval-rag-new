@@ -867,6 +867,55 @@ def test_unapplied_near_copy_keeps_its_link(tmp_path, monkeypatch, capsys):
     assert not any("duplicate" in line for line in out)
 
 
+def _write_dated(path: Path, day: str, words: list[str]) -> None:
+    """A meeting with the header line `Design review <day>`: its reader takes that date."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"Design review {day}\n".encode() + meeting_bytes(words))
+
+
+@pytest.mark.parametrize("variant", ["removal_only", "failed_write"])
+def test_unapplied_header_date_keeps_the_stored_link(tmp_path, monkeypatch, capsys, variant):
+    """COL-006 (ticket #104, verify gap): a plan that does not apply new content links the
+    date the store keeps. A new header date that no build applied changes no link."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _write_dated(tmp_path / "recorder" / MEETING_NAME, "2026-11-03", words)
+    _write_dated(tmp_path / "notes" / MEETING_NAME, "2026-11-03", replace_every(words, 10, "n"))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(3))
+    _sync_and_build(capsys)
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    notes = _meeting_id(tmp_path, "notes")
+    before = _links(tmp_path, "eng")
+    assert sorted(target is None for target in before.values()) == [False, True, True]
+    stored = _content(tmp_path, "eng", notes)
+    # Only the header date of notes changes; the body stays the same.
+    _write_dated(tmp_path / "notes" / MEETING_NAME, "2026-11-04", replace_every(words, 10, "n"))
+    assert _run(capsys, "sync")[0] == 0
+    assert _run(capsys, "review", other, "--exclude")[0] == 0
+
+    if variant == "removal_only":
+        code, out, err = _run(capsys, "build", "--collection", "finance")
+        assert (code, err) == (0, [])
+    else:
+        real_insert = mnv.build.insert_meeting
+
+        def failing_insert(*args, **kwargs):
+            if args[1] == notes:
+                raise StoreError("injected failure")
+            return real_insert(*args, **kwargs)
+
+        # Not `monkeypatch.undo()`: it would also undo `chdir` and `MNV_EMBEDDER=hash`.
+        with monkeypatch.context() as patch:
+            patch.setattr(mnv.build, "insert_meeting", failing_insert)
+            code, out, err = _run(capsys, "build")
+        assert (code, err) == (1, ["mnv: error: injected failure"])
+
+    assert _links(tmp_path, "eng") == {k: v for k, v in before.items() if k != other}
+    assert f"{other}: removed" in out
+    assert not any("duplicate" in line for line in out)
+    assert _content(tmp_path, "eng", notes) == stored
+
+
 def test_stored_transcript_round_trips_detection_input(tmp_path):
     """D-10 (review WR-02): the text and duration rebuilt from stored rows equal those of the
     original transcript, also when the store keeps utterances in time order."""
