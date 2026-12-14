@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Completed 39-03-PLAN.md
-last_updated: "2026-12-14T11:49:26.635Z"
+stopped_at: Completed 39-05-PLAN.md
+last_updated: "2026-12-14T12:00:23.724Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: b8d1185a7b0cbe7e703b44f2be4ab568f4de283a
+state_head: 8ee50e203919b43bbfa7a013012e18c09ee4e75c
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 13
+  completed_plans: 14
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
@@ -151,6 +151,8 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-08: build.py unchanged; real-process tests prove the D2 swap and the D-15 lock (mutation-checked)
 - [Phase 39]: 39-03: mnv build --collection NAME gives every other existing store a removal-only plan (deletes only, no embedder load, no truncated-inputs line); unreadable cache files never enter a removal set
 - [Phase 39]: 39-03: D-18 warnings for stray folders under index_dir are collected after the lock; a build that then fails prints only its error line
+- [Phase 39]: 39-05: sync writes files.source_path on every write (unchanged rows too); folder sync stores the relative path, Drive the label, uploads NULL; routing.py unchanged
+- [Phase 39]: 39-05: upload folder test also uses the upload's absolute parent folder as prefix (T-39-23); a Doc titled *.txt taking a file-name date is deferred (needs mime type in manifest)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -268,11 +270,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P04 | 7min | 2 tasks | 3 files |
 | Phase 39 P08 | 6min | 2 tasks | 1 files |
 | Phase 39 P03 | 7min | 3 tasks | 2 files |
+| Phase 39 P05 | 6min | 2 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-14T11:49:26.530Z
-Stopped at: Completed 39-03-PLAN.md
+Last session: 2026-12-14T12:00:23.644Z
+Stopped at: Completed 39-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
