@@ -75,6 +75,9 @@ def parse_summary(content: bytes, *, filename: str | None, format: str | None) -
 
 def parse_error_reason(exc: ValueError) -> str:
     """The reason printed for a file that cannot be read, on one line."""
+    if isinstance(exc, UnicodeDecodeError):
+        # The codec message names an internal codec and byte offsets; give a stable text.
+        return "cannot decode the file as UTF-8 or UTF-16"
     return " ".join(str(exc).split()) or "cannot read"
 
 
