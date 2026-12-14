@@ -2,27 +2,11 @@
   "contract": "1.0.0",
   "flavor": "core",
   "milestone": "v7.0 — Collections, turn windows and hybrid search",
-  "phases": [
-    {
-      "number": "38",
-      "name": "Store format 2, windows and segments",
-      "status": "pending"
-    },
-    {
-      "number": "39",
-      "name": "Collections, routing and duplicates",
-      "status": "pending"
-    },
-    {
-      "number": "40",
-      "name": "Keyword and hybrid search",
-      "status": "pending"
-    }
-  ],
+  "phases": [],
   "next": {
-    "command": "/gsd-plan-phase 38",
-    "label": "Plan phase 38",
-    "reason": "Milestone v7.0 initialized; phase 38 is ready to plan"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 3 · 0% · executing"
   },
-  "updated_at": "2026-12-14T02:31:50.000Z"
+  "updated_at": "2026-12-14T05:34:05.150Z"
 }
