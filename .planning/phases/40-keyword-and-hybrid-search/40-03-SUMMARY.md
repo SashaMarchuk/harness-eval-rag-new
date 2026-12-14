@@ -13,7 +13,7 @@ provides:
   - "`mnv find --type` (repeatable, FIND_TYPES, default window) with utterance, segment and meeting projections"
   - "The D-16 standard-error line `mnv: the store has no items of type <type>` for unbuilt types, exit 0"
   - "`mnv find --speaker NAME` (D-14) via `mnv.find.speaker_matches`, applied before the top-50 cut"
-  - "tests/test_cli_find.py: 14 tests (26 cases) for SEM-004 filters, result lines, label, embedder, usage errors and redaction"
+  - "tests/test_cli_find.py: 14 tests (24 cases) for SEM-004 filters, result lines, label, embedder, usage errors and redaction"
 affects: [40-04, 40-05, mnv find --collection, mnv show, MCP-008]
 
 actuals:
@@ -176,7 +176,7 @@ Each mutation below was applied to the committed source and run against its targ
 | `text[:160]` in `_find_line` | test_result_lines | 1 failed |
 | `store_ref` uses `path.name` without `resolve()` | test_store_label_is_folder_name | 1 failed (`{''} == {'custom'}` on `--store .`) |
 | query embedded with `get_embedder(role=role)` (`MNV_EMBEDDER`) | test_store_embedder_used_whatever_environment | 1 failed (model load) |
-| `--limit` cap of 20 (check and message) | test_find_usage_errors / test_limit_bounds | 3 failed / 1 failed |
+| `--limit` cap of 20 (range check only) | test_limit_bounds | 1 failed (`--limit 50` rejected). test_find_usage_errors stays green, because 0, 51 and abc are rejected under either cap |
 | `sys.stdout.write` in place of `_print_output` | test_find_output_redacts_credentials | 1 failed |
 | unbuilt-type line sent to standard output | test_types_not_built | 1 failed |
 | `default=["window"]` on `--type` | test_types_not_built | 1 failed |
@@ -187,7 +187,7 @@ Each mutation below was applied to the committed source and run against its targ
 ## Files Created/Modified
 - `src/mnv/find.py`: `_DATE_PREDICATES`; the utterance, segment and meeting projections; date bounds in the BM25 `allowed` CTE; `speaker_matches`; the speaker filter in `load_candidates`.
 - `src/mnv/cli.py`: `_parse_date`, `_parse_find_limit`, the `--from`, `--to`, `--limit`, `--type` and `--speaker` flags, the blank-speaker usage error, and the type split and no-items line in `_run_find`.
-- `tests/test_cli_find.py`: new. It has 14 tests (26 cases).
+- `tests/test_cli_find.py`: new. It has 14 tests (24 cases).
 
 ## Decisions Made
 - The speaker filter runs in `load_candidates`, so the candidate, vector and BM25 maps all exclude filtered-out items before `ranked_ids` cuts to 50.
