@@ -98,6 +98,34 @@ def test_all_layers_share_tie_order_and_limit(store, capsys):
         assert [line.split("\t")[2] for line in capsys.readouterr().out.splitlines()] == ids[:limit]
 
 
+def test_no_windows_on_format_2_store(store, capsys):
+    """SEM-001 "No windows": `mnv semantic` never prints a window, even on a store that holds
+    windows; only `mnv find` searches them (D-07)."""
+    with duckdb.connect(str(store / STORE_FILE), read_only=True) as conn:
+        info = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+        (window_count,) = conn.execute("SELECT count(*) FROM windows").fetchone()
+    assert info["format_version"] == "2"
+    assert window_count >= 1
+
+    runs = [["semantic", "status"]] + [
+        ["semantic", "status", "--layer", layer, "--limit", "20"]
+        for layer in ("utterance", "segment", "meeting", "all")
+    ]
+    for args in runs:
+        assert main(args) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert lines, args
+        for line in lines:
+            fields = line.split("\t")
+            assert fields[1] in {"utterance", "segment", "meeting"}, line
+            assert "#w" not in fields[2], line
+
+    assert main(["semantic", "status"]) == 0
+    first = capsys.readouterr().out
+    assert main(["semantic", "status"]) == 0
+    assert capsys.readouterr().out == first
+
+
 def test_global_scores_before_rounding(store, capsys):
     vector = HashEmbedder().embed(["billing"])[0]
     with duckdb.connect(str(store / STORE_FILE)) as conn:
