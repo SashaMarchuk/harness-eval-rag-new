@@ -47,6 +47,8 @@ Out of scope: collections, routing, duplicates, `mnv build`, `mnv route`, `mnv r
 - **D-16:** Changed `layers.*` settings do not by themselves mark an unchanged file as changed (STO-002 keys only on meeting id and file SHA-256). Readers (`mnv semantic`, `mnv eval`, MCP) are not changed to refuse format 1 stores; STO-001's refusal is for `mnv ingest`.
 - **D-17 (correction to D-07):** The API and web meeting views read `index/index.json`, not the DuckDB store (RESEARCH Pitfall 9), so this phase changes no user-facing page and needs no PRC-001 screenshot.
 
+- **D-18:** Degenerate speaker prefix. LAY-005 fixes the window text (`Name: ` before each utterance of a known speaker) and LAY-004 fixes the budget. Both cannot hold when a speaker name alone has `window_max_tokens` tokens or more; this is reachable only through unbounded WebVTT voice tags or Whisper speaker labels (SRC-006's 40-character limit applies to speaker lines). In that case only, the piece window holds the prefix plus one token of text and may exceed the budget; the text is never cut and the name is never shortened, so no transcript text is lost (SRC-007). Every other window stays within budget (D-05). A test pins the case. This is flagged to the requirement owner as a possible OpenSpec note; it does not change any sample or fixture behaviour.
+
 ### Claude's Discretion
 - Column types of `metadata` and of the per-type document length table, and that table's name (SEM-002 does not fix them).
 - Validation rules for the `layers.*` values.
