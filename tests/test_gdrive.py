@@ -20,8 +20,15 @@ import mnv.sources
 from mnv.cli import main
 
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
-# Hand-written parse summary of one `Name: text` line (SRC-009).
+FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
+# Hand-written parse summaries (SRC-009), never computed by calling the reader.
+# One `Name: text` line:
 SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
+# One WebVTT cue with a voice tag:
+VTT_ANNA = "reader=webvtt utterances=1 appended=none no_speaker=0 no_time=0 timed=1/1"
+# One WebVTT cue without a voice tag:
+WEBVTT_ONE = "reader=webvtt utterances=1 appended=none no_speaker=1 no_time=0 timed=1/1"
+CUE = b"WEBVTT\n\n00:01.000 --> 00:02.000\nhi\n"
 FOLDER = "application/vnd.google-apps.folder"
 DOC = "application/vnd.google-apps.document"
 SHORTCUT = "application/vnd.google-apps.shortcut"
@@ -204,7 +211,9 @@ def test_drive_source_exports_doc_and_downloads_vtt(fake_drive, tmp_path, capsys
     assert err == []
     assert out == [
         "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
         "new\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}",
     ]
     assert fake_drive.scopes == [(SCOPE,)]
     lists = [kwargs for method, kwargs in fake_drive.calls if method == "list"]
@@ -249,7 +258,9 @@ def test_drive_rename_keeps_row_and_meeting_id(fake_drive, tmp_path, capsys):
     assert err == []
     assert out == [
         "unchanged\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
         "unchanged\tdrive\tmeeting.vtt\tcall",
+        f"parsed\tdrive\tmeeting.vtt\t{VTT_ANNA}",
     ]
     rows = _rows(tmp_path)
     assert len(rows) == len(before) == 2
@@ -302,6 +313,7 @@ def test_drive_cache_write_failure_does_not_stop_the_others(
     assert out == [
         "error\tdrive\tMeetings/Q3 plan v2.1\tNo space left on device",
         "new\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}",
     ]
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["v1"]
 
@@ -338,8 +350,8 @@ def test_drive_name_holding_a_slash_keeps_it_in_the_meeting_id(fake_drive, tmp_p
     fake_drive.tree["root1"] = [
         {"files": [_file("v1", "2026/11 sync.vtt"), _file("v2", "2025/11 sync.vtt")]}
     ]
-    fake_drive.blobs["v1"] = b"WEBVTT\n"
-    fake_drive.blobs["v2"] = b"WEBVTT\n\n"
+    fake_drive.blobs["v1"] = CUE
+    fake_drive.blobs["v2"] = CUE
 
     code, out, err = _sync(capsys)
 
@@ -347,7 +359,9 @@ def test_drive_name_holding_a_slash_keeps_it_in_the_meeting_id(fake_drive, tmp_p
     assert err == []
     assert out == [
         "new\tdrive\t2025/11 sync.vtt\t2025-11-sync",
+        f"parsed\tdrive\t2025/11 sync.vtt\t{WEBVTT_ONE}",
         "new\tdrive\t2026/11 sync.vtt\t2026-11-sync",
+        f"parsed\tdrive\t2026/11 sync.vtt\t{WEBVTT_ONE}",
     ]
     assert all(row["cache_path"].endswith(".vtt") for row in _rows(tmp_path))
 
@@ -359,7 +373,7 @@ def test_drive_authorized_user_credentials_use_readonly_scope(fake_drive, tmp_pa
 
     assert code == 0
     assert err == []
-    assert len(out) == 2
+    assert len(out) == 4
     assert fake_drive.loaders == ["authorized_user"]
     assert fake_drive.scopes == [(SCOPE,)]
 
@@ -392,6 +406,7 @@ def test_drive_skips_shortcuts_other_google_files_and_unaccepted_names(
         "skipped\tdrive\t.hidden/",
         "skipped\tdrive\tBudget",
         "new\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{SPEAKER_ONE}",
         "skipped\tdrive\tlink.vtt",
         "skipped\tdrive\tnotes.pdf",
     ]
@@ -409,13 +424,13 @@ def test_drive_file_listed_twice_is_one_row(fake_drive, tmp_path, capsys):
     fake_drive.tree["root1"] = [{"files": [_file("v1", "call.vtt")]}]
     # root2 holds the same file and, through a second parent, root1 itself.
     fake_drive.tree["root2"] = [{"files": [_file("v1", "call.vtt"), _file("root1", "Again", FOLDER)]}]
-    fake_drive.blobs["v1"] = b"WEBVTT\n"
+    fake_drive.blobs["v1"] = CUE
 
     code, out, err = _sync(capsys)
 
     assert code == 0
     assert err == []
-    assert out == ["new\tdrive\tcall.vtt\tcall"]
+    assert out == ["new\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{WEBVTT_ONE}"]
     media = [kwargs["fileId"] for method, kwargs in fake_drive.calls if method == "get_media"]
     assert media == ["v1"]
     listed = [kwargs["q"].split("'")[1] for method, kwargs in fake_drive.calls if method == "list"]
@@ -434,6 +449,7 @@ def test_drive_download_error_is_an_error_line(fake_drive, tmp_path, capsys):
     assert err == []
     assert out == [
         "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
         "error\tdrive\tcall.vtt\tboom",
     ]
     rows = _rows(tmp_path)
@@ -452,6 +468,88 @@ def test_drive_download_error_is_an_error_line(fake_drive, tmp_path, capsys):
     assert row["status"] == "error"
     assert _cache(tmp_path, row).read_bytes() == good
 
+
+def test_drive_doc_named_like_a_docx_file_is_read_as_text(fake_drive, tmp_path, capsys):
+    # A Doc converted from Word often keeps `.docx` in its title. Its export is plain
+    # text, never a DOCX package, so the title must not choose the DOCX reader.
+    fake_drive.tree["root1"] = [{"files": [_file("d9", "Plan.docx", DOC)]}]
+    fake_drive.blobs["d9"] = b"\xef\xbb\xbfAnna: plan for Q3\r\n"
+
+    result = _sync(capsys)
+
+    assert result == (
+        0,
+        ["new\tdrive\tPlan.docx\tplan-docx", f"parsed\tdrive\tPlan.docx\t{SPEAKER_ONE}"],
+        [],
+    )
+    assert ("export_media", {"fileId": "d9", "mimeType": "text/plain"}) in fake_drive.calls
+
+
+def test_drive_file_without_utterances_is_an_error_line(fake_drive, tmp_path, capsys):
+    _meeting_tree(fake_drive)
+    good = fake_drive.blobs["v1"]
+    fake_drive.blobs["v1"] = b"WEBVTT\n"
+
+    code, out, err = _sync(capsys)
+
+    # SRC-009: the file is named in an error line, never recorded as an empty meeting.
+    assert code == 1
+    assert err == []
+    assert out == [
+        "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
+        "error\tdrive\tcall.vtt\ttranscript contains no utterances",
+    ]
+    rows = _rows(tmp_path)
+    assert [row["source_file_id"] for row in rows] == ["d1"]
+    # The new key gets no cache copy either: only the Doc's copy is there.
+    assert list((tmp_path / ".mnv" / "cache" / "drive").iterdir()) == [_cache(tmp_path, rows[0])]
+
+    fake_drive.blobs["v1"] = good
+    code, out, err = _sync(capsys)
+    assert code == 0
+    assert err == []
+    assert out == [
+        "unchanged\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
+        f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
+        "new\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}",
+    ]
+    before = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
+
+    # A synced file that later has no utterances keeps its row; it is not removed.
+    fake_drive.blobs["v1"] = b"WEBVTT\n"
+    code, out, err = _sync(capsys)
+    assert code == 1
+    assert err == []
+    assert "error\tdrive\tcall.vtt\ttranscript contains no utterances" in out
+    assert not any(line.startswith("removed") for line in out)
+    row = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
+    assert row["status"] == "error"
+    assert row["meeting_id"] == "call"
+    assert row["sha256"] == before["sha256"]
+    assert row["cache_path"] == before["cache_path"]
+    assert _cache(tmp_path, row).read_bytes() == good
+
+
+def test_drive_source_format_chooses_the_reader(fake_drive, tmp_path, capsys):
+    # The detected reader of teams.vtt is webvtt; the source format overrides it.
+    (tmp_path / "mnv.yaml").write_text(DRIVE_CONFIG + "    format: paragraphs\n", encoding="utf-8")
+    fake_drive.tree["root1"] = [{"files": [_file("t1", "teams.vtt")]}]
+    fake_drive.blobs["t1"] = (FORMATS / "teams.vtt").read_bytes()
+
+    result = _sync(capsys)
+
+    assert result == (
+        0,
+        [
+            "new\tdrive\tteams.vtt\tteams",
+            "parsed\tdrive\tteams.vtt\treader=paragraphs utterances=8 appended=none"
+            " no_speaker=8 no_time=8 timed=0/8",
+        ],
+        [],
+    )
+    assert [row["format"] for row in _rows(tmp_path)] == ["paragraphs"]
 
 
 def test_drive_transport_errors_are_error_lines(fake_drive, tmp_path, capsys):
@@ -499,7 +597,7 @@ def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}"]
     assert err == ["mnv: error: source drive: cannot list folder sub1: boom"]
     # The Doc was not listed this time: its row keeps the status of the last full sync.
     assert {row["source_file_id"]: row["status"] for row in _rows(tmp_path)} == {
@@ -515,6 +613,7 @@ def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
     assert err == []
     assert out == [
         "unchanged\tdrive\tcall.vtt\tcall",
+        f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}",
         "removed\tdrive\tQ3 plan v2.1\tq3-plan-v2-1",
     ]
     assert not doc_cache.exists()
@@ -529,7 +628,7 @@ def test_drive_incomplete_search_removes_nothing(fake_drive, tmp_path, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}"]
     assert len(err) == 1
     assert err[0].startswith("mnv: error: source drive: ")
     # The Doc was not listed this time: its row keeps the status of the last full sync.
@@ -552,7 +651,7 @@ def test_drive_folder_id_outside_the_id_alphabet_is_never_queried(fake_drive, tm
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert out == ["unchanged\tdrive\tcall.vtt\tcall"]
+    assert out == ["unchanged\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}"]
     assert err == ["mnv: error: source drive: folder Meetings/ has an invalid id"]
     listed = [kwargs["q"] for method, kwargs in fake_drive.calls if method == "list"]
     assert listed == ["'root1' in parents and trashed = false"]
