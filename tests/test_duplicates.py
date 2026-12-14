@@ -16,7 +16,9 @@ from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import pytest
 
+import mnv.build
 from mnv.cli import main
 from mnv.config import DuplicateSettings
 from mnv.duplicates import (
@@ -28,6 +30,7 @@ from mnv.duplicates import (
     word_shingles,
 )
 from mnv.ingest import Transcript, Utterance
+from mnv.store import StoreError
 
 MEETING_NAME = "2026-11-03-design-review.txt"
 SAME_SOURCE_RULES = ["{source: recorder, collection: eng}", "{source: notes, collection: eng}"]
@@ -537,3 +540,154 @@ def test_unchanged_linked_group_is_not_rewritten(tmp_path, monkeypatch, capsys):
     unchanged = [f"{meeting_id}: unchanged" for meeting_id in sorted(links)]
     assert out == [*unchanged, "finance: no meetings"]
     assert _links(tmp_path, "eng") == links
+
+
+def _break_cache(tmp_path: Path, meeting_id: str) -> None:
+    """Make the cache copy of one meeting unreadable (invalid UTF-8), as T-39-16 does."""
+    ((cache_path,),) = _manifest(
+        tmp_path, "SELECT cache_path FROM files WHERE meeting_id = ?", (meeting_id,)
+    )
+    (tmp_path / ".mnv" / cache_path).write_bytes(b"\xc3\x28")
+
+
+@pytest.mark.parametrize(
+    "build_args", [(), ("--collection", "finance")], ids=["full_build", "finance_only"]
+)
+@pytest.mark.parametrize("leaves", ["removed", "excluded", "moved"])
+def test_unreadable_copy_is_promoted_when_its_primary_leaves(
+    tmp_path, monkeypatch, capsys, leaves, build_args
+):
+    """COL-005 (ticket #104, case 1): an unreadable copy keeps its rows, so it takes part in
+    duplicate detection with what the store keeps and is promoted when its primary leaves."""
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _content(tmp_path, "eng", recorder)
+    if leaves == "removed":
+        (tmp_path / "notes" / MEETING_NAME).unlink()
+        assert _run(capsys, "sync")[0] == 0
+    elif leaves == "excluded":
+        assert _run(capsys, "review", notes, "--exclude")[0] == 0
+    else:
+        assert _run(capsys, "review", notes, "--collection", "finance")[0] == 0
+    _break_cache(tmp_path, recorder)
+
+    code, out, err = _run(capsys, "build", *build_args)
+
+    # No meeting points at the meeting that left (AC3).
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {recorder}")
+    assert f"{notes}: removed" in out
+    assert f"{recorder}: not a duplicate" in out
+    assert _content(tmp_path, "eng", recorder) == before
+
+    # The same build again changes nothing.
+    state = _file_state(_store(tmp_path, "eng"))
+    code, out, err = _run(capsys, "build", *build_args)
+
+    assert code == 1
+    assert err == [line]
+    assert not any("not a duplicate" in text or "duplicate of" in text for text in out)
+    assert _file_state(_store(tmp_path, "eng")) == state
+    assert _links(tmp_path, "eng") == {recorder: None}
+
+
+def test_unreadable_primary_keeps_its_group(tmp_path, monkeypatch, capsys):
+    """COL-005 (ticket #104, case 1b): an unreadable primary still takes part in duplicate
+    detection, so its copy is not promoted and the store is not rewritten."""
+    _project(tmp_path, monkeypatch, priority=["notes", "recorder"])
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    before = _file_state(_store(tmp_path, "eng"))
+    _break_cache(tmp_path, notes)
+
+    code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == {notes: None, recorder: notes}
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {notes}")
+    assert not any("not a duplicate" in text for text in out)
+    assert _file_state(_store(tmp_path, "eng")) == before
+
+
+def _stage_unapplied_copy(tmp_path: Path, monkeypatch, capsys) -> tuple[str, str, str]:
+    """Three unrelated meetings in eng; then `a` gets the text of `b` and `c` is excluded.
+
+    The new text of `a` is synced but not built, so the store still keeps its old text.
+    """
+    _project(tmp_path, monkeypatch)
+    names = ["2026-11-03-a.txt", "2026-11-03-b.txt", "2026-11-03-c.txt"]
+    for seed, name in enumerate(names, 1):
+        write_meeting(tmp_path / "recorder" / name, synthetic_words(seed))
+    (tmp_path / "notes").mkdir()
+    _sync_and_build(capsys)
+    a, b, c = (_meeting_id(tmp_path, "recorder", name) for name in names)
+    assert _links(tmp_path, "eng") == {a: None, b: None, c: None}
+
+    write_meeting(tmp_path / "recorder" / names[0], synthetic_words(2))
+    assert _run(capsys, "sync")[0] == 0
+    assert _run(capsys, "review", c, "--exclude")[0] == 0
+    return a, b, c
+
+
+def _linked_once_applied(tmp_path: Path, capsys, a: str, b: str) -> None:
+    """Once the new text of `a` is built, `a` and `b` form one group (research Pitfall 6)."""
+    code, _, err = _run(capsys, "build")
+    assert (code, err) == (0, [])
+    links = _links(tmp_path, "eng")
+    assert set(links) == {a, b}
+    (primary,) = [meeting_id for meeting_id, target in links.items() if target is None]
+    (copy,) = {a, b} - {primary}
+    assert links[copy] == primary
+
+
+def test_removal_only_links_use_stored_content(tmp_path, monkeypatch, capsys):
+    """COL-006 (ticket #104, case 2): a removal-only plan applies no new content, so its
+    links come from the text the store keeps, not from the newer cache copy."""
+    a, b, c = _stage_unapplied_copy(tmp_path, monkeypatch, capsys)
+    before = _content(tmp_path, "eng", a)
+
+    code, out, err = _run(capsys, "build", "--collection", "finance")
+
+    assert _links(tmp_path, "eng") == {a: None, b: None}
+    assert (code, err) == (0, [])
+    assert f"{c}: removed" in out
+    assert not any("duplicate of" in line for line in out)
+    assert _content(tmp_path, "eng", a) == before
+    assert [row for row in _pairs(tmp_path) if row[0] == "eng"] == []
+
+    _linked_once_applied(tmp_path, capsys, a, b)
+
+
+def test_failed_write_links_use_stored_content(tmp_path, monkeypatch, capsys):
+    """COL-006 (ticket #104, case 2): after a failed write the removal-only fallback links
+    the text the store keeps; the failed insert of the new text never landed."""
+    a, b, c = _stage_unapplied_copy(tmp_path, monkeypatch, capsys)
+    before = _content(tmp_path, "eng", a)
+    real_insert = mnv.build.insert_meeting
+
+    def failing_insert(*args, **kwargs):
+        if args[1] == a:
+            raise StoreError("injected failure")
+        return real_insert(*args, **kwargs)
+
+    # Not `monkeypatch.undo()`: it would also undo `chdir` and `MNV_EMBEDDER=hash`.
+    with monkeypatch.context() as patch:
+        patch.setattr(mnv.build, "insert_meeting", failing_insert)
+        code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == {a: None, b: None}
+    assert code == 1
+    assert err == ["mnv: error: injected failure"]
+    assert f"{c}: removed" in out
+    assert not any("duplicate of" in line for line in out)
+    assert _content(tmp_path, "eng", a) == before
+
+    _linked_once_applied(tmp_path, capsys, a, b)
