@@ -6,11 +6,17 @@ import yaml
 
 from mnv import openai_embeddings
 from mnv.config import (
+    CLASSIFY_THRESHOLD_DEFAULT,
     DATA_DIR_DEFAULT,
+    INDEX_DIR_DEFAULT,
     LAYER_FIELDS,
     ROLE_DEFAULTS,
+    RULE_ACTIONS,
+    RULE_CONDITIONS,
     SOURCE_COMMON_FIELDS,
     SOURCE_TYPE_FIELDS,
+    DuplicateSettings,
+    RoutingConfig,
     _providers,
     load_config,
     provider_fields,
@@ -51,6 +57,27 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
             expected[f"sources.<name>.{name}", f"`{source_type}`"] = _documented_default(description)
     for name, description in LAYER_FIELDS.items():
         expected[f"layers.{name}", "Any"] = _documented_default(description)
+
+    # CFG-001 (D-10): this milestone's keys, with defaults read from the loader.
+    assert defaults.index_dir.as_posix() == INDEX_DIR_DEFAULT
+    expected["index_dir", "Any"] = f"`{defaults.index_dir.as_posix()}`"
+    assert defaults.collections == {}
+    expected["collections", "Any"] = "No collections"
+    expected["collections.<name>.description", "Any"] = "Optional"
+    assert defaults.routing == RoutingConfig()
+    assert defaults.routing.rules == ()
+    expected["routing.rules", "Any"] = "No rules"
+    for name in RULE_CONDITIONS:
+        expected[f"routing.rules[].{name}", "Any"] = "At least one condition"
+    for name in RULE_ACTIONS:
+        expected[f"routing.rules[].{name}", "Any"] = "Exactly one action"
+    assert defaults.routing.classify_threshold == CLASSIFY_THRESHOLD_DEFAULT
+    expected["routing.classify_threshold", "Any"] = f"`{defaults.routing.classify_threshold}`"
+    duplicates = DuplicateSettings()
+    assert defaults.duplicates == duplicates
+    expected["duplicates.threshold", "Any"] = f"`{duplicates.threshold}`"
+    expected["duplicates.review_threshold", "Any"] = f"`{duplicates.review_threshold}`"
+    expected["duplicates.source_priority", "Any"] = f"`[{', '.join(duplicates.source_priority)}]`"
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
