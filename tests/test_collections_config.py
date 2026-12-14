@@ -122,6 +122,20 @@ def test_rules_load_in_order_with_compiled_name_patterns(tmp_path):
     assert not rules[2].name.search("WEEKLY sync.txt")
 
 
+def test_participants_and_keywords_compile_ignoring_case(tmp_path):
+    """COL-001 "Condition forms": participants and keywords are case-insensitive patterns."""
+    config = _load(
+        tmp_path,
+        _with_rule({"participants": "^dana$", "keywords": "invoice", "collection": "eng"}),
+    )
+
+    rule = config.routing.rules[1]
+    assert rule.participants.flags & re.IGNORECASE
+    assert rule.keywords.flags & re.IGNORECASE
+    assert rule.participants.search("DANA")
+    assert rule.keywords.search("The INVOICE is late")
+
+
 @pytest.mark.parametrize(
     ("rule", "message", "raw"),
     [
@@ -146,6 +160,17 @@ def test_rules_load_in_order_with_compiled_name_patterns(tmp_path):
         ({"folder": "x/", "hold": "yes"}, "routing.rules[2].hold has an invalid value", "yes"),
         ({"folder": "", "collection": "eng"}, "routing.rules[2].folder has an invalid value", None),
         ({"name": "(", "collection": "eng"}, "routing.rules[2].name has an invalid value", "("),
+        (
+            {"participants": "(dana", "collection": "eng"},
+            "routing.rules[2].participants has an invalid value",
+            "(dana",
+        ),
+        (
+            {"keywords": "[invoice", "collection": "eng"},
+            "routing.rules[2].keywords has an invalid value",
+            "[invoice",
+        ),
+        ({"keywords": "", "collection": "eng"}, "routing.rules[2].keywords has an invalid value", None),
     ],
 )
 def test_rule_errors_name_the_rule_number(tmp_path, rule, message, raw):

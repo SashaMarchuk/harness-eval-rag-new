@@ -37,7 +37,9 @@ _SUFFIX = re.compile(r"\.[^./\\]+")
 INDEX_DIR_DEFAULT = "index"
 # COL-001: the name becomes a folder under index_dir, so no "/", "." or upper case.
 COLLECTION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-RULE_CONDITIONS = ("source", "folder", "name")
+RULE_CONDITIONS = ("source", "folder", "name", "participants", "keywords")
+# Conditions read as case-insensitive regular expressions (COL-001 "Condition forms").
+RULE_PATTERNS = ("name", "participants", "keywords")
 RULE_ACTIONS = ("collection", "exclude", "hold")
 
 
@@ -270,6 +272,8 @@ class RoutingRule:
     source: str | None = None
     folder: str | None = None
     name: re.Pattern[str] | None = None
+    participants: re.Pattern[str] | None = None
+    keywords: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -643,7 +647,7 @@ def _build_rule(
         value = declaration[key]
         if not _nonempty(value):
             raise ConfigError(f"{path}.{key} has an invalid value")
-        if key == "name":
+        if key in RULE_PATTERNS:
             try:
                 value = re.compile(value, re.IGNORECASE)
             except (re.error, RecursionError, OverflowError):

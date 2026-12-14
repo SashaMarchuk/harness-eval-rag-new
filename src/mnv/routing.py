@@ -3,7 +3,9 @@
 Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 
 The order is fixed: a person decision first, then the first rule whose conditions all
-match (D-05). A file that nothing decides is held with the reason `no rule matched`.
+match (D-05). `keywords` rules and the classify pre-score read the first 5,000 characters
+of the reader text (D-08). A file that nothing decides is held with the reason
+`no rule matched`.
 Routing reads the manifest only; `save_decisions` writes the result in one transaction.
 """
 
@@ -15,9 +17,12 @@ from datetime import datetime
 from pathlib import PurePosixPath
 
 from mnv.config import Config, RoutingRule
-from mnv.ingest import Transcript, parse_transcript_bytes
+from mnv.ingest import Transcript, parse_transcript_bytes, transcript_text
 from mnv.manifest import name_suffix, now_utc
 from mnv.sources import format_line, parse_error_reason
+
+# COL-001 and COL-002: keywords and the pre-score read this many characters of the text.
+TEXT_CHARS = 5000
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,8 @@ class ManifestFile:
     first_sync: str
     raw: bytes
     transcript: Transcript
+    # The first TEXT_CHARS characters of `transcript_text` (D-08).
+    text: str
 
 
 @dataclass(frozen=True)
@@ -76,9 +83,10 @@ def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
     # name, as sync does, so a title such as `x.docx` never selects the DOCX reader.
     doc_export = name_suffix(name) != PurePosixPath(row["cache_path"]).suffix
     created = row["created_time"]
+    filename = None if doc_export else name
     transcript = parse_transcript_bytes(
         raw,
-        filename=None if doc_export else name,
+        filename=filename,
         format=row["format"],
         meeting_id=row["meeting_id"],
         drive_created_time=datetime.fromisoformat(created) if created else None,
@@ -95,6 +103,7 @@ def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
         first_sync=row["first_sync"],
         raw=raw,
         transcript=transcript,
+        text=transcript_text(raw, filename=filename, format=row["format"])[:TEXT_CHARS],
     )
 
 
@@ -103,7 +112,14 @@ def _matches(rule: RoutingRule, file: ManifestFile) -> bool:
         return False
     if rule.folder is not None and (file.path is None or not file.path.startswith(rule.folder)):
         return False
-    return rule.name is None or rule.name.search(file.name) is not None
+    if rule.name is not None and rule.name.search(file.name) is None:
+        return False
+    if rule.participants is not None and not any(
+        utterance.speaker is not None and rule.participants.search(utterance.speaker)
+        for utterance in file.transcript.utterances
+    ):
+        return False
+    return rule.keywords is None or rule.keywords.search(file.text) is not None
 
 
 def _decide(file: ManifestFile, person: sqlite3.Row | None, config: Config) -> Decision:
