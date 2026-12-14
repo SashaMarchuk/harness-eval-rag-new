@@ -10,12 +10,18 @@ file (39-RESEARCH Pitfall 1).
 """
 
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import pytest
 
+import mnv.build
 from mnv.cli import main
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+from mnv.store import StoreError
 
 STORE_TABLES = ("meetings", "segments", "windows", "utterances", "term_docs")
 BASE_RULES = [
@@ -110,6 +116,15 @@ def _routing(tmp_path: Path) -> dict[str, tuple]:
     return {row[0]: row[1:] for row in rows}
 
 
+def _routing_rows(tmp_path: Path) -> list[tuple]:
+    return _manifest_rows(tmp_path, "SELECT * FROM routing ORDER BY meeting_id")
+
+
+def _temp_files(store: Path) -> list[Path]:
+    names = ("layers.duckdb.tmp", "layers.duckdb.tmp.wal")
+    return [store.with_name(name) for name in names if store.with_name(name).exists()]
+
+
 def test_build_one_collection_removes_moved_held_and_excluded_meetings_elsewhere(
     tmp_path, monkeypatch, capsys
 ):
@@ -182,3 +197,152 @@ def test_build_unknown_collection_is_one_error_line(tmp_path, monkeypatch, capsy
     assert not (tmp_path / "index").exists()
     if (tmp_path / ".mnv" / "manifest.sqlite").exists():
         assert _manifest_rows(tmp_path, "SELECT * FROM routing") == []
+
+
+STANDUP = "2026-01-05-eng-standup"
+RETRO = ("eng/2026-01-12 eng retro.txt", "Chen: We need better staging data.\n")
+PLANNING = ("eng/2026-01-19 eng planning.txt", "Ivan: The next sprint starts on Monday.\n")
+
+
+@pytest.mark.parametrize("damage", [b"\xc3\x28", None], ids=["invalid-utf8", "deleted"])
+def test_unreadable_cache_keeps_rows_and_exits_1(tmp_path, monkeypatch, capsys, damage):
+    """T-39-16: a cache copy that cannot be read or parsed keeps its rows and its routing
+    row; the rest of the build is still written and the exit code is 1."""
+    _project(tmp_path, monkeypatch, ENG)
+    _sync_and_build(capsys)
+    eng = _store(tmp_path, "eng")
+    _write_files(tmp_path, dict([RETRO]))
+    _sync(capsys)
+    ((cache_path,),) = _manifest_rows(
+        tmp_path, f"SELECT cache_path FROM files WHERE meeting_id = '{STANDUP}'"
+    )
+    cache = tmp_path / ".mnv" / cache_path
+    if damage is None:
+        cache.unlink()
+    else:
+        cache.write_bytes(damage)
+    routing_before = [row for row in _routing_rows(tmp_path) if row[0] == STANDUP]
+    assert routing_before
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {STANDUP}")
+    assert f"{STANDUP}: unchanged" in out
+    assert "saved: index/eng/layers.duckdb" in out
+    assert _ids(eng) == {table: {STANDUP, "2026-01-12-eng-retro"} for table in STORE_TABLES}
+    assert [row for row in _routing_rows(tmp_path) if row[0] == STANDUP] == routing_before
+
+
+def test_embedder_mismatch_changes_nothing_and_loads_no_model(
+    tmp_path, monkeypatch, capsys, offline_network
+):
+    """STO-002 through COL-006: a hash store and the model2vec embedder stop the build
+    before routing, any store change or any model load."""
+    first = "finance/2026-02-01 f1.txt"
+    _project(tmp_path, monkeypatch, {**ENG, first: FINANCE[first]})
+    _sync_and_build(capsys)
+    # A pending change: routing would add a row for it if the build got that far.
+    _write_files(tmp_path, dict([RETRO]))
+    _sync(capsys)
+    routing_before = _routing_rows(tmp_path)
+    stores_before = {name: _store(tmp_path, name).read_bytes() for name in ("eng", "finance")}
+
+    def unexpected_model_load(*args, **kwargs):
+        raise AssertionError("mnv build constructed a model2vec model")
+
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", unexpected_model_load)
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, out) == (1, [])
+    (line,) = err
+    assert HashEmbedder.name in line
+    assert Model2VecEmbedder.name in line
+    assert "delete the store to rebuild" in line
+    assert _routing_rows(tmp_path) == routing_before
+    assert {
+        name: _store(tmp_path, name).read_bytes() for name in ("eng", "finance")
+    } == stores_before
+
+
+def test_failed_write_leaves_store_and_no_temp_files(tmp_path, monkeypatch, capsys):
+    """D-16 and design D2: a failure inside the copy leaves the live store as it was."""
+    _project(tmp_path, monkeypatch, ENG)
+    _sync_and_build(capsys)
+    eng = _store(tmp_path, "eng")
+    _write_files(tmp_path, dict([RETRO, PLANNING]))
+    _sync(capsys)
+    before = eng.read_bytes()
+    real_insert = mnv.build.insert_meeting
+    calls = []
+
+    def failing_insert(*args, **kwargs):
+        calls.append(args[1])
+        if len(calls) == 2:
+            raise StoreError("injected failure")
+        return real_insert(*args, **kwargs)
+
+    monkeypatch.setattr(mnv.build, "insert_meeting", failing_insert)
+
+    code, _, err = _run(capsys, "build")
+
+    assert (code, err) == (1, ["mnv: error: injected failure"])
+    assert len(calls) == 2
+    assert eng.read_bytes() == before
+    assert _temp_files(eng) == []
+
+
+STALE_WRITER = """
+import os
+import sys
+
+import duckdb
+
+conn = duckdb.connect(sys.argv[1])
+conn.execute("CREATE TABLE stale_marker (value INTEGER)")
+conn.execute("INSERT INTO stale_marker VALUES (99)")
+os._exit(0)
+"""
+
+
+def test_stale_temp_wal_is_not_replayed(tmp_path, monkeypatch, capsys):
+    """Pitfall 2: a WAL left beside `layers.duckdb.tmp` by a killed build never reaches
+    the next build's copy."""
+    _project(tmp_path, monkeypatch, ENG)
+    _sync_and_build(capsys)
+    eng = _store(tmp_path, "eng")
+    tmp = eng.with_name("layers.duckdb.tmp")
+    tmp.write_bytes(eng.read_bytes())
+    subprocess.run([sys.executable, "-c", STALE_WRITER, str(tmp)], check=True, timeout=60)
+    assert eng.with_name("layers.duckdb.tmp.wal").exists()
+    _write_files(tmp_path, dict([RETRO]))
+    _sync(capsys)
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert "saved: index/eng/layers.duckdb" in out
+    with closing(duckdb.connect(str(eng), read_only=True)) as conn:
+        tables = {
+            row[0] for row in conn.execute("SELECT table_name FROM duckdb_tables()").fetchall()
+        }
+        meetings = {row[0] for row in conn.execute("SELECT meeting_id FROM meetings").fetchall()}
+    assert "stale_marker" not in tables
+    assert meetings == {STANDUP, "2026-01-12-eng-retro"}
+    assert _temp_files(eng) == []
+
+
+def test_build_requires_embed_role(tmp_path, monkeypatch, capsys):
+    """A build needs an embedder: the embed role off and no `MNV_EMBEDDER` is one error."""
+    _project(tmp_path, monkeypatch, ENG)
+    with (tmp_path / "mnv.yaml").open("a", encoding="utf-8") as config:
+        config.write("models: {embed: off}\n")
+    monkeypatch.delenv("MNV_EMBEDDER")
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, out, err) == (1, [], ["mnv: error: build requires the embed role, which is off"])
+    assert not (tmp_path / "index").exists()
