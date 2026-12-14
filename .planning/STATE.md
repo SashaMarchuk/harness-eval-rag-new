@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 40
 current_phase_name: Keyword and hybrid search
 status: executing
-stopped_at: Completed 40-03-PLAN.md
-last_updated: "2026-12-14T16:10:24.069Z"
+stopped_at: Completed 40-04-PLAN.md
+last_updated: "2026-12-14T16:23:13.076Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 40 execution started
-state_head: 473a2be0705e2798b5ebb60f71f525d9d99cc063
+state_head: 8f56da08f1e0d8b3945b79310f53f39c9af3475e
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 21
-  completed_plans: 19
+  completed_plans: 20
   percent: 33
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 40 (Keyword and hybrid search) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 40 execution started
 
@@ -163,6 +163,9 @@ Last activity: 2026-12-14 — Phase 40 execution started
 - [Phase 40]: 40-02: README lists one row per routing rule condition and action (routing.rules[].<name>), built in the docs test from RULE_CONDITIONS and RULE_ACTIONS (A7 decided against research)
 - [Phase 40]: 40-03: the mnv find speaker filter (mnv.find.speaker_matches, D-14) runs in load_candidates, before either top-50 list is cut (D-06)
 - [Phase 40]: 40-03: with only unbuilt --type values, _run_find opens and closes each store but never calls find, so no embedder loads; the D-16 line goes to stderr with exit 0
+- [Phase 40]: 40-04: mnv.find.resolve_stores picks --store, chosen collections (checked against config.collections before any path is built) or every configured collection in name order; unknown and no-collection cases are ConfigError lines with exit 1
+- [Phase 40]: 40-04: open_find_store refuses a store whose format_version is not 2 (rebuild hint), closing the connection first; the existing missing-store line also covers an unbuilt collection store
+- [Phase 40]: 40-04: _MEETING_PREDICATES (date bounds plus bound $include_duplicates) is shared by every find projection and the BM25 allowed CTE; N, avgdl and df stay whole-store
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -286,11 +289,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P01 | 7 min | 3 tasks | 3 files |
 | Phase 40 P02 | 5 min | 2 tasks | 3 files |
 | Phase 40 P03 | 7 min | 3 tasks | 3 files |
+| Phase 40 P04 | 8 min | 3 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-14T16:10:23.982Z
-Stopped at: Completed 40-03-PLAN.md
+Last session: 2026-12-14T16:23:12.988Z
+Stopped at: Completed 40-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

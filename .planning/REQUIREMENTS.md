@@ -16,6 +16,6 @@
 - [ ] **COL-006**: Collection stores — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 - [x] **SEM-001**: Semantic search across layers — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 - [x] **SEM-002**: Keyword index for any script — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
-- [ ] **SEM-003**: Hybrid ranking — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
-- [ ] **SEM-004**: Find command — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [x] **SEM-003**: Hybrid ranking — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [x] **SEM-004**: Find command — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 - [ ] **SEM-005**: Show a meeting with positions — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
