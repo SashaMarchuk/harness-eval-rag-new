@@ -1,0 +1,244 @@
+"""Hybrid keyword and meaning search over layer stores (SEM-002, SEM-003, SEM-004).
+
+Requirement text:
+openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+
+Per store, BM25 is computed at query time from the `terms` and `term_docs` tables with each
+type's own statistics, the vector score is the SEM-001 dot product with the query embedded by
+the store's own embedder, and the two top-50 lists are fused by reciprocal rank fusion.
+"""
+
+from collections.abc import Iterable, Mapping, Sequence
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+
+import duckdb
+import numpy as np
+
+from mnv.config import RoleConfig
+from mnv.index import K1, B
+from mnv.semantic import open_store_embedder
+from mnv.store import STORE_FILE, StoreError, open_store_reader
+from mnv.terms import keyword_tokens
+
+RRF_K = 60
+LIST_SIZE = 50
+BUILT_TYPES = ("utterance", "window", "segment", "meeting")
+UNBUILT_TYPES = ("decision", "commitment", "quote")
+FIND_TYPES = BUILT_TYPES + UNBUILT_TYPES
+DEFAULT_TYPE = "window"
+DEFAULT_FIND_LIMIT = 10
+MAX_FIND_LIMIT = 50
+
+# One fixed query per item type. Columns: item id, meeting id, title, date, start seconds,
+# speakers, display text, embedding. Window display text is `text`, never `header` (LAY-005).
+# These are separate from `mnv.semantic._PROJECTIONS`, which keeps returning no windows.
+_FIND_PROJECTIONS = {
+    "window": (
+        "SELECT w.window_id, w.meeting_id, m.title, m.date, w.start_seconds, w.speakers, "
+        "w.text, w.embedding FROM windows w JOIN meetings m USING (meeting_id) "
+        "ORDER BY w.window_id"
+    ),
+}
+
+# Query-time BM25 with per-type N, avgdl and df over the whole store. `allowed` limits which
+# items get a score; it joins `meetings` so that meeting filters can be added there.
+_BM25_SQL = """
+WITH q(term) AS (SELECT DISTINCT unnest($terms::VARCHAR[])),
+allowed AS (
+    SELECT d.item_type, d.item_id, d.length
+    FROM term_docs d JOIN meetings m USING (meeting_id)
+    WHERE list_contains($types::VARCHAR[], d.item_type)
+),
+stats AS (
+    SELECT item_type, count(*) AS n, avg(length) AS avgdl
+    FROM term_docs
+    WHERE list_contains($types::VARCHAR[], item_type)
+    GROUP BY item_type
+),
+df AS (
+    SELECT t.item_type, t.term, count(*) AS df
+    FROM terms t JOIN q USING (term)
+    WHERE list_contains($types::VARCHAR[], t.item_type)
+    GROUP BY t.item_type, t.term
+)
+SELECT a.item_id,
+    sum(
+        ln(1 + (s.n - df.df + 0.5) / (df.df + 0.5)) * t.tf * ($k1::DOUBLE + 1)
+        / (t.tf + $k1::DOUBLE * (1 - $b::DOUBLE + $b::DOUBLE * a.length / s.avgdl))
+    ) AS score
+FROM allowed a
+JOIN terms t ON t.item_type = a.item_type AND t.item_id = a.item_id
+JOIN df ON df.item_type = t.item_type AND df.term = t.term
+JOIN stats s ON s.item_type = a.item_type
+GROUP BY a.item_type, a.item_id
+ORDER BY score DESC, a.item_id
+"""
+
+
+@dataclass(frozen=True)
+class StoreRef:
+    collection: str
+    store_dir: Path
+
+
+def store_ref(path: Path) -> StoreRef:
+    """A single store; its collection label is the resolved folder name (D-12)."""
+    return StoreRef(path.resolve().name, path)
+
+
+@dataclass(frozen=True)
+class Filters:
+    types: tuple[str, ...] = (DEFAULT_TYPE,)
+    speaker: str | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    include_duplicates: bool = False
+
+
+@dataclass(frozen=True)
+class Candidate:
+    item_type: str
+    item_id: str
+    meeting_id: str
+    title: str
+    date: str | None
+    start_seconds: int | None
+    speakers: tuple[str | None, ...]
+    text: str
+
+
+@dataclass(frozen=True)
+class FindHit:
+    collection: str
+    item_type: str
+    item_id: str
+    fused: float
+    vector_score: float
+    keyword_matched: bool
+    meeting_id: str
+    title: str
+    date: str | None
+    start_seconds: int | None
+    speakers: tuple[str | None, ...]
+    text: str
+
+
+def fuse(*ranked: Sequence[str]) -> dict[str, float]:
+    """Reciprocal rank fusion: sum of 1 / (RRF_K + rank), rank from 1; absent adds nothing."""
+    scores: dict[str, float] = {}
+    for ids in ranked:
+        for rank, item_id in enumerate(ids, 1):
+            scores[item_id] = scores.get(item_id, 0.0) + 1 / (RRF_K + rank)
+    return scores
+
+
+def ranked_ids(scores: Mapping[str, float], size: int = LIST_SIZE) -> list[str]:
+    """Ids by score descending, then id, cut to `size`."""
+    return sorted(scores, key=lambda item_id: (-scores[item_id], item_id))[:size]
+
+
+def hits_for_store(
+    collection: str,
+    candidates: Mapping[str, Candidate],
+    bm25: Mapping[str, float],
+    vector: Mapping[str, float],
+) -> list[FindHit]:
+    """Fuse one store's top BM25 and top vector lists into hits (SEM-003)."""
+    keyword_list = ranked_ids({item_id: score for item_id, score in bm25.items() if score > 0})
+    vector_list = ranked_ids(vector)
+    hits = []
+    for item_id, fused in fuse(keyword_list, vector_list).items():
+        item = candidates[item_id]
+        hits.append(
+            FindHit(
+                collection=collection,
+                item_type=item.item_type,
+                item_id=item_id,
+                fused=fused,
+                vector_score=vector[item_id],
+                keyword_matched=bm25.get(item_id, 0.0) > 0,
+                meeting_id=item.meeting_id,
+                title=item.title,
+                date=item.date,
+                start_seconds=item.start_seconds,
+                speakers=item.speakers,
+                text=item.text,
+            )
+        )
+    return hits
+
+
+def merge_hits(hits: Iterable[FindHit], limit: int) -> list[FindHit]:
+    """Fused score descending, then collection name, then id (D-04); cut to `limit`."""
+    return sorted(hits, key=lambda hit: (-hit.fused, hit.collection, hit.item_id))[:limit]
+
+
+def bm25_scores(
+    conn: duckdb.DuckDBPyConnection, terms: Sequence[str], filters: Filters
+) -> dict[str, float]:
+    """BM25 score of every item of the chosen types that matches at least one query term."""
+    if not terms:
+        return {}
+    rows = conn.execute(
+        _BM25_SQL,
+        {"terms": list(terms), "types": list(filters.types), "k1": K1, "b": B},
+    ).fetchall()
+    return {item_id: float(score) for item_id, score in rows}
+
+
+def load_candidates(
+    conn: duckdb.DuckDBPyConnection, filters: Filters
+) -> dict[str, tuple[Candidate, list[float]]]:
+    """Every item of the chosen types, with its embedding, keyed by item id."""
+    candidates: dict[str, tuple[Candidate, list[float]]] = {}
+    for item_type, sql in _FIND_PROJECTIONS.items():
+        if item_type not in filters.types:
+            continue
+        rows = conn.execute(sql).fetchall()
+        for item_id, meeting_id, title, date, start, speakers, text, embedding in rows:
+            candidates[item_id] = (
+                Candidate(
+                    item_type, item_id, meeting_id, title, date, start, tuple(speakers), text
+                ),
+                embedding,
+            )
+    return candidates
+
+
+def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
+    """Open a store read-only on a guarded connection (D-08)."""
+    path = ref.store_dir / STORE_FILE
+    if not path.is_file():
+        raise StoreError(
+            f"layer store missing at {path.as_posix()}; run mnv ingest or mnv build first"
+        )
+    return open_store_reader(ref.store_dir, guarded=True)
+
+
+def find(
+    stores: Sequence[StoreRef],
+    query: str,
+    filters: Filters,
+    limit: int,
+    *,
+    role: RoleConfig | None,
+) -> list[FindHit]:
+    """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003)."""
+    terms = keyword_tokens(query)
+    hits: list[FindHit] = []
+    for ref in stores:
+        with closing(open_find_store(ref)) as conn:
+            with open_store_embedder(conn, role=role) as backend:
+                query_vector = backend.embed_query(query)
+            loaded = load_candidates(conn, filters)
+            scores = bm25_scores(conn, terms, filters)
+        candidates = {item_id: item for item_id, (item, _) in loaded.items()}
+        bm25 = {item_id: score for item_id, score in scores.items() if item_id in candidates}
+        vector = {
+            item_id: float(np.dot(embedding, query_vector))
+            for item_id, (_, embedding) in loaded.items()
+        }
+        hits.extend(hits_for_store(ref.collection, candidates, bm25, vector))
+    return merge_hits(hits, limit)

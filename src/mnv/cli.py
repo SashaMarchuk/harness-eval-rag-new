@@ -12,6 +12,8 @@ and the parse summary (SRC-009) used by mnv sync and mnv add are specified in th
 
 mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
 specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
+mnv find (SEM-002, SEM-003, SEM-004) is specified in
+openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
 """
 
 import argparse
@@ -40,11 +42,22 @@ from mnv.config import (
     redaction_markers,
 )
 from mnv.eval import EvalError
+from mnv.find import DEFAULT_FIND_LIMIT, Filters, FindHit, find, store_ref
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
-from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.search import (
+    MAX_RESULTS,
+    NO_MATCH_MESSAGE,
+    SearchError,
+    display_speaker,
+    format_hit,
+    format_time,
+    load_index,
+    search,
+    strip_control_chars,
+)
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
@@ -104,6 +117,10 @@ def _diagnostic(message: str, secrets: set[str]) -> str:
     return redact_diagnostic(" ".join(safe.splitlines()), secrets)
 
 
+def _field(value: str) -> str:
+    return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
+
+
 def _command_error(message: str, secrets: set[str]) -> int:
     print(f"mnv: error: {_diagnostic(message, secrets)}", file=sys.stderr)
     return 1
@@ -160,6 +177,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
+    find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
+    find_parser.add_argument("query")
+    find_parser.add_argument("--store", type=Path, required=True, metavar="DIR")
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -216,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.parse_args(arguments, namespace=args)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
+        if args.command == "find" and not args.query.strip():
+            find_parser.error("query must not be blank")
         if args.command == "review":
             chosen = args.collection is not None or args.exclude
             if args.key is not None and not chosen:
@@ -257,6 +279,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_config_check(config, secrets)
     if args.command == "semantic":
         return _run_semantic(args, config, secrets)
+    if args.command == "find":
+        return _run_find(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
     if args.command == "ingest":
@@ -440,28 +464,49 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
 
 
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
 
     hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
-
-    def field(value: str) -> str:
-        return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
     summaries = []
     for rank, hit in enumerate(hits, 1):
         fields = (
             str(rank),
             hit.layer,
-            field(hit.item_id),
+            _field(hit.item_id),
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
-            field(hit.label),
-            field(hit.text[:160]),
+            _field(hit.label),
+            _field(hit.text[:160]),
         )
         summaries.append("\t".join(fields))
     if summaries:
         _print_output(secrets, *summaries)
+    return 0
+
+
+def _find_line(hit: FindHit) -> str:
+    """One SEM-004 result line: tab-separated, every free-text field cleaned."""
+    fields = (
+        _field(hit.collection),
+        hit.item_type,
+        _field(hit.item_id),
+        f"{hit.fused:.4f}",
+        _field(hit.title),
+        _field(hit.date or "no date"),
+        format_time(hit.start_seconds),
+        _field(", ".join(display_speaker(speaker) for speaker in hit.speakers)),
+        _field(hit.text[:200]),
+    )
+    return "\t".join(fields)
+
+
+def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    stores = [store_ref(args.store)]
+    hits = find(stores, args.query, Filters(), DEFAULT_FIND_LIMIT, role=config.models["embed"])
+    lines = [_find_line(hit) for hit in hits]
+    if lines:
+        _print_output(secrets, *lines)
     return 0
 
 
