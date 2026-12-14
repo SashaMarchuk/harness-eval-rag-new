@@ -902,3 +902,26 @@ def test_stored_meeting_without_utterances_is_a_store_error(tmp_path):
     assert str(caught.value) == (
         f"cannot read layer store {path.as_posix()}: 2026-11-03-b has no utterances"
     )
+
+
+def test_unreadable_copy_is_never_linked_across_collections(tmp_path, monkeypatch, capsys):
+    """COL-005 (review IN-04): an unreadable copy is read from its own collection's store only,
+    so it never links with an exact copy in another collection."""
+    rules = ["{source: recorder, collection: eng}", "{source: notes, collection: finance}"]
+    _project(tmp_path, monkeypatch, rules=rules)
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    before = {name: _file_state(_store(tmp_path, name)) for name in ("eng", "finance")}
+    _break_cache(tmp_path, recorder)
+
+    code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == {recorder: None}
+    assert _links(tmp_path, "finance") == {notes: None}
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {recorder}")
+    assert not any("duplicate" in text for text in out)
+    assert {name: _file_state(_store(tmp_path, name)) for name in before} == before
+    assert _pairs(tmp_path) == []
