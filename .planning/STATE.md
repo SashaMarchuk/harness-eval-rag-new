@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Completed 38-02-PLAN.md
-last_updated: "2026-12-14T06:09:47.902Z"
+stopped_at: Completed 38-03-PLAN.md
+last_updated: "2026-12-14T06:19:53.463Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: be251ddb370124c3bfcea5574ae6eb340a35cb04
+state_head: 979d129af35fd1875ad07eb664656b9b9774e40b
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
@@ -124,6 +124,9 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-02: topics.txt keeps one line per paragraph; paragraph k of a topic takes pool sentences from index 3k onward until it reaches 110 tokens
 - [Phase 38]: 38-02: quoted_topics_store cue starts are 10 + 10*block + [2,0,1,5,3,4,7,6][n % 8] seconds, permuted only inside each topic block of 8
 - [Phase 38]: 38-02: mcp_fetch reads SELECT * EXCLUDE (embedding), so new store columns reach MCP clients with no change in mcp_fetch
+- [Phase 38]: 38-03: a timed cue starts at its identifier line, else its timing line, never at the first line of its block
+- [Phase 38]: 38-03: a later cue in one SRT block starts at its number line only when the reader accepts it as the next cue number, else at its timing line
+- [Phase 38]: 38-03: a cue in the WEBVTT header block starts at its timing line
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -230,11 +233,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 37 P03 | 8 min | 2 tasks | 4 files |
 | Phase 38 P01 | 18 min | 4 tasks | 12 files |
 | Phase 38 P02 | 5min | 2 tasks | 5 files |
+| Phase 38 P03 | 4min | 2 tasks | 2 files |
 
 ## Session
 
-Last session: 2026-12-14T06:09:47.877Z
-Stopped at: Completed 38-02-PLAN.md
+Last session: 2026-12-14T06:19:53.436Z
+Stopped at: Completed 38-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
