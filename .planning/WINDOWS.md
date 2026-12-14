@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 3
+open_count: 2
 waived_count: 0
-fixed_count: 5
+fixed_count: 6
 total_count: 8
-last_updated: 2026-12-14T06:01:01.897Z
+last_updated: 2026-12-14T06:42:17.873Z
 ---
 
 # Broken Windows Ledger
@@ -21,7 +21,7 @@ last_updated: 2026-12-14T06:01:01.897Z
 | 4 | 29 | deviation | src/mnv/semantic.py |  | The shared store embedder lookup drains its one-row metadata result before the guarded read. | fixed |  | 2026-12-09T15:26:40.515Z | 2026-12-09T15:26:55.978Z |
 | 5 | 29 | deviation | tests/test_console_script.py |  | The exact dependency assertion includes the adopted MCP SDK constraint. | fixed |  | 2026-12-09T15:26:40.672Z | 2026-12-09T15:26:56.074Z |
 | 6 | 38 | stub | src/mnv/layers.py |  | utterances.source_line is always NULL until plan 38-05 fills it from the readers | open |  | 2026-12-14T06:01:01.795Z |  |
-| 7 | 38 | stub | src/mnv/windows.py |  | a turn over window_max_tokens is one window over budget until plan 38-04 adds the LAY-004 long-turn split | open |  | 2026-12-14T06:01:01.846Z |  |
+| 7 | 38 | stub | src/mnv/windows.py |  | a turn over window_max_tokens is one window over budget until plan 38-04 adds the LAY-004 long-turn split | fixed |  | 2026-12-14T06:01:01.846Z | 2026-12-14T06:42:17.873Z |
 | 8 | 38 | stub | src/mnv/store.py |  | no openai prefix mismatch check (STO-002 A different prefix) until plan 38-07 | open |  | 2026-12-14T06:01:01.897Z |  |
 
 ````json
@@ -111,10 +111,10 @@ last_updated: 2026-12-14T06:01:01.897Z
     "file": "src/mnv/windows.py",
     "line": null,
     "description": "a turn over window_max_tokens is one window over budget until plan 38-04 adds the LAY-004 long-turn split",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-14T06:01:01.846Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-14T06:42:17.873Z",
     "milestone": "v7.0"
   },
   {
