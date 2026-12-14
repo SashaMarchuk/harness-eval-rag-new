@@ -4,12 +4,12 @@ milestone: v6.0
 milestone_name: Providers and readers
 current_phase: 37
 current_phase_name: Wire readers into sync and add
-status: Phase 37 planned, ready to execute
+status: executing
 stopped_at: Phase 37 planned (3 plans)
-last_updated: "2026-12-14T00:15:58.803Z"
+last_updated: "2026-12-14T00:18:00.542Z"
 last_activity: 2026-12-14
-last_activity_desc: Prepared ticket 77 for pull request
-state_head: 7c621bc8c69a411988e7854cf21804ee2b1d8a85
+last_activity_desc: Phase 37 execution started
+state_head: ed0e56a7b6d9df2b01058b9e8f8225b86c9b031c
 progress:
   total_phases: 6
   completed_phases: 1
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 37 (Wire readers into sync and add) — READY TO EXECUTE
-Plan: 0 of 3
-Status: Phase 37 planned (3 plans, 3 waves), ready to execute
-Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase 35 (Readers, ticket #76) from the integration branch.
+Phase: 37 (Wire readers into sync and add) — EXECUTING
+Plan: 1 of 3
+Status: Executing Phase 37
+Last activity: 2026-12-14 — Phase 37 execution started
 
 ## Accumulated Context
 
