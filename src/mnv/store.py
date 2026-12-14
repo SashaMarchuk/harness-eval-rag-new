@@ -347,6 +347,17 @@ def _write_store(
                 stored_width = openai_store_dimension(
                     stored_name, metadata.get("dimension"), remote_role
                 )
+                # D-04: the prefixes are part of the embedder identity. Checked once, before
+                # the unchanged check and before any provider request, so an unchanged
+                # source is refused too and no text leaves for a store that is refused.
+                for key in ("document_prefix", "query_prefix"):
+                    stored = metadata.get(key)
+                    configured = remote_role.options.get(key, "")
+                    if stored != configured:
+                        raise StoreError(
+                            f"store uses {key} {stored!r}, but configuration sets "
+                            f"{key} {configured!r}. delete the store to rebuild"
+                        )
             elif stored_name != backend.name:
                 raise StoreError(
                     f"store uses {stored_name}, but selected {backend.name}. "
