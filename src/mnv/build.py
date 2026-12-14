@@ -327,12 +327,14 @@ def _apply_plan(
         result.lines.extend(lines)
         result.lines.append(f"saved: {plan.store.as_posix()}")
     elif not plan.order:
-        result.lines.append(f"{plan.name}: no meetings")
         if not plan.exists:
             # An empty store, so default `mnv find` and `mnv show` can treat a missing
-            # store as never built (ticket 100, option A).
+            # store as never built (ticket 100, option A). Written before any line.
             _write_collection(plan, files, embedders, config, remote_role)
+            result.lines.append(f"{plan.name}: no meetings")
             result.lines.append(f"saved: {plan.store.as_posix()}")
+        else:
+            result.lines.append(f"{plan.name}: no meetings")
     elif not plan.changes:
         # D-16: nothing changed, so the store is not copied or rewritten.
         result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)

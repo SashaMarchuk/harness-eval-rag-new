@@ -138,7 +138,7 @@ def resolve_stores(
     be a configured collection before any path is built from it.
 
     A collection whose store is missing stays in the list, so opening it is an error:
-    `mnv build` writes a store for every configured collection, an empty one included.
+    a full `mnv build` writes a store for every configured collection, an empty one included.
     """
     if store is not None:
         return [store_ref(store)]
