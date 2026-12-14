@@ -16,6 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 from mnv import store
@@ -500,3 +501,123 @@ def test_collection_errors(
     assert line.startswith("mnv: error:")
     for text in expected:
         assert text in line
+
+
+# Duplicate helpers copied from tests/test_duplicates.py (no cross-module test imports here).
+DUPLICATE_NAME = "2026-11-03-design-review.txt"
+DUPLICATE_CONFIG = """sources:
+  recorder: {type: folder, path: recorder}
+  notes: {type: folder, path: notes}
+collections:
+  eng: {}
+  finance: {}
+routing:
+  rules:
+    - {source: recorder, collection: eng}
+    - {source: notes, collection: eng}
+"""
+
+
+def synthetic_words(seed: int, count: int = 600) -> list[str]:
+    return [f"t{seed}w{index}" for index in range(count)]
+
+
+def write_meeting(path: Path, words: list[str]) -> None:
+    """12 speaker lines of 50 words, alternating Ada and Bo, 30 seconds apart."""
+    lines = []
+    for number in range(len(words) // 50):
+        speaker = "Ada" if number % 2 == 0 else "Bo"
+        minutes, seconds = divmod(30 * number, 60)
+        text = " ".join(words[number * 50 : (number + 1) * 50])
+        lines.append(f"[00:{minutes:02}:{seconds:02}] {speaker}: {text}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _find_ids(capsys: pytest.CaptureFixture[str], *args: str) -> list[str]:
+    code, lines, err = run_find(capsys, "t1w5", "--collection", "eng", *args)
+    assert (code, err) == (0, [])
+    assert lines
+    return [fields[ID] for fields in lines]
+
+
+def test_duplicates_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(DUPLICATE_CONFIG, encoding="utf-8")
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / DUPLICATE_NAME, words)
+    write_meeting(tmp_path / "notes" / DUPLICATE_NAME, words)
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+
+    with closing(duckdb.connect(str(tmp_path / "index" / "eng" / STORE_FILE))) as conn:
+        links = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
+    (duplicate,) = [meeting for meeting, primary in links.items() if primary is not None]
+    primary = links[duplicate]
+    assert links == {primary: None, duplicate: primary}
+
+    utterances = ["--type", "utterance", "--limit", "50"]
+    ids = _find_ids(capsys, *utterances)
+    assert all(item_id.startswith(f"{primary}#") for item_id in ids)
+
+    ids = _find_ids(capsys, *utterances, "--include-duplicates")
+    assert {item_id.split("#")[0] for item_id in ids} == {primary, duplicate}
+
+    assert _find_ids(capsys, "--type", "meeting") == [primary]
+    ids = _find_ids(capsys, "--type", "meeting", "--include-duplicates")
+    assert sorted(ids) == sorted([primary, duplicate])
+
+
+def test_openai_model_mismatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    openai_transport,
+) -> None:
+    cwd = tmp_path / "working"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    secret = "synthetic-find-openai-credential"
+    monkeypatch.setenv("TEST_FIND_OPENAI_KEY", secret)
+    config = tmp_path / "selected.yaml"
+    config.write_text(
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
+        "    api_key_env: TEST_FIND_OPENAI_KEY\n"
+        "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n",
+        encoding="utf-8",
+    )
+    (cwd / "synthetic.txt").write_text("[00:00:04] Ada: raised a billing issue\n", encoding="utf-8")
+
+    def response() -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [2, 0, 0]}]})
+
+    # Four replies for the ingest only: a query request would find no scripted reply.
+    fake = openai_transport(*(response() for _ in range(4)))
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    assert main(["--config", str(config), "ingest", "synthetic.txt", "--embedder", "openai"]) == 0
+    capsys.readouterr()
+    assert len(fake.requests) == 4
+    config.write_text(
+        config.read_text(encoding="utf-8").replace("remote:small", "remote:large"),
+        encoding="utf-8",
+    )
+
+    code = main(["--config", str(config), "find", "x", "--store", "index"])
+    out, err = capsys.readouterr()
+    assert code == 1
+    assert out == ""
+    (line,) = err.splitlines()
+    assert line.startswith("mnv: error:")
+    assert "openai:remote:small:3" in line and "openai:remote:large" in line
+    assert secret not in out and secret not in err
+    assert fake.requests[4:] == []
