@@ -141,7 +141,7 @@ status: complete
   - With T the turn's tokens, n starts at `ceil(T / B)`.
   - Piece i ends after the word where the running count first reaches `(2*i*T + n) // (2*n)`, which is `round(i*T/n)` rounded half up.
   - n grows by one until every piece fits.
-- Pieces keep provenance. Each word carries its record, so a piece cites every utterance it touches. A piece that starts inside an utterance repeats `Anna: `. Piece texts are slices of the stored text: nothing is lowercased, folded or dropped.
+- Pieces keep provenance. Each word carries its record, so a piece cites every utterance it touches. A piece that starts inside an utterance repeats `Anna: `. Piece texts keep every word exactly as stored: nothing is lowercased, folded or dropped. Inside a split turn, a run of spaces or tabs between words becomes one space; windows of whole turns keep the text unchanged.
 - A word of more than 16 tokens, such as a long CJK run with no spaces, is cut into one-token parts between CJK characters or tokens. Parts of one word join with no space inside a piece.
 - D-18: when `Name: ` alone has `window_max_tokens` tokens or more, each piece is the full prefix plus exactly one token. The text is never cut and the name is never shortened. These are the only windows allowed over the budget.
 - WINDOWS ledger entry 7 ("a turn over window_max_tokens is one window over budget") is marked fixed.
@@ -243,6 +243,12 @@ None. This plan closes the 38-01 stub (WINDOWS ledger entry 7).
 None - no external service configuration required.
 
 ## Next Phase Readiness
+
+- Ad hoc smoke test, not committed: one speakerless paragraph of 3,200 words, and one of 1,200 words, ingested through `store.ingest` with hash.
+  - Results: 16 windows and 4 segments; 6 windows and 2 segments.
+  - Every window is at most 200 tokens, and every window id is in exactly one segment.
+  - Segments made only of pieces have `utterance_ids = []` and `text = ""`, as D-11 says.
+  - Plan 38-08 owns the committed test for this case (RESEARCH Pitfall 10).
 
 - Every window builder caller now gets budget-respecting windows. The only exception is the D-18 case.
 - Long turns can now produce many piece windows. That makes the D-11 case reachable in real ingests: a segment made only of pieces owns no utterance. `build_meeting_layers` already handles it (38-01).
