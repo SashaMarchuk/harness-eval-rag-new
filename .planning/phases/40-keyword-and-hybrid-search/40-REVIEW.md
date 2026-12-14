@@ -1,117 +1,162 @@
 ---
 phase: 40-keyword-and-hybrid-search
-reviewed: 2026-12-14T17:03:41Z
+reviewed: 2026-12-14T17:28:59Z
 depth: standard
-files_reviewed: 10
+files_reviewed: 11
 files_reviewed_list:
-  - README.md
-  - src/mnv/cli.py
+  - src/mnv/build.py
   - src/mnv/find.py
   - src/mnv/show.py
+  - src/mnv/cli.py
   - tests/conftest.py
+  - tests/test_build.py
+  - tests/test_build_lifecycle.py
   - tests/test_cli_find.py
-  - tests/test_cli_semantic.py
   - tests/test_cli_show.py
-  - tests/test_config_docs.py
-  - tests/test_find.py
+  - tests/test_gdrive.py
+  - tests/test_routing_paths.py
 findings:
   critical: 0
-  warning: 1
-  info: 3
-  total: 4
+  warning: 2
+  info: 5
+  total: 7
   necessity: 0
 status: issues_found
 ---
 
 # Phase 40: Code Review Report
 
-**Reviewed:** 2026-12-14T17:03:41Z
+**Reviewed:** 2026-12-14T17:28:59Z
 **Depth:** standard
-**Files Reviewed:** 10
+**Files Reviewed:** 11
 **Status:** issues_found
 
 ## Summary
 
-This is re-review iteration 2. It checks three fix commits made after the first review (commit 1adc3aa):
-- b95deb9 (CR-01): by default, skip a configured collection that has no store.
-- 981ecdc (WR-01): check every store before any embedder loads.
-- 25a1d4b (IN-01, IN-04, IN-06): the hint text, the symlink label and the README key test.
+This is re-review iteration 3. It checks commit 14fd928 (`git diff d0c9572 HEAD`). That commit implements the operator's "option A" for the open iteration-2 WR-01 (default `mnv find` and `mnv show` silently skipped a configured collection with no store):
+- `mnv build` writes an empty store for a configured collection with no meetings.
+- Default `mnv find` and `mnv show` treat a configured collection with no store file as an error. The error is one line that names the collection and says to run `mnv build`, with exit code 1.
 
-Since 1adc3aa, these files changed: `src/mnv/cli.py` (one comment), `src/mnv/find.py`, `tests/conftest.py`, `tests/test_cli_find.py`, `tests/test_cli_show.py` and `tests/test_config_docs.py`. These files did not change: `README.md`, `src/mnv/show.py`, `tests/test_cli_semantic.py` and `tests/test_find.py`. I re-read them only where the fixes touch them.
+Option A replaces phase 39 "resolution 8" on purpose. The tests that pinned resolution 8 were changed on purpose, and this review does not treat those changes as weakened tests.
 
-The three fixes do what they claim:
-- **CR-01:** A configured collection with no meetings no longer breaks default `mnv find` or `mnv show`. The sort order of the name no longer matters. The `empty_collection` fixture covers `alpha` (sorts first) and `zz` (sorts last) with a real `mnv build`.
-- **WR-01:** `find()` now opens every store and checks its format inside one `ExitStack` before it loads any embedder. If a later store fails to open, the stack closes the earlier connections. The connections are read-only, on different files, and `resolve_stores` removes repeated names, so holding several open at once is safe (`src/mnv/store.py:73-79`).
-- **IN-01, IN-04, IN-06:** These are correct. `os.path.abspath` keeps the name of a symlink, and the README test now loops over `DUPLICATE_KEYS`.
+`src/mnv/cli.py` did not change in this diff. I re-read it only where `_run_find` and `_run_show` call the changed code. I reviewed the test files through the diff and the regions it touches. I read SEM-004 and SEM-005 in the delta spec, and no scenario conflicts with the new missing-store error or with empty results from an empty store. Its help texts say `(default: every collection)`, and that is true again.
 
-`uv run pytest` passes on the six related test files (96 tests), and `uv run ruff check .` passes.
+**The decision is implemented correctly.** I checked each part in the code and confirmed most parts with experiments:
+- **Empty store on first build.** For a plan with no meetings and no store, `_apply_plan` (`build.py:329-335`) calls `_write_collection`. That function creates the schema, loops over an empty `plan.order`, then commits, checkpoints and swaps the file. The store has every table and no rows (`test_build_lifecycle.py:562-583`, `test_build.py:239`).
+- **No model load for a local embedder.** `build.py:470` passes the backend class to `create_store_schema`. The class has `name` and `dimension` as class attributes, so no model is loaded. I checked this with `MNV_EMBEDDER=model2vec` and `Model2VecEmbedder.__init__` patched to raise. The build exited 0 and wrote `store_info` with the model2vec identity and dimension 256.
+- **Remote (`openai`) embedder.** The store is created after one `dimension probe` request. A second build sends no request.
+- **D-16.** An empty store that already exists is not written again (`build.py:331`). The test pins this with `_file_state` (`test_build_lifecycle.py:577-583`). `test_duplicates.py:538` also pins the output on the second build.
+- **A store emptied by removals.** It stays as an empty store, and the next build prints only `eng: no meetings`.
+- **`--collection` on an empty collection.** `mnv build --collection archive` writes the empty store.
+- **Missing store in find and show.** `StoreRef.configured` (`find.py:115`) makes `open_find_store` name the collection (`find.py:314-318`). `resolve_stores` sets it for the default list and for `--collection` (`find.py:157`), but not for `--store`.
+- **`show_meeting` opens every store first.** It opens and checks every store inside one `ExitStack` before it searches (`show.py:34-48`). `test_show_missing_collection_store_is_an_error` pins this: the meeting is in `eng`, which sorts before the deleted `finance` store (`test_cli_show.py:159-170`).
+- **Search over an empty store.** BM25 over zero items returns no rows and causes no error, for all four built types (`test_cli_find.py:538-543`).
 
-One new problem comes from the CR-01 fix itself, which follows the previous review's own recommendation. The default mode now skips every configured collection without a store, not only an empty one. So a collection that has meetings but was never built, or whose store was deleted, disappears from default results. Nothing tells the user. This is WR-01 below. Fixing it needs an operator decision, because each option adds new behaviour.
+**Old iteration-2 IN-02 is settled.** I built a project where every synced file is held. `mnv build` exits 0 and writes an empty store for each collection. `mnv find deploy` then exits 0 with no output. `mnv find deploy --type decision` prints only the "no items of type decision" line. `mnv show <id>` says `unknown meeting id`. No step tells the user to run `mnv build` when that would not help.
 
-The declined findings (old IN-02, IN-03 and IN-05) are not raised again. The code they refer to did not change.
+**What remains:**
+- The new empty-store branch has two problems:
+  - On a failed write, the "no meetings" line is already on stdout (WR-01).
+  - The model-free path and the remote path are not pinned by any test (WR-02).
+- The Info items are consequences of option A, plus one stale reference.
 
-Scratch experiments ran as a temporary test file in `tests/`, because they needed the `two_collections` fixture. I deleted the file afterwards. `git status` shows no source change.
+The declined findings (old IN-02 `--index-dir` with `--store`, IN-03 speaker trimming, IN-05 guard) are not raised again. The code they refer to did not change.
+
+**Checks:**
+- `uv run pytest`: 2071 passed, 5 deselected (the real-model tests).
+- `uv run ruff check .`: all checks passed.
+
+**Scratch work:** I ran the experiments from a temporary test file in `tests/`, because they needed the fixtures in `conftest.py`. I deleted the file afterwards, and `git status` is clean.
+
+**Necessity:** I read the necessity rubric. No necessity finding applies.
 
 ## Warnings
 
-### WR-01: Default `mnv find` and `mnv show` silently drop a collection whose store is not built
+### WR-01: `_apply_plan` prints "no meetings" before the empty-store write that can fail
 
-**File:** `src/mnv/find.py:154-161`, `src/mnv/cli.py:224`, `src/mnv/cli.py:271`
-**Issue:** The skip at `find.py:158` asks only whether `layers.duckdb` exists. It cannot tell an empty collection from one that has meetings but no store. Both are now skipped without a message, and the command exits 0. I reproduced two cases from the `two_collections` fixture:
+**File:** `src/mnv/build.py:323`, `src/mnv/build.py:329-335`
+**Issue:** The docstring says: "a failed write raises StoreError and adds none". The new branch breaks that rule. It appends `<name>: no meetings` at line 330 and only then calls `_write_collection` at line 334. When the write fails, stdout still says the collection was handled, but no store exists.
 
-1. **Synced but not built.** I added a collection `ops` with a rule `folder: "ops/"` and a file `ops/2026-02-01 ops budget.txt` ("The ops budget doubled."). Then I ran `mnv sync` but not `mnv build`. `mnv find budget` exited 0 with empty stderr. The results came only from `eng` and `finance`, and the ops meeting was missing. Before b95deb9, this case gave one error line with a `mnv build` hint.
-2. **Store deleted.** I deleted `index/finance/layers.duckdb`. `mnv find budget` exited 0 with empty stderr, and every result came from `eng`. The only meeting about the budget is in `finance`, so the user gets wrong results that look complete. `mnv show 2026-01-07-budget-review` now says `unknown meeting id`, not that a store is missing.
+I reproduced this with an `openai` embed role and a provider that returns HTTP 401. There were two empty collections, `archive` and `eng`, and every file was held. The results:
+- Exit code: 1.
+- stdout: `['archive: no meetings', 'eng: no meetings', 'held: 1']`.
+- stderr: `mnv: error: embed embeddings: HTTP 401`, twice.
+- Disk: the folders `index/archive/` and `index/eng/` exist, because `store.parent.mkdir` runs before the failure (`build.py:460`). From the code, they hold no store file: the error path deletes the temporary files (`build.py:507-509`).
 
-`40-CONTEXT.md` (Claude's Discretion, line 70) treats "a configured collection whose store is not built yet" as an error case. It asks for one stderr line, exit code 1 and a `mnv build` hint. The CR-01 fix keeps that only for a collection named with `--collection`. The commit also changed `test_collection_errors[store-not-built]` to pass `--collection finance` (`tests/test_cli_find.py:473-476`). So no test pins what the default mode does with a missing store that should exist.
-
-Related details:
-- The help texts still say `(default: every collection)` (`cli.py:224`, `cli.py:271`). In fact the default is every collection that has a store.
-- `mnv find x --collection <empty>` still says `run mnv ingest or mnv build first` (`find.py:318-320`). For an empty collection, `mnv build` already succeeded and cannot help.
-
-**Fix:** This needs an operator decision, because each option is new behaviour.
-- **Option A (preferred; changes `src/mnv/build.py`, outside this phase's files):** `mnv build` writes an empty format-2 store for a collection with no meetings, where it now prints `<name>: no meetings` (`src/mnv/build.py:329-330`). Then remove the default skip, so a missing store is an error again, as CONTEXT line 70 expects.
-- **Option B (inside this phase's files):** Keep the skip, but print one stderr line for each skipped collection and still exit 0. This is like the D-16 note. For example:
+The user sees a "no meetings" line for each collection. The error lines do not name a collection, so nothing ties them to those collections. The next `mnv find` fails with `collection archive has no store ...; run mnv build first`.
+**Fix:** Write first. Append both lines only after the write succeeds, so a failure adds no line, as the docstring says:
 
 ```python
-# find.py, resolve_stores (default mode)
-built, skipped = [], []
-for ref in refs:
-    (built if (ref.store_dir / STORE_FILE).is_file() else skipped).append(ref)
-if not built:
-    raise StoreError(f"no collection store under {base.as_posix()}; run mnv build first")
-return built, skipped  # the caller prints:
-# mnv: collection <name> has no store at <path>; skipped
+elif not plan.order:
+    if not plan.exists:
+        # An empty store, so default `mnv find` and `mnv show` can treat a missing
+        # store as never built (ticket 100, option A).
+        _write_collection(plan, files, embedders, config, remote_role)
+        result.lines.append(f"{plan.name}: no meetings")
+        result.lines.append(f"saved: {plan.store.as_posix()}")
+    else:
+        result.lines.append(f"{plan.name}: no meetings")
 ```
 
-With either option, add a default-mode test for a collection that has routed meetings but no store. Also update the two help texts.
+Add a test for this case (see WR-02).
+
+### WR-02: No test pins the two new embedder paths of the empty-store write
+
+**File:** `src/mnv/build.py:469-471`, `tests/test_build_lifecycle.py:562-583`
+**Issue:** The commit adds a branch at line 470:
+- A local embedder (`remote_role is None`) creates the schema from the backend class and loads no model.
+- A remote embedder loads the provider with `embedders.get(None)`, which sends one probe.
+
+Every test that builds an empty collection uses the `hash` embedder. Its constructor does no work, so the tests cannot tell the two paths apart. If line 470 went back to `create_store_schema(conn, embedders.get(None), remote_role)`, then from the code no test would fail. (I did not run that change.) Then a build of empty collections would load model2vec, and could download it on first use.
+
+The remote branch and its failure path (WR-01) are not tested either. No test file that runs `build` uses an `openai` role for it (`grep -l '"build"' tests/*.py | xargs grep -n openai` finds only `conftest.py` fixtures used by ingest tests). `test_build_lifecycle.py:376` patches `Model2VecEmbedder.__init__` only for a store identity mismatch, not for an empty collection. AGENTS.md says "Every change comes with tests". The ticket names "the local-identity schema creation without a model load" as part of the change.
+**Fix:** Add two tests to `tests/test_build_lifecycle.py`:
+1. Set `MNV_EMBEDDER=model2vec` and patch `Model2VecEmbedder.__init__` to raise, as at line 376. Build a project whose only collection gets no meetings. Assert exit code 0 and an empty store whose `store_info.embedder` is `Model2VecEmbedder.name`.
+2. Use an `openai` role with the `openai_transport` fixture (`tests/conftest.py:85-90`):
+   - With one good reply: the first build sends exactly `["dimension probe"]`, and a second build sends nothing.
+   - With a 401 reply: exit code 1, no store file, and (after WR-01) no `<name>: no meetings` line.
 
 ## Info
 
-### IN-01: Embedder checks for later stores still run after earlier stores have embedded the query
+### IN-01: A first build with an `openai` embedder now needs the provider even when every collection is empty
 
-**File:** `src/mnv/find.py:353-357`
-**Issue:** The WR-01 fix moved only the presence and format checks before embedding. `open_store_embedder` (`src/mnv/semantic.py:80-107`) still runs other checks one store at a time, after earlier stores have embedded the query: `read_stored_embedder` ("unknown embedder in store") and, for `openai`, `openai_store_dimension` and the provider probe. I reproduced this with hash stores. I changed `finance`'s `store_info.embedder` to `bogus`, and a spy recorded `['budget']` embedded for `eng` before `mnv: error: unknown embedder in store`. I did not test an `openai` store. From the code, an `openai` first store would send the query to the provider before a later store fails. The probe itself sends only `"dimension probe"` (`src/mnv/openai_embeddings.py:26`), not the query.
+**File:** `src/mnv/build.py:470`
+**Issue:** Before option A, a build where every file was held used no provider. It now sends one probe, because a remote store identity needs the dimension that the provider returns. This follows from the decision, and the remote probe cannot be avoided in general. Two details make a failure harder to read:
+- After a failed probe, `_Embedders.embedder` stays `None`. So each later empty collection sends the probe again, and the build prints the same error line again.
+- The error lines do not name the collection (`mnv: error: embed embeddings: HTTP 401`). This is the same for collections with meetings, so that part is older than this change.
 
-This is Info because normal use rarely gets here. `mnv build` checks every existing store's identity against one embedder and stops on a mismatch (`src/mnv/build.py:179-181`, `src/mnv/build.py:207-210`). So mixed embedders need a store copied in or edited by hand. The remaining cause is a provider probe for a later store that fails for a short time.
-**Fix:** Load every backend first, then embed. For example, enter `open_store_embedder(conn, role=role)` for every connection in the same `ExitStack`, then loop to embed and rank. Then extend `test_every_store_is_checked_before_any_embedder` with a case where `store_info.embedder` is `bogus`, and assert that nothing was embedded.
+**Fix:** Optional. Prefix the error that `_build_locked` records with the store path, for example `f"{plan.store.as_posix()}: {exc}"` at `build.py:284`. Or remember the first load failure in `_Embedders` and raise it again without another request.
 
-### IN-02: If every configured collection is empty, `mnv find` fails after a successful build and gives a hint that cannot help
+### IN-02: After `mnv build --collection X`, a new empty collection still has no store, so default `mnv find` fails
 
-**File:** `src/mnv/find.py:159-160`
-**Issue:** Take a new project where every synced file is still held for review. `mnv build` exits 0 and prints `<name>: no meetings` for each collection. Then `mnv find x` exits 1 with `no collection store under index; run mnv build first`. Running `mnv build` again changes nothing. This is the CR-01 problem in the case where every collection is empty. The spec does not cover it, so this is Info.
-**Fix:** Option A of WR-01 solves this too. Otherwise, name the real cause in the hint, for example `no collection store under index; run mnv build, or check mnv review for held files`.
+**File:** `src/mnv/find.py:140-141`, `src/mnv/build.py:226-228`
+**Issue:** By D-17, a build with `--collection eng` adds nothing outside `eng`. So a newly configured empty collection `archive` gets no store. I checked the result: `mnv find deploy` exits 1 with `collection archive has no store at index/archive/layers.duckdb; run mnv build first`. A full `mnv build` then fixes it. The hint is correct, and this matches the accepted contract. But the `resolve_stores` docstring says "`mnv build` writes a store for every configured collection, an empty one included". That is true only for a build without `--collection`.
+**Fix:** Change the docstring to "a full `mnv build` writes a store for every configured collection, ...".
 
-### IN-03: Formatting and a stale comment in the new code
+### IN-03: `mnv find` loads the store's embedder and embeds the query even for a store with no items
 
-**File:** `src/mnv/find.py:153`, `src/mnv/cli.py:620`, `tests/test_cli_find.py:192-205`, `tests/test_cli_find.py:185-186`
-**Issue:**
-- `find.py:153` is 116 characters long, and the comment at `cli.py:620` is 104. `pyproject.toml` sets `line-length = 100`. The ruff rule E501 is not on, and `cli.py` already had over-long lines (569, 671), so CI does not catch this.
-- `test_store_label_keeps_symlink_name` has three blank lines before it and one after it. The rest of the file uses two.
-- The comment at `tests/test_cli_find.py:185-186` still says that the label comes "from the resolved path". Since IN-04, it comes from `os.path.abspath`, which does not follow links.
-**Fix:** Wrap the `ConfigError` message across two string literals, and shorten the comment at `cli.py:620`. Use two blank lines around the new test. Change the comment to "the label comes from the absolute path, not from the argument text".
+**File:** `src/mnv/find.py:357-362`
+**Issue:** Before option A, an empty collection was skipped. It is now searched like any other store. For each empty store, `find` loads its embedder and embeds the query before `load_candidates` returns nothing:
+- For model2vec, the model is loaded. On a first run in a project where every collection is empty, that means a download for zero results. (In my experiment, the patched `Model2VecEmbedder.__init__` raised during `mnv find`, not during `mnv build`.)
+- For `openai`, the query goes to the provider for an empty collection.
+
+The embedder check before embedding (iteration-2 WR-01) must stay. Only the query embedding could be skipped.
+**Fix:** Optional. In the loop at `find.py:361`, call `load_candidates` first, and skip `embed_query` and BM25 when it returns nothing. The model load for model2vec would still happen during the check.
+
+### IN-04: An empty store now also blocks a change of embedder, and the error does not say which store
+
+**File:** `src/mnv/build.py:207-211`, `src/mnv/store.py:219-223`
+**Issue:** `_read_store` checks every existing store's identity and stops the whole build on a mismatch (STO-002). An empty collection used to have no store. Now its store must be deleted too before the user can switch embedders, for example from `hash` to `model2vec`. The error is `store uses X, but selected Y. delete the store to rebuild`, which names no path. With several collections, the user cannot tell which stores to delete. The message is older than this change, but option A creates more stores that can trigger it.
+**Fix:** Optional. Name `label` in the embedder-mismatch error, as the format error at `store.py:201-203` already does.
+
+### IN-05: The test module docstring still cites the replaced resolution 8
+
+**File:** `tests/test_build_lifecycle.py:5`
+**Issue:** The docstring lists "Phase 39 context: D-16, D-17, D-18, resolution 1 and resolution 8." Option A replaces resolution 8, and the test that pinned it is now `test_collection_without_meetings_gets_an_empty_store`, which cites ticket 100.
+**Fix:** Replace "and resolution 8" with "resolution 1 and ticket 100 option A (an empty collection gets an empty store)".
 
 ---
 
-_Reviewed: 2026-12-14T17:03:41Z_
+_Reviewed: 2026-12-14T17:28:59Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
