@@ -1,9 +1,11 @@
-"""Sync configured sources into the cache and the manifest (SRC-001, SRC-002, SRC-003).
+"""Sync configured sources into the cache and the manifest.
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+SRC-001, SRC-002, SRC-003, SRC-005, SRC-009. Requirement text:
+openspec/changes/add-providers-and-readers/specs/sources/spec.md
 
 A sync never writes inside a source folder: it reads files and writes only under
-`<data_dir>/cache/` and the manifest.
+`<data_dir>/cache/` and the manifest. Each accepted file is read with the reader that
+the source `format` names, or else the SRC-005 order, and gets one `parsed` summary line.
 """
 
 import hashlib
@@ -269,9 +271,13 @@ def _record(
     source: str,
     key: str,
     label: str,
+    summary: str | None = None,
     **fields,
 ) -> None:
-    """Record one file and add its line; a write failure is that file's error line."""
+    """Record one file and add its status line, then its `parsed` line (SRC-009).
+
+    A write failure is that file's error line, with no `parsed` line.
+    """
     try:
         status, meeting_id = record_entry(conn, data_dir, source=source, key=key, **fields)
     except RECORD_ERRORS as exc:
@@ -280,6 +286,8 @@ def _record(
             _mark_error(conn, source, key)
         return
     result.lines.append(format_line(status, source, label, meeting_id))
+    if summary is not None:
+        result.lines.append(format_line("parsed", source, label, summary))
 
 
 def _write_reason(exc: BaseException) -> str:
@@ -384,6 +392,17 @@ def _sync_folder(
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, label)
             continue
+        try:
+            # Read in memory before anything is written: a file the reader cannot
+            # read gets no cache copy and no new row (SRC-009). Its name is passed
+            # so that a `.docx` file is detected by name (SRC-005).
+            summary = parse_summary(content, filename=part, format=source.format)
+        except ValueError as exc:
+            result.lines.append(format_line("error", name, label, parse_error_reason(exc)))
+            with suppress(sqlite3.Error):
+                # An existing row keeps its sha256, cache copy and meeting id.
+                _mark_error(conn, name, label)
+            continue
         _record(
             conn,
             data_dir,
@@ -391,6 +410,7 @@ def _sync_folder(
             source=name,
             key=label,
             label=label,
+            summary=summary,
             name=part,
             content=content,
             modified_time=modified_time,
