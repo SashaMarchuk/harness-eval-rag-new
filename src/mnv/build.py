@@ -74,6 +74,8 @@ class _Plan:
     inserts: set[str]
     changed: set[str]
     order: list[str]
+    # D-17, resolution 1: a store outside `--collection` only loses meetings.
+    removal_only: bool = False
 
 
 def embedder_name(config: Config) -> str:
@@ -177,7 +179,7 @@ def _build_locked(
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
         plans = []
-        for name in [collection] if collection is not None else names:
+        for name in names:
             members = {
                 meeting_id
                 for meeting_id, decision in run.decisions.items()
@@ -185,6 +187,27 @@ def _build_locked(
             }
             live = stores.get(name)
             stored = live.meetings if live is not None else {}
+            # An unreadable file keeps its rows wherever they are (T-39-16).
+            removals = set(stored) - members - run.unreadable
+            if collection is not None and name != collection:
+                if live is None:
+                    continue
+                # Resolution 1: held, excluded, moved and removed meetings leave every
+                # store, but nothing is added or replaced outside `--collection` (D-17).
+                plans.append(
+                    _Plan(
+                        name=name,
+                        store=config.index_dir / name / STORE_FILE,
+                        exists=True,
+                        width=live.width,
+                        removals=removals,
+                        inserts=set(),
+                        changed=set(),
+                        order=sorted(removals),
+                        removal_only=True,
+                    )
+                )
+                continue
             inserts = {
                 meeting_id
                 for meeting_id in members
@@ -196,7 +219,7 @@ def _build_locked(
                     store=config.index_dir / name / STORE_FILE,
                     exists=live is not None,
                     width=live.width if live is not None else None,
-                    removals=set(stored) - members,
+                    removals=removals,
                     inserts=inserts,
                     changed=inserts & set(stored),
                     order=sorted(members | set(stored)),
@@ -208,6 +231,13 @@ def _build_locked(
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
         for plan in plans:
+            if plan.removal_only:
+                if plan.removals:
+                    # Only deletes: the embedder is never loaded.
+                    lines, _ = _write_collection(plan, run.files, embedders, config, remote_role)
+                    result.lines.extend(lines)
+                    result.lines.append(f"saved: {plan.store.as_posix()}")
+                continue
             if not plan.order:
                 result.lines.append(f"{plan.name}: no meetings")
                 continue
