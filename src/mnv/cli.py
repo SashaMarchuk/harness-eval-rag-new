@@ -43,7 +43,7 @@ from mnv.config import (
     redaction_markers,
 )
 from mnv.eval import EvalError
-from mnv.find import DEFAULT_FIND_LIMIT, Filters, FindHit, find, store_ref
+from mnv.find import DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, Filters, FindHit, find, store_ref
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
@@ -72,6 +72,13 @@ def _parse_limit(raw: str) -> int:
     """--limit N (SRCH-002): a whole number from 1 to MAX_K, else a usage error."""
     if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
         raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
+    return int(raw)
+
+
+def _parse_find_limit(raw: str) -> int:
+    """--limit N on mnv find (SEM-004): a whole number from 1 to MAX_FIND_LIMIT."""
+    if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_FIND_LIMIT:
+        raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_FIND_LIMIT}")
     return int(raw)
 
 
@@ -202,6 +209,13 @@ def main(argv: list[str] | None = None) -> int:
     find_parser.add_argument(
         "--to", dest="date_to", type=_parse_date, metavar="DATE",
         help="only meetings on or before this date (YYYY-MM-DD)",
+    )
+    find_parser.add_argument(
+        "--limit",
+        type=_parse_find_limit,
+        default=DEFAULT_FIND_LIMIT,
+        metavar="N",
+        help=f"most results to print, 1 to {MAX_FIND_LIMIT} (default: {DEFAULT_FIND_LIMIT})",
     )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
@@ -527,7 +541,7 @@ def _find_line(hit: FindHit) -> str:
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     stores = [store_ref(args.store)]
     filters = Filters(date_from=args.date_from, date_to=args.date_to)
-    hits = find(stores, args.query, filters, DEFAULT_FIND_LIMIT, role=config.models["embed"])
+    hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
     lines = [_find_line(hit) for hit in hits]
     if lines:
         _print_output(secrets, *lines)
