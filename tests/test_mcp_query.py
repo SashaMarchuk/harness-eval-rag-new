@@ -116,6 +116,50 @@ def test_catalogue_describes_every_store_table(tmp_path):
                 assert len(description.splitlines()) == 1, (name, column["name"])
 
 
+def _make_format_1(store):
+    """Turn a built store into a format 1 store: no windows or keyword tables (D-06, D-16)."""
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("DROP TABLE windows; DROP TABLE terms; DROP TABLE term_docs")
+        conn.execute("UPDATE store_info SET value = '1' WHERE key = 'format_version'")
+
+
+FORMAT_1_LINE = (
+    "unsupported layer store format 1: delete the store and rebuild it with mnv ingest"
+)
+
+
+def test_catalogue_refuses_format_1_store_with_one_line(store):
+    """Review WR-04: a format 1 store gives one rebuild line, not a DuckDB catalog error."""
+    _make_format_1(store)
+    with (
+        duckdb.connect(str(store), read_only=True) as conn,
+        pytest.raises(StoreError) as caught,
+    ):
+        mcp_query.schema_catalogue(conn)
+    assert str(caught.value) == FORMAT_1_LINE
+
+
+def test_catalogue_names_a_missing_format_version(store):
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("DELETE FROM store_info WHERE key = 'format_version'")
+    with (
+        duckdb.connect(str(store), read_only=True) as conn,
+        pytest.raises(StoreError, match=r"^unsupported layer store format unknown: .*rebuild"),
+    ):
+        mcp_query.schema_catalogue(conn)
+
+
+def test_catalogue_refuses_an_undescribed_column(store):
+    """Review WR-04: a column without a description is a StoreError, never a KeyError."""
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("ALTER TABLE windows ADD COLUMN surprise VARCHAR")
+    with (
+        duckdb.connect(str(store), read_only=True) as conn,
+        pytest.raises(StoreError, match=r"^undescribed column windows\.surprise in store$"),
+    ):
+        mcp_query.schema_catalogue(conn)
+
+
 def test_built_in_examples_produce_expected_sample_rows(store):
     with duckdb.connect(str(store), read_only=True) as conn:
         examples = mcp_query.schema_catalogue(conn)["examples"]
@@ -379,6 +423,20 @@ async def test_schema_lists_the_layers(client, store):
         "max_embed_chars": 1000,
         "embed_text_must_be_constant": True,
     }
+
+
+@pytest.mark.anyio
+async def test_schema_on_format_1_store_is_one_rebuild_line(store, anyio_backend):
+    """Review WR-04: describe_schema says to rebuild; run_query still reads the store (D-16)."""
+    _make_format_1(store)
+    async with mcp.Client(create_server(store.parent)) as client:
+        result = await client.call_tool("describe_schema", {})
+        assert result.is_error
+        (line,) = result.content[0].text.splitlines()
+        assert line == f"Error executing tool describe_schema: error: {FORMAT_1_LINE}"
+        assert "Catalog" not in line
+        count = await _call(client, "run_query", sql="SELECT count(*) AS n FROM meetings")
+        assert count["rows"] == [[3]]
 
 
 @pytest.mark.anyio
