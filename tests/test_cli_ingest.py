@@ -538,6 +538,65 @@ def test_ingest_configured_openai_store(
         assert fake.requests == []
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+def test_ingest_refuses_changed_prefix_with_one_line(
+    tmp_path, monkeypatch, capsys, openai_transport, changed
+):
+    """STO-002 "A different prefix", ticket check 5: one line, no provider request."""
+    monkeypatch.delenv("MNV_EMBEDDER")
+    source = tmp_path / "sample.txt"
+    source.write_text("[00:00:01] Ada: Billing fixed tickets\n", encoding="utf-8")
+    role = (
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: synthetic:small\n"
+        "    query_prefix: 'query: '\n"
+    )
+    built = tmp_path / "built.yaml"
+    built.write_text(role + "    document_prefix: 'passage: '\n", encoding="utf-8")
+    # Both fakes wrap the real class; a patch built on a patched class would hide requests.
+    client = httpx.Client
+
+    def use_transport(*responses):
+        fake = openai_transport(*responses)
+
+        def mock_client(**kwargs):
+            kwargs["transport"] = fake.transport
+            return client(**kwargs)
+
+        monkeypatch.setattr(httpx, "Client", mock_client)
+        return fake
+
+    use_transport(*(
+        httpx.Response(200, json={"data": [{"index": 0, "embedding": [0, 3, 4]}]})
+        for _ in range(4)
+    ))
+    store_dir = tmp_path / "index"
+    database = store_dir / "layers.duckdb"
+    assert main(["--config", str(built), "ingest", str(source), "--store", str(store_dir)]) == 0
+    capsys.readouterr()
+    before = snapshot(database)
+    digest = sha256(database.read_bytes()).hexdigest()
+    if changed:
+        source.write_text("[00:00:01] Ada: Billing reopened tickets\n", encoding="utf-8")
+    changed_config = tmp_path / "changed.yaml"
+    changed_config.write_text(role + "    document_prefix: 'doc: '\n", encoding="utf-8")
+    fake = use_transport()
+
+    assert (
+        main(["--config", str(changed_config), "ingest", str(source), "--store", str(store_dir)])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "document_prefix" in diagnostic
+    assert "'passage: '" in diagnostic
+    assert "'doc: '" in diagnostic
+    assert fake.requests == []
+    assert snapshot(database) == before
+    assert sha256(database.read_bytes()).hexdigest() == digest
+
+
 @pytest.mark.parametrize("models", ["{embed: off}", "{}"], ids=["off", "omitted"])
 def test_disabled_embed_role_preserves_store_state(tmp_path, monkeypatch, models):
     monkeypatch.delenv("MNV_EMBEDDER")

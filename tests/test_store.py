@@ -422,14 +422,14 @@ FORMAT_1_DDL = """
 """
 
 
-def _format_1_store(store_dir):
-    """A hash store as mnv ingest wrote it in format 1, holding one meeting row."""
+def _format_1_store(store_dir, embedder=HashEmbedder.name):
+    """A store as mnv ingest wrote it in format 1, holding one meeting row."""
     store_dir.mkdir()
     with duckdb.connect(str(store_dir / store.STORE_FILE)) as conn:
         conn.execute(FORMAT_1_DDL)
         conn.executemany(
             "INSERT INTO store_info VALUES (?, ?)",
-            [("format_version", "1"), ("embedder", HashEmbedder.name), ("dimension", "256")],
+            [("format_version", "1"), ("embedder", embedder), ("dimension", "256")],
         )
         conn.execute(
             "INSERT INTO meetings VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?)",
@@ -580,6 +580,58 @@ def test_openai_store_rejects_a_different_model_before_http(tmp_path, remote_ing
     assert "openai:synthetic:large" in str(error.value)
     assert fake.requests == []
     assert _stored_rows(destination) == before
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+@pytest.mark.parametrize(
+    ("key", "stored", "configured"),
+    [("document_prefix", "passage: ", "doc: "), ("query_prefix", "query: ", "question: ")],
+    ids=["document", "query"],
+)
+def test_openai_store_rejects_changed_prefix_before_provider_call(
+    tmp_path, remote_ingest, key, stored, configured, changed
+):
+    """STO-002 "A different prefix" and D-04: refused before the probe, store unchanged."""
+    role, source, use_transport = remote_ingest
+    built = RoleConfig(
+        "openai", {**role.options, "document_prefix": "passage: ", "query_prefix": "query: "}
+    )
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=built)
+    before = _stored_rows(destination)
+    files = _file_state(destination)
+    if changed:
+        source.write_text("[00:00:01] Ada: second version\n", encoding="utf-8")
+    fake = use_transport()
+    other = RoleConfig("openai", {**built.options, key: configured})
+
+    with pytest.raises(store.StoreError) as error:
+        store.ingest(source, destination, "openai", role=other)
+    assert str(error.value) == (
+        f"store uses {key} {stored!r}, but configuration sets {key} {configured!r}. "
+        "delete the store to rebuild"
+    )
+    assert fake.requests == []
+    assert _stored_rows(destination) == before
+    assert _file_state(destination) == files
+
+
+def test_format_1_openai_store_sends_no_request(tmp_path, remote_ingest):
+    """STO-001 "An old store" and D-06: an openai format 1 store gets the rebuild line."""
+    role, source, use_transport = remote_ingest
+    database = _format_1_store(tmp_path / "index", embedder="openai:synthetic:small:3")
+    before = _file_state(database.parent)
+    fake = use_transport()
+
+    with pytest.raises(store.StoreError) as error:
+        store.ingest(source, database.parent, "openai", role=role)
+    assert str(error.value) == (
+        f"unsupported layer store format 1: delete {database.as_posix()} "
+        "and rebuild it with mnv ingest"
+    )
+    assert fake.requests == []
+    assert _file_state(database.parent) == before
 
 
 def test_openai_changed_source_probes_before_rejecting_new_width(tmp_path, remote_ingest):
