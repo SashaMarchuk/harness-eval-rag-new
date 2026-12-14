@@ -184,7 +184,7 @@ Smoke run on the sample data with `MNV_LAYERS__WINDOW_MAX_TOKENS=100`: weekly sy
 **1. [Rule 3 - Blocking] The Whisper JSON case goes through a `.txt` copy**
 - **Found during:** Task 2 (RED)
 - **Issue:** `mnv ingest` accepts only `.txt` and `.vtt` names until plan 38-07. A `.json` copy of `whisper.json` would be refused before any reader runs.
-- **Fix:** the test copies `tests/fixtures/formats/whisper.json` to `vendor-review.txt`. `parse_transcript_bytes` picks the reader by content, so the Whisper reader reads it. The test asserts the merged Whisper text of the first utterance, so a paragraphs reading would fail it. My first RED expectation was the unmerged first segment, which was wrong: the Whisper reader merges the two `SPEAKER_00` segments. GREEN corrected that one string. No assertion was removed.
+- **Fix:** the test copies `tests/fixtures/formats/whisper.json` to `vendor-review.txt`. `parse_transcript_bytes` picks the reader by content, so the Whisper reader reads it. The test asserts the merged Whisper text of the first utterance, so a paragraphs reading would fail it. My first RED expectation was the unmerged first segment, which was wrong: the Whisper reader merges the two `SPEAKER_00` segments. GREEN corrected that one string and dropped the separate `assert rows` line. The check still holds, because `rows[0][0]` fails on an empty result.
 - **Files modified:** `tests/test_cli_ingest.py`
 - **Verification:** `test_ingest_stores_source_lines` passes, with 3 utterances and every `source_line` NULL.
 - **Committed in:** `b8b3754` (test) and `c383ad5` (correction)
