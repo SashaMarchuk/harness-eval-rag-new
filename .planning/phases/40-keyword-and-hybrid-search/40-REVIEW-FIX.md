@@ -1,18 +1,18 @@
 ---
 phase: 40-keyword-and-hybrid-search
-fixed_at: 2026-12-14T17:30:00Z
+fixed_at: 2026-12-15T12:00:00Z
 review_path: .planning/phases/40-keyword-and-hybrid-search/40-REVIEW.md
-iteration: 2
-findings_in_scope: 12
-fixed: 7
-skipped: 4
-open: 1
-status: partial
+iteration: 3
+findings_in_scope: 19
+fixed: 12
+skipped: 7
+open: 0
+status: all_fixed
 ---
 
 # Phase 40: Code Review Fix Report
 
-**Iteration:** 2 (`--fix --auto`). The first review (8 findings) is committed in 1adc3aa. The re-review after the fixes (4 findings) is the current `40-REVIEW.md`. This report covers all 12.
+**Iteration:** 3 (`--fix --auto`). The first review (8 findings) is committed in 1adc3aa. The second review (4 findings) left WR-01 open for an operator decision. The operator chose option A (ticket 100, Decisions). The third review (7 findings) checks that fix and is the current `40-REVIEW.md`. This report covers all 19.
 
 ## First review (1adc3aa)
 
@@ -27,23 +27,28 @@ status: partial
 | IN-05 | declined | — | A harmless defensive guard with no effect on behaviour. |
 | IN-06 | fixed | 25a1d4b | The README table test loops over `DUPLICATE_KEYS`. |
 
-## Re-review (current 40-REVIEW.md)
+## Second review (committed before 14fd928)
 
 | ID | Disposition | Commit | Note |
 |----|-------------|--------|------|
-| WR-01 | **open** | — | The default skip cannot tell an empty collection from one that was never built or whose store was deleted. Either fix adds a contract that no source defines, so a person must decide (see below). |
+| WR-01 | fixed | 14fd928 | Operator decision, option A. `mnv build` writes an empty store for a configured collection with no meetings. Default `mnv find` and `mnv show` no longer skip a missing store: one error line names the collection and says to run `mnv build`, exit 1. `mnv show` opens every store before it searches. Tests that pinned phase 39 "resolution 8" (no store for an empty collection) now pin the empty store. |
 | IN-01 | fixed | 53d2f95 | Every embedder is loaded and checked before any store embeds the query. The new test fails without the fix. |
-| IN-02 | declined (tied to WR-01) | — | This is the same open question: what `mnv find` does when no configured collection has a store. It is settled by the WR-01 decision. |
+| IN-02 | fixed (by WR-01) | 14fd928 | Every collection now has a store after a full build, so `mnv find` with only empty collections exits 0 with no results. `test_empty_collection_store` pins a search over only the empty store. |
 | IN-03 | fixed | 53d2f95 | The two long lines are wrapped. The stale "resolved path" comment and the extra blank lines are fixed. |
 
-## Open question (WR-01)
+## Third review (current 40-REVIEW.md)
 
-40-CONTEXT expects a collection whose store is not built to give one error line and exit 1. `mnv build` writes no store for a collection with no meetings, so that error broke default `mnv find` and `mnv show` after a successful build (CR-01). The manifest's routing table cannot tell the two cases apart, because a newly synced file has no routing row until it is routed.
-
-- **Option A (reviewer's preference):** `mnv build` writes an empty store for a collection with no meetings, and a missing store is an error again. This changes `src/mnv/build.py` (ticket 99 code) and four tests that expect `<name>: no meetings`.
-- **Option B:** keep the skip, print one standard-error line per skipped collection, and exit 0.
+| ID | Disposition | Commit | Note |
+|----|-------------|--------|------|
+| WR-01 | fixed | 56c65e5 | The `no meetings` and `saved:` lines are added only after the empty store is written. `test_failed_empty_store_write_adds_no_line` fails without the fix. |
+| WR-02 | fixed | 56c65e5 | `test_empty_store_loads_no_local_model` (model2vec constructor raises) and `test_empty_store_with_remote_embedder_probes_once` (one probe, none on the next build). A mutation back to `embedders.get(None)` makes the local test fail. |
+| IN-01 | declined | — | A remote store needs its width, which only the probe gives; option A requires the store. A failed probe is an error for every collection that needs it, as for a collection with meetings. |
+| IN-02 | fixed | 56c65e5 | The `resolve_stores` docstring now says "a full `mnv build`". The behaviour after `--collection` follows D-17 and the error hint is correct. |
+| IN-03 | declined | — | Performance only; results are correct. Skipping the query embed for an empty store is outside this ticket. |
+| IN-04 | declined | — | The embedder mismatch check is STO-002 behaviour from phase 38/39; its wording is outside this ticket. |
+| IN-05 | fixed | 56c65e5 | The `tests/test_build_lifecycle.py` docstring now says resolution 8 is replaced by option A. |
 
 ## Checks
 
-- `uv run pytest`: 2068 passed, 5 deselected (the real-model tests).
+- `uv run pytest`: 2074 passed, 5 deselected (the real-model tests).
 - `uv run ruff check .`: all checks passed.
