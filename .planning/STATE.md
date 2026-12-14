@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: executing
-stopped_at: Completed 39-01-PLAN.md
-last_updated: "2026-12-14T10:58:50.778Z"
+stopped_at: Completed 39-02-PLAN.md
+last_updated: "2026-12-14T11:18:06.431Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: 87f5f067fddc52fd68d5b76fe134e4f20bdc17f2
+state_head: 5530b1b8d2abde280283fa2d7b843bc510b21e0c
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
@@ -143,6 +143,9 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 38]: 38-08 (D-09): format 2 eval numbers are hash 0.80 / 1.00 / 0.75 and model2vec 0.95 / 1.00 / 0.80 (utterance_hit@5 / segment_hit@3 / meeting_hit@1); both meet EVAL-001
 - [Phase 39]: 39-01: mnv build prints '<name>: no meetings' whenever a collection has no members and nothing to remove, also for an empty existing store
 - [Phase 39]: 39-01: COL-001 and COL-006 stay unticked until the later phase 39 plans that also list them are done
+- [Phase 39]: 39-02: routing text is transcript_text (decoded lines, DOCX paragraphs, Whisper segment texts joined by newlines); keywords read its first 5,000 characters
+- [Phase 39]: 39-02: only files with basis none reach classify; a ProviderError holds the file with the redacted first error line only; scores cached in classify_scores by (sha256, question) and written by save_decisions
+- [Phase 39]: 39-02: MNV_COLLECTIONS__<NAME>__DESCRIPTION may create a collection entry after the name and credential checks; list and mapping keys refuse scalar overrides
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -256,11 +259,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P07 | 8 min | 2 tasks | 4 files |
 | Phase 38 P08 | 11 min | 2 tasks | 3 files |
 | Phase 39 P01 | 15min | 2 tasks | 9 files |
+| Phase 39 P02 | 12min | 3 tasks | 6 files |
 
 ## Session
 
-Last session: 2026-12-14T10:58:50.709Z
-Stopped at: Completed 39-01-PLAN.md
+Last session: 2026-12-14T11:18:06.363Z
+Stopped at: Completed 39-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
