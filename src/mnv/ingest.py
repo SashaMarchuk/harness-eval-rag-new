@@ -356,6 +356,8 @@ class _Cue(NamedTuple):
     start_ms: int | None
     end_ms: int | None
     text: str
+    # D-14: the line where the cue starts; None for Whisper JSON segments, which have no lines.
+    line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -467,7 +469,8 @@ def _read_captions(
             cues[-1] = cues[-1]._replace(text=f"{cues[-1].text} {joined}")
             appended.extend(number for number, _ in parts)
         else:
-            cues.append(_Cue(None, None, None, joined))
+            # D-14: stray text before the first cue starts at its first kept line.
+            cues.append(_Cue(None, None, None, joined, parts[0][0]))
 
     for index, block in enumerate(_blocks(lines)):
         first = block[0][1]
@@ -489,10 +492,12 @@ def _read_captions(
         seen_content = True
         at = timing_rows[0]
         cue_number = None
+        identifier_line = None
         if file_header:
             before: list[tuple[int, str]] = []
         elif at > 0 and dialect.identifier.fullmatch(block[at - 1][1]):
             before = block[: at - 1]
+            identifier_line = block[at - 1][0]
             if not dialect.webvtt and len(block[at - 1][1]) <= _MAX_CUE_NUMBER_DIGITS:
                 cue_number = int(block[at - 1][1])
         else:
@@ -503,6 +508,9 @@ def _read_captions(
         # timing line is that cue's number only when it is the previous cue's number + 1. Any
         # other such line stays text of the previous cue and is reported, as it may be speech.
         for row, at in enumerate(timing_rows):
+            # D-14: a cue starts at its identifier line when it has one, else at its timing line.
+            line = block[at][0] if identifier_line is None else identifier_line
+            identifier_line = None
             end = timing_rows[row + 1] if row + 1 < len(timing_rows) else len(block)
             last_number, last = block[end - 1]
             if (
@@ -516,6 +524,7 @@ def _read_captions(
                     and int(last) == cue_number + 1
                 ):
                     end -= 1
+                    identifier_line = last_number
                 else:
                     appended.append(last_number)
             if cue_number is not None:
@@ -525,7 +534,7 @@ def _read_captions(
             payload = [line for _, line in block[at + 1 : end]]
             speaker, text = _cue_payload(payload, dialect)
             if text:
-                cues.append(_Cue(speaker, start_ms, end_ms, text))
+                cues.append(_Cue(speaker, start_ms, end_ms, text, line))
     return header, _merge_cues(cues), appended
 
 
@@ -545,8 +554,13 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
             and cue.start_ms is not None
             and cue.start_ms - previous.end_ms < _CUE_MERGE_GAP_MS
         ):
+            # The merged cue keeps the first cue's start and line (D-14).
             merged[-1] = _Cue(
-                previous.speaker, previous.start_ms, cue.end_ms, f"{previous.text} {cue.text}"
+                previous.speaker,
+                previous.start_ms,
+                cue.end_ms,
+                f"{previous.text} {cue.text}",
+                previous.line,
             )
         else:
             merged.append(cue)
@@ -556,6 +570,7 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
             None if cue.start_ms is None else cue.start_ms // 1000,
             cue.text,
             None if cue.end_ms is None else cue.end_ms / 1000,
+            source_line=cue.line,
         )
         for cue in merged
     ]
