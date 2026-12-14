@@ -174,9 +174,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-provid
 **Goal:** `mnv sync` and `mnv add` read each file they register with the reader that SRC-005 chooses, and print the SRC-009 parse summary ([ticket #93](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/93)).
 **Depends on:** Phase 36
 **Requirements**: SRC-005, SRC-009, SRC-004
-**Plans:** 3 plans
+**Plans:** 1/3 plans executed
 **Wave 1**
-- [ ] 37-01-PLAN.md — `mnv add` reads with `--format` or the SRC-005 order, prints the parse summary, refuses zero utterances; unknown reader names rejected.
+- [x] 37-01-PLAN.md — `mnv add` reads with `--format` or the SRC-005 order, prints the parse summary, refuses zero utterances; unknown reader names rejected.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 37-02-PLAN.md — Folder `mnv sync` reads each file with the source `format` or the SRC-005 order and prints a `parsed` line; unreadable files are error lines.

@@ -5,16 +5,16 @@ milestone_name: Providers and readers
 current_phase: 37
 current_phase_name: Wire readers into sync and add
 status: executing
-stopped_at: Phase 37 planned (3 plans)
-last_updated: "2026-12-14T00:18:00.542Z"
+stopped_at: Completed 37-01-PLAN.md
+last_updated: "2026-12-14T00:31:31.387Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 37 execution started
-state_head: ed0e56a7b6d9df2b01058b9e8f8225b86c9b031c
+state_head: b36b909f421a5b9e56c02f2ae31573df5da3da0c
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 37
-  completed_plans: 34
+  completed_plans: 35
   percent: 17
 ---
 
@@ -27,8 +27,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 37 (Wire readers into sync and add) — EXECUTING
-Plan: 1 of 3
-Status: Executing Phase 37
+Plan: 2 of 3
+Status: Ready to execute
 Last activity: 2026-12-14 — Phase 37 execution started
 
 ## Accumulated Context
@@ -110,6 +110,9 @@ Last activity: 2026-12-14 — Phase 37 execution started
 - [Phase 36]: 36-04: a missing file gives the same one-line not-a-regular-file refusal as a directory or a symlink; every check runs before the manifest opens
 - [Phase 36]: 36-05: Drive rows are keyed by Drive file id; a removed Drive row is printed by its stored name, and a dot-named Drive folder is skipped and not entered
 - [Phase 36]: 36-05: Drive credential failures use fixed texts only; a failed page or incompleteSearch disables the removal pass for that source
+- [Phase 37]: 37-01: mnv add reads the file with the --format reader (else the SRC-005 order) before the manifest opens and prints a second parsed line holding the format_parse_report text
+- [Phase 37]: 37-01: an unknown --format is an argparse usage error (exit 2); a source format outside READERS is a ConfigError in validate_sources (exit 1), not at load time
+- [Phase 37]: 37-01: UnicodeDecodeError gets the fixed reason 'cannot decode the file as UTF-8 or UTF-16'; other reader errors keep their mnv text
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -210,12 +213,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 36 P03 | 7 min | 2 tasks | 3 files |
 | Phase 36 P04 | 8 min | 3 tasks | 4 files |
 | Phase 36 P05 | 9 min | 3 tasks | 7 files |
+| Phase 37 P01 | 10 min | 3 tasks | 7 files |
 
 ## Session
 
-Last session: 2026-12-13T23:26:10.413Z
-Stopped at: Phase 37 context gathered
-Resume file: .planning/phases/37-wire-readers-into-sync-and-add/37-CONTEXT.md
+Last session: 2026-12-14T00:31:31.245Z
+Stopped at: Completed 37-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
