@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 41
 current_phase_name: "Close milestone v7.0 (ticket #111)"
 status: executing
-stopped_at: Completed 41-02-PLAN.md
-last_updated: "2026-12-14T21:24:11.524Z"
+stopped_at: Completed 41-03-PLAN.md
+last_updated: "2026-12-14T21:28:25.708Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 41 plan 02 executed
-state_head: b332e3aa400b6e430fc28da6ae83d6b7159fd174
+last_activity_desc: Phase 41 plan 03 executed
+state_head: ee3e6e6148c7fa4996136289e65ba776ead5a1c2
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 20
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 41 (Close milestone v7.0 (ticket #111)) — EXECUTING
-Plan: 3 of 4 (41-02 complete: v7.0 milestone audit and roadmap archive written)
+Plan: 4 of 4 (41-03 complete: v7.0 entries written in MILESTONES, RETROSPECTIVE and PROJECT)
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
@@ -175,6 +175,8 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick tas
 - [Phase 41]: 41-01: archived change folder is openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search; later plans link this path
 - [Phase 41]: 41-01: STO-002 and COL-001 to COL-004 ticked in v7.0-REQUIREMENTS.md per orchestrator decision 2; LAY-002 points at the archived layers delta
 - [Phase 41]: 41-02: the v7.0 audit lists two tech-debt items (STO-002 MCP prefix check, #105) and maps phase 41 to 'this closeout PR (ticket #111)', no guessed number
+- [Phase 41]: 41-03: MILESTONES v7.0 closeout names two deferred gaps only (STO-002 MCP prefix check, #105), matching the audit
+- [Phase 41]: 41-03: PROJECT.md Next milestone says only Awaiting milestone planning.; the milestone 8 change is not named
 
 ### Roadmap Evolution
 - Phase 41 added: Close milestone v7.0 (ticket #111)
@@ -308,8 +310,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14T21:24:11.503Z
-Stopped at: Completed 41-02-PLAN.md
+Last session: 2026-12-14T21:28:25.687Z
+Stopped at: Completed 41-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
