@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Completed 38-04-PLAN.md
-last_updated: "2026-12-14T06:43:32.610Z"
+stopped_at: Completed 38-05-PLAN.md
+last_updated: "2026-12-14T06:59:19.666Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: a4a6acd41e2fe3ea239148e2b745da910796bc72
+state_head: 40fce1fcb12b1fc0218dd26a3c6711e93d7ec8bf
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
@@ -130,6 +130,9 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-04: a word of more than 16 tokens (or more than the room after the Name: prefix) is cut into one-token parts sliced from the original text, so the n + 1 recompute ends in a few steps (T-38-09)
 - [Phase 38]: 38-04 (D-18): when the Name: prefix alone has window_max_tokens tokens or more, each piece is the full prefix plus one token; the only window allowed over budget
 - [Phase 38]: 38-04: zero-cost words after the word that reaches a piece target stay in that piece; n starts at max(ceil(T/B), ceil(text/(B - prefix)))
+- [Phase 38]: 38-05 (D-15): each layers key has its own rule in LAYER_FIELDS (whole number, bool refused, window >= 50, overlap >= 0, segments >= 6); the cross-field rule overlap < window runs last and names layers.overlap_max_tokens
+- [Phase 38]: 38-05: store.ingest takes layers=DEFAULT_SETTINGS from mnv.layers (ruff B008 refuses a call default); settings are not stored, so only the file digest marks a change (D-16)
+- [Phase 38]: 38-05: the Whisper NULL source_line test ingests a .txt copy of whisper.json, because mnv ingest takes only .txt and .vtt until plan 38-07
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -238,11 +241,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P02 | 5min | 2 tasks | 5 files |
 | Phase 38 P03 | 4min | 2 tasks | 2 files |
 | Phase 38 P04 | 13 min | 2 tasks | 3 files |
+| Phase 38 P05 | 10 min | 2 tasks | 8 files |
 
 ## Session
 
-Last session: 2026-12-14T06:43:32.582Z
-Stopped at: Completed 38-04-PLAN.md
+Last session: 2026-12-14T06:59:19.638Z
+Stopped at: Completed 38-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
