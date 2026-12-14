@@ -9,11 +9,17 @@ taken before any manifest or store change and held until the build returns. The 
 file is never deleted. A live store is only ever opened read-only (D-16): a changed
 collection is copied to `layers.duckdb.tmp`, changed there, and moved over the store
 with `os.replace`, so a reader keeps the old file and a new reader gets the new one.
+
+Duplicate links (COL-004, COL-005, D-13) are computed per collection on every build. A
+meeting whose only change is its `duplicate_of` keeps every other row untouched; the link
+change alone makes the store be written. Review-band pairs replace the collection's
+`duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
 import fcntl
 import os
 import shutil
+import sqlite3
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +27,7 @@ from pathlib import Path
 import duckdb
 
 from mnv.config import Config, ConfigError, RoleConfig
+from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.manifest import open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
@@ -76,6 +83,16 @@ class _Plan:
     order: list[str]
     # D-17, resolution 1: a store outside `--collection` only loses meetings.
     removal_only: bool = False
+    # D-13: the link target of every meeting that took part in duplicate detection.
+    links: Links = field(default_factory=lambda: Links({}, []))
+    # The `duplicate_of` each stored meeting has before this build.
+    stored_links: dict[str, str | None] = field(default_factory=dict)
+    # Kept meetings whose only change is `duplicate_of`.
+    relinks: set[str] = field(default_factory=set)
+
+    @property
+    def changes(self) -> bool:
+        return bool(self.removals or self.inserts or self.relinks)
 
 
 def embedder_name(config: Config) -> str:
@@ -198,11 +215,15 @@ def _build_locked(
             stored = live.meetings if live is not None else {}
             # An unreadable file keeps its rows wherever they are (T-39-16).
             removals = set(stored) - members - run.unreadable
+            stored_links = {meeting_id: value[1] for meeting_id, value in stored.items()}
             if collection is not None and name != collection:
-                if live is None:
+                if live is None or not removals:
                     continue
                 # Resolution 1: held, excluded, moved and removed meetings leave every
                 # store, but nothing is added or replaced outside `--collection` (D-17).
+                # The links of the meetings left behind are kept up to date (COL-005).
+                links = _links(run.files, set(stored) & members, config)
+                relinks = _relinks(links, stored_links)
                 plans.append(
                     _Plan(
                         name=name,
@@ -212,8 +233,11 @@ def _build_locked(
                         removals=removals,
                         inserts=set(),
                         changed=set(),
-                        order=sorted(removals),
+                        order=sorted(removals | relinks),
                         removal_only=True,
+                        links=links,
+                        stored_links=stored_links,
+                        relinks=relinks,
                     )
                 )
                 continue
@@ -222,6 +246,7 @@ def _build_locked(
                 for meeting_id in members
                 if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
+            links = _links(run.files, members, config)
             plans.append(
                 _Plan(
                     name=name,
@@ -232,6 +257,9 @@ def _build_locked(
                     inserts=inserts,
                     changed=inserts & set(stored),
                     order=sorted(members | set(stored)),
+                    links=links,
+                    stored_links=stored_links,
+                    relinks=_relinks(links, stored_links) - inserts,
                 )
             )
         save_decisions(conn, run)
@@ -239,31 +267,84 @@ def _build_locked(
     result = BuildResult(warnings=warnings)
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
+        manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
             if plan.removal_only:
-                if plan.removals:
-                    # Only deletes: the embedder is never loaded.
-                    lines, _ = _write_collection(plan, run.files, embedders, config, remote_role)
-                    result.lines.extend(lines)
-                    result.lines.append(f"saved: {plan.store.as_posix()}")
-                continue
-            if not plan.order:
+                # Only deletes and link updates: the embedder is never loaded.
+                lines, _ = _write_collection(plan, run.files, embedders, config, remote_role)
+                result.lines.extend(lines)
+                result.lines.append(f"saved: {plan.store.as_posix()}")
+            elif not plan.order:
                 result.lines.append(f"{plan.name}: no meetings")
-                continue
-            if not plan.removals and not plan.inserts:
+            elif not plan.changes:
                 # D-16: nothing changed, so the store is not copied or rewritten.
                 result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
-                continue
-            lines, cuts = _write_collection(plan, run.files, embedders, config, remote_role)
-            result.lines.extend(lines)
-            if remote_role is not None:
-                result.lines.append(f"truncated inputs: {cuts}")
-            result.lines.append(f"saved: {plan.store.as_posix()}")
+            else:
+                lines, cuts = _write_collection(plan, run.files, embedders, config, remote_role)
+                result.lines.extend(lines)
+                if remote_role is not None:
+                    result.lines.append(f"truncated inputs: {cuts}")
+                result.lines.append(f"saved: {plan.store.as_posix()}")
+            _save_pairs(manifest, plan)
     held = sum(decision.action == "hold" for decision in run.decisions.values())
     if held:
         result.lines.append(f"held: {held}")
     result.errors.extend(run.errors)
     return result
+
+
+def _links(files: dict[str, ManifestFile], members: set[str], config: Config) -> Links:
+    """COL-005: duplicate detection sees only the meetings of one collection."""
+    return find_links(
+        [
+            DuplicateMember(
+                meeting_id=meeting_id,
+                source=files[meeting_id].source,
+                first_sync=files[meeting_id].first_sync,
+                transcript=files[meeting_id].transcript,
+            )
+            for meeting_id in sorted(members)
+        ],
+        config.duplicates,
+    )
+
+
+def _relinks(links: Links, stored_links: dict[str, str | None]) -> set[str]:
+    """Stored meetings whose `duplicate_of` differs from its new target."""
+    return {
+        meeting_id
+        for meeting_id, target in links.duplicate_of.items()
+        if meeting_id in stored_links and stored_links[meeting_id] != target
+    }
+
+
+def _link_line(plan: _Plan, meeting_id: str) -> str | None:
+    """The line of a set, changed or cleared `duplicate_of`; None when it stays the same."""
+    if meeting_id not in plan.links.duplicate_of:
+        return None
+    target = plan.links.duplicate_of[meeting_id]
+    if target == plan.stored_links.get(meeting_id):
+        return None
+    if target is None:
+        return f"{meeting_id}: not a duplicate"
+    return f"{meeting_id}: duplicate of {target}"
+
+
+def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
+    """D-12: the collection's review-band pairs replace its earlier ones."""
+    manifest.execute("BEGIN IMMEDIATE")
+    try:
+        manifest.execute("DELETE FROM duplicate_pairs WHERE collection = ?", (plan.name,))
+        manifest.executemany(
+            "INSERT INTO duplicate_pairs (collection, meeting_a, meeting_b, similarity)"
+            " VALUES (?, ?, ?, ?)",
+            [(plan.name, a, b, similarity) for a, b, similarity in plan.links.review_pairs],
+        )
+        manifest.execute("COMMIT")
+    except BaseException:
+        if manifest.in_transaction:
+            manifest.execute("ROLLBACK")
+        raise
 
 
 def _write_collection(
@@ -307,10 +388,21 @@ def _write_collection(
                             digest=file.sha256,
                             embedder=embedders.get(plan.width),
                             settings=config.layers,
+                            duplicate_of=plan.links.duplicate_of.get(meeting_id),
                         )
                     )
                 else:
-                    lines.append(f"{meeting_id}: unchanged")
+                    if not plan.removal_only:
+                        lines.append(f"{meeting_id}: unchanged")
+                    if meeting_id in plan.relinks:
+                        # D-13: link maintenance; text, ids and embeddings stay untouched.
+                        conn.execute(
+                            "UPDATE meetings SET duplicate_of = ? WHERE meeting_id = ?",
+                            (plan.links.duplicate_of[meeting_id], meeting_id),
+                        )
+                link = None if meeting_id in plan.removals else _link_line(plan, meeting_id)
+                if link is not None:
+                    lines.append(link)
             conn.commit()
             conn.execute("CHECKPOINT")
         os.replace(tmp, store)
