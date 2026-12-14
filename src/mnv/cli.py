@@ -254,6 +254,11 @@ def main(argv: list[str] | None = None) -> int:
     find_parser.add_argument(
         "--speaker", metavar="NAME", help="only items with this speaker (case-insensitive)"
     )
+    find_parser.add_argument(
+        "--include-duplicates",
+        action="store_true",
+        help="also return items of meetings linked as duplicates of another",
+    )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -585,7 +590,11 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
     if built:
         filters = Filters(
-            types=built, speaker=args.speaker, date_from=args.date_from, date_to=args.date_to
+            types=built,
+            speaker=args.speaker,
+            date_from=args.date_from,
+            date_to=args.date_to,
+            include_duplicates=args.include_duplicates,
         )
         hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
     else:

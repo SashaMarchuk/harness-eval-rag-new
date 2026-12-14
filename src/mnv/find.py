@@ -31,11 +31,14 @@ DEFAULT_TYPE = "window"
 DEFAULT_FIND_LIMIT = 10
 MAX_FIND_LIMIT = 50
 
-# Meeting date bounds (D-06, D-15): both inclusive, compared as ISO `YYYY-MM-DD` text. A NULL
-# date fails both comparisons, so undated meetings drop out exactly when a bound is given.
-_DATE_PREDICATES = (
+# Meeting filters (D-06), applied before ranking. Date bounds (D-15) are both inclusive,
+# compared as ISO `YYYY-MM-DD` text; a NULL date fails both comparisons, so undated meetings
+# drop out exactly when a bound is given. A linked duplicate (`duplicate_of` set by mnv build)
+# drops out unless duplicates are included (D-18).
+_MEETING_PREDICATES = (
     "($date_from::VARCHAR IS NULL OR m.date >= $date_from::VARCHAR) "
-    "AND ($date_to::VARCHAR IS NULL OR m.date <= $date_to::VARCHAR)"
+    "AND ($date_to::VARCHAR IS NULL OR m.date <= $date_to::VARCHAR) "
+    "AND ($include_duplicates::BOOLEAN OR m.duplicate_of IS NULL)"
 )
 
 # One fixed query per item type. Columns: item id, meeting id, title, date, start seconds,
@@ -48,36 +51,34 @@ _FIND_PROJECTIONS = {
     "utterance": (
         "SELECT u.utterance_id, u.meeting_id, m.title, m.date, u.start_seconds, [u.speaker], "
         "u.text, u.embedding FROM utterances u JOIN meetings m USING (meeting_id) "
-        f"WHERE {_DATE_PREDICATES} ORDER BY u.utterance_id"
+        f"WHERE {_MEETING_PREDICATES} ORDER BY u.utterance_id"
     ),
     "window": (
         "SELECT w.window_id, w.meeting_id, m.title, m.date, w.start_seconds, w.speakers, "
         "w.text, w.embedding FROM windows w JOIN meetings m USING (meeting_id) "
-        f"WHERE {_DATE_PREDICATES} ORDER BY w.window_id"
+        f"WHERE {_MEETING_PREDICATES} ORDER BY w.window_id"
     ),
     "segment": (
         "SELECT s.segment_id, s.meeting_id, m.title, m.date, s.start_seconds, s.speakers, "
         "s.text, s.embedding FROM segments s JOIN meetings m USING (meeting_id) "
-        f"WHERE {_DATE_PREDICATES} ORDER BY s.segment_id"
+        f"WHERE {_MEETING_PREDICATES} ORDER BY s.segment_id"
     ),
     "meeting": (
         "SELECT m.meeting_id, m.meeting_id, m.title, m.date, NULL, m.participants, "
-        f"m.summary, m.embedding FROM meetings m WHERE {_DATE_PREDICATES} "
+        f"m.summary, m.embedding FROM meetings m WHERE {_MEETING_PREDICATES} "
         "ORDER BY m.meeting_id"
     ),
 }
 
 # Query-time BM25 with per-type N, avgdl and df over the whole store. `allowed` limits which
-# items get a score; it joins `meetings` for the meeting filters (the same date predicates
-# as `_DATE_PREDICATES`), so a filtered-out item never takes a list place (D-06).
-_BM25_SQL = """
+# items get a score; it joins `meetings` for the meeting filters (`_MEETING_PREDICATES`), so a
+# filtered-out item never takes a list place (D-06).
+_BM25_SQL = f"""
 WITH q(term) AS (SELECT DISTINCT unnest($terms::VARCHAR[])),
 allowed AS (
     SELECT d.item_type, d.item_id, d.length
     FROM term_docs d JOIN meetings m USING (meeting_id)
-    WHERE list_contains($types::VARCHAR[], d.item_type)
-        AND ($date_from::VARCHAR IS NULL OR m.date >= $date_from::VARCHAR)
-        AND ($date_to::VARCHAR IS NULL OR m.date <= $date_to::VARCHAR)
+    WHERE list_contains($types::VARCHAR[], d.item_type) AND {_MEETING_PREDICATES}
 ),
 stats AS (
     SELECT item_type, count(*) AS n, avg(length) AS avgdl
@@ -231,6 +232,15 @@ def merge_hits(hits: Iterable[FindHit], limit: int) -> list[FindHit]:
     return sorted(hits, key=lambda hit: (-hit.fused, hit.collection, hit.item_id))[:limit]
 
 
+def _meeting_parameters(filters: Filters) -> dict[str, object]:
+    """The bound values of `_MEETING_PREDICATES`."""
+    return {
+        "date_from": filters.date_from,
+        "date_to": filters.date_to,
+        "include_duplicates": filters.include_duplicates,
+    }
+
+
 def bm25_scores(
     conn: duckdb.DuckDBPyConnection, terms: Sequence[str], filters: Filters
 ) -> dict[str, float]:
@@ -244,8 +254,7 @@ def bm25_scores(
             "types": list(filters.types),
             "k1": K1,
             "b": B,
-            "date_from": filters.date_from,
-            "date_to": filters.date_to,
+            **_meeting_parameters(filters),
         },
     ).fetchall()
     return {item_id: float(score) for item_id, score in rows}
@@ -262,16 +271,14 @@ def load_candidates(
 ) -> dict[str, tuple[Candidate, list[float]]]:
     """Every item of the chosen types that passes the filters, with its embedding.
 
-    The date filter runs in SQL and the speaker filter here, both before either ranked list
-    is cut to its top 50, so a filtered-out item never takes a list place (D-06).
+    The date and duplicate filters run in SQL and the speaker filter here, all before either
+    ranked list is cut to its top 50, so a filtered-out item never takes a list place (D-06).
     """
     candidates: dict[str, tuple[Candidate, list[float]]] = {}
     for item_type, sql in _FIND_PROJECTIONS.items():
         if item_type not in filters.types:
             continue
-        rows = conn.execute(
-            sql, {"date_from": filters.date_from, "date_to": filters.date_to}
-        ).fetchall()
+        rows = conn.execute(sql, _meeting_parameters(filters)).fetchall()
         for item_id, meeting_id, title, date, start, speakers, text, embedding in rows:
             if filters.speaker is not None and not speaker_matches(speakers, filters.speaker):
                 continue
