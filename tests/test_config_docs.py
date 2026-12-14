@@ -7,6 +7,7 @@ import yaml
 from mnv import openai_embeddings
 from mnv.config import (
     DATA_DIR_DEFAULT,
+    LAYER_FIELDS,
     ROLE_DEFAULTS,
     SOURCE_COMMON_FIELDS,
     SOURCE_TYPE_FIELDS,
@@ -48,6 +49,8 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     for source_type, fields in SOURCE_TYPE_FIELDS.items():
         for name, description in fields.items():
             expected[f"sources.<name>.{name}", f"`{source_type}`"] = _documented_default(description)
+    for name, description in LAYER_FIELDS.items():
+        expected[f"layers.{name}", "Any"] = _documented_default(description)
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]

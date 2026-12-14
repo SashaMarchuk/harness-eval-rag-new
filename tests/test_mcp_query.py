@@ -26,6 +26,26 @@ SPEAKER_SQL = (
 )
 
 
+# D-12: every table of the format 2 store, in catalogue order. A count of None means the
+# live count is checked to be positive (the terms count follows the tokenized text).
+SAMPLE_COUNTS = {
+    "meetings": 3,
+    "segments": 3,
+    "windows": 3,
+    "utterances": 28,
+    "terms": None,
+    "term_docs": 37,
+    "store_info": 5,
+}
+
+
+def assert_count(name, row_count, expected):
+    if expected is None:
+        assert row_count > 0, name
+    else:
+        assert row_count == expected, name
+
+
 @pytest.fixture
 def store(tmp_path):
     ingest(DATA, tmp_path, "hash")
@@ -35,10 +55,13 @@ def store(tmp_path):
 @pytest.mark.parametrize(
     ("source", "counts"),
     [
-        (DATA, {"meetings": 3, "segments": 6, "utterances": 28, "store_info": 3}),
+        (DATA, SAMPLE_COUNTS),
         (
             DATA / "2026-11-03-weekly-sync.txt",
-            {"meetings": 1, "segments": 3, "utterances": 13, "store_info": 3},
+            {
+                "meetings": 1, "segments": 1, "windows": 1, "utterances": 13,
+                "terms": None, "term_docs": 16, "store_info": 5,
+            },
         ),
     ],
 )
@@ -64,8 +87,161 @@ def test_catalogue_reads_column_types_and_live_counts(source, counts, tmp_path, 
                 col["description"].strip() and len(col["description"].splitlines()) == 1
                 for col in table["columns"]
             )
-            assert table["row_count"] == expected_count
-            assert conn.execute(f"SELECT count(*) FROM {name}").fetchone() == (expected_count,)
+            (live_count,) = conn.execute(f"SELECT count(*) FROM {name}").fetchone()
+            assert table["row_count"] == live_count
+            assert_count(name, live_count, expected_count)
+
+
+def test_catalogue_describes_every_store_table(tmp_path):
+    """D-12: describe_schema lists every table of the store, each column described."""
+    ingest(DATA, tmp_path, "hash")
+    with duckdb.connect(str(tmp_path / STORE_FILE), read_only=True) as conn:
+        catalogue = mcp_query.schema_catalogue(conn)
+        stored = {
+            name for (name,) in conn.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        assert set(catalogue["tables"]) == stored
+        assert list(catalogue["tables"]) == list(SAMPLE_COUNTS)
+        for name in stored:
+            columns = catalogue["tables"][name]["columns"]
+            assert [(c["name"], c["type"]) for c in columns] == [
+                (column, data_type)
+                for column, data_type, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
+            ]
+            for column in columns:
+                description = column["description"]
+                assert description.strip(), (name, column["name"])
+                assert len(description.splitlines()) == 1, (name, column["name"])
+
+
+# The format 1 schema (phase 35 to 37), the same as FORMAT_1_DDL in tests/test_store.py:
+# no windows, terms or term_docs tables, and none of the format 2 columns.
+FORMAT_1_DDL = """
+    CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
+    CREATE TABLE meetings (
+        meeting_id VARCHAR PRIMARY KEY,
+        title VARCHAR NOT NULL,
+        date VARCHAR,
+        participants VARCHAR[] NOT NULL,
+        duration_seconds BIGINT,
+        summary VARCHAR NOT NULL,
+        segment_ids VARCHAR[] NOT NULL,
+        source_file VARCHAR NOT NULL,
+        source_sha256 VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+    CREATE TABLE segments (
+        segment_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        start_seconds BIGINT,
+        last_start_seconds BIGINT,
+        speakers VARCHAR[] NOT NULL,
+        utterance_ids VARCHAR[] NOT NULL,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+    CREATE TABLE utterances (
+        utterance_id VARCHAR PRIMARY KEY,
+        meeting_id VARCHAR NOT NULL,
+        segment_id VARCHAR NOT NULL,
+        position INTEGER NOT NULL,
+        speaker VARCHAR,
+        start_seconds BIGINT,
+        text VARCHAR NOT NULL,
+        embedding FLOAT[256] NOT NULL
+    );
+"""
+FORMAT_1_COLUMNS = {
+    "meetings": [
+        "meeting_id", "title", "date", "participants", "duration_seconds", "summary",
+        "segment_ids", "source_file", "source_sha256", "embedding",
+    ],
+    "segments": [
+        "segment_id", "meeting_id", "position", "start_seconds", "last_start_seconds",
+        "speakers", "utterance_ids", "text", "embedding",
+    ],
+    "utterances": [
+        "utterance_id", "meeting_id", "segment_id", "position", "speaker", "start_seconds",
+        "text", "embedding",
+    ],
+    "store_info": ["key", "value"],
+}
+FORMAT_1_COUNTS = {"meetings": 3, "segments": 3, "utterances": 28, "store_info": 3}
+
+
+def _make_format_1(store):
+    """Rewrite a built store as format 1 wrote it: FORMAT_1_DDL holding the built rows."""
+    built = store.with_name("built.duckdb")
+    store.rename(built)
+    with duckdb.connect(str(store)) as conn:
+        conn.execute(FORMAT_1_DDL)
+        conn.execute(f"ATTACH '{built.as_posix()}' AS built (READ_ONLY)")
+        for table in ("meetings", "segments", "utterances"):
+            columns = ", ".join(FORMAT_1_COLUMNS[table])
+            conn.execute(f"INSERT INTO {table} SELECT {columns} FROM built.{table}")
+        conn.execute(
+            "INSERT INTO store_info SELECT key, value FROM built.store_info "
+            "WHERE key IN ('embedder', 'dimension')"
+        )
+        conn.execute("INSERT INTO store_info VALUES ('format_version', '1')")
+        conn.execute("DETACH built")
+    built.unlink()
+
+
+def assert_format_1_catalogue(tables):
+    """The catalogue of a format 1 store: its four tables and their columns, all described."""
+    assert list(tables) == list(FORMAT_1_COLUMNS)
+    for name, columns in FORMAT_1_COLUMNS.items():
+        assert [column["name"] for column in tables[name]["columns"]] == columns, name
+        assert all(
+            column["description"].strip() and len(column["description"].splitlines()) == 1
+            for column in tables[name]["columns"]
+        ), name
+        assert tables[name]["row_count"] == FORMAT_1_COUNTS[name], name
+
+
+def test_catalogue_describes_a_format_1_store(store):
+    """D-16, review WR-05: describe_schema keeps working on a format 1 store.
+
+    It lists only the tables the store has, each column with its description.
+    """
+    _make_format_1(store)
+    with duckdb.connect(str(store), read_only=True) as conn:
+        assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
+            "format_version": "1", "embedder": "hash-256-v1", "dimension": "256",
+        }
+        catalogue = mcp_query.schema_catalogue(conn)
+        for name in FORMAT_1_COLUMNS:
+            assert [(c["name"], c["type"]) for c in catalogue["tables"][name]["columns"]] == [
+                (column, data_type)
+                for column, data_type, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
+            ]
+    assert_format_1_catalogue(catalogue["tables"])
+    assert catalogue["embedder"] == {"name": "hash-256-v1", "dimension": 256}
+
+
+def test_catalogue_does_not_read_the_format_version(store):
+    """D-16, review WR-05: the catalogue follows the tables, not the format_version value."""
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("DELETE FROM store_info WHERE key = 'format_version'")
+    with duckdb.connect(str(store), read_only=True) as conn:
+        catalogue = mcp_query.schema_catalogue(conn)
+    assert list(catalogue["tables"]) == list(SAMPLE_COUNTS)
+    assert catalogue["tables"]["store_info"]["row_count"] == 4
+
+
+def test_catalogue_refuses_an_undescribed_column(store):
+    """Review WR-04: a column without a description is a StoreError, never a KeyError."""
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("ALTER TABLE windows ADD COLUMN surprise VARCHAR")
+    with (
+        duckdb.connect(str(store), read_only=True) as conn,
+        pytest.raises(StoreError, match=r"^undescribed column windows\.surprise in store$"),
+    ):
+        mcp_query.schema_catalogue(conn)
 
 
 def test_built_in_examples_produce_expected_sample_rows(store):
@@ -306,12 +482,12 @@ async def test_rank_utterances_by_meaning(client, monkeypatch):
 async def test_schema_lists_the_layers(client, store):
     schema = await _call(client, "describe_schema")
     assert schema["embedder"] == {"name": "hash-256-v1", "dimension": 256}
-    counts = {"meetings": 3, "segments": 6, "utterances": 28, "store_info": 3}
-    assert schema["tables"].keys() == counts.keys()
+    assert list(schema["tables"]) == list(SAMPLE_COUNTS)
     with duckdb.connect(str(store), read_only=True) as conn:
-        for name, count in counts.items():
+        for name, count in SAMPLE_COUNTS.items():
             table = schema["tables"][name]
-            assert table["row_count"] == count
+            assert table["row_count"] == conn.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
+            assert_count(name, table["row_count"], count)
             columns = table["columns"]
             assert [(c["name"], c["type"]) for c in columns] == [
                 (n, t) for n, t, *_ in conn.execute(f"DESCRIBE {name}").fetchall()
@@ -331,6 +507,18 @@ async def test_schema_lists_the_layers(client, store):
         "max_embed_chars": 1000,
         "embed_text_must_be_constant": True,
     }
+
+
+@pytest.mark.anyio
+async def test_schema_on_format_1_store_lists_its_tables(store, anyio_backend):
+    """D-16, review WR-05: describe_schema and run_query both work on a format 1 store."""
+    _make_format_1(store)
+    async with mcp.Client(create_server(store.parent)) as client:
+        schema = await _call(client, "describe_schema")
+        assert_format_1_catalogue(schema["tables"])
+        assert schema["embedder"] == {"name": "hash-256-v1", "dimension": 256}
+        count = await _call(client, "run_query", sql="SELECT count(*) AS n FROM meetings")
+        assert count["rows"] == [[3]]
 
 
 @pytest.mark.anyio

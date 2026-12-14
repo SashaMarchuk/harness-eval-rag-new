@@ -104,10 +104,14 @@ def test_global_scores_before_rounding(store, capsys):
         for table, score in [("utterances", 0.1252), ("meetings", 0.1251), ("segments", -0.75)]:
             conn.execute(f"UPDATE {table} SET embedding = ?", [(score * vector).tolist()])
         conn.execute("DELETE FROM utterances WHERE utterance_id != ?", [BATCH_ID])
+        (segment_count,) = conn.execute("SELECT count(*) FROM segments").fetchone()
+    assert segment_count == 3  # LAY-006: one segment per sample meeting
     assert main(["semantic", "billing", "--limit", "20"]) == 0
     rows = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
     assert [(r[1], r[3]) for r in rows] == (
-        [("utterance", "0.125")] + [("meeting", "0.125")] * 3 + [("segment", "-0.750")] * 6
+        [("utterance", "0.125")]
+        + [("meeting", "0.125")] * 3
+        + [("segment", "-0.750")] * segment_count
     )
 
 

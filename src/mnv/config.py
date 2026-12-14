@@ -1,4 +1,4 @@
-"""Read model role declarations, `data_dir` and `sources` (SRC-001) for configuration inspection."""
+"""Read model role declarations, `data_dir`, `sources` (SRC-001) and `layers` settings."""
 
 import math
 import os
@@ -14,6 +14,7 @@ import yaml
 
 from mnv.gdrive import DRIVE_ID
 from mnv.ingest import READERS
+from mnv.windows import LayerSettings
 
 ROLE_DEFAULTS = {
     "embed": "model2vec",
@@ -122,6 +123,18 @@ _COMMAND_FIELDS = {
     "output_field": Field(_nonempty),
 }
 _EMBED_COMMAND_ERROR = "models.embed does not accept command"
+_LAYER_DEFAULTS = LayerSettings()
+# D-15: whole numbers (bool is refused) with a lower bound per key; the defaults live
+# only in LayerSettings (D-01).
+LAYER_FIELDS = {
+    name: Field(lambda value, low=low: type(value) is int and value >= low,
+                default=getattr(_LAYER_DEFAULTS, name))
+    for name, low in (
+        ("window_max_tokens", 50),
+        ("overlap_max_tokens", 0),
+        ("segment_max_windows", 6),
+    )
+}
 
 
 def _suffixes(value: Any) -> bool:
@@ -237,6 +250,7 @@ class Config:
     diagnostic_credential_names: frozenset[str]
     data_dir: Path = Path(DATA_DIR_DEFAULT)
     sources: dict[str, SourceConfig] = field(default_factory=dict)
+    layers: LayerSettings = field(default_factory=LayerSettings)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -387,7 +401,7 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
 
 def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
-        if name not in ("models", "data_dir", "sources"):
+        if name not in ("models", "data_dir", "sources", "layers"):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
     if "models" not in document:
@@ -446,7 +460,34 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
             raise ConfigError(f"sources.{name} must be a mapping")
         _check_source_keys(name, declaration, secrets)
         sources[name] = declaration.copy()
-    return {"data_dir": document.get("data_dir", DATA_DIR_DEFAULT), "sources": sources}
+    return {
+        "data_dir": document.get("data_dir", DATA_DIR_DEFAULT),
+        "sources": sources,
+        "layers": _file_layers(document, secrets),
+    }
+
+
+def _file_layers(document: dict, secrets: set[str]) -> dict:
+    """Check the shape and keys of `layers`, and return its raw values."""
+    declared = document.get("layers", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("layers must be a mapping")
+    for key in declared:
+        if key not in LAYER_FIELDS:
+            raise ConfigError(f"unknown key {_key_path('layers', key, secrets)}")
+    return declared.copy()
+
+
+def _build_layers(raw: dict) -> LayerSettings:
+    """Check merged `layers` values (D-15): each key's own rule, then the cross-field rule."""
+    values = {name: description.default for name, description in LAYER_FIELDS.items()}
+    values.update(raw)
+    for name, description in LAYER_FIELDS.items():
+        if not description.accepts(values[name]):
+            raise ConfigError(f"layers.{name} has an invalid value")
+    if values["overlap_max_tokens"] >= values["window_max_tokens"]:
+        raise ConfigError("layers.overlap_max_tokens has an invalid value")
+    return LayerSettings(**values)
 
 
 def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, SourceConfig]]:
@@ -681,6 +722,10 @@ def _apply_overrides(
             source, key = _source_override(parts, path, source_path)
             value = _scalar_override(environ[name], path)
             _set_override(settings["sources"], source, key, value)
+        elif parts[0] == "layers":
+            if len(parts) != 2 or parts[1] not in LAYER_FIELDS:
+                raise ConfigError(f"unknown key {path}")
+            settings["layers"][parts[1]] = _scalar_override(environ[name], path)
         else:
             raise ConfigError(f"unknown key {path}")
 
@@ -745,4 +790,7 @@ def load_config(
     _apply_overrides(models, settings, overrides, environ, credentials, secrets)
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
     data_dir, sources = _build_sources(settings, secrets)
-    return Config(roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources)
+    layers = _build_layers(settings["layers"])
+    return Config(
+        roles, credentials, diagnostic_names, data_dir=data_dir, sources=sources, layers=layers
+    )

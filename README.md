@@ -50,6 +50,9 @@ Under `sources`, the Provider column names the source type: `folder` or `gdrive`
 | `sources.<name>.path` | — | `folder` | Required |
 | `sources.<name>.folder_ids` | — | `gdrive` | Required |
 | `sources.<name>.credentials_env` | — | `gdrive` | Required |
+| `layers.window_max_tokens` | — | Any | `200` |
+| `layers.overlap_max_tokens` | — | Any | `60` |
+| `layers.segment_max_windows` | — | Any | `15` |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 

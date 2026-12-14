@@ -306,6 +306,16 @@ def test_hash_thresholds(tmp_path, monkeypatch, capsys):
     assert rates.segment >= 0.80, f"hash segment_hit@3 was {rates.segment}"
 
 
+
+def test_sample_segment_hit_is_one_on_format_2(tmp_path, capsys):
+    """LAY-006 "The sample meetings": each sample meeting is one segment, so segment_hit@3 is 1.00."""
+    store = _ingest_sample(tmp_path, "hash", capsys)
+
+    rates = evaluate(FIXTURE, store)
+
+    assert rates.segment == 1.0, f"hash segment_hit@3 was {rates.segment}"
+
+
 @pytest.mark.model
 def test_model2vec_thresholds(tmp_path, capsys):
     store = _ingest_sample(tmp_path, "model2vec", capsys)

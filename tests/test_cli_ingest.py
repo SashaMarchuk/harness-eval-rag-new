@@ -11,11 +11,15 @@ import pytest
 
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+from mnv.ingest import read_transcript
+from mnv.windows import token_count
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+WEEKLY_SYNC = DATA_DIR / "2026-11-03-weekly-sync.txt"
 PRODUCT_REVIEW = DATA_DIR / "2026-11-10-product-review.txt"
 INCIDENT_RETRO = DATA_DIR / "2026-11-17-incident-retro.vtt"
 MNV = Path(sys.executable).with_name("mnv")
+WHISPER_JSON = Path(__file__).resolve().parent / "fixtures" / "formats" / "whisper.json"
 
 
 def run_mnv(
@@ -32,13 +36,87 @@ def test_console_script_ingests_product_review(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == (
-        "2026-11-10-product-review: 9 utterances, 2 segments\nsaved: index/layers.duckdb\n"
+        "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments\n"
+        "saved: index/layers.duckdb\n"
     )
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT meeting_id FROM meetings").fetchall() == [
             ("2026-11-10-product-review",)
         ]
         assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (9,)
+
+
+SAMPLE_LINES = [
+    "2026-11-03-weekly-sync: 13 utterances, 1 windows, 1 segments",
+    "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments",
+    "2026-11-17-incident-retro: 6 utterances, 1 windows, 1 segments",
+]
+
+
+def test_ingest_sample_writes_format_2_store(tmp_path):
+    """STO-001 "The sample data is ingested" and "Store tables" (format 2), ticket check 1.
+
+    Each sample meeting is one window: its window texts count 187, 112 and 102 tokens,
+    under the 200-token budget (LAY-004), so each is one segment (LAY-006).
+    """
+    result = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [*SAMPLE_LINES, "saved: index/layers.duckdb"]
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
+            "format_version": "2",
+            "embedder": "hash-256-v1",
+            "dimension": "256",
+            "query_prefix": "",
+            "document_prefix": "",
+        }
+        counts = {
+            table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            for table in ("meetings", "utterances", "windows", "segments", "term_docs")
+        }
+        # One term_docs row per item: 28 utterances, 3 windows, 3 segments, 3 meetings.
+        assert counts == {
+            "meetings": 3, "utterances": 28, "windows": 3, "segments": 3, "term_docs": 37
+        }
+        meetings = conn.execute(
+            "SELECT meeting_id, segment_ids, duplicate_of FROM meetings ORDER BY meeting_id"
+        ).fetchall()
+        assert meetings == [
+            (meeting_id, [f"{meeting_id}#s01"], None)
+            for meeting_id in (WEEKLY_SYNC.stem, PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem)
+        ]
+        # Every utterance's segment_id names a segment of its own meeting.
+        assert conn.execute("""
+            SELECT count(*) FROM utterances AS u JOIN meetings AS m USING (meeting_id)
+            WHERE NOT list_contains(m.segment_ids, u.segment_id)
+        """).fetchone() == (0,)
+        assert conn.execute("""
+            SELECT count(*) FROM segments AS s
+            LEFT JOIN meetings AS m ON m.meeting_id = s.meeting_id
+            WHERE m.meeting_id IS NULL
+        """).fetchone() == (0,)
+        assert conn.execute("""
+            SELECT count(*) FROM utterances AS u
+            LEFT JOIN segments AS s ON s.segment_id = u.segment_id AND s.meeting_id = u.meeting_id
+            WHERE s.segment_id IS NULL
+        """).fetchone() == (0,)
+        assert conn.execute(
+            "SELECT DISTINCT item_type FROM terms ORDER BY item_type"
+        ).fetchall() == [("meeting",), ("segment",), ("utterance",), ("window",)]
+        assert conn.execute("""
+            SELECT count(*) FROM term_docs AS d
+            LEFT JOIN (SELECT DISTINCT item_type, item_id FROM terms) AS t
+                USING (item_type, item_id)
+            WHERE t.item_id IS NULL
+        """).fetchone() == (0,)
+        (metadata,) = conn.execute(
+            "SELECT metadata FROM meetings WHERE meeting_id = ?", [WEEKLY_SYNC.stem]
+        ).fetchone()
+    # D-03: meetings.metadata holds the reader's header lines (SRC-008).
+    assert metadata == list(read_transcript(WEEKLY_SYNC).header)
+    assert metadata
 
 
 def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
@@ -60,17 +138,11 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
 
     result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash")
 
-    expected = [
-        ("2026-11-03-weekly-sync", 13, 3),
-        ("2026-11-10-product-review", 9, 2),
-        ("2026-11-17-incident-retro", 6, 1),
-    ]
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert result.stdout.splitlines() == [
-        *(f"{meeting}: {u} utterances, {s} segments" for meeting, u, s in expected),
-        "saved: index/layers.duckdb",
-    ]
+    # Meeting lines in file-name order; per-meeting counts are checked in the store by
+    # test_ingest_sample_writes_format_2_store.
+    assert result.stdout.splitlines() == [*SAMPLE_LINES, "saved: index/layers.duckdb"]
     assert index.read_bytes() == index_before
     assert unrelated.read_bytes() == b"leave these bytes alone\n"
     assert sorted(p.name for p in destination.iterdir()) == [
@@ -78,29 +150,6 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
         "layers.duckdb",
         "notes.txt",
     ]
-
-    with duckdb.connect(str(destination / "layers.duckdb"), read_only=True) as conn:
-        assert (
-            conn.execute("""
-            SELECT m.meeting_id, count(u.utterance_id), count(DISTINCT s.segment_id)
-            FROM meetings AS m
-            LEFT JOIN segments AS s ON s.meeting_id = m.meeting_id
-            LEFT JOIN utterances AS u ON u.segment_id = s.segment_id
-            GROUP BY m.meeting_id ORDER BY m.meeting_id
-        """).fetchall()
-            == expected
-        )
-        assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (28,)
-        assert conn.execute("""
-            SELECT count(*) FROM utterances AS u
-            LEFT JOIN segments AS s ON s.segment_id = u.segment_id AND s.meeting_id = u.meeting_id
-            WHERE s.segment_id IS NULL
-        """).fetchone() == (0,)
-        assert conn.execute("""
-            SELECT count(*) FROM segments AS s
-            LEFT JOIN meetings AS m ON m.meeting_id = s.meeting_id
-            WHERE m.meeting_id IS NULL
-        """).fetchone() == (0,)
 
 
 def test_ingest_vtt_in_custom_store(tmp_path):
@@ -115,7 +164,8 @@ def test_ingest_vtt_in_custom_store(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == (
-        "incident-retro: 6 utterances, 1 segments\nsaved: custom/store/layers.duckdb\n"
+        "incident-retro: 6 utterances, 1 windows, 1 segments\n"
+        "saved: custom/store/layers.duckdb\n"
     )
     assert not (tmp_path / "index").exists()
     with duckdb.connect(str(tmp_path / "custom/store/layers.duckdb"), read_only=True) as conn:
@@ -135,8 +185,10 @@ def test_ingest_vtt_in_custom_store(tmp_path):
 def snapshot(db_path: Path) -> dict:
     with duckdb.connect(str(db_path), read_only=True) as conn:
         return {
-            table: conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
-            for table in ("store_info", "meetings", "segments", "utterances")
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall()
+            for table in (
+                "store_info", "meetings", "segments", "windows", "utterances", "terms", "term_docs"
+            )
         }
 
 
@@ -200,7 +252,7 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         detail = "missing.txt"
     elif case == "empty":
         source = batch
-        detail = "no .txt or .vtt"
+        detail = "no transcripts of an accepted type"
     elif case == "unsupported":
         source = batch / "README.md"
         shutil.copyfile(PRODUCT_REVIEW, source)
@@ -254,6 +306,52 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         assert {p.name for p in destination.iterdir()} == {"notes.txt"}
 
 
+def test_ingest_accepted_types_from_folder(tmp_path):
+    """STO-001 with SRC-002: every accepted top-level file, in file-name order."""
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    for name in ("numbered.srt", "whisper.json", "document.docx"):
+        shutil.copyfile(WHISPER_JSON.with_name(name), batch / name)
+    # Valid transcripts under names SRC-002 refuses: a wrongly read one adds a meeting line.
+    for name in ("README.md", ".hidden.txt", "notes.TXT"):
+        shutil.copyfile(PRODUCT_REVIEW, batch / name)
+    (batch / "nested").mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, batch / "nested" / "inner.txt")
+
+    result = run_mnv(tmp_path, "ingest", "batch", "--store", "store", "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.splitlines() == [
+        "document: 2 utterances, 1 windows, 1 segments",
+        "numbered: 4 utterances, 1 windows, 1 segments",
+        "whisper: 3 utterances, 1 windows, 1 segments",
+        "saved: store/layers.duckdb",
+    ]
+    with duckdb.connect(str(tmp_path / "store" / "layers.duckdb"), read_only=True) as conn:
+        assert conn.execute(
+            "SELECT meeting_id, source_file FROM meetings ORDER BY meeting_id"
+        ).fetchall() == [
+            ("document", "document.docx"),
+            ("numbered", "numbered.srt"),
+            ("whisper", "whisper.json"),
+        ]
+
+
+@pytest.mark.parametrize("name", [".hidden.txt", "README.md"], ids=["leading-dot", "unaccepted"])
+def test_ingest_refuses_leading_dot_and_unaccepted_file(tmp_path, name):
+    """SRC-002 named directly: one error line, and no store is created."""
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / name)
+
+    result = run_mnv(tmp_path, "ingest", name, "--store", "store", "--embedder", "hash")
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout == ""
+    (diagnostic,) = result.stderr.splitlines()
+    assert diagnostic == f"mnv: error: not an accepted transcript type: {name}"
+    assert not (tmp_path / "store").exists()
+
+
 def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
@@ -263,7 +361,8 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     assert added.returncode == 0, added.stderr
     assert added.stderr == ""
     assert added.stdout == (
-        "2026-11-17-incident-retro: 6 utterances, 1 segments\nsaved: index/layers.duckdb\n"
+        "2026-11-17-incident-retro: 6 utterances, 1 windows, 1 segments\n"
+        "saved: index/layers.duckdb\n"
     )
     rows = snapshot(tmp_path / "index" / "layers.duckdb")
     assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
@@ -278,7 +377,9 @@ def test_ingest_reads_utf16_with_bom(tmp_path):
     result = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "sync: 1 utterances, 1 segments\nsaved: index/layers.duckdb\n"
+    assert result.stdout == (
+        "sync: 1 utterances, 1 windows, 1 segments\nsaved: index/layers.duckdb\n"
+    )
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT speaker, start_seconds, text FROM utterances").fetchall() == [
             ("Ada", 4, "budget review")
@@ -298,7 +399,9 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
     assert not (tmp_path / "index" / "layers.duckdb").exists()
 
 
-@pytest.mark.parametrize(("key", "value"), [("dimension", "42"), ("format_version", "2")])
+@pytest.mark.parametrize(
+    ("key", "value"), [("dimension", "42"), ("format_version", "1"), ("format_version", "3")]
+)
 def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
@@ -313,6 +416,11 @@ def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     assert result.stdout == ""
     (diagnostic,) = result.stderr.splitlines()
     assert diagnostic.startswith("mnv: error: ")
+    if key == "format_version":
+        # STO-001 "An old store": the line says to delete and rebuild the store.
+        assert f"format {value}" in diagnostic
+        assert "delete" in diagnostic
+        assert "rebuild" in diagnostic
     assert snapshot(database) == before
 
 
@@ -440,7 +548,7 @@ def test_ingest_configured_openai_store(
     captured = capsys.readouterr()
     assert captured.err == ""
     assert "synthetic-ingest-key" not in captured.out
-    expected_output = ["sample: 1 utterances, 1 segments"]
+    expected_output = ["sample: 1 utterances, 1 windows, 1 segments"]
     if remote:
         expected_output.append("truncated inputs: 3")
     assert captured.out.splitlines() == [*expected_output, f"saved: {store_dir / 'layers.duckdb'}"]
@@ -449,9 +557,13 @@ def test_ingest_configured_openai_store(
     expected_name = "openai:synthetic:small:3" if remote else HashEmbedder.name
     with duckdb.connect(str(store_dir / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
-            "embedder": expected_name, "dimension": str(expected_width), "format_version": "1",
+            "embedder": expected_name,
+            "dimension": str(expected_width),
+            "format_version": "2",
+            "query_prefix": "",
+            "document_prefix": "doc: " if remote else "",
         }
-        for table in ("utterances", "segments", "meetings"):
+        for table in ("utterances", "windows", "segments", "meetings"):
             (width, vector) = conn.execute(f"SELECT typeof(embedding), embedding FROM {table}").fetchone()
             assert width == f"FLOAT[{expected_width}]"
             if remote:
@@ -459,13 +571,76 @@ def test_ingest_configured_openai_store(
 
     if remote:
         assert [request["body"]["input"] for request in fake.requests] == [
-            ["dimension probe"], ["doc: Billing fixed"], ["doc: Billing fixed"], ["doc: Recap. Billing"],
+            ["dimension probe"],
+            ["doc: Billing fixed"],
+            # LAY-005: the window input is its header, a newline and its text, cut at 24.
+            ["doc: Recap | no date |"],
+            ["doc: Recap. Billing"],
         ]
         assert all(request["path"] == "/v1/embeddings" for request in fake.requests)
         assert all(request["body"]["model"] == "synthetic:small" for request in fake.requests)
         assert all(request["authorized"] is credential for request in fake.requests)
     else:
         assert fake.requests == []
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+def test_ingest_refuses_changed_prefix_with_one_line(
+    tmp_path, monkeypatch, capsys, openai_transport, changed
+):
+    """STO-002 "A different prefix", ticket check 5: one line, no provider request."""
+    monkeypatch.delenv("MNV_EMBEDDER")
+    source = tmp_path / "sample.txt"
+    source.write_text("[00:00:01] Ada: Billing fixed tickets\n", encoding="utf-8")
+    role = (
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: synthetic:small\n"
+        "    query_prefix: 'query: '\n"
+    )
+    built = tmp_path / "built.yaml"
+    built.write_text(role + "    document_prefix: 'passage: '\n", encoding="utf-8")
+    # Both fakes wrap the real class; a patch built on a patched class would hide requests.
+    client = httpx.Client
+
+    def use_transport(*responses):
+        fake = openai_transport(*responses)
+
+        def mock_client(**kwargs):
+            kwargs["transport"] = fake.transport
+            return client(**kwargs)
+
+        monkeypatch.setattr(httpx, "Client", mock_client)
+        return fake
+
+    use_transport(*(
+        httpx.Response(200, json={"data": [{"index": 0, "embedding": [0, 3, 4]}]})
+        for _ in range(4)
+    ))
+    store_dir = tmp_path / "index"
+    database = store_dir / "layers.duckdb"
+    assert main(["--config", str(built), "ingest", str(source), "--store", str(store_dir)]) == 0
+    capsys.readouterr()
+    before = snapshot(database)
+    digest = sha256(database.read_bytes()).hexdigest()
+    if changed:
+        source.write_text("[00:00:01] Ada: Billing reopened tickets\n", encoding="utf-8")
+    changed_config = tmp_path / "changed.yaml"
+    changed_config.write_text(role + "    document_prefix: 'doc: '\n", encoding="utf-8")
+    fake = use_transport()
+
+    assert (
+        main(["--config", str(changed_config), "ingest", str(source), "--store", str(store_dir)])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "document_prefix" in diagnostic
+    assert "'passage: '" in diagnostic
+    assert "'doc: '" in diagnostic
+    assert fake.requests == []
+    assert snapshot(database) == before
+    assert sha256(database.read_bytes()).hexdigest() == digest
 
 
 @pytest.mark.parametrize("models", ["{embed: off}", "{}"], ids=["off", "omitted"])
@@ -667,7 +842,7 @@ def test_successful_ingest_protects_destination_summary_without_changing_store(t
     else:
         expected = f"saved: {store}/layers.duckdb"
     assert result.stdout.splitlines() == [
-        "2026-11-10-product-review: 9 utterances, 2 segments",
+        "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments",
         expected,
     ]
     assert secret not in result.stdout
@@ -698,8 +873,90 @@ def test_successful_ingest_redacts_credential_ending_at_output_boundary(tmp_path
     assert result.returncode == 0
     assert result.stderr == ""
     assert result.stdout.splitlines() == [
-        "2026-11-10-product-review: 9 utterances, 2 segments",
+        "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments",
         "<redacted>",
     ]
     assert secret not in result.stdout
     assert (tmp_path / "ordinary-store" / "layers.duckdb").is_file()
+
+
+def test_ingest_uses_layers_settings(tmp_path, monkeypatch):
+    """D-01: `mnv ingest` builds windows with the configured `layers.*` settings.
+
+    The weekly sync has 187 window tokens and no turn over 36 tokens, so a budget of
+    100 (valid with the default overlap of 60, D-15) needs more than one window and no
+    long-turn split.
+    """
+    monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
+
+    result = run_mnv(tmp_path, "ingest", str(WEEKLY_SYNC), "--embedder", "hash")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    meeting_line, saved = result.stdout.splitlines()
+    assert saved == "saved: index/layers.duckdb"
+    prefix = f"{WEEKLY_SYNC.stem}: 13 utterances, "
+    assert meeting_line.startswith(prefix)
+    windows = int(meeting_line.removeprefix(prefix).split(" windows, ")[0])
+    assert windows > 1
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        texts = [text for (text,) in conn.execute("SELECT text FROM windows").fetchall()]
+    assert len(texts) == windows
+    assert max(token_count(text) for text in texts) <= 100
+
+
+def test_ingest_refuses_unknown_layers_key(tmp_path, monkeypatch):
+    """D-01: an unknown key under `layers` is one error line that names it; no store."""
+    monkeypatch.setenv("MNV_LAYERS__X", "1")
+
+    result = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert len(result.stderr.splitlines()) == 1
+    assert "unknown key layers.x" in result.stderr
+    assert not (tmp_path / "index").exists()
+
+
+def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
+    """D-16: a changed `layers.*` value alone does not mark an unchanged file as changed."""
+    initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+    assert initial.returncode == 0, initial.stderr
+    database = tmp_path / "index" / "layers.duckdb"
+    before = snapshot(database)
+    monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
+
+    repeated = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
+
+    assert repeated.returncode == 0, repeated.stderr
+    assert repeated.stderr == ""
+    assert repeated.stdout.splitlines() == [
+        "2026-11-03-weekly-sync: unchanged",
+        "2026-11-10-product-review: unchanged",
+        "2026-11-17-incident-retro: unchanged",
+        "saved: index/layers.duckdb",
+    ]
+    assert snapshot(database) == before
+
+
+def test_ingest_stores_source_lines(tmp_path):
+    """D-02: `utterances.source_line` is the reader's starting line; NULL for Whisper JSON."""
+    result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
+    assert result.returncode == 0, result.stderr
+    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+        lines = conn.execute("SELECT source_line FROM utterances ORDER BY position").fetchall()
+    # Line 1 is the title; the nine speaker lines are lines 2 to 10 of the file.
+    assert [line for (line,) in lines] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+    # The reader is chosen by content, not by suffix, so a .txt copy of the JSON still
+    # goes through the Whisper reader.
+    whisper = tmp_path / "whisper" / "vendor-review.txt"
+    whisper.parent.mkdir()
+    shutil.copyfile(WHISPER_JSON, whisper)
+    result = run_mnv(tmp_path, "ingest", str(whisper), "--store", "whisper-store")
+    assert result.returncode == 0, result.stderr
+    with duckdb.connect(str(tmp_path / "whisper-store" / "layers.duckdb"), read_only=True) as conn:
+        rows = conn.execute("SELECT text, source_line FROM utterances ORDER BY position").fetchall()
+    # The Whisper reader merges the first two segments of SPEAKER_00.
+    assert rows[0][0] == "Good afternoon, this is the vendor review. We compare three offers today."
+    assert all(line is None for _, line in rows)
