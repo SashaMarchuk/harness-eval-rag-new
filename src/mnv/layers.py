@@ -225,8 +225,7 @@ def build_meeting_layers(
             speaker=u.speaker,
             start_seconds=u.start_seconds,
             end_seconds=u.end_seconds,
-            # Plan 38-05 fills the line from the reader (D-02).
-            source_line=None,
+            source_line=u.source_line,
             text=u.text,
             embedding=vector,
         )

@@ -852,6 +852,6 @@ def test_ingest_stores_source_lines(tmp_path):
     assert result.returncode == 0, result.stderr
     with duckdb.connect(str(tmp_path / "whisper-store" / "layers.duckdb"), read_only=True) as conn:
         rows = conn.execute("SELECT text, source_line FROM utterances ORDER BY position").fetchall()
-    assert rows
-    assert rows[0][0] == "Good afternoon, this is the vendor review."
+    # The Whisper reader merges the first two segments of SPEAKER_00.
+    assert rows[0][0] == "Good afternoon, this is the vendor review. We compare three offers today."
     assert all(line is None for _, line in rows)

@@ -274,7 +274,9 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError("missing required key models.embed.type")
         if embedder == "off":
             raise ConfigError("ingest requires the embed role, which is off")
-    lines = ingest(args.path, args.store, embedder, role=config.models["embed"])
+    lines = ingest(
+        args.path, args.store, embedder, role=config.models["embed"], layers=config.layers
+    )
     _print_output(secrets, *lines)
     return 0
 

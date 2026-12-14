@@ -18,9 +18,10 @@ from mnv.embeddings import (
 )
 from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
-from mnv.layers import build_meeting_layers
+from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
+from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
 FORMAT_VERSION = "2"
@@ -172,6 +173,7 @@ def _insert_transcript(
     raw: bytes,
     digest: str,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
+    settings: LayerSettings,
 ) -> str:
     try:
         transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
@@ -183,7 +185,7 @@ def _insert_transcript(
         raise StoreError(f"cannot read {source.name}: invalid transcript data") from exc
 
     try:
-        layers = build_meeting_layers(source.stem, transcript, embedder)
+        layers = build_meeting_layers(source.stem, transcript, embedder, settings)
     except (ValueError, RuntimeError) as exc:
         # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
         # layer build failure.
@@ -305,6 +307,7 @@ def _write_store(
     *,
     role: RoleConfig | None,
     initialize: bool,
+    settings: LayerSettings,
 ) -> list[str]:
     try:
         alias, backend = select_embedder(embedder_name, role=role)
@@ -386,7 +389,8 @@ def _write_store(
                 )
                 for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
                     conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
-            lines.append(_insert_transcript(conn, source, raw, digest, embedder))
+            # D-16: settings are not stored; only the file digest marks a change.
+            lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings))
         conn.commit()
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
@@ -395,18 +399,27 @@ def _write_store(
 
 
 def ingest(
-    path: Path, store_dir: Path, embedder_name: str | None = None, *, role: RoleConfig | None = None,
+    path: Path,
+    store_dir: Path,
+    embedder_name: str | None = None,
+    *,
+    role: RoleConfig | None = None,
+    layers: LayerSettings = DEFAULT_SETTINGS,
 ) -> list[str]:
     sources = _find_sources(path)
     destination = store_dir / STORE_FILE
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            lines = _write_store(destination, sources, embedder_name, role=role, initialize=False)
+            lines = _write_store(
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers
+            )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
-                lines = _write_store(staged, sources, embedder_name, role=role, initialize=True)
+                lines = _write_store(
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers
+                )
                 # A hard link publishes without overwriting a competing import.
                 try:
                     os.link(staged, destination)
