@@ -1,7 +1,8 @@
-"""The `index_dir`, `collections` and `routing.rules` configuration keys (D-04, D-05).
+"""The `index_dir`, `collections`, `routing` and `duplicates` configuration keys (D-04 to D-06).
 
 Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-(COL-001 configuration: collection names and routing rules).
+(COL-001 collection names and routing rules, COL-002 `routing.classify_threshold`, COL-004 and
+COL-005 `duplicates.*`) and the CFG-001 `MNV_*` overrides of the scalar keys (resolution 3).
 """
 
 import re
@@ -11,7 +12,13 @@ import pytest
 import yaml
 
 from mnv.cli import main
-from mnv.config import CollectionConfig, ConfigError, RoutingRule, load_config
+from mnv.config import (
+    CollectionConfig,
+    ConfigError,
+    DuplicateSettings,
+    RoutingRule,
+    load_config,
+)
 
 COLLECTIONS = {"eng": {"description": "Engineering work."}, "finance": {}}
 
@@ -251,3 +258,159 @@ def test_unknown_collection_option_is_one_error_line(tmp_path, monkeypatch, caps
     assert captured.err.splitlines() == ["mnv: error: unknown collection ../x"]
     assert not (tmp_path / "index").exists()
     assert not (tmp_path / "x").exists()
+
+
+def test_duplicate_settings_defaults_and_values(tmp_path):
+    """D-06: duplicates.threshold 0.5, review_threshold 0.3 and source_priority [] by default."""
+    assert _load(tmp_path, {}).duplicates == DuplicateSettings(0.5, 0.3, ())
+
+    config = _load(
+        tmp_path,
+        {
+            "duplicates": {
+                "threshold": 0.6,
+                "review_threshold": 0.2,
+                "source_priority": ["notes", "recorder", "upload"],
+            }
+        },
+    )
+
+    assert config.duplicates == DuplicateSettings(0.6, 0.2, ("notes", "recorder", "upload"))
+    assert isinstance(config.duplicates.source_priority, tuple)
+    # Whole numbers count, and equal thresholds are allowed (review_threshold <= threshold).
+    assert _load(tmp_path, {"duplicates": {"threshold": 1, "review_threshold": 1}}).duplicates == (
+        DuplicateSettings(1.0, 1.0, ())
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        *(
+            (f"duplicates: {{threshold: {value}}}\n", "duplicates.threshold has an invalid value")
+            for value in ("1.5", "-0.1", "true", "'0.5'", ".nan", "null")
+        ),
+        (
+            "duplicates: {review_threshold: -0.1}\n",
+            "duplicates.review_threshold has an invalid value",
+        ),
+        # review_threshold above threshold (0.5 by default).
+        (
+            "duplicates: {review_threshold: 0.6}\n",
+            "duplicates.review_threshold has an invalid value",
+        ),
+        (
+            "duplicates: {threshold: 0.4, review_threshold: 0.45}\n",
+            "duplicates.review_threshold has an invalid value",
+        ),
+        *(
+            (f"duplicates: {{source_priority: {value}}}\n",
+             "duplicates.source_priority has an invalid value")
+            for value in ("notes", "[1]", "[Bad.Name]", "[notes, notes]", "[[notes]]")
+        ),
+        ("duplicates: {window: 3}\n", "unknown key duplicates.window"),
+        ("duplicates: []\n", "duplicates must be a mapping"),
+    ],
+)
+def test_duplicate_settings_errors(tmp_path, text, message):
+    with pytest.raises(ConfigError) as caught:
+        _load(tmp_path, text)
+    assert str(caught.value) == message
+
+
+def test_scalar_overrides_for_new_keys(tmp_path):
+    """CFG-001, resolution 3: every new scalar key takes an MNV_* override."""
+    document = {
+        "collections": {"eng": {}, "finance": {"description": "Money."}},
+        "duplicates": {"threshold": 0.35, "review_threshold": 0.3},
+    }
+    environ = {
+        "MNV_INDEX_DIR": "store",
+        "MNV_ROUTING__CLASSIFY_THRESHOLD": "0.9",
+        # Checked after merging: 0.4 is above the file threshold 0.35 but below 0.6.
+        "MNV_DUPLICATES__THRESHOLD": "0.6",
+        "MNV_DUPLICATES__REVIEW_THRESHOLD": "0.4",
+        "MNV_COLLECTIONS__ENG__DESCRIPTION": "Engineering.",
+        # An override can describe a collection the file does not name.
+        "MNV_COLLECTIONS__OPS__DESCRIPTION": "Operations.",
+    }
+
+    config = _load(tmp_path, document, environ)
+
+    assert config.index_dir == Path("store")
+    assert config.routing.classify_threshold == 0.9
+    assert config.duplicates == DuplicateSettings(0.6, 0.4, ())
+    assert config.collections == {
+        "eng": CollectionConfig("eng", "Engineering."),
+        "finance": CollectionConfig("finance", "Money."),
+        "ops": CollectionConfig("ops", "Operations."),
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("MNV_DUPLICATES__REVIEW_THRESHOLD", "0.7", "duplicates.review_threshold has an invalid value"),
+        ("MNV_ROUTING__CLASSIFY_THRESHOLD", "1.2", "routing.classify_threshold has an invalid value"),
+        ("MNV_INDEX_DIR", "''", "index_dir has an invalid value"),
+        ("MNV_COLLECTIONS__ENG__DESCRIPTION", "''", "collections.eng.description has an invalid value"),
+        ("MNV_DUPLICATES__THRESHOLD", "[0.5]", "duplicates.threshold must be a YAML scalar"),
+    ],
+)
+def test_override_values_are_checked_after_merging(tmp_path, name, value, message):
+    with pytest.raises(ConfigError) as caught:
+        _load(tmp_path, {"collections": COLLECTIONS}, {name: value})
+    assert str(caught.value) == message
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "MNV_ROUTING",
+        "MNV_ROUTING__RULES",
+        "MNV_DUPLICATES",
+        "MNV_DUPLICATES__SOURCE_PRIORITY",
+        "MNV_COLLECTIONS",
+        "MNV_COLLECTIONS__ENG",
+    ],
+)
+def test_list_and_mapping_keys_refuse_scalar_overrides(tmp_path, name):
+    with pytest.raises(ConfigError) as caught:
+        _load(tmp_path, {"collections": COLLECTIONS}, {name: "x"})
+    path = ".".join(name[4:].lower().split("__"))
+    assert str(caught.value) == f"{path} does not accept a scalar override"
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        ("MNV_ROUTING__ORDER", "unknown key routing.order"),
+        ("MNV_ROUTING__CLASSIFY_THRESHOLD__X", "unknown key routing.classify_threshold.x"),
+        ("MNV_DUPLICATES__WINDOW", "unknown key duplicates.window"),
+        ("MNV_INDEX_DIR__X", "unknown key index_dir.x"),
+        ("MNV_COLLECTIONS__ENG__COLOUR", "unknown key collections.eng.colour"),
+        ("MNV_COLLECTIONS__ENG__DESCRIPTION__X", "unknown key collections.eng.description.x"),
+        ("MNV_COLLECTIONS__BAD.NAME__DESCRIPTION", "invalid collection name collections.bad.name"),
+        ("MNV_COLLECTIONS__EN_G__DESCRIPTION", "invalid collection name collections.en_g"),
+    ],
+)
+def test_unknown_override_keys_and_bad_collection_names(tmp_path, name, message):
+    with pytest.raises(ConfigError) as caught:
+        _load(tmp_path, {"collections": COLLECTIONS}, {name: "x"})
+    assert str(caught.value) == message
+
+
+def test_override_collection_name_holding_a_credential_is_refused(tmp_path):
+    """T-39-11: a collection name from an override is checked like a source name."""
+    document = {
+        "sources": {
+            "drive": {"type": "gdrive", "folder_ids": ["root"], "credentials_env": "TOKEN"}
+        },
+    }
+    environ = {"TOKEN": "secret-team", "MNV_COLLECTIONS__SECRET-TEAM__DESCRIPTION": "x"}
+
+    with pytest.raises(ConfigError) as caught:
+        _load(tmp_path, document, environ)
+
+    assert str(caught.value).startswith("invalid collection name ")
+    assert "secret-team" not in str(caught.value)

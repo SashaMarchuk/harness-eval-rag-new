@@ -294,6 +294,15 @@ class RoutingConfig:
 
 
 @dataclass(frozen=True)
+class DuplicateSettings:
+    """The `duplicates` section (D-06): link, review band and primary order (COL-004, COL-005)."""
+
+    threshold: float = 0.5
+    review_threshold: float = 0.3
+    source_priority: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
