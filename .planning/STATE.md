@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Phase 38 context gathered
-last_updated: "2026-12-14T05:36:23.551Z"
+stopped_at: Completed 38-01-PLAN.md
+last_updated: "2026-12-14T05:56:36.521Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 19e0cd0b1d43217e922d0c3df4a9e78f9eca239b
+state_head: 576bd19604a3662539033f7a4de6d6c0ba20038e
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -27,8 +27,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 1 of 8
-Status: Executing Phase 38
+Plan: 2 of 8
+Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
 ## Accumulated Context
@@ -117,6 +117,9 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 37]: 37-02: _record takes an optional keyword summary and appends the parsed line only after a successful status line; _sync_drive is unchanged until 37-03
 - [Phase 37]: 37-03: a Google Doc is parsed with filename=None, so a Doc titled *.docx reads as its exported text; every other Drive file passes item.name, so a real .docx file is still detected by name (RESEARCH A1)
 - [Phase 37]: 37-03: _record requires summary as a keyword-only str; a Drive file the reader cannot read is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data
+- [Phase 38]: 38-01: store format 2 refusal line is 'unsupported layer store format <found>: delete <path> and rebuild it with mnv ingest', checked first inside the transaction before any embedder check or model load
+- [Phase 38]: 38-01: build_meeting_layers defaults to the module constant DEFAULT_SETTINGS (ruff B008); MeetingLayers(utterances, windows, segments, meeting, terms, term_docs) is the layer contract
+- [Phase 38]: 38-01: terms rows are deleted through the term_docs meeting-id subselect, never by id prefix; sample store has 999 terms rows and 37 term_docs rows
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -221,12 +224,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 37 P01 | 10 min | 3 tasks | 7 files |
 | Phase 37 P02 | 7min | 2 tasks | 5 files |
 | Phase 37 P03 | 8 min | 2 tasks | 4 files |
+| Phase 38 P01 | 18 min | 4 tasks | 12 files |
 
 ## Session
 
-Last session: 2026-12-14T03:56:40.616Z
-Stopped at: Phase 38 context gathered
-Resume file: .planning/phases/38-store-format-2-windows-and-segments/38-CONTEXT.md
+Last session: 2026-12-14T05:56:36.496Z
+Stopped at: Completed 38-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

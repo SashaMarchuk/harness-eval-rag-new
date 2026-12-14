@@ -4,7 +4,7 @@
 - [ ] **STO-002**: Re-ingest is idempotent — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
 - [ ] **LAY-001**: Utterance layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [ ] **LAY-002**: Topic segment layer (removed) — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
-- [ ] **LAY-003**: Meeting layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [x] **LAY-003**: Meeting layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [ ] **LAY-004**: Turn windows — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [ ] **LAY-005**: Window rows and headers — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [ ] **LAY-006**: Topic segments over windows — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
