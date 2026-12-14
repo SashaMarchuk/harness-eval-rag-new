@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
-status: Ready to plan
-stopped_at: Milestone v6.0 completed and archived; milestone v7.0 initialized
-last_updated: "2026-12-14T02:31:50.000Z"
+status: verifying
+stopped_at: Completed 38-08-PLAN.md
+last_updated: "2026-12-14T07:41:27.452Z"
 last_activity: 2026-12-14
-last_activity_desc: Closed milestone v6.0 and initialized milestone v7.0 (ticket #95)
-state_head: 897644cc0e731180298f9ad7577225cb056fbdac
+last_activity_desc: Phase 38 execution started
+state_head: 0fa8368426adbce7743556861a877e1affffa6ec
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 8
+  completed_plans: 8
   percent: 0
 ---
 
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 38 (Store format 2, windows and segments)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-12-14 — Milestone v6.0 completed and archived; milestone v7.0 initialized (ticket #95).
+Phase: 38 (Store format 2, windows and segments) — EXECUTING
+Plan: 8 of 8
+Status: Phase complete — ready for verification
+Last activity: 2026-12-14 — Phase 38 execution started
 
 ## Accumulated Context
 
@@ -117,6 +117,30 @@ Last activity: 2026-12-14 — Milestone v6.0 completed and archived; milestone v
 - [Phase 37]: 37-02: _record takes an optional keyword summary and appends the parsed line only after a successful status line; _sync_drive is unchanged until 37-03
 - [Phase 37]: 37-03: a Google Doc is parsed with filename=None, so a Doc titled *.docx reads as its exported text; every other Drive file passes item.name, so a real .docx file is still detected by name (RESEARCH A1)
 - [Phase 37]: 37-03: _record requires summary as a keyword-only str; a Drive file the reader cannot read is an error line plus _mark_error, so a new key gets no row and an existing row keeps its data
+- [Phase 38]: 38-01: store format 2 refusal line is 'unsupported layer store format <found>: delete <path> and rebuild it with mnv ingest', checked first inside the transaction before any embedder check or model load
+- [Phase 38]: 38-01: build_meeting_layers defaults to the module constant DEFAULT_SETTINGS (ruff B008); MeetingLayers(utterances, windows, segments, meeting, terms, term_docs) is the layer contract
+- [Phase 38]: 38-01: terms rows are deleted through the term_docs meeting-id subselect, never by id prefix; sample store has 999 terms rows and 37 term_docs rows
+- [Phase 38]: 38-01: only LAY-003 ticked in REQUIREMENTS.md; STO-001, STO-002, LAY-001, LAY-002, LAY-004, LAY-005, LAY-006 and SEM-002 wait for sibling plans 38-02 to 38-08 (requirements.ready-ids)
+- [Phase 38]: 38-02: topics.txt keeps one line per paragraph; paragraph k of a topic takes pool sentences from index 3k onward until it reaches 110 tokens
+- [Phase 38]: 38-02: quoted_topics_store cue starts are 10 + 10*block + [2,0,1,5,3,4,7,6][n % 8] seconds, permuted only inside each topic block of 8
+- [Phase 38]: 38-02: mcp_fetch reads SELECT * EXCLUDE (embedding), so new store columns reach MCP clients with no change in mcp_fetch
+- [Phase 38]: 38-03: a timed cue starts at its identifier line, else its timing line, never at the first line of its block
+- [Phase 38]: 38-03: a later cue in one SRT block starts at its number line only when the reader accepts it as the next cue number, else at its timing line
+- [Phase 38]: 38-03: a cue in the WEBVTT header block starts at its timing line
+- [Phase 38]: 38-04: a word of more than 16 tokens (or more than the room after the Name: prefix) is cut into one-token parts sliced from the original text, so the n + 1 recompute ends in a few steps (T-38-09)
+- [Phase 38]: 38-04 (D-18): when the Name: prefix alone has window_max_tokens tokens or more, each piece is the full prefix plus one token; the only window allowed over budget
+- [Phase 38]: 38-04: zero-cost words after the word that reaches a piece target stay in that piece; n starts at max(ceil(T/B), ceil(text/(B - prefix)))
+- [Phase 38]: 38-05 (D-15): each layers key has its own rule in LAYER_FIELDS (whole number, bool refused, window >= 50, overlap >= 0, segments >= 6); the cross-field rule overlap < window runs last and names layers.overlap_max_tokens
+- [Phase 38]: 38-05: store.ingest takes layers=DEFAULT_SETTINGS from mnv.layers (ruff B008 refuses a call default); settings are not stored, so only the file digest marks a change (D-16)
+- [Phase 38]: 38-05: the Whisper NULL source_line test ingests a .txt copy of whisper.json, because mnv ingest takes only .txt and .vtt until plan 38-07
+- [Phase 38]: 38-06: duckdb_extensions() fails on a locked connection (it lists the user's extension folder), so the locked SEM-002 test checks that every duckdb_functions() provider is a statically linked extension and that fts is not one
+- [Phase 38]: 38-06: tests/fixtures/ukrainian-meeting.txt has 2 windows; the release phrase window is ukrainian-meeting#w0001; src/mnv/terms.py unchanged
+- [Phase 38]: 38-07 (D-04): mnv ingest refuses an openai store whose document_prefix or query_prefix differs from the embed role; the check runs in _write_store after openai_store_dimension, before the unchanged check and before any provider request; values printed with repr
+- [Phase 38]: 38-07: the prefix check is ingest-only; semantic.py and mcp_query_safety.py (query side of STO-002) still check only model and dimension
+- [Phase 38]: 38-07: mnv ingest takes SRC-002 types through mnv.sources.accepted(name, DEFAULT_SUFFIXES); mnv index keeps TRANSCRIPT_SUFFIXES
+- [Phase 38]: 38-07: STO-002 left unticked in REQUIREMENTS.md; only its ingest part is done, mnv build is phase 39 and the openai query refusal is phase 40
+- [Phase 38]: 38-08: src/mnv/layers.py unchanged; every LAY-006 and D-11 check passed on the code from plans 38-01, 38-04 and 38-05, so the tests went in as test-only commits
+- [Phase 38]: 38-08 (D-09): format 2 eval numbers are hash 0.80 / 1.00 / 0.75 and model2vec 0.95 / 1.00 / 0.80 (utterance_hit@5 / segment_hit@3 / meeting_hit@1); both meet EVAL-001
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -221,11 +245,19 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 37 P01 | 10 min | 3 tasks | 7 files |
 | Phase 37 P02 | 7min | 2 tasks | 5 files |
 | Phase 37 P03 | 8 min | 2 tasks | 4 files |
+| Phase 38 P01 | 18 min | 4 tasks | 12 files |
+| Phase 38 P02 | 5min | 2 tasks | 5 files |
+| Phase 38 P03 | 4min | 2 tasks | 2 files |
+| Phase 38 P04 | 13 min | 2 tasks | 3 files |
+| Phase 38 P05 | 10 min | 2 tasks | 8 files |
+| Phase 38 P06 | 5 min | 2 tasks | 2 files |
+| Phase 38 P07 | 8 min | 2 tasks | 4 files |
+| Phase 38 P08 | 11 min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14
-Stopped at: Milestone v6.0 completed and archived; milestone v7.0 initialized
+Last session: 2026-12-14T07:41:27.414Z
+Stopped at: Completed 38-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

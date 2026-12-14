@@ -21,14 +21,16 @@ def test_weekly_meeting():
     path = DATA / "2026-11-03-weekly-sync.txt"
     transcript = read_transcript(path)
     backend = Mock(wraps=get_embedder("hash"))
-    _, segments, meeting = build_meeting_layers(path.stem, transcript, backend)
+    layers = build_meeting_layers(path.stem, transcript, backend)
+    segments, meeting = layers.segments, layers.meeting
 
     assert meeting.meeting_id == path.stem
     assert meeting.title == "Weekly sync — 2026-11-03"
     assert meeting.date == "2026-11-03"
     assert meeting.participants == ["Anna", "Marco", "Priya"]
     assert meeting.duration_seconds == 260
-    assert meeting.segment_ids == [path.stem + suffix for suffix in ("#s01", "#s02", "#s03")]
+    # LAY-006 "The sample meetings": one segment.
+    assert meeting.segment_ids == [path.stem + "#s01"]
     assert meeting.segment_ids == [s.segment_id for s in segments]
     assert all(s.meeting_id == meeting.meeting_id for s in segments)
 
@@ -37,12 +39,14 @@ def test_weekly_meeting():
     assert meeting.summary == expected
     batch = [f"Weekly sync — 2026-11-03. {expected}"]
     backend.embed.assert_called_with(batch)
+    # LAY-006: utterances, windows, meeting; a segment vector is not embedded.
+    assert backend.embed.call_count == 3
     np.testing.assert_array_equal(meeting.embedding, get_embedder("hash").embed(batch)[0])
 
 
 def test_webvtt_meeting():
     path = DATA / "2026-11-17-incident-retro.vtt"
-    _, _, meeting = build_meeting_layers(path.stem, read_transcript(path), get_embedder("hash"))
+    meeting = build_meeting_layers(path.stem, read_transcript(path), get_embedder("hash")).meeting
     assert meeting.title == path.stem
     assert meeting.participants == ["Priya", "Omar", "Anna"]
 
@@ -60,7 +64,7 @@ def test_webvtt_meeting():
 )
 def test_date_prefix_and_empty_title(meeting_id, expected_date):
     transcript = Transcript("", [Utterance("Mo", 0, "hello")])
-    _, _, meeting = build_meeting_layers(meeting_id, transcript, get_embedder("hash"))
+    meeting = build_meeting_layers(meeting_id, transcript, get_embedder("hash")).meeting
     assert meeting.date == expected_date
     assert meeting.title == meeting_id
 
@@ -73,7 +77,7 @@ def test_metadata_uses_retained_turns_in_stable_time_order():
         Utterance("Ana", 8, "again"),
         Utterance("Lee", 20, " "),
     ])
-    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    meeting = build_meeting_layers("sync", transcript, get_embedder("hash")).meeting
     assert meeting.duration_seconds == 10
     assert meeting.participants == ["Ana", "Pat", "Mo"]
 
@@ -87,26 +91,41 @@ def test_meeting_date_comes_from_the_reader(header, expected_date):
     """SRC-008: a header date wins over the file name date."""
     raw = (header + "[00:00:01] Ana: hello there\n[00:00:05] Mo: budget is fine\n").encode()
     transcript = parse_transcript_bytes(raw, filename="2026-11-03-x.txt", meeting_id="2026-11-03-x")
-    _, _, meeting = build_meeting_layers("2026-11-03-x", transcript, get_embedder("hash"))
+    meeting = build_meeting_layers("2026-11-03-x", transcript, get_embedder("hash")).meeting
     assert meeting.date == expected_date
 
 
 def test_null_speakers_and_times_stay_null_in_meeting_metadata():
-    """ING-002, 35-D04: null speakers stay None entries; duration is the largest known start."""
+    """ING-002: null speakers stay None entries.
+
+    LAY-003 and D-13: the duration is the start of the last timed utterance in record order.
+    """
     transcript = Transcript(None, [
         Utterance(None, 5, "opening words"),
         Utterance("Anna", None, "untimed words"),
         Utterance(None, 30, "closing words"),
     ])
-    _, segments, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    layers = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    segments, meeting = layers.segments, layers.meeting
     assert meeting.participants == [None, "Anna"]
     assert [segment.speakers for segment in segments] == [[None, "Anna"]]
     assert meeting.duration_seconds == 30
 
     untimed = Transcript(None, [Utterance("Anna", None, "one"), Utterance(None, None, "two")])
-    _, _, meeting = build_meeting_layers("sync", untimed, get_embedder("hash"))
+    meeting = build_meeting_layers("sync", untimed, get_embedder("hash")).meeting
     assert meeting.duration_seconds is None
     assert meeting.participants == ["Anna", None]
+
+
+def test_duration_is_last_timed_start_in_record_order():
+    """LAY-003 and D-13: starts [30, None, 5] keep source order, so the duration is 5."""
+    transcript = Transcript(None, [
+        Utterance("Ana", 30, "later"),
+        Utterance(None, None, "untimed"),
+        Utterance("Mo", 5, "earlier"),
+    ])
+    meeting = build_meeting_layers("sync", transcript, get_embedder("hash")).meeting
+    assert meeting.duration_seconds == 5
 
 
 @pytest.mark.parametrize(
@@ -120,7 +139,7 @@ def test_null_speakers_and_times_stay_null_in_meeting_metadata():
 )
 def test_extractive_selection(texts, expected_summary):
     transcript = Transcript(None, [Utterance("Mo", i, text) for i, text in enumerate(texts)])
-    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    meeting = build_meeting_layers("sync", transcript, get_embedder("hash")).meeting
     assert meeting.summary == expected_summary
 
 
@@ -139,7 +158,7 @@ def test_summary_prefers_earlier_turns_across_tied_topics():
         "turn2 topic3", "turn1 topic2", "turn6 topic1",
     ]
     transcript = Transcript(None, [Utterance("Mo", i, text) for i, text in enumerate(texts)])
-    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    meeting = build_meeting_layers("sync", transcript, get_embedder("hash")).meeting
     assert meeting.summary == " ".join(texts[:3])
 
 
@@ -157,7 +176,7 @@ def test_summary_four_way_hash_tie():
         for group in groups
     ]
     transcript = parse_txt("\n".join(f"[00:00:0{i}] Anna: {text}" for i, text in enumerate(texts)))
-    _, _, meeting = build_meeting_layers("sync", transcript, get_embedder("hash"))
+    meeting = build_meeting_layers("sync", transcript, get_embedder("hash")).meeting
     assert meeting.summary == " ".join(texts[:3])
 
 
@@ -178,5 +197,5 @@ def test_summary_float32_scores(vectors, expected):
         np.zeros((1, 2), dtype=np.float32),
         np.zeros((1, 2), dtype=np.float32),
     ]
-    _, _, meeting = build_meeting_layers("sync", transcript, backend)
+    meeting = build_meeting_layers("sync", transcript, backend).meeting
     assert meeting.summary == expected

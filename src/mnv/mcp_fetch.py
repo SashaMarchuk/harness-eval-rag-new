@@ -7,21 +7,12 @@ import duckdb
 
 from mnv.store import StoreError, open_store_reader
 
+# MCP-006: every stored column of the item except its embedding, so new store columns
+# appear without a change here.
 _LOOKUPS = {
-    "meeting": """
-        SELECT meeting_id, title, date, participants, duration_seconds, summary,
-               segment_ids, source_file, source_sha256
-        FROM meetings WHERE meeting_id = ?
-    """,
-    "segment": """
-        SELECT segment_id, meeting_id, position, start_seconds, last_start_seconds,
-               speakers, utterance_ids, text
-        FROM segments WHERE segment_id = ?
-    """,
-    "utterance": """
-        SELECT utterance_id, meeting_id, segment_id, position, speaker, start_seconds, text
-        FROM utterances WHERE utterance_id = ?
-    """,
+    "meeting": "SELECT * EXCLUDE (embedding) FROM meetings WHERE meeting_id = ?",
+    "segment": "SELECT * EXCLUDE (embedding) FROM segments WHERE segment_id = ?",
+    "utterance": "SELECT * EXCLUDE (embedding) FROM utterances WHERE utterance_id = ?",
 }
 _PARENTS = {"utterance": ("segment", "segment_id"), "segment": ("meeting", "meeting_id")}
 _CHILDREN = {"meeting": ("segment", "segment_ids"), "segment": ("utterance", "utterance_ids")}

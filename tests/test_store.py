@@ -16,42 +16,80 @@ from mnv.ingest import read_transcript
 from mnv.layers import build_meeting_layers
 
 PRODUCT_REVIEW = Path(__file__).resolve().parent.parent / "data" / "2026-11-10-product-review.txt"
+DATA_DIR = PRODUCT_REVIEW.parent
+# STO-001 format 2: (column, type, nullable) of every table, in order. Time, date and
+# speaker columns accept null; term_docs holds one keyword length row per item (SEM-002).
 TABLE_COLUMNS = {
-    "store_info": ["key", "value"],
+    "store_info": [("key", "VARCHAR", "NO"), ("value", "VARCHAR", "NO")],
     "meetings": [
-        "meeting_id",
-        "title",
-        "date",
-        "participants",
-        "duration_seconds",
-        "summary",
-        "segment_ids",
-        "source_file",
-        "source_sha256",
-        "embedding",
+        ("meeting_id", "VARCHAR", "NO"),
+        ("title", "VARCHAR", "NO"),
+        ("date", "VARCHAR", "YES"),
+        ("participants", "VARCHAR[]", "NO"),
+        ("duration_seconds", "BIGINT", "YES"),
+        ("summary", "VARCHAR", "NO"),
+        ("metadata", "VARCHAR[]", "NO"),
+        ("segment_ids", "VARCHAR[]", "NO"),
+        ("source_file", "VARCHAR", "NO"),
+        ("source_sha256", "VARCHAR", "NO"),
+        ("duplicate_of", "VARCHAR", "YES"),
+        ("embedding", "FLOAT[256]", "NO"),
     ],
     "segments": [
-        "segment_id",
-        "meeting_id",
-        "position",
-        "start_seconds",
-        "last_start_seconds",
-        "speakers",
-        "utterance_ids",
-        "text",
-        "embedding",
+        ("segment_id", "VARCHAR", "NO"),
+        ("meeting_id", "VARCHAR", "NO"),
+        ("position", "INTEGER", "NO"),
+        ("start_seconds", "BIGINT", "YES"),
+        ("last_start_seconds", "BIGINT", "YES"),
+        ("speakers", "VARCHAR[]", "NO"),
+        ("window_ids", "VARCHAR[]", "NO"),
+        ("utterance_ids", "VARCHAR[]", "NO"),
+        ("text", "VARCHAR", "NO"),
+        ("embedding", "FLOAT[256]", "NO"),
+    ],
+    "windows": [
+        ("window_id", "VARCHAR", "NO"),
+        ("meeting_id", "VARCHAR", "NO"),
+        ("segment_id", "VARCHAR", "NO"),
+        ("position", "INTEGER", "NO"),
+        ("first_utterance", "VARCHAR", "NO"),
+        ("last_utterance", "VARCHAR", "NO"),
+        ("start_seconds", "BIGINT", "YES"),
+        ("speakers", "VARCHAR[]", "NO"),
+        ("header", "VARCHAR", "NO"),
+        ("text", "VARCHAR", "NO"),
+        ("embedding", "FLOAT[256]", "NO"),
     ],
     "utterances": [
-        "utterance_id",
-        "meeting_id",
-        "segment_id",
-        "position",
-        "speaker",
-        "start_seconds",
-        "text",
-        "embedding",
+        ("utterance_id", "VARCHAR", "NO"),
+        ("meeting_id", "VARCHAR", "NO"),
+        ("segment_id", "VARCHAR", "NO"),
+        ("window_ids", "VARCHAR[]", "NO"),
+        ("position", "INTEGER", "NO"),
+        ("speaker", "VARCHAR", "YES"),
+        ("start_seconds", "BIGINT", "YES"),
+        ("end_seconds", "DOUBLE", "YES"),
+        ("source_line", "INTEGER", "YES"),
+        ("text", "VARCHAR", "NO"),
+        ("embedding", "FLOAT[256]", "NO"),
+    ],
+    "terms": [
+        ("item_type", "VARCHAR", "NO"),
+        ("item_id", "VARCHAR", "NO"),
+        ("term", "VARCHAR", "NO"),
+        ("tf", "INTEGER", "NO"),
+    ],
+    "term_docs": [
+        ("item_type", "VARCHAR", "NO"),
+        ("item_id", "VARCHAR", "NO"),
+        ("meeting_id", "VARCHAR", "NO"),
+        ("length", "INTEGER", "NO"),
     ],
 }
+
+
+def _names(table):
+    return [name for name, _, _ in TABLE_COLUMNS[table]]
 
 
 def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
@@ -65,25 +103,23 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
     )
     assert result.returncode == 0, result.stderr
 
-    items, segments, meeting = build_meeting_layers(
-        PRODUCT_REVIEW.stem, read_transcript(PRODUCT_REVIEW), HashEmbedder()
-    )
+    transcript = read_transcript(PRODUCT_REVIEW)
+    layers = build_meeting_layers(PRODUCT_REVIEW.stem, transcript, HashEmbedder())
+    meeting = layers.meeting
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SHOW TABLES").fetchall() == [
             (table,) for table in sorted(TABLE_COLUMNS)
         ]
-        for table, names in TABLE_COLUMNS.items():
-            columns = conn.execute(f"DESCRIBE {table}").fetchall()
-            assert [column[0] for column in columns] == names
-            if "embedding" in names:
-                assert columns[-1][1] == "FLOAT[256]"
-            if table == "meetings":
-                assert columns[names.index("date")][2] == "YES"
+        for table, columns in TABLE_COLUMNS.items():
+            described = conn.execute(f"DESCRIBE {table}").fetchall()
+            assert [column[:3] for column in described] == columns
 
         assert conn.execute("SELECT * FROM store_info ORDER BY key").fetchall() == [
             ("dimension", "256"),
+            ("document_prefix", ""),
             ("embedder", "hash-256-v1"),
-            ("format_version", "1"),
+            ("format_version", "2"),
+            ("query_prefix", ""),
         ]
         assert conn.execute("SELECT * FROM meetings").fetchall() == [
             (
@@ -93,9 +129,11 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
                 meeting.participants,
                 meeting.duration_seconds,
                 meeting.summary,
+                list(transcript.header),
                 meeting.segment_ids,
                 PRODUCT_REVIEW.name,
                 sha256(PRODUCT_REVIEW.read_bytes()).hexdigest(),
+                None,
                 tuple(meeting.embedding.tolist()),
             )
         ]
@@ -107,26 +145,51 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
                 item.start_seconds,
                 item.last_start_seconds,
                 item.speakers,
+                item.window_ids,
                 item.utterance_ids,
                 item.text,
                 tuple(item.embedding.tolist()),
             )
-            for item in segments
+            for item in layers.segments
         ]
-        assert len(items) == 9
+        assert conn.execute("SELECT * FROM windows ORDER BY position").fetchall() == [
+            (
+                item.window_id,
+                item.meeting_id,
+                item.segment_id,
+                item.position,
+                item.first_utterance,
+                item.last_utterance,
+                item.start_seconds,
+                item.speakers,
+                item.header,
+                item.text,
+                tuple(item.embedding.tolist()),
+            )
+            for item in layers.windows
+        ]
+        assert len(layers.utterances) == 9
         assert conn.execute("SELECT * FROM utterances ORDER BY position").fetchall() == [
             (
                 item.utterance_id,
                 item.meeting_id,
                 item.segment_id,
+                item.window_ids,
                 item.position,
                 item.speaker,
                 item.start_seconds,
+                item.end_seconds,
+                item.source_line,
                 item.text,
                 tuple(item.embedding.tolist()),
             )
-            for item in items
+            for item in layers.utterances
         ]
+        assert conn.execute("SELECT * FROM terms ORDER BY ALL").fetchall() == sorted(layers.terms)
+        assert conn.execute("SELECT * FROM term_docs ORDER BY ALL").fetchall() == sorted(
+            (item_type, item_id, PRODUCT_REVIEW.stem, length)
+            for item_type, item_id, length in layers.term_docs
+        )
 
 
 def test_initial_publication_preserves_competing_creator(tmp_path, monkeypatch, capsys):
@@ -212,9 +275,22 @@ def test_backend_conflict_is_reported_before_model_construction(tmp_path, monkey
 def _stored_rows(store_dir):
     with duckdb.connect(str(store_dir / store.STORE_FILE), read_only=True) as conn:
         return {
-            table: conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall()
             for table in TABLE_COLUMNS
         }
+
+
+def _meeting_rows(rows, meeting_id):
+    """The rows of one meeting in every table; terms rows are found through term_docs."""
+    found = {}
+    for table in TABLE_COLUMNS:
+        if table in ("store_info", "terms"):
+            continue
+        column = _names(table).index("meeting_id")
+        found[table] = [row for row in rows[table] if row[column] == meeting_id]
+    items = {(row[0], row[1]) for row in found["term_docs"]}
+    found["terms"] = [row for row in rows["terms"] if (row[0], row[1]) in items]
+    return found
 
 
 def _remove_product_review_utterance(source):
@@ -223,6 +299,7 @@ def _remove_product_review_utterance(source):
 
 
 def test_reingest_replaces_only_the_edited_meeting(tmp_path):
+    """STO-002 "A changed transcript", ticket check 4: every table, terms included."""
     data = tmp_path / "data"
     shutil.copytree(PRODUCT_REVIEW.parent, data)
     destination = tmp_path / "original"
@@ -239,27 +316,55 @@ def test_reingest_replaces_only_the_edited_meeting(tmp_path):
     actual = _stored_rows(destination)
     assert lines == [
         "2026-11-03-weekly-sync: unchanged",
-        "2026-11-10-product-review: 8 utterances, 2 segments",
+        "2026-11-10-product-review: 8 utterances, 1 windows, 1 segments",
         "2026-11-17-incident-retro: unchanged",
         f"saved: {destination / store.STORE_FILE}",
     ]
     assert actual["store_info"] == before["store_info"] == expected["store_info"]
     assert len(expected["utterances"]) == 8
-    for table, columns in TABLE_COLUMNS.items():
-        if table == "store_info":
-            continue
-        meeting_column = columns.index("meeting_id")
-        edited_rows = [row for row in actual[table] if row[meeting_column] == edited.stem]
-        assert edited_rows == expected[table]
-        assert [row for row in actual[table] if row[meeting_column] != edited.stem] == [
-            row for row in before[table] if row[meeting_column] != edited.stem
-        ]
+    first_run = _meeting_rows(before, edited.stem)
+    edited_rows = _meeting_rows(actual, edited.stem)
+    for table, rows in _meeting_rows(expected, edited.stem).items():
+        assert rows, table
+        assert edited_rows[table] == rows, table
+        # No row of the first run is left unless the new run wrote the same row again.
+        stale = [row for row in first_run[table] if row not in rows]
+        assert stale, f"the edit changed no {table} row"
+        assert not [row for row in stale if row in actual[table]], table
+    for meeting_id in ("2026-11-03-weekly-sync", "2026-11-17-incident-retro"):
+        assert _meeting_rows(actual, meeting_id) == _meeting_rows(before, meeting_id)
+
+
+def test_reingest_spares_meeting_whose_id_extends_another(tmp_path):
+    """STO-002 with meeting ids `a` and `a#b`: deletes match the meeting id, never a prefix."""
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a.txt").write_text("[00:00:01] Ada: alpha budget\n", encoding="utf-8")
+    (data / "a#b.txt").write_text("[00:00:01] Bo: beta roadmap\n", encoding="utf-8")
+    destination = tmp_path / "index"
+    store.ingest(data, destination, "hash")
+    before = _stored_rows(destination)
+    (data / "a.txt").write_text("[00:00:01] Ada: alpha budget changed\n", encoding="utf-8")
+
+    assert store.ingest(data, destination, "hash") == [
+        "a#b: unchanged",  # `#` sorts before `.`, so a#b.txt is read first
+        "a: 1 utterances, 1 windows, 1 segments",
+        f"saved: {destination / store.STORE_FILE}",
+    ]
+
+    after = _stored_rows(destination)
+    spared = _meeting_rows(after, "a#b")
+    assert all(spared.values())
+    assert spared == _meeting_rows(before, "a#b")
+    assert _meeting_rows(after, "a") != _meeting_rows(before, "a")
+    assert after["store_info"] == before["store_info"]
 
 
 def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
     destination = tmp_path / "existing"
     store.ingest(PRODUCT_REVIEW.parent, destination, "hash")
     before = _stored_rows(destination)
+    assert before["windows"] and before["terms"] and before["term_docs"]
     batch = tmp_path / "batch"
     batch.mkdir()
     edited = batch / PRODUCT_REVIEW.name
@@ -278,139 +383,113 @@ def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
     assert _stored_rows(destination) == before
 
 
-# The schema of stores made before phase 35: every speaker and time column is NOT NULL.
-PRE_PHASE_DDL = """
+# The format 1 schema (phase 35 to 37): no windows, terms or term_docs tables.
+FORMAT_1_DDL = """
     CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
     CREATE TABLE meetings (
         meeting_id VARCHAR PRIMARY KEY,
         title VARCHAR NOT NULL,
         date VARCHAR,
         participants VARCHAR[] NOT NULL,
-        duration_seconds BIGINT NOT NULL,
+        duration_seconds BIGINT,
         summary VARCHAR NOT NULL,
         segment_ids VARCHAR[] NOT NULL,
         source_file VARCHAR NOT NULL,
         source_sha256 VARCHAR NOT NULL,
-        embedding FLOAT[{dimension}] NOT NULL
+        embedding FLOAT[256] NOT NULL
     );
     CREATE TABLE segments (
         segment_id VARCHAR PRIMARY KEY,
         meeting_id VARCHAR NOT NULL,
         position INTEGER NOT NULL,
-        start_seconds BIGINT NOT NULL,
-        last_start_seconds BIGINT NOT NULL,
+        start_seconds BIGINT,
+        last_start_seconds BIGINT,
         speakers VARCHAR[] NOT NULL,
         utterance_ids VARCHAR[] NOT NULL,
         text VARCHAR NOT NULL,
-        embedding FLOAT[{dimension}] NOT NULL
+        embedding FLOAT[256] NOT NULL
     );
     CREATE TABLE utterances (
         utterance_id VARCHAR PRIMARY KEY,
         meeting_id VARCHAR NOT NULL,
         segment_id VARCHAR NOT NULL,
         position INTEGER NOT NULL,
-        speaker VARCHAR NOT NULL,
-        start_seconds BIGINT NOT NULL,
+        speaker VARCHAR,
+        start_seconds BIGINT,
         text VARCHAR NOT NULL,
-        embedding FLOAT[{dimension}] NOT NULL
+        embedding FLOAT[256] NOT NULL
     );
 """
-NULLABLE_COLUMNS = [
-    ("meetings", "duration_seconds"),
-    ("segments", "last_start_seconds"),
-    ("segments", "start_seconds"),
-    ("utterances", "speaker"),
-    ("utterances", "start_seconds"),
-]
 
 
-def _pre_phase_store(tmp_path, monkeypatch):
-    """A store as mnv ingest wrote it before phase 35, holding the product review."""
-
-    def create_pre_phase_schema(conn, name, dimension):
-        conn.execute(PRE_PHASE_DDL.format(dimension=dimension))
+def _format_1_store(store_dir, embedder=HashEmbedder.name):
+    """A store as mnv ingest wrote it in format 1, holding one meeting row."""
+    store_dir.mkdir()
+    with duckdb.connect(str(store_dir / store.STORE_FILE)) as conn:
+        conn.execute(FORMAT_1_DDL)
         conn.executemany(
             "INSERT INTO store_info VALUES (?, ?)",
-            [("format_version", "1"), ("embedder", name), ("dimension", str(dimension))],
+            [("format_version", "1"), ("embedder", embedder), ("dimension", "256")],
         )
-
-    destination = tmp_path / "old-store"
-    with monkeypatch.context() as patch:
-        patch.setattr(store, "_create_schema", create_pre_phase_schema)
-        store.ingest(PRODUCT_REVIEW, destination, "hash")
-    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "NO")
-    return destination
-
-
-def _nullable(store_dir):
-    with duckdb.connect(str(store_dir / store.STORE_FILE), read_only=True) as conn:
-        rows = conn.execute(
-            "SELECT table_name, column_name, is_nullable FROM information_schema.columns"
-        ).fetchall()
-    return {(t, c): n for t, c, n in rows if (t, c) in NULLABLE_COLUMNS}
+        conn.execute(
+            "INSERT INTO meetings VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?)",
+            [
+                PRODUCT_REVIEW.stem, "Old title", ["Ada"], "old summary",
+                [f"{PRODUCT_REVIEW.stem}#s01"], PRODUCT_REVIEW.name, "0" * 64, [0.0] * 256,
+            ],
+        )
+    return store_dir / store.STORE_FILE
 
 
-def test_pre_phase_store_accepts_null_rows_without_a_format_change(tmp_path, monkeypatch):
-    """ING-002, 35-D17: the next ingest relaxes an old store in place, and the format stays 1."""
-    destination = _pre_phase_store(tmp_path, monkeypatch)
-    before = _stored_rows(destination)
-    batch = tmp_path / "batch"
-    batch.mkdir()
-    shutil.copyfile(PRODUCT_REVIEW, batch / PRODUCT_REVIEW.name)
-    (batch / "notes.txt").write_text(
-        "Budget planning for the quarter.\n\nHiring roadmap for the team.\n", encoding="utf-8"
-    )
-
-    assert store.ingest(batch, destination, "hash") == [
-        f"{PRODUCT_REVIEW.stem}: unchanged",
-        "notes: 2 utterances, 1 segments",
-        f"saved: {destination / store.STORE_FILE}",
-    ]
-
-    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "YES")
-    after = _stored_rows(destination)
-    assert after["store_info"] == before["store_info"]
-    assert ("format_version", "1") in after["store_info"]
-    with duckdb.connect(str(destination / store.STORE_FILE), read_only=True) as conn:
-        assert conn.execute(
-            "SELECT speaker, start_seconds FROM utterances WHERE meeting_id = 'notes'"
-        ).fetchall() == [(None, None), (None, None)]
-        assert conn.execute(
-            "SELECT start_seconds, last_start_seconds, speakers FROM segments "
-            "WHERE meeting_id = 'notes'"
-        ).fetchall() == [(None, None, [None])]
-        assert conn.execute(
-            "SELECT participants, duration_seconds FROM meetings WHERE meeting_id = 'notes'"
-        ).fetchall() == [([None], None)]
-        old_rows = conn.execute(
-            "SELECT * FROM utterances WHERE meeting_id != 'notes' ORDER BY 1"
-        ).fetchall()
-    assert old_rows == before["utterances"]
+def _file_state(store_dir):
+    return {path.name: sha256(path.read_bytes()).hexdigest() for path in store_dir.iterdir()}
 
 
-def test_failed_ingest_leaves_a_pre_phase_store_unchanged(tmp_path, monkeypatch, capsys):
-    """ING-002 interrupted write: the relax and the rows roll back together (T-35-13)."""
-    destination = _pre_phase_store(tmp_path, monkeypatch)
-    before = _stored_rows(destination)
-    batch = tmp_path / "batch"
-    batch.mkdir()
-    (batch / "a-notes.txt").write_text(
-        "Budget planning for the quarter.\n\nHiring roadmap for the team.\n", encoding="utf-8"
-    )
-    (batch / "z-invalid.txt").write_bytes(b"[00:00:01] Ada: broken \xff bytes\n")
+def test_old_store_refusal_leaves_bytes_unchanged(tmp_path, capsys):
+    """STO-001 "An old store" and D-06, ticket check 6: refused, never migrated."""
+    database = _format_1_store(tmp_path / "index")
+    before = _file_state(database.parent)
 
-    assert main(["ingest", str(batch), "--store", str(destination), "--embedder", "hash"]) == 1
+    assert main(["ingest", str(DATA_DIR), "--store", str(database.parent), "--embedder", "hash"]) == 1
 
     captured = capsys.readouterr()
     assert captured.out == ""
     (diagnostic,) = captured.err.splitlines()
-    assert "cannot read z-invalid.txt: invalid UTF-8" in diagnostic
-    assert _stored_rows(destination) == before
-    assert _nullable(destination) == dict.fromkeys(NULLABLE_COLUMNS, "NO")
+    assert diagnostic == (
+        f"mnv: error: unsupported layer store format 1: delete {database.as_posix()} "
+        "and rebuild it with mnv ingest"
+    )
+    assert "delete" in diagnostic
+    assert "rebuild" in diagnostic
+    assert _file_state(database.parent) == before
+
+
+def test_old_store_is_refused_before_any_model_load(tmp_path, monkeypatch, capsys):
+    """STO-001 "An old store": the format line comes before the embedder check and model load."""
+    database = _format_1_store(tmp_path / "index")
+    before = _file_state(database.parent)
+
+    def unexpected_model_load(*args, **kwargs):
+        pytest.fail("a format 1 store reached model construction")
+
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", unexpected_model_load)
+
+    assert (
+        main(["ingest", str(DATA_DIR), "--store", str(database.parent), "--embedder", "model2vec"])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    (diagnostic,) = captured.err.splitlines()
+    assert "delete" in diagnostic
+    assert "rebuild" in diagnostic
+    assert HashEmbedder.name not in diagnostic
+    assert Model2VecEmbedder.name not in diagnostic
+    assert _file_state(database.parent) == before
 
 
 def test_relaxed_store_does_no_schema_work(tmp_path, monkeypatch):
-    """35-D17: a store whose columns already allow NULL is not altered again."""
+    """A changed file in an existing format 2 store replaces rows without schema work."""
     destination = tmp_path / "index"
     store.ingest(PRODUCT_REVIEW, destination, "hash")
     real_connect = duckdb.connect
@@ -503,6 +582,58 @@ def test_openai_store_rejects_a_different_model_before_http(tmp_path, remote_ing
     assert _stored_rows(destination) == before
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+@pytest.mark.parametrize(
+    ("key", "stored", "configured"),
+    [("document_prefix", "passage: ", "doc: "), ("query_prefix", "query: ", "question: ")],
+    ids=["document", "query"],
+)
+def test_openai_store_rejects_changed_prefix_before_provider_call(
+    tmp_path, remote_ingest, key, stored, configured, changed
+):
+    """STO-002 "A different prefix" and D-04: refused before the probe, store unchanged."""
+    role, source, use_transport = remote_ingest
+    built = RoleConfig(
+        "openai", {**role.options, "document_prefix": "passage: ", "query_prefix": "query: "}
+    )
+    destination = tmp_path / "index"
+    use_transport(*(_embedding_response() for _ in range(4)))
+    store.ingest(source, destination, "openai", role=built)
+    before = _stored_rows(destination)
+    files = _file_state(destination)
+    if changed:
+        source.write_text("[00:00:01] Ada: second version\n", encoding="utf-8")
+    fake = use_transport()
+    other = RoleConfig("openai", {**built.options, key: configured})
+
+    with pytest.raises(store.StoreError) as error:
+        store.ingest(source, destination, "openai", role=other)
+    assert str(error.value) == (
+        f"store uses {key} {stored!r}, but configuration sets {key} {configured!r}. "
+        "delete the store to rebuild"
+    )
+    assert fake.requests == []
+    assert _stored_rows(destination) == before
+    assert _file_state(destination) == files
+
+
+def test_format_1_openai_store_sends_no_request(tmp_path, remote_ingest):
+    """STO-001 "An old store" and D-06: an openai format 1 store gets the rebuild line."""
+    role, source, use_transport = remote_ingest
+    database = _format_1_store(tmp_path / "index", embedder="openai:synthetic:small:3")
+    before = _file_state(database.parent)
+    fake = use_transport()
+
+    with pytest.raises(store.StoreError) as error:
+        store.ingest(source, database.parent, "openai", role=role)
+    assert str(error.value) == (
+        f"unsupported layer store format 1: delete {database.as_posix()} "
+        "and rebuild it with mnv ingest"
+    )
+    assert fake.requests == []
+    assert _file_state(database.parent) == before
+
+
 def test_openai_changed_source_probes_before_rejecting_new_width(tmp_path, remote_ingest):
     role, source, use_transport = remote_ingest
     destination = tmp_path / "index"
@@ -553,8 +684,12 @@ def test_openai_later_provider_failure_preserves_publication(tmp_path, remote_in
         store.ingest(tmp_path, destination, "openai", role=role)
 
     assert [request["body"]["input"] for request in fake.requests] == [
-        ["dimension probe"], ["doc: second version"], ["doc: second version"],
-        ["doc: alpha. second version"], ["doc: later meeting"],
+        ["dimension probe"],
+        ["doc: second version"],
+        # LAY-005: the window input is its header, a newline and its text.
+        ["doc: alpha | no date | Ada\nAda: second version"],
+        ["doc: alpha. second version"],
+        ["doc: later meeting"],
     ]
     if populated:
         assert _stored_rows(destination) == before

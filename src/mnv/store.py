@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from mnv.config import RoleConfig, provider_fields
+from mnv.config import DEFAULT_SUFFIXES, RoleConfig, provider_fields
 from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
@@ -16,14 +16,15 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.index import TRANSCRIPT_SUFFIXES, collect_transcripts
 from mnv.ingest import EmptyTranscriptError, parse_transcript_bytes
-from mnv.layers import build_meeting_layers
+from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
+from mnv.sources import accepted
+from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
-FORMAT_VERSION = "1"
+FORMAT_VERSION = "2"
 
 
 class StoreError(Exception):
@@ -78,8 +79,15 @@ def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConne
     )
 
 
-def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -> None:
-    # A missing speaker or time is stored as NULL (ING-002); only display code shows Unknown.
+def _create_schema(
+    conn: duckdb.DuckDBPyConnection,
+    name: str,
+    dimension: int,
+    query_prefix: str,
+    document_prefix: str,
+) -> None:
+    # STO-001 format 2. A missing speaker, time or date is stored as NULL (ING-002); only
+    # display code shows Unknown. term_docs holds one keyword length row per item (SEM-002).
     conn.execute(f"""
         CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
         CREATE TABLE meetings (
@@ -89,9 +97,11 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             participants VARCHAR[] NOT NULL,
             duration_seconds BIGINT,
             summary VARCHAR NOT NULL,
+            metadata VARCHAR[] NOT NULL,
             segment_ids VARCHAR[] NOT NULL,
             source_file VARCHAR NOT NULL,
             source_sha256 VARCHAR NOT NULL,
+            duplicate_of VARCHAR,
             embedding FLOAT[{dimension}] NOT NULL
         );
         CREATE TABLE segments (
@@ -101,7 +111,21 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             start_seconds BIGINT,
             last_start_seconds BIGINT,
             speakers VARCHAR[] NOT NULL,
+            window_ids VARCHAR[] NOT NULL,
             utterance_ids VARCHAR[] NOT NULL,
+            text VARCHAR NOT NULL,
+            embedding FLOAT[{dimension}] NOT NULL
+        );
+        CREATE TABLE windows (
+            window_id VARCHAR PRIMARY KEY,
+            meeting_id VARCHAR NOT NULL,
+            segment_id VARCHAR NOT NULL,
+            position INTEGER NOT NULL,
+            first_utterance VARCHAR NOT NULL,
+            last_utterance VARCHAR NOT NULL,
+            start_seconds BIGINT,
+            speakers VARCHAR[] NOT NULL,
+            header VARCHAR NOT NULL,
             text VARCHAR NOT NULL,
             embedding FLOAT[{dimension}] NOT NULL
         );
@@ -109,11 +133,26 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             utterance_id VARCHAR PRIMARY KEY,
             meeting_id VARCHAR NOT NULL,
             segment_id VARCHAR NOT NULL,
+            window_ids VARCHAR[] NOT NULL,
             position INTEGER NOT NULL,
             speaker VARCHAR,
             start_seconds BIGINT,
+            end_seconds DOUBLE,
+            source_line INTEGER,
             text VARCHAR NOT NULL,
             embedding FLOAT[{dimension}] NOT NULL
+        );
+        CREATE TABLE terms (
+            item_type VARCHAR NOT NULL,
+            item_id VARCHAR NOT NULL,
+            term VARCHAR NOT NULL,
+            tf INTEGER NOT NULL
+        );
+        CREATE TABLE term_docs (
+            item_type VARCHAR NOT NULL,
+            item_id VARCHAR NOT NULL,
+            meeting_id VARCHAR NOT NULL,
+            length INTEGER NOT NULL
         );
     """)
     conn.executemany(
@@ -122,36 +161,10 @@ def _create_schema(conn: duckdb.DuckDBPyConnection, name: str, dimension: int) -
             ("format_version", FORMAT_VERSION),
             ("embedder", name),
             ("dimension", str(dimension)),
+            ("query_prefix", query_prefix),
+            ("document_prefix", document_prefix),
         ],
     )
-
-
-# Columns that hold NULL for a missing speaker or time (ING-002). Stores made before phase 35
-# declared them NOT NULL.
-_NULLABLE_COLUMNS = (
-    ("meetings", "duration_seconds"),
-    ("segments", "start_seconds"),
-    ("segments", "last_start_seconds"),
-    ("utterances", "speaker"),
-    ("utterances", "start_seconds"),
-)
-
-
-def _relax_null_columns(conn: duckdb.DuckDBPyConnection) -> None:
-    """35-D17: let an older store hold NULL speakers and times; FORMAT_VERSION stays "1".
-
-    Runs inside the caller's write transaction, so a failed ingest rolls the change back.
-    A store whose columns already allow NULL is not altered.
-    """
-    required = set(
-        conn.execute(
-            "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_schema = 'main' AND is_nullable = 'NO'"
-        ).fetchall()
-    )
-    for table, column in _NULLABLE_COLUMNS:
-        if (table, column) in required:
-            conn.execute(f"ALTER TABLE {table} ALTER COLUMN {column} DROP NOT NULL")
 
 
 def _insert_transcript(
@@ -160,6 +173,7 @@ def _insert_transcript(
     raw: bytes,
     digest: str,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
+    settings: LayerSettings,
 ) -> str:
     try:
         transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
@@ -171,14 +185,15 @@ def _insert_transcript(
         raise StoreError(f"cannot read {source.name}: invalid transcript data") from exc
 
     try:
-        utterances, segments, meeting = build_meeting_layers(source.stem, transcript, embedder)
+        layers = build_meeting_layers(source.stem, transcript, embedder, settings)
     except (ValueError, RuntimeError) as exc:
         # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
         # layer build failure.
         raise StoreError(f"{source.name}: cannot build layers") from exc
 
+    meeting = layers.meeting
     conn.execute(
-        "INSERT INTO meetings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO meetings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             meeting.meeting_id,
             meeting.title,
@@ -186,14 +201,16 @@ def _insert_transcript(
             meeting.participants,
             meeting.duration_seconds,
             meeting.summary,
+            meeting.metadata,
             meeting.segment_ids,
             source.name,
             digest,
+            None,  # duplicate_of: linked by collections (COL-004), not by ingest (D-03)
             meeting.embedding.tolist(),
         ],
     )
     conn.executemany(
-        "INSERT INTO segments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO segments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (
                 item.segment_id,
@@ -202,38 +219,84 @@ def _insert_transcript(
                 item.start_seconds,
                 item.last_start_seconds,
                 item.speakers,
+                item.window_ids,
                 item.utterance_ids,
                 item.text,
                 item.embedding.tolist(),
             )
-            for item in segments
+            for item in layers.segments
         ],
     )
     conn.executemany(
-        "INSERT INTO utterances VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO windows VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                item.window_id,
+                item.meeting_id,
+                item.segment_id,
+                item.position,
+                item.first_utterance,
+                item.last_utterance,
+                item.start_seconds,
+                item.speakers,
+                item.header,
+                item.text,
+                item.embedding.tolist(),
+            )
+            for item in layers.windows
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO utterances VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (
                 item.utterance_id,
                 item.meeting_id,
                 item.segment_id,
+                item.window_ids,
                 item.position,
                 item.speaker,
                 item.start_seconds,
+                item.end_seconds,
+                item.source_line,
                 item.text,
                 item.embedding.tolist(),
             )
-            for item in utterances
+            for item in layers.utterances
         ],
     )
-    return f"{meeting.meeting_id}: {len(utterances)} utterances, {len(segments)} segments"
+    conn.executemany("INSERT INTO terms VALUES (?, ?, ?, ?)", layers.terms)
+    conn.executemany(
+        "INSERT INTO term_docs VALUES (?, ?, ?, ?)",
+        [
+            (item_type, item_id, meeting.meeting_id, length)
+            for item_type, item_id, length in layers.term_docs
+        ],
+    )
+    return (
+        f"{meeting.meeting_id}: {len(layers.utterances)} utterances, "
+        f"{len(layers.windows)} windows, {len(layers.segments)} segments"
+    )
 
 
 def _find_sources(path: Path) -> list[Path]:
+    # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
+    # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
-            sources = collect_transcripts(path)
+            sources = sorted(
+                (
+                    item
+                    for item in path.iterdir()
+                    if accepted(item.name, DEFAULT_SUFFIXES) and item.is_file()
+                ),
+                key=lambda item: item.name,
+            )
             if not sources:
-                raise StoreError(f"no .txt or .vtt transcripts in {path}")
+                raise StoreError(
+                    f"no transcripts of an accepted type ({', '.join(DEFAULT_SUFFIXES)}) "
+                    f"in {path}"
+                )
             seen = set()
             for source in sources:
                 if source.stem in seen:
@@ -241,8 +304,8 @@ def _find_sources(path: Path) -> list[Path]:
                 seen.add(source.stem)
             return sources
         if path.is_file():
-            if path.suffix not in TRANSCRIPT_SUFFIXES:
-                raise StoreError(f"expected a .txt or .vtt transcript: {path}")
+            if not accepted(path.name, DEFAULT_SUFFIXES):
+                raise StoreError(f"not an accepted transcript type: {path}")
             return [path]
     except OSError as exc:
         raise StoreError(f"cannot access transcripts at {path}: {exc.strerror}") from exc
@@ -256,6 +319,7 @@ def _write_store(
     *,
     role: RoleConfig | None,
     initialize: bool,
+    settings: LayerSettings,
 ) -> list[str]:
     try:
         alias, backend = select_embedder(embedder_name, role=role)
@@ -272,24 +336,47 @@ def _write_store(
             if remote_role is not None:
                 embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
             identity = embedder if embedder is not None else backend
-            _create_schema(conn, identity.name, identity.dimension)
+            prefixes = (
+                (
+                    remote_role.options.get("query_prefix", ""),
+                    remote_role.options.get("document_prefix", ""),
+                )
+                if remote_role is not None
+                else ("", "")
+            )
+            _create_schema(conn, identity.name, identity.dimension, *prefixes)
         else:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            # STO-001 "An old store": refused before any embedder check or model load (D-06).
+            found = metadata.get("format_version", "unknown")
+            if found != FORMAT_VERSION:
+                raise StoreError(
+                    f"unsupported layer store format {found}: delete {database.as_posix()} "
+                    "and rebuild it with mnv ingest"
+                )
             stored_name = metadata.get("embedder", "unknown")
             if remote_role is not None:
                 stored_width = openai_store_dimension(
                     stored_name, metadata.get("dimension"), remote_role
                 )
+                # D-04: the prefixes are part of the embedder identity. Checked once, before
+                # the unchanged check and before any provider request, so an unchanged
+                # source is refused too and no text leaves for a store that is refused.
+                for key in ("document_prefix", "query_prefix"):
+                    stored = metadata.get(key)
+                    configured = remote_role.options.get(key, "")
+                    if stored != configured:
+                        raise StoreError(
+                            f"store uses {key} {stored!r}, but configuration sets "
+                            f"{key} {configured!r}. delete the store to rebuild"
+                        )
             elif stored_name != backend.name:
                 raise StoreError(
                     f"store uses {stored_name}, but selected {backend.name}. "
                     "delete the store to rebuild"
                 )
-            if metadata.get("format_version") != FORMAT_VERSION:
-                raise StoreError("unsupported layer store format version")
             if remote_role is None and metadata.get("dimension") != str(backend.dimension):
                 raise StoreError(f"cannot add layers for {backend.name} to this store")
-            _relax_null_columns(conn)
 
         lines = []
         for source in sources:
@@ -316,10 +403,17 @@ def _write_store(
                             f"but provider returned dimension {embedder.dimension}"
                         )
             if previous is not None:
-                conn.execute("DELETE FROM utterances WHERE meeting_id = ?", [meeting_id])
-                conn.execute("DELETE FROM segments WHERE meeting_id = ?", [meeting_id])
-                conn.execute("DELETE FROM meetings WHERE meeting_id = ?", [meeting_id])
-            lines.append(_insert_transcript(conn, source, raw, digest, embedder))
+                # terms has no meeting id, so its rows go through term_docs. Never match by
+                # id prefix: meeting `a` would take the rows of meeting `a#b`.
+                conn.execute(
+                    "DELETE FROM terms WHERE (item_type, item_id) IN "
+                    "(SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)",
+                    [meeting_id],
+                )
+                for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
+                    conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
+            # D-16: settings are not stored; only the file digest marks a change.
+            lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings))
         conn.commit()
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
@@ -328,18 +422,27 @@ def _write_store(
 
 
 def ingest(
-    path: Path, store_dir: Path, embedder_name: str | None = None, *, role: RoleConfig | None = None,
+    path: Path,
+    store_dir: Path,
+    embedder_name: str | None = None,
+    *,
+    role: RoleConfig | None = None,
+    layers: LayerSettings = DEFAULT_SETTINGS,
 ) -> list[str]:
     sources = _find_sources(path)
     destination = store_dir / STORE_FILE
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
-            lines = _write_store(destination, sources, embedder_name, role=role, initialize=False)
+            lines = _write_store(
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers
+            )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
-                lines = _write_store(staged, sources, embedder_name, role=role, initialize=True)
+                lines = _write_store(
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers
+                )
                 # A hard link publishes without overwriting a competing import.
                 try:
                     os.link(staged, destination)
