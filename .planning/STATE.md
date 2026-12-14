@@ -6,10 +6,10 @@ current_phase: 40
 current_phase_name: Keyword and hybrid search
 status: verifying
 stopped_at: Completed 40-05-PLAN.md
-last_updated: "2026-12-14T16:35:07.103Z"
+last_updated: "2026-12-14T19:07:46.853Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 40 execution started
-state_head: d51dab8118c4bcd3b009f036eb907dbca0d42a7d
+state_head: 1b849f30b22e5e5a5026f201a63a8cdabc8418c2
 progress:
   total_phases: 3
   completed_phases: 1
@@ -29,7 +29,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 Phase: 40 (Keyword and hybrid search) — EXECUTING
 Plan: 5 of 5
 Status: Phase complete — ready for verification
-Last activity: 2026-12-14 — Phase 40 execution started
+Last activity: 2026-12-15 - Completed quick task 261215-3w1: mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002)
 
 ## Accumulated Context
 
@@ -218,6 +218,7 @@ Last activity: 2026-12-14 — Phase 40 execution started
 | 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
 | 261210-20a | Reconcile phase 31 with reviewed MCP integration | 2026-12-10 | 1676083 | Verified | [261210-20a](./quick/261210-20a-reconcile-phase-31-with-reviewed-integra/) |
 | 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (EMB-001 strict warning accepted, #96) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
+| 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
 
 ## Deferred Items
 
