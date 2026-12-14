@@ -406,10 +406,12 @@ Docs that become stale: `README.md:21` says "`format` names a reader and is stor
 | A3 | argparse (exit 2) is preferred over `SourceError` (exit 1) for `--format` | Pattern 3 | Low. CONTEXT leaves the choice to the planner. Only `test_add_stores_format` depends on it |
 | A4 | The exact config message `sources.<name>.format has an invalid value: expected one of ...` | Pattern 3 | Low. Wording only; it must list the readers (D-05) |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should README.md line 21 change in this ticket?** What we know: the sentence becomes false. Recommendation: yes, one sentence. Correct docs are part of the changed behaviour, not an extra feature.
+   RESOLVED: yes. 37-03 Task 2 rewrites README.md line 21 only (the six reader names, detection without `format`, the config error, the `parsed` line and the zero-utterance error). Its grep gates check that `stored as given` is gone and `speaker-lines` is present.
 2. **`mnv config check` with a bad `format`.** It now exits 1 with the D-05 message, because it calls `validate_sources()`. Recommendation: add one test in `tests/test_sources_config.py` or `tests/test_cli_config.py`.
+   RESOLVED: 37-01 Task 3 adds `test_config_check_rejects_an_unknown_source_format` (cases `nope` and `SRT`) to `tests/test_sources_config.py`. It asserts exit 1 and the single D-05 stderr line. 37-01 frontmatter truth D-05 states the same behaviour.
 
 ## Environment Availability
 

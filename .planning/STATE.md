@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v6.0
 milestone_name: Providers and readers
-current_phase: 36
-current_phase_name: Sources and the manifest
-status: Phase 36 verified, ready for pull request
-stopped_at: Phase 37 context gathered
-last_updated: "2026-12-13T23:26:10.584Z"
+current_phase: 37
+current_phase_name: Wire readers into sync and add
+status: Phase 37 planned, ready to execute
+stopped_at: Phase 37 planned (3 plans)
+last_updated: "2026-12-14T00:15:58.803Z"
 last_activity: 2026-12-14
 last_activity_desc: Prepared ticket 77 for pull request
-state_head: 317187a47a77ddce7bea2d9817c4c3b77b1225b2
+state_head: 7c621bc8c69a411988e7854cf21804ee2b1d8a85
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 34
+  total_plans: 37
   completed_plans: 34
   percent: 17
 ---
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 36 (Sources and the manifest) — VERIFIED
-Plan: 5 of 5
-Status: Phase 36 verified (54/55, one edge gap deferred), ready for pull request
+Phase: 37 (Wire readers into sync and add) — READY TO EXECUTE
+Plan: 0 of 3
+Status: Phase 37 planned (3 plans, 3 waves), ready to execute
 Last activity: 2026-12-14 — Prepared ticket #77 for pull request; merged phase 35 (Readers, ticket #76) from the integration branch.
 
 ## Accumulated Context
