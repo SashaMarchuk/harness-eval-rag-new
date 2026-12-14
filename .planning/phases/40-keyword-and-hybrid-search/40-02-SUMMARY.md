@@ -159,6 +159,14 @@ None - no external service configuration required.
 ## Next Phase Readiness
 - SEM-001 and CFG-001 ticket checks 1 to 7 and 22 are pinned by named tests. Ready for 40-03.
 
+## State Updates
+- `requirements.mark-complete` checked SEM-001 in `.planning/REQUIREMENTS.md`. CFG-001 is `not_found` there. It is a current requirement in `openspec/specs/providers/spec.md` and not in this milestone's delta specs, so REQUIREMENTS.md has no entry for it. That is expected, and no entry was added.
+- `roadmap.update-plan-progress 40` reported no change needed: ROADMAP.md has no per-plan progress table for phase 40.
+
 ---
 *Phase: 40-keyword-and-hybrid-search*
 *Completed: 2026-12-14*
+
+## Self-Check: PASSED
+- Files: `tests/test_cli_semantic.py`, `README.md`, `tests/test_config_docs.py` and this SUMMARY exist.
+- Commits on this branch: `7cc8d20` (Task 1), `7c33b70` (Task 2), `f5bd194` (SUMMARY).

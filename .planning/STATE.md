@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 40
 current_phase_name: Keyword and hybrid search
 status: executing
-stopped_at: Completed 40-01-PLAN.md
-last_updated: "2026-12-14T15:48:46.786Z"
+stopped_at: Completed 40-02-PLAN.md
+last_updated: "2026-12-14T15:57:38.922Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 40 execution started
-state_head: bbad3661d689c603646a0d1ea558ac861ff06d36
+state_head: f5bd19483a5298bf1e5f8210e41d8ef56bca0f2f
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 21
-  completed_plans: 17
+  completed_plans: 18
   percent: 33
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 40 (Keyword and hybrid search) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 40 execution started
 
@@ -160,6 +160,7 @@ Last activity: 2026-12-14 — Phase 40 execution started
 - [Phase 40]: 40-01: load_candidates returns item id -> (Candidate, embedding); find splits it into candidate and vector-score maps
 - [Phase 40]: 40-01: mnv.find is imported at the top of cli.py (mnv.semantic and numpy already load at CLI start)
 - [Phase 40]: 40-01: store format check for mnv find deferred (Pitfall 6, A13 optional)
+- [Phase 40]: 40-02: README lists one row per routing rule condition and action (routing.rules[].<name>), built in the docs test from RULE_CONDITIONS and RULE_ACTIONS (A7 decided against research)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -281,11 +282,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
 | Phase 40 P01 | 7 min | 3 tasks | 3 files |
+| Phase 40 P02 | 5 min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T15:48:46.657Z
-Stopped at: Completed 40-01-PLAN.md
+Last session: 2026-12-14T15:57:38.838Z
+Stopped at: Completed 40-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
