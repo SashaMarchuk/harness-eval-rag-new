@@ -244,6 +244,13 @@ def _build_locked(
             if collection is not None and name != collection:
                 if live is None or not removals:
                     continue
+                kept = _kept_members(
+                    config.index_dir / name / STORE_FILE,
+                    stored,
+                    set(stored) - removals,
+                    run.files,
+                    unreadable_rows,
+                )
                 # Resolution 1: held, excluded, moved and removed meetings leave every
                 # store, but nothing is added or replaced outside `--collection` (D-17).
                 plans.append(
@@ -253,8 +260,7 @@ def _build_locked(
                         live.width,
                         removals,
                         stored_links,
-                        set(stored) & members,
-                        run.files,
+                        kept,
                         config,
                     )
                 )
@@ -321,16 +327,16 @@ def _build_locked(
                 if plan.removal_only or not plan.removals:
                     continue
                 # Held, excluded, moved and removed meetings must still leave this store,
-                # so it is written once more with its removals only. Links are computed
-                # over the meetings it really keeps: a failed insert is not among them.
+                # so it is written once more with its removals only. A failed write applied
+                # nothing, so links use the content the store keeps; a failed insert is not
+                # stored, so it is not in the plan's kept map (ticket #104).
                 plan = _removal_plan(
                     plan.name,
                     plan.store,
                     plan.width,
                     plan.removals,
                     plan.stored_links,
-                    set(plan.stored_links) & plan.members,
-                    run.files,
+                    plan.kept,
                     config,
                 )
                 try:
@@ -381,13 +387,13 @@ def _removal_plan(
     width: int | None,
     removals: set[str],
     stored_links: dict[str, str | None],
-    kept: set[str],
-    files: dict[str, ManifestFile],
+    kept: dict[str, DuplicateMember],
     config: Config,
 ) -> _Plan:
     """A plan that only removes meetings from a live store (D-17, resolution 1). The links
-    of the meetings left behind are kept up to date (COL-005)."""
-    links = _links(files, kept, config)
+    of the meetings left behind are kept up to date (COL-005). Links use the content the
+    store keeps, because a removal-only plan applies no new content (COL-006, ticket #104)."""
+    links = find_links([kept[meeting_id] for meeting_id in sorted(kept)], config.duplicates)
     relinks = _relinks(links, stored_links)
     return _Plan(
         name=name,
@@ -402,6 +408,7 @@ def _removal_plan(
         links=links,
         stored_links=stored_links,
         relinks=relinks,
+        kept=kept,
     )
 
 
@@ -418,22 +425,6 @@ def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
         if person is None or (person.action == "collection" and person.collection == name):
             kept.add(meeting_id)
     return kept
-
-
-def _links(files: dict[str, ManifestFile], members: set[str], config: Config) -> Links:
-    """COL-005: duplicate detection sees only the meetings of one collection."""
-    return find_links(
-        [
-            DuplicateMember(
-                meeting_id=meeting_id,
-                source=files[meeting_id].source,
-                first_sync=files[meeting_id].first_sync,
-                transcript=files[meeting_id].transcript,
-            )
-            for meeting_id in sorted(members)
-        ],
-        config.duplicates,
-    )
 
 
 def _file_member(file: ManifestFile) -> DuplicateMember:
