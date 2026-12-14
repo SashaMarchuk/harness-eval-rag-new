@@ -32,7 +32,7 @@ from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.manifest import open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
-from mnv.routing import ManifestFile, route_manifest, save_decisions
+from mnv.routing import ManifestFile, RoutingRun, route_manifest, save_decisions
 from mnv.store import (
     STORE_FILE,
     Backend,
@@ -215,8 +215,7 @@ def _build_locked(
             }
             live = stores.get(name)
             stored = live.meetings if live is not None else {}
-            # An unreadable file keeps its rows wherever they are (T-39-16).
-            removals = set(stored) - members - run.unreadable
+            removals = set(stored) - members - _unreadable_kept(run, name)
             stored_links = {meeting_id: value[1] for meeting_id, value in stored.items()}
             if collection is not None and name != collection:
                 if live is None or not removals:
@@ -356,6 +355,21 @@ def _removal_plan(
         stored_links=stored_links,
         relinks=relinks,
     )
+
+
+def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
+    """Unreadable files whose rows stay in collection `name`.
+
+    An unreadable file keeps its rows wherever they are (T-39-16), unless a person decided
+    where it belongs: that decision needs no content (COL-003). An exclusion or a hold then
+    removes it from every store, and a collection decision from every other store.
+    """
+    kept = set()
+    for meeting_id in run.unreadable:
+        person = run.unreadable_decisions.get(meeting_id)
+        if person is None or (person.action == "collection" and person.collection == name):
+            kept.add(meeting_id)
+    return kept
 
 
 def _links(files: dict[str, ManifestFile], members: set[str], config: Config) -> Links:

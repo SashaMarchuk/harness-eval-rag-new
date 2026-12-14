@@ -258,6 +258,69 @@ def test_unreadable_cache_keeps_rows_and_exits_1(tmp_path, monkeypatch, capsys, 
     assert [row for row in _routing_rows(tmp_path) if row[0] == STANDUP] == routing_before
 
 
+def _break_cache(tmp_path: Path, meeting_id: str, damage: bytes | None) -> None:
+    ((cache_path,),) = _manifest_rows(
+        tmp_path, f"SELECT cache_path FROM files WHERE meeting_id = '{meeting_id}'"
+    )
+    cache = tmp_path / ".mnv" / cache_path
+    if damage is None:
+        cache.unlink()
+    else:
+        cache.write_bytes(damage)
+
+
+@pytest.mark.parametrize("build_args", [(), ("--collection", "finance")], ids=["all", "other"])
+@pytest.mark.parametrize("damage", [b"\xc3\x28", None], ids=["invalid-utf8", "deleted"])
+def test_person_exclusion_of_unreadable_file_removes_its_rows(
+    tmp_path, monkeypatch, capsys, damage, build_args
+):
+    """COL-003 (WR-03): a person's exclusion needs no file content, so it applies to a
+    meeting whose cache copy cannot be read, on every build and outside `--collection`."""
+    first = "finance/2026-02-01 f1.txt"
+    _project(tmp_path, monkeypatch, {**ENG, first: FINANCE[first]})
+    _sync_and_build(capsys)
+    eng = _store(tmp_path, "eng")
+    _break_cache(tmp_path, STANDUP, damage)
+    code, out, err = _run(capsys, "review", STANDUP, "--exclude")
+    assert (code, out, err) == (0, [f"{STANDUP}\texcluded\tperson"], [])
+
+    outs = []
+    for _ in range(2):
+        code, out, err = _run(capsys, "build", *build_args)
+        outs.append(out)
+
+        assert code == 1
+        (line,) = err
+        assert line.startswith(f"mnv: error: cannot read {STANDUP}")
+        assert _ids(eng) == {table: set() for table in STORE_TABLES}
+        assert _ids(_store(tmp_path, "finance")) == {table: {F1} for table in STORE_TABLES}
+        assert _routing(tmp_path)[STANDUP] == ("exclude", None)
+    # The first build removed the rows; the second had nothing left to remove.
+    assert f"{STANDUP}: removed" in outs[0]
+    assert f"{STANDUP}: removed" not in outs[1]
+
+
+def test_person_move_of_unreadable_file_leaves_other_stores(tmp_path, monkeypatch, capsys):
+    """COL-006 (WR-03): a person decision to another collection removes an unreadable
+    meeting from its old store; without readable content it is not added to the new one."""
+    first = "finance/2026-02-01 f1.txt"
+    _project(tmp_path, monkeypatch, {**ENG, first: FINANCE[first]})
+    _sync_and_build(capsys)
+    _break_cache(tmp_path, STANDUP, b"\xc3\x28")
+    code, _, err = _run(capsys, "review", STANDUP, "--collection", "finance")
+    assert (code, err) == (0, [])
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {STANDUP}")
+    assert f"{STANDUP}: removed" in out
+    assert _ids(_store(tmp_path, "eng")) == {table: set() for table in STORE_TABLES}
+    assert _ids(_store(tmp_path, "finance")) == {table: {F1} for table in STORE_TABLES}
+    assert _routing(tmp_path)[STANDUP] == ("collection", "finance")
+
+
 def test_embedder_mismatch_changes_nothing_and_loads_no_model(
     tmp_path, monkeypatch, capsys, offline_network
 ):
@@ -318,13 +381,6 @@ def test_failed_write_leaves_store_and_no_temp_files(tmp_path, monkeypatch, caps
     assert _temp_files(eng) == []
 
 
-def _damage_cache(tmp_path: Path, meeting_id: str) -> None:
-    ((cache_path,),) = _manifest_rows(
-        tmp_path, f"SELECT cache_path FROM files WHERE meeting_id = '{meeting_id}'"
-    )
-    (tmp_path / ".mnv" / cache_path).write_bytes(b"\xc3\x28")
-
-
 def test_failed_store_write_still_applies_removals_everywhere(tmp_path, monkeypatch, capsys):
     """COL-003 and COL-006 (WR-02): a store write that fails on an insert does not stop
     the other collections. Excluded meetings leave the failing store through a
@@ -337,7 +393,7 @@ def test_failed_store_write_still_applies_removals_everywhere(tmp_path, monkeypa
         assert (code, err) == (0, [])
     _write_files(tmp_path, dict([RETRO]))
     _sync(capsys)
-    _damage_cache(tmp_path, F4)
+    _break_cache(tmp_path, F4, b"\xc3\x28")
     real_insert = mnv.build.insert_meeting
 
     def failing_insert(*args, **kwargs):

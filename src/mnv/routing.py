@@ -70,6 +70,9 @@ class RoutingRun:
     decisions: dict[str, Decision] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     unreadable: set[str] = field(default_factory=set)
+    # The person decision of an unreadable file: it needs no content, so it still decides
+    # which stores may keep the file's rows (COL-003, COL-006).
+    unreadable_decisions: dict[str, Decision] = field(default_factory=dict)
     # Scores asked in this run, as (sha256, question, score); `save_decisions` stores them.
     new_scores: list[tuple[str, str, float]] = field(default_factory=list)
 
@@ -195,14 +198,21 @@ def _matches(rule: RoutingRule, file: ManifestFile) -> bool:
     return rule.keywords is None or rule.keywords.search(file.text) is not None
 
 
+def _person_decision(person: sqlite3.Row | None, config: Config) -> Decision | None:
+    if person is None:
+        return None
+    name = person["collection"]
+    if name is None:
+        return Decision("exclude", None, "person", "person")
+    if name in config.collections:
+        return Decision("collection", name, "person", "person")
+    return Decision("hold", None, "person", f"person decision names unknown collection {name}")
+
+
 def _decide(file: ManifestFile, person: sqlite3.Row | None, config: Config) -> Decision:
-    if person is not None:
-        name = person["collection"]
-        if name is None:
-            return Decision("exclude", None, "person", "person")
-        if name in config.collections:
-            return Decision("collection", name, "person", "person")
-        return Decision("hold", None, "person", f"person decision names unknown collection {name}")
+    decision = _person_decision(person, config)
+    if decision is not None:
+        return decision
     for rule in config.routing.rules:
         if _matches(rule, file):
             # A matching hold rule decides too: it does not fall through.
@@ -225,13 +235,16 @@ def route_manifest(conn: sqlite3.Connection, config: Config) -> RoutingRun:
         meeting_id = row["meeting_id"]
         try:
             file = _read_file(row, config)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             run.unreadable.add(meeting_id)
-            run.errors.append(f"cannot read {meeting_id}: {exc.strerror or 'cannot read'}")
-            continue
-        except ValueError as exc:
-            run.unreadable.add(meeting_id)
-            run.errors.append(f"cannot read {meeting_id}: {parse_error_reason(exc)}")
+            if isinstance(exc, OSError):
+                reason = exc.strerror or "cannot read"
+            else:
+                reason = parse_error_reason(exc)
+            run.errors.append(f"cannot read {meeting_id}: {reason}")
+            person = _person_decision(people.get(meeting_id), config)
+            if person is not None:
+                run.unreadable_decisions[meeting_id] = person
             continue
         run.files[meeting_id] = file
         decision = _decide(file, people.get(meeting_id), config)
