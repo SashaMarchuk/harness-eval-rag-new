@@ -53,7 +53,7 @@ from mnv.find import (
     FindHit,
     find,
     open_find_store,
-    store_ref,
+    resolve_stores,
 )
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
@@ -212,7 +212,22 @@ def main(argv: list[str] | None = None) -> int:
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
     find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
     find_parser.add_argument("query")
-    find_parser.add_argument("--store", type=Path, required=True, metavar="DIR")
+    # D-05: one store or chosen collections, never both; with neither, every collection.
+    find_stores = find_parser.add_mutually_exclusive_group()
+    find_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
+    find_stores.add_argument(
+        "--collection",
+        dest="collections",
+        action="append",
+        metavar="NAME",
+        help="read only this collection's store, repeatable (default: every collection)",
+    )
+    find_parser.add_argument(
+        "--index-dir",
+        type=Path,
+        metavar="DIR",
+        help="folder that holds the collection stores (default: the configured index_dir)",
+    )
     find_parser.add_argument(
         "--from", dest="date_from", type=_parse_date, metavar="DATE",
         help="only meetings on or after this date (YYYY-MM-DD)",
@@ -563,7 +578,9 @@ def _find_line(hit: FindHit) -> str:
 
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    stores = [store_ref(args.store)]
+    stores = resolve_stores(
+        config, store=args.store, collections=args.collections, index_dir=args.index_dir
+    )
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
     if built:

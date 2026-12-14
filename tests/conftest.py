@@ -188,6 +188,58 @@ def retrieval_store(tmp_path):
     return store
 
 
+TWO_COLLECTIONS_CONFIG = """sources:
+  team:
+    type: folder
+    path: meetings
+collections:
+  eng:
+    description: Engineering work.
+  finance: {}
+routing:
+  rules:
+    - folder: "eng/"
+      collection: eng
+    - folder: "finance/"
+      collection: finance
+"""
+TWO_COLLECTIONS_MEETINGS = {
+    "eng": {
+        "2026-01-05 eng standup.txt": "Anna: The deploy pipeline is green again.\n"
+        "Bohdan: I fixed the flaky integration test.\n",
+        "2026-01-12 eng retro.txt": "Anna: The release slipped by two days.\n"
+        "Chen: We need better staging data.\n",
+    },
+    "finance": {
+        "2026-01-07 budget review.txt": "Dana: The quarterly budget is under plan.\n"
+        "Eli: Travel costs went up again.\n",
+    },
+}
+
+
+@pytest.fixture
+def two_collections(tmp_path, monkeypatch, capsys):
+    """COL-006 stores for the find and show tests: `eng` and `finance`, built by mnv build.
+
+    The configuration and meetings are those of tests/test_build.py; only the finance meeting
+    mentions `budget`. Read the stores only inside `closing(...)` and close them before the
+    next `main` call: DuckDB keeps one instance per path in a process.
+    """
+    from mnv.cli import main
+
+    (tmp_path / "mnv.yaml").write_text(TWO_COLLECTIONS_CONFIG, encoding="utf-8")
+    for folder, files in TWO_COLLECTIONS_MEETINGS.items():
+        target = tmp_path / "meetings" / folder
+        target.mkdir(parents=True)
+        for name, text in files.items():
+            (target / name).write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    return tmp_path
+
+
 @pytest.fixture
 def eof_docx() -> bytes:
     """tests/fixtures/formats/document.docx with two header bytes damaged (37-REVIEW CR-01).

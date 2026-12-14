@@ -392,3 +392,15 @@ def test_limit_bounds(data_store: Path, capsys: pytest.CaptureFixture[str]) -> N
         code, lines, err = run_find(capsys, *args, *extra)
         assert (code, err) == (0, [])
         assert len(lines) == expected, limit
+
+
+def test_one_collection(two_collections: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Positive control: with no store option, both collection stores are read.
+    code, lines, err = run_find(capsys, "budget")
+    assert (code, err) == (0, [])
+    assert {"eng", "finance"} <= {fields[COLLECTION] for fields in lines}
+
+    code, lines, err = run_find(capsys, "budget", "--collection", "finance")
+    assert (code, err) == (0, [])
+    assert lines
+    assert {fields[COLLECTION] for fields in lines} == {"finance"}

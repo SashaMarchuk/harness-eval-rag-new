@@ -16,7 +16,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
-from mnv.config import RoleConfig
+from mnv.config import Config, ConfigError, RoleConfig
 from mnv.index import K1, B
 from mnv.semantic import open_store_embedder
 from mnv.store import STORE_FILE, StoreError, open_store_reader
@@ -114,6 +114,34 @@ class StoreRef:
 def store_ref(path: Path) -> StoreRef:
     """A single store; its collection label is the resolved folder name (D-12)."""
     return StoreRef(path.resolve().name, path)
+
+
+def resolve_stores(
+    config: Config,
+    *,
+    store: Path | None = None,
+    collections: Iterable[str] | None = None,
+    index_dir: Path | None = None,
+) -> list[StoreRef]:
+    """The stores one `mnv find` reads (D-11, D-17).
+
+    `--store DIR` is one store labelled by its folder name. Otherwise each chosen collection,
+    or else every configured one, in name order, is read at `<index_dir>/<name>`. A name must
+    be a configured collection before any path is built from it.
+    """
+    if store is not None:
+        return [store_ref(store)]
+    if collections:
+        names = sorted(set(collections))
+        for name in names:
+            if name not in config.collections:
+                raise ConfigError(f"unknown collection {name}")
+    else:
+        names = sorted(config.collections)
+        if not names:
+            raise ConfigError("no collections configured; run mnv build or pass --store DIR")
+    base = config.index_dir if index_dir is None else index_dir
+    return [StoreRef(name, base / name) for name in names]
 
 
 @dataclass(frozen=True)
