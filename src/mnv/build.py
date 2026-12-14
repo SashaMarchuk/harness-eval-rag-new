@@ -98,9 +98,8 @@ class _Plan:
     stored_links: dict[str, str | None] = field(default_factory=dict)
     # Kept meetings whose only change is `duplicate_of`.
     relinks: set[str] = field(default_factory=set)
-    # The meetings routed to this collection (empty for a removal-only plan).
-    members: set[str] = field(default_factory=set)
-    # COL-005: the detection input of every stored meeting this plan keeps, as the store holds it.
+    # COL-005: the detection input of every stored meeting this plan keeps, as the store
+    # holds it. Set on full plans only: the failed-write fallback links with it.
     kept: dict[str, DuplicateMember] = field(default_factory=dict)
 
     @property
@@ -307,7 +306,6 @@ def _build_locked(
                     links=links,
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
-                    members=members,
                     kept=kept,
                 )
             )
@@ -414,7 +412,6 @@ def _removal_plan(
         links=links,
         stored_links=stored_links,
         relinks=relinks,
-        kept=kept,
     )
 
 
