@@ -15,4 +15,4 @@ The milestone files were written by hand on the model of PR #69 and PR #78. The 
 ## Gates
 - `uv run ruff check .`: All checks passed!
 - `uv run pytest`: 1714 passed, 4 deselected.
-- `openspec validate --all --strict`: 17 passed, 1 failed. The promoted EMB-001 text is 889 characters, over the 500-character limit. This is open for a person.
+- `openspec validate --all --strict`: 17 passed, 1 failed. The promoted EMB-001 text is 889 characters, over the 500-character limit. Accepted per the ticket #95 operator decision (comment 8); the fix is tracked in #96.

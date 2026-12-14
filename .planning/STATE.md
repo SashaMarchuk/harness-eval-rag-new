@@ -166,7 +166,7 @@ Last activity: 2026-12-14 — Milestone v6.0 completed and archived; milestone v
 | 261210-1ph | Reconcile ticket 61 phase 30 with pinned integration | 2026-12-10 | 408f9ac | Verified | [261210-1ph-reconcile-ticket-61-phase-30](./quick/261210-1ph-reconcile-ticket-61-phase-30/) |
 | 261210-0dx | Reuse the eval embedder and verify installed CLI streams | 2026-12-10 | 348aab6 | passed | [261210-0dx-quiet-model-backed-retrieval-eval](./quick/261210-0dx-quiet-model-backed-retrieval-eval/) |
 | 261210-20a | Reconcile phase 31 with reviewed MCP integration | 2026-12-10 | 1676083 | Verified | [261210-20a](./quick/261210-20a-reconcile-phase-31-with-reviewed-integra/) |
-| 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (openspec strict blocked on EMB-001) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
+| 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (EMB-001 strict warning accepted, #96) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
 
 ## Deferred Items
 
