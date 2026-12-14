@@ -56,6 +56,50 @@ Under `sources`, the Provider column names the source type: `folder` or `gdrive`
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
+## Collections and routing
+
+Each collection is its own store at `<index_dir>/<collection>/layers.duckdb`. The default `index_dir` is `index`. `mnv build` routes every synced file in this order. First comes a person's decision. Then comes the first rule whose conditions all match. Last comes the optional `classify` pre-score. A file that nothing decides is held. Held and excluded files are never embedded or stored. Only the `classify` pre-score, when it is on, sees the first 5,000 characters of a file that no rule decides.
+
+### Routing example
+
+```yaml
+sources:
+  team:
+    type: folder
+    path: meetings
+collections:
+  eng:
+    description: Engineering design reviews, incidents and releases.
+  finance:
+    description: Budgets, invoices and vendor payments.
+routing:
+  rules:
+    - folder: "eng/"
+      collection: eng
+    - keywords: "invoice"
+      collection: finance
+```
+
+This example has no `models` key, so the default roles apply and `classify` is off. A file in `eng/` that mentions an invoice goes to `eng`, because rule 1 matches first. An invoice file in another folder goes to `finance` by rule 2. Any other file is held with the reason `no rule matched`.
+
+`folder` is a literal prefix of the file's path inside its source, so write the trailing `/`. A Google Drive file whose own name contains `/` can match a `folder` rule too. `name`, `participants` and `keywords` are regular expressions that ignore case. `keywords` reads the first 5,000 characters of the transcript text.
+
+```sh
+mnv sync
+mnv route --dry-run
+mnv build
+mnv review
+mnv review <meeting-id> --collection finance
+```
+
+`mnv sync` reads the sources into `<data_dir>`. `mnv route --dry-run` prints where each file goes and which rule decided it, and changes nothing. `mnv build` routes the files and updates each collection store. `mnv review` lists the held files with their reason and scores. `mnv review <meeting-id> --collection finance` records a person's decision, and that decision wins on every later build. Use `--exclude` in place of `--collection` to keep a file out of every collection.
+
+After an upgrade, run `mnv sync` once. It gives Google Drive files the folder path that `folder` rules read.
+
+### What to back up
+
+Back up the configuration file and `<data_dir>` (`.mnv`). The manifest in `<data_dir>` holds the person decisions. The cache in `<data_dir>` holds the only copy of the files added with `mnv add`. `<index_dir>` (`index`) can be rebuilt with `mnv build`, so it needs no backup.
+
 ## OpenAI-compatible provider examples
 
 ### Local Ollama
