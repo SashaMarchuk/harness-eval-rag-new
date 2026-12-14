@@ -580,20 +580,31 @@ Start `mnv build` as a subprocess (`Path(sys.executable).with_name("mnv")`, as `
 | A8 | Dot-folders under `index_dir` are skipped silently by the D-18 warning | Runtime State | An extra warning line for `.layers-*` temp folders |
 | A9 | Review-band pairs are recorded only when the two meetings do not end in one linked group | Pattern 6 | Noise in `mnv review` |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All nine were resolved by the plan-phase orchestrator before planning (locked alongside 39-CONTEXT.md):
 
 1. **`mnv build --collection NAME` and stale meetings in other stores (D-17).**
    - Known: D-17 says rebuild only NAME, and also says held or moved meetings "are removed from a store they were in".
    - Unclear: whether removals apply to stores outside NAME. Removal needs no embedding, but it rewrites those stores.
    - Recommendation: rebuild only NAME as D-17's first sentence says. Print one warning per other collection that holds meetings no longer routed there. Ask the user if `--exclude` privacy should force removal everywhere.
+   - **RESOLVED: `--collection NAME` re-embeds only NAME but removes held, excluded and moved-away meetings from every other store (COL-003, COL-006).**
 2. **What text `keywords` and classify see for Whisper JSON and DOCX (D-08).** Literal D-08 gives JSON syntax for `.json` and paragraph lines for DOCX. Recommendation: DOCX gives paragraph lines (the reader's text lines). For JSON, confirm with the user whether the joined segment texts are meant.
+   - **RESOLVED: first 5,000 characters of reader-exposed text: decoded file for txt/vtt/srt, paragraph lines for DOCX, joined segment texts for Whisper JSON.**
 3. **Env override for `collections.<name>.description`.** CFG-001 says every scalar path is overridable, which suggests `MNV_COLLECTIONS__<NAME>__DESCRIPTION` like sources. Recommendation: support it, following `_source_override`.
+   - **RESOLVED: support `MNV_COLLECTIONS__<NAME>__DESCRIPTION` (CFG-001).**
 4. **Margin with a single described collection.** Recommendation: runner-up = 0.0 (A4).
+   - **RESOLVED: runner-up score 0.0.**
 5. **Transitive duplicate groups.** A~B and B~C but not A~C. Recommendation: union-find (transitive). The primary then links all three, and no content is merged (COL-005).
+   - **RESOLVED: transitive (union-find); no content merged.**
 6. **`folder` for uploads, and Doc file-name dates.** `mnv add` rows have source_file_id = absolute path (`upload.py:43-45`), which is not "inside a source". Recommendation: `source_path` NULL for uploads, so `folder` never matches them; a `source: upload` rule still works. Docs lose the file-name date if parsed with `filename=None` (Pitfall 4).
+   - **RESOLVED: uploads never match `folder`; `source: upload` rules work; Docs keep today's file-name date behaviour.**
 7. **Does a dry-run's one-time manifest migration count as "writing"?** Recommendation: allowed (schema, not data). Assert on decision rows.
+   - **RESOLVED: allowed; tests assert no data rows change and stores are untouched.**
 8. **A collection with no routed meetings: create an empty store or none?** Creating one for `openai` needs a provider probe call. Recommendation: no store until it has a meeting. Print `<collection>: no meetings`. Phase 40 `mnv find` must skip a missing store.
+   - **RESOLVED: no store; `mnv build` prints `<collection>: no meetings`.**
 9. **A person decision naming a collection later removed from config.** Recommendation: hold with reason `person decision names unknown collection <name>`.
+   - **RESOLVED: hold with reason `person decision names unknown collection <name>`.**
 
 ## Environment Availability
 
