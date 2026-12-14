@@ -125,8 +125,14 @@ status: complete
   - music: 112, 117, 119, 111, 117, 111, 110, 117
 - **Cue time permutation in `quoted_topics_store`:** cue `n` (0-based) starts at `10 + 10 * (n // 8) + [2, 0, 1, 5, 3, 4, 7, 6][n % 8]` seconds and ends 0.5 s later.
   - The times run from 10 s to 37 s, and each topic keeps its own 10-second block.
-  - Speakers alternate between `Priya` and `Omar`, so SRC-007 never merges two cues.
-  - The meeting has 3 segments of 8 utterances, so both reorder preconditions of the fixture hold.
+  - In source order, speakers alternate between `Priya` and `Omar`, so SRC-007 never merges two cues. The reader gives 24 utterances.
+  - Observed after the plan with a scratch build of the same store: 24 utterances, **12 windows** and **3 segments of 8 utterances**. The segments start at `#u0002`, `#u0010` and `#u0018`, the earliest cue of each topic block.
+  - There are 12 windows, not 24, for this reason:
+    - The layer build sorts fully timed records by start time.
+    - In time order, some same-speaker cues are neighbours, and they form turns of up to 3 paragraphs.
+    - A turn over 200 tokens is one window of its own. That is the long-turn stub that plan 38-04 resolves.
+  - No turn crosses a topic block. The last cue of each block and the first cue of the next block have different speakers. So the segments stay aligned with the topics.
+  - Both reorder preconditions of the fixture hold. Position order is time order, so it already differs from sorted id order.
 
 ## Task Commits
 
@@ -188,7 +194,8 @@ The plan assumed that this worktree still had store format 1 (plan 38-01 not mer
 
 ## Issues Encountered
 
-None.
+- Commit `b9517e6` (the STATE and decisions docs commit) has no `Co-Authored-By` trailer. It came from the `gsd-tools query commit` helper, which adds none. History is not rewritten. Later commits were made with plain `git commit` and carry the trailer.
+- The Task 2 commit message `73af21e` says that `reordered_transcript_store` "has 3 segments to reorder". The scratch build above confirms that.
 
 ## Requirements Status
 
