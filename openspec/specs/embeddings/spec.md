@@ -6,7 +6,7 @@ Encode transcript and query text in a shared vector space for local retrieval an
 ## Requirements
 
 ### Requirement: EMB-001 Embedders
-The system SHALL provide two embedders, `model2vec` (the default) and `hash`. Each SHALL have a name and a dimension of 256, and SHALL turn a list of texts into float32 vectors of unit length, one per text. A text without tokens SHALL give the zero vector. `mnv ingest` SHALL choose the embedder with `--embedder model2vec|hash` or the environment variable `MNV_EMBEDDER`; the option wins. Queries use the store's embedder (SEM-001).
+The system SHALL provide three embedders: `model2vec` (the default), `hash` and `openai` (the `embed` role of CFG-002). Each SHALL have a name and a dimension, and SHALL turn a list of texts into float32 vectors of unit length, one per text (an `openai` vector SHALL be scaled to unit length when the server does not return one). The `model2vec` and `hash` embedders SHALL have the dimension 256; the `openai` embedder SHALL have the probed dimension (CFG-005) and the name `openai:<model>:<dimension>`. An empty text, or one without tokens for `hash` and `model2vec`, SHALL give the zero vector without a provider call. `mnv ingest` SHALL choose the embedder with `--embedder model2vec|hash|openai`, else the environment variable `MNV_EMBEDDER`, else the `embed` role of the configuration (CFG-001); the option wins. Queries use the store's embedder (SEM-001), including its query prefix.
 
 #### Scenario: The model2vec embedder is pinned
 - **GIVEN** the `model2vec` embedder
@@ -27,6 +27,16 @@ The system SHALL provide two embedders, `model2vec` (the default) and `hash`. Ea
 - **GIVEN** the `hash` embedder
 - **WHEN** it embeds `"the and of"`
 - **THEN** the vector is all zeros
+
+#### Scenario: The hash embedder reads any script
+- **GIVEN** the `hash` embedder
+- **WHEN** it embeds `"Рішення про реліз"`
+- **THEN** the vector is not all zeros
+
+#### Scenario: An OpenAI-compatible embedder
+- **GIVEN** a fake embeddings server that returns vectors of length 1024, and the `embed` role pointing at it with `model: fake-embed`
+- **WHEN** the embedder loads and embeds a text
+- **THEN** its name is `openai:fake-embed:1024` and the vector has 1024 values and unit length
 
 #### Scenario: An unknown embedder
 - **WHEN** the user runs `mnv ingest data --embedder bert`

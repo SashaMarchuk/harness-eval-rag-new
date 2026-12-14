@@ -1,5 +1,22 @@
 # Milestones
 
+## v6.0 Providers and readers (Shipped: 2026-12-14)
+
+**Delivered:** Optional model providers with roles, and readers that bring transcripts in from folders, uploads and Google Drive.
+
+**Phases completed:** 6 phases (32–37), 37 plans
+
+**Key accomplishments:**
+
+- Added the configuration file, model roles and `mnv config check`, with secrets read only from environment variables.
+- Added an OpenAI-compatible provider for embeddings and JSON replies, and a command provider with the classify and judge contracts.
+- Added readers for plain text, WebVTT, SRT, Whisper JSON and DOCX, with reader choice, speaker lines, no lost text and a parse report.
+- Added configured sources, `mnv sync` with a manifest, and `mnv add`; both read each file with its reader (phase 37).
+
+**Closeout:** tech_debt. All 21 requirements are covered; see the [milestone audit](milestones/v6.0-MILESTONE-AUDIT.md). PRs #79, #83, #84, #90, #91 and #94 merged to `main`. One known gap is deferred: two first `mnv sync` runs at once on an empty data_dir can fail with "database is locked" (phase 36). Phases 35 and 37 have judgment-tier checks waiting for human review.
+
+---
+
 ## v5.0 MCP retrieval (Shipped: 2026-12-10)
 
 **Delivered:** Local MCP retrieval and a repeatable evaluation of retrieval quality.

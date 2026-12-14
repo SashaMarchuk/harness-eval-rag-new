@@ -1,7 +1,7 @@
 # search Specification
 
 ## Purpose
-TBD - created by archiving change add-search-core. Update Purpose after archive.
+Answer a command-line query with ranked transcript passages and their citations.
 
 ## Requirements
 

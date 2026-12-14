@@ -1,23 +1,20 @@
-# Requirements — v6.0 Providers and readers
+# Requirements — v7.0 Collections, turn windows and hybrid search
 
-- [ ] **CFG-001**: Configuration file — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-002**: Model roles — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-003**: Secrets — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-004**: OpenAI-compatible provider — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-005**: OpenAI-compatible embeddings — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **CFG-006**: JSON replies — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [x] **CFG-007**: Command provider — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [x] **CFG-008**: Classify contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [x] **CFG-009**: Judge contract — openspec/changes/add-providers-and-readers/specs/providers/spec.md
-- [ ] **EMB-001**: Embedders — openspec/changes/add-providers-and-readers/specs/embeddings/spec.md
-- [x] **ING-001**: Read plain-text transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
-- [x] **ING-002**: Read WebVTT transcripts — openspec/changes/add-providers-and-readers/specs/ingest/spec.md
-- [x] **SRC-001**: Configured sources — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-002**: Accepted files — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-003**: Sync and the manifest — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-004**: Upload and meeting ids — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-005**: Reader choice — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-006**: Speaker lines — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-007**: No lost text — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-008**: Header, title and date — openspec/changes/add-providers-and-readers/specs/sources/spec.md
-- [x] **SRC-009**: Parse report — openspec/changes/add-providers-and-readers/specs/sources/spec.md
+- [ ] **STO-001**: Layer store and mnv ingest — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
+- [ ] **STO-002**: Re-ingest is idempotent — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
+- [ ] **LAY-001**: Utterance layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [ ] **LAY-003**: Meeting layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [ ] **LAY-004**: Turn windows — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [ ] **LAY-005**: Window rows and headers — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [ ] **LAY-006**: Topic segments over windows — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
+- [ ] **COL-001**: Routing rules — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **COL-002**: Classifier pre-score — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **COL-003**: Review and the privacy gate — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **COL-004**: Duplicate recordings — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **COL-005**: Primary of a duplicate group — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **COL-006**: Collection stores — openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+- [ ] **SEM-001**: Semantic search across layers — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [ ] **SEM-002**: Keyword index for any script — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [ ] **SEM-003**: Hybrid ranking — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [ ] **SEM-004**: Find command — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
+- [ ] **SEM-005**: Show a meeting with positions — openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md

@@ -1,7 +1,7 @@
 # api Specification
 
 ## Purpose
-TBD - created by archiving change add-web-ui. Update Purpose after archive.
+Serve search results and meeting transcripts as JSON over HTTP for the local web app.
 
 ## Requirements
 

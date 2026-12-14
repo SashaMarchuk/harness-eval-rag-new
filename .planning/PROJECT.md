@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v6.0 Providers and readers** shipped 2026-12-14. Optional model providers and roles are configured in one file, and `mnv sync` and `mnv add` bring transcripts in from folders, uploads and Google Drive with a reader per format. See the [milestone archive](milestones/v6.0-ROADMAP.md), [requirement index](milestones/v6.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-14-add-providers-and-readers/proposal.md).
+
 **v5.0 MCP retrieval** shipped 2026-12-10. The local stdio server and retrieval evaluator are available in the installed CLI. See the [milestone archive](milestones/v5.0-ROADMAP.md), [validated requirement index](milestones/v5.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-10-add-mcp-retrieval/proposal.md).
 v4.0 Layered embeddings shipped 2026-12-09. See the [milestone archive](milestones/v4.0-ROADMAP.md) and the [archived OpenSpec change](../openspec/changes/archive/2026-12-09-add-layered-embeddings/proposal.md).
 
@@ -21,9 +23,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Current Milestone: v6.0 Providers and readers
+## Current Milestone: v7.0 Collections, turn windows and hybrid search
 
-Canonical scope: [OpenSpec proposal](../openspec/changes/add-providers-and-readers/proposal.md). See [ROADMAP.md](ROADMAP.md) for the implementation sequence.
+Canonical scope: [OpenSpec proposal](../openspec/changes/add-collections-and-hybrid-search/proposal.md). See [REQUIREMENTS.md](REQUIREMENTS.md) and [ROADMAP.md](ROADMAP.md) for the implementation sequence.
 
 ## Context
 
@@ -34,4 +36,4 @@ Canonical scope: [OpenSpec proposal](../openspec/changes/add-providers-and-reade
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-10 for milestone v6.0*
+*Last updated: 2026-12-14 after milestone v6.0, for milestone v7.0*

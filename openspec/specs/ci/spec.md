@@ -1,7 +1,7 @@
 # ci Specification
 
 ## Purpose
-TBD - created by archiving change add-search-core. Update Purpose after archive.
+Run lint and the test suite automatically on every push and pull request.
 
 ## Requirements
 
