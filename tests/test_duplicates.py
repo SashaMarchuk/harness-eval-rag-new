@@ -855,3 +855,24 @@ def test_unreadable_near_copy_stays_linked_by_its_date(tmp_path, monkeypatch, ca
     assert not any("not a duplicate" in text for text in out)
     assert _file_state(_store(tmp_path, "eng")) == before
     assert _pairs(tmp_path) == []
+
+
+def test_malformed_routing_date_is_a_command_error(tmp_path, monkeypatch, capsys):
+    """Review IN-01: a malformed manifest date of an unreadable meeting stops the build with
+    an `mnv: error:` line, not a traceback, and no store changes."""
+    _project(tmp_path, monkeypatch)
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    recorder = _meeting_id(tmp_path, "recorder")
+    before = _file_state(_store(tmp_path, "eng"))
+    _break_cache(tmp_path, recorder)
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    with closing(conn), conn:
+        conn.execute("UPDATE routing SET date = 'not a date' WHERE meeting_id = ?", (recorder,))
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    assert err == [f"mnv: error: manifest has an invalid date for {recorder}: 'not a date'"]
+    assert out == []
+    assert _file_state(_store(tmp_path, "eng")) == before

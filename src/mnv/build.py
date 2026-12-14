@@ -32,7 +32,7 @@ from mnv.config import Config, ConfigError, RoleConfig
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.ingest import Transcript, Utterance
-from mnv.manifest import open_manifest
+from mnv.manifest import ManifestError, open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.routing import (
@@ -227,7 +227,7 @@ def _build_locked(
                 row["meeting_id"]: (
                     row["source"],
                     row["first_sync"],
-                    None if row["date"] is None else datetime.date.fromisoformat(row["date"]),
+                    _routing_date(row["meeting_id"], row["date"]),
                 )
                 for row in conn.execute(
                     "SELECT f.meeting_id, f.source, f.first_sync, r.date FROM files f"
@@ -431,6 +431,16 @@ def _unreadable_kept(run: RoutingRun, name: str) -> set[str]:
         if person is None or (person.action == "collection" and person.collection == name):
             kept.add(meeting_id)
     return kept
+
+
+def _routing_date(meeting_id: str, value: str | None) -> datetime.date | None:
+    """The `routing.date` the reader last found; a malformed one is a command error."""
+    if value is None:
+        return None
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise ManifestError(f"manifest has an invalid date for {meeting_id}: {value!r}") from None
 
 
 def _file_member(file: ManifestFile) -> DuplicateMember:
