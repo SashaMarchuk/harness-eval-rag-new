@@ -21,11 +21,11 @@ provides:
 affects: [phase-40]
 
 actuals:
-  tokens: 9400
+  tokens: 10000
   tasks: 3
-  commits: 4
+  commits: 6
 plan_head_before: 67f2b9bd99b28fce8ed97c8cfd86735306272ab6
-plan_head_after: df1cc620a30c6d160a97383c97185ec2ef06288a
+plan_head_after: bc884e31181310a45d2cab49ab09c5f7dc9de801
 
 tech-stack:
   added: []
@@ -127,6 +127,17 @@ coverage:
         ref: "tests/test_duplicates.py#test_removal_only_rewrite_promotes_the_next_primary"
         status: pass
     human_judgment: false
+  - id: D10
+    description: "Review-band pairs are replaced on every build, also when the store is not written; a stored link that still holds rewrites nothing (D-16)"
+    requirement: COL-004
+    verification:
+      - kind: integration
+        ref: "tests/test_duplicates.py#test_review_pairs_are_replaced_when_the_store_is_not_written"
+        status: pass
+      - kind: integration
+        ref: "tests/test_duplicates.py#test_unchanged_linked_group_is_not_rewritten"
+        status: pass
+    human_judgment: false
   - id: D9
     description: "Copies in two collections are never linked; links are transitive and pairs inside a group are not listed"
     requirement: COL-005
@@ -168,7 +179,8 @@ status: complete
 
 1. **Task 1 (tracer): exact copy with CRLF linked by build**: `6d7f0a4` (feat)
 2. **Task 2: review band and date/duration guards**: `c55e677` (test, RED), `3b2a3db` (feat, GREEN)
-3. **Task 3: primaries, promotion and collection isolation**: `df1cc62` (test)
+3. **Task 3: primaries, promotion and collection isolation**: `df1cc62` (test), `bc884e3` (test, added after review)
+4. **Plan metadata**: `1a3b046` (docs)
 
 ## Tracer Gate
 
@@ -176,9 +188,9 @@ After the Task 1 commit, `uv run pytest tests/test_duplicates.py -q` ran again a
 
 ## TDD Gate Compliance
 
-- **Task 2 RED:** `test_review_band_pair_is_listed_not_linked` failed on the planned assertion. `mnv review` printed `nothing to review`, not the pair line. The classifier ran on the JUnit report and returned `RED_EVIDENCE_OK` (`target_test_failed`). Semantic check: the target ran and failed because `review_lines` did not read `duplicate_pairs` yet. The other four Task 2 tests passed at RED, because Task 1 had already built `find_links` and the build step.
+- **Task 2 RED:** `test_review_band_pair_is_listed_not_linked` failed on the planned assertion. `mnv review` printed `nothing to review`, not the pair line. The classifier ran on the JUnit report and returned `RED_EVIDENCE_OK` (`target_test_failed`). The record's `runStartedAt` was derived from the report's modification time minus 5 seconds, not captured when the run started. Semantic check: the target ran and failed because `review_lines` did not read `duplicate_pairs` yet. The other four Task 2 tests passed at RED, because Task 1 had already built `find_links` and the build step.
 - **Task 2 GREEN:** `review.py` pair lines, commit `3b2a3db`.
-- **Task 3:** All six tests passed on the first run, because Task 1 had built the behavior. So there is no RED or GREEN commit. To prove the tests can fail, temporary mutations were applied and then undone with `git checkout -- <file>`:
+- **Task 3:** On the first run, two tests failed on test setup only: a wrong id order assumption and a missing `notes` folder. After those test fixes, all six passed against the Task 1 code, because Task 1 had built the behavior. So there is no RED or GREEN commit. To prove the tests can fail, temporary mutations were applied and then undone with `git checkout -- <file>`:
   - Removal-only plans skip relinks: `test_removal_only_rewrite_promotes_the_next_primary` fails.
   - `source_priority` ignored: `test_source_priority_chooses_primary` and the tie-break unit fail.
   - No A9 filter: `test_links_are_transitive_and_pairs_inside_a_group_are_not_listed` fails.
@@ -186,10 +198,11 @@ After the Task 1 commit, `uv run pytest tests/test_duplicates.py -q` ran again a
   - `first_sync` ignored: the tie-break unit fails.
   - Links over all files, not one collection: `test_copies_in_two_collections_are_never_linked` and the review-band test fail.
   - Dropping union-find path compression changes no behavior, so its survival tells nothing.
+- **Review follow-up (`bc884e3`):** two more tests. One checks that pairs are replaced when the store is not written. The other checks that a stored link that still holds rewrites nothing. Both passed at once. Three mutations each make a test fail: pairs saved only on a write, no `DELETE` before the insert, and relinking every linked meeting.
 
 ## Verification
 
-- `uv run pytest`: 1992 passed, 5 deselected (the `model` tests).
+- `uv run pytest` at `bc884e3`: 1994 passed, 5 deselected (the `model` tests).
 - `uv run ruff check .`: all checks passed.
 - `uv run pytest tests/test_build.py tests/test_build_lifecycle.py tests/test_build_concurrency.py tests/test_cli_route_review.py tests/test_duplicates.py -q`: 46 passed.
 
@@ -198,7 +211,7 @@ After the Task 1 commit, `uv run pytest tests/test_duplicates.py -q` ran again a
 - `src/mnv/duplicates.py`: new, duplicate detection and primary choice
 - `src/mnv/build.py`: `_Plan` holds links, stored links and relinks; `_links`, `_relinks`, `_link_line`, `_save_pairs`; the manifest is reopened for the pair writes
 - `src/mnv/review.py`: pair lines through `format_line`
-- `tests/test_duplicates.py`: 13 tests with `synthetic_words`, `replace_every` and `write_meeting` helpers
+- `tests/test_duplicates.py`: 15 tests with `synthetic_words`, `replace_every` and `write_meeting` helpers
 
 ## Deviations from Plan
 
@@ -217,6 +230,20 @@ After the Task 1 commit, `uv run pytest tests/test_duplicates.py -q` ran again a
 - **Fix:** The assumption was removed. The priority flip in the same test proves that the priority decides, since ids and first syncs stay the same.
 - **Files modified:** tests/test_duplicates.py
 - **Commit:** `df1cc62`
+
+**3. [Rule 3 - Blocking] Missing source folder in the transitive test**
+- **Found during:** Task 3
+- **Issue:** The test wrote only `recorder` files, so `mnv sync` failed on the missing `notes` folder.
+- **Fix:** The test creates an empty `notes` folder.
+- **Files modified:** tests/test_duplicates.py
+- **Commit:** `df1cc62`
+
+**4. [Rule 2 - Missing test] Pair replacement without a store write and the linked no-op**
+- **Found during:** review after Task 3
+- **Issue:** No test covered pairs being replaced on a build that writes no store, or D-16 once a `duplicate_of` is stored.
+- **Fix:** Two tests were added. No production change was needed.
+- **Files modified:** tests/test_duplicates.py
+- **Commit:** `bc884e3`
 
 No production deviation. A removal-only plan with no removals still skips the link step, as the plan says.
 
@@ -240,4 +267,4 @@ None. No new network endpoint or file access. Pair lines go through `format_line
 ## Self-Check: PASSED
 
 - Files found: `src/mnv/duplicates.py`, `src/mnv/build.py`, `src/mnv/review.py`, `tests/test_duplicates.py`, this SUMMARY.
-- Commits found: `6d7f0a4`, `c55e677`, `3b2a3db`, `df1cc62`.
+- Commits found: `6d7f0a4`, `c55e677`, `3b2a3db`, `df1cc62`, `1a3b046`, `bc884e3`.
