@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 40
 current_phase_name: Keyword and hybrid search
 status: executing
-stopped_at: Phase 40 context gathered (ready for planning)
-last_updated: "2026-12-14T15:39:11.335Z"
+stopped_at: Completed 40-01-PLAN.md
+last_updated: "2026-12-14T15:48:46.786Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 40 execution started
-state_head: "0b78339f4de178e4bea8fce1b8e21c33bc0ac245"
+state_head: bbad3661d689c603646a0d1ea558ac861ff06d36
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 21
-  completed_plans: 16
+  completed_plans: 17
   percent: 33
 ---
 
@@ -27,8 +27,8 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 40 (Keyword and hybrid search) — EXECUTING
-Plan: 1 of 5
-Status: Executing Phase 40
+Plan: 2 of 5
+Status: Ready to execute
 Last activity: 2026-12-14 — Phase 40 execution started
 
 ## Accumulated Context
@@ -157,6 +157,9 @@ Last activity: 2026-12-14 — Phase 40 execution started
 - [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
 - [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
 - [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
+- [Phase 40]: 40-01: load_candidates returns item id -> (Candidate, embedding); find splits it into candidate and vector-score maps
+- [Phase 40]: 40-01: mnv.find is imported at the top of cli.py (mnv.semantic and numpy already load at CLI start)
+- [Phase 40]: 40-01: store format check for mnv find deferred (Pitfall 6, A13 optional)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -277,12 +280,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P05 | 6min | 2 tasks | 4 files |
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
 | Phase 39 P06 | 10min | 3 tasks | 4 files |
+| Phase 40 P01 | 7 min | 3 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T12:26:31.598Z
-Stopped at: Phase 40 context gathered (ready for planning)
-Resume file: .planning/phases/40-keyword-and-hybrid-search/40-CONTEXT.md
+Last session: 2026-12-14T15:48:46.657Z
+Stopped at: Completed 40-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
