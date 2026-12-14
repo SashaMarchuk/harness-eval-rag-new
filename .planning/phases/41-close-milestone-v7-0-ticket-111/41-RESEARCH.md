@@ -15,10 +15,13 @@ There is no CONTEXT.md for this phase. The constraints come from the ticket #111
 - `.planning/ROADMAP.md` shows v7.0 shipped and no active milestone.
 - `uv run ruff check .` and `uv run pytest` pass.
 
-### Locked (ticket scope, verbatim)
+### Locked (ticket #111 scope, verbatim from `gh issue view 111`)
 - "Planning and OpenSpec files only; no product code."
+- "1. Archive the OpenSpec change `add-collections-and-hybrid-search` and promote its requirements to the canonical specs."
+- "2. Complete GSD milestone v7.0 (phases 38-40 and any later v7.0 phase) with the milestone audit, the phase archive, the requirement index and the MILESTONES.md entry, on the model of PR #97."
 - "Out of scope: starting milestone 8 (`add-enrichment-and-access`); changing requirement text."
-- The model is "PR #97" (the v6.0 closeout, ticket #95).
+
+Scope item 2 says "any later v7.0 phase" and "the phase archive". Phase 41 is a later v7.0 phase. The acceptance criteria do not name the phase folders, but the scope does. Leaving phase 41 live is therefore a deviation that needs a decision (Open Question 1).
 
 ### Claude's Discretion
 - How phase dirs are archived (tool or `git mv`).
@@ -44,6 +47,7 @@ The phase has no requirement IDs. It changes no requirement text. The 19 v7.0 ID
 - Every change comes with tests, and no test is skipped or weakened. This phase adds no code, and the existing suite is the gate.
 - Do only what the ticket asks.
 - PRs and comments are in English. No UI change, so PRC-001 media is not needed.
+- `/gsd-plan-phase` must list `openspec/changes/<id>/proposal.md`, `design.md` and the delta specs in `<canonical_refs>`. Those paths move to `openspec/changes/archive/<date>-add-collections-and-hybrid-search/` during the archive task. A plan should list the pre-archive paths and note that they move, or list both forms.
 - Commands: `uv sync`, `uv run pytest`, `uv run ruff check .`.
 
 ## Summary
@@ -54,7 +58,7 @@ The work has three parts. Each has a proven precedent and a dry run.
 2. **GSD archive.** Write the audit, ROADMAP, REQUIREMENTS, MILESTONES, RETROSPECTIVE, PROJECT, STATE and state.json by hand, on the model of 65f5643 (v6.0), with the "close without starting the next milestone" parts of 8b8bf2f and d2057fe (v5.0). Use `git mv` to move phases 38, 39, 39.1 and 40 to `.planning/milestones/v7.0-phases/`. Do not use `gsd-tools milestone complete`. Its dry run shows it would also move the in-flight phase 41 folder, copy ROADMAP.md verbatim with now-broken `openspec/changes/add-collections-and-hybrid-search/` links, and auto-write 21 long accomplishment bullets.
 3. **Gates.** With the archive and the moves of 38 to 40 applied in a scratch clone, the full suite passed (`2119 passed, 5 deselected`). No test reads the moved paths at runtime.
 
-**Primary recommendation:** Use one plan with sequential tasks. (1) Tick `tasks.md`, archive, write the collections Purpose. (2) Tick STO-002 and COL-001 to COL-004, then write `v7.0-REQUIREMENTS.md` with `openspec/specs/` paths and remove the live `REQUIREMENTS.md`. (3) `git mv` phases 38, 39, 39.1 and 40, and write `v7.0-ROADMAP.md`. (4) Write the audit (status `tech_debt`), the MILESTONES, RETROSPECTIVE and PROJECT entries and a shipped-only ROADMAP. (5) Update STATE.md and state.json. (6) Run the gates. Leave the phase 41 folder in `.planning/phases/` (see Pattern 5).
+**Primary recommendation:** Use one plan with sequential tasks. (1) Tick `tasks.md`, archive, write the collections Purpose. (2) Tick STO-002 and COL-001 to COL-004, then write `v7.0-REQUIREMENTS.md` with `openspec/specs/` paths and remove the live `REQUIREMENTS.md`. (3) `git mv` phases 38, 39, 39.1 and 40, and write `v7.0-ROADMAP.md`. (4) Write the audit (status `tech_debt`), the MILESTONES, RETROSPECTIVE and PROJECT entries. (5) Update STATE.md and state.json. (6) Rewrite ROADMAP.md to shipped-only as the last content task (Pitfall 8). (7) Run the check script and the gates. Do not move the phase 41 folder during execution. Archiving it needs a decision: a post-verification `git mv` commit, or a stated deviation (Open Question 1, Pattern 5).
 
 ## Architectural Responsibility Map
 
@@ -249,7 +253,13 @@ The model is 65f5643 without its "start v7.0" half, plus the v5.0 "no next miles
 
 ### Pattern 2: Audit content (facts verified this session)
 
-Phase to PR mapping, from `gh pr list --state all` and `git log --first-parent main` `[VERIFIED]`:
+Phase to PR mapping, from `gh pr list --state all` and `git log --first-parent main` `[VERIFIED]`. Verification values are quoted from the frontmatter lines 4-5 of each file:
+- `38-VERIFICATION.md:4-5`: `status: human_needed` / `score: 21/21 must-haves verified`
+- `39-VERIFICATION.md:4-5`: `status: passed` / `score: 8/8 must-haves verified`
+- `39.1-VERIFICATION.md:4-5`: `status: human_needed` / `score: 29/30 must-haves verified`
+- `40-VERIFICATION.md:4-5`: `status: human_needed` / `score: 24/24 must-haves verified`
+
+`[VERIFIED: Read]` The v6.0 audit frontmatter that serves as the model is `status: tech_debt`, with `scores:` / `requirements: 21/21` / `phases: 6/6` and a `tech_debt:` list of `- phase:` / `items:` (`v6.0-MILESTONE-AUDIT.md:1-16`, `[VERIFIED: Read]`).
 
 | Phase | Requirement IDs (current ROADMAP) | PR (merge commit) | Verification (frontmatter) | Plans |
 |---|---|---|---|---|
@@ -308,13 +318,13 @@ Two approaches were tried:
   - With 41 also moved to `milestones/v7.0-phases/`, they fall back to the archived dir.
   - With the old ROADMAP still listing 41 and the folder moved, `init phase-op` gave `phase_dir: null`. `[VERIFIED: scratch]`
 
-**Recommendation:**
-- Archive only 38, 39, 39.1 and 40 with `git mv` inside the plan.
-- Leave `.planning/phases/41-close-milestone-v7-0-ticket-111/` in place, so the executor's SUMMARY path, the verifier and the ship step keep working.
-- Record in STATE.md Operator Next Steps that the milestone-8 start sweeps it in with `gsd-tools phases clear --confirm --archive-version v7.0`. `phases clear` archives every leftover phase dir into `milestones/<label>-phases/` and adds a `.1` suffix if the name exists.
-- The v7.0-ROADMAP and the audit still list phase 41.
-
-The ticket does not require the phase 41 folder to be archived. `[ASSUMED]` that the owner accepts this; see Open Question 4.
+**Recommendation (needs a decision, Open Question 1):**
+- Archive 38, 39, 39.1 and 40 with `git mv` inside the plan.
+- Do not move `.planning/phases/41-close-milestone-v7-0-ticket-111/` during execution. The executor writes its SUMMARY there, and the verifier and ship step run after it.
+- Ticket scope item 2 ("any later v7.0 phase … the phase archive") covers phase 41. There are two ways to meet it:
+  - **(a)** Add a last step after verification passes. It runs `git mv` on the phase 41 folder into `milestones/v7.0-phases/` and commits it as its own commit. GSD lookups still resolve the phase there once ROADMAP.md is shipped-only (tested above). This step falls outside the executor's run, so a person or the harness finalize step must own it.
+  - **(b)** Leave the folder in this PR. Record in STATE.md Operator Next Steps that the milestone-8 start sweeps it in with `gsd-tools phases clear --confirm --archive-version v7.0`. `phases clear` archives every leftover phase dir into `milestones/<label>-phases/` and adds a `.1` suffix when the name exists. This is a deviation from the ticket scope, and the audit must say so.
+- In both cases, the v7.0-ROADMAP and the audit list phase 41.
 
 The harness flow for phases 38 to 40 never ran `phase complete`: the current ROADMAP still shows `- [ ] Phase 38` … `- [ ] Phase 40`. The risk is low that a later flow step rewrites the closed ROADMAP or STATE. Even so, the final check re-asserts both files after the flow. `[ASSUMED]` what `phase complete 41` would write. Its ROADMAP writes are scoped to the current milestone's `- [ ] Phase N` checklist line, which will not exist. The probe stopped at the verification gate.
 
@@ -367,7 +377,11 @@ Phases 38 to 40 have 25 plans (8 + 8 + 4 + 5) `[VERIFIED: ls *-PLAN.md]`. Phase 
 The shipped line, MILESTONES and v7.0-ROADMAP must use the same range. Recommended: "Phases 38–41". The audit maps every phase, so it includes 41. v5.0 excluded only an empty placeholder phase.
 
 ### Pitfall 7: STATE.md and a later flow step
-Something may rewrite STATE.md after execution. The final verification must re-read ROADMAP.md and STATE.md (Validation Architecture rows 6 and 7).
+Something may rewrite STATE.md after execution. The final verification must re-read ROADMAP.md and STATE.md (checks 3a, 3b and 6).
+
+### Pitfall 8: The ROADMAP rewrite removes phase 41's goal from GSD lookups
+**What goes wrong:** On the current ROADMAP, `gsd-tools roadmap get-phase 41` returns `"found": true` with the goal and section. On the shipped-only ROADMAP (scratch), it returns `{"found": false, "phase_number": "41"}`. `init phase-op 41` then reports `phase_name` as the folder slug. The verifier can then no longer read the phase goal from ROADMAP.md. `[VERIFIED: scratch probe]`
+**How to avoid:** Make the ROADMAP.md rewrite the last content task of the plan. Put the goal and every acceptance check in the plan's `must_haves`, quoting the ticket criteria. The goal and details of phase 41 also live in `milestones/v7.0-ROADMAP.md`, which the verifier can read.
 
 ## Code Examples
 
@@ -401,18 +415,21 @@ Phase dir names are from `ls .planning/phases` `[VERIFIED]`.
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
 | A1 | The owner accepts ticking STO-002 with the MCP prefix gap recorded as tech debt and no new issue. | Pattern 2 | The audit status or requirement tick needs a change. Alternative: leave STO-002 `[ ]` in v7.0-REQUIREMENTS and say so in the audit. |
-| A2 | Phase 41's own folder may stay in `.planning/phases/` until milestone 8 starts. | Pattern 5 | If the owner wants it archived now, add a last step after verification (`git mv` plus a fixed v7.0-ROADMAP link), outside the executor's run. |
-| A3 | `phase complete 41`, if any flow step runs it, does not break the closed ROADMAP or STATE. | Pattern 5 | Re-assert both files at the end (Validation rows 6 and 7). |
+| A2 | Phase 41's own folder may stay in `.planning/phases/` until milestone 8 starts. This deviates from ticket scope item 2. | Pattern 5 | Scope item 2 is not met. Use option (a): a post-verification `git mv` commit outside the executor's run. |
+| A3 | `phase complete 41`, if any flow step runs it, does not break the closed ROADMAP or STATE. | Pattern 5 | Re-assert both files at the end (Validation checks 3a, 3b and 6). |
 | A4 | Writing one Purpose sentence in `openspec/specs/collections/spec.md` is allowed under "GSD never edits openspec/". | Pitfall 1 | Without it, acceptance criterion 1 fails. The precedent is 65f5643. |
 
 ## Open Questions
 
-1. **Phase 41 PR number in the audit.**
+1. **Phase 41 folder (A2). This one is a decision, not a default.**
+   - Known: ticket scope item 2 covers "any later v7.0 phase" in "the phase archive". The executor cannot move its own folder mid-run (Pattern 5).
+   - Options: (a) a separate post-verification `git mv` commit, or (b) leave the folder and let milestone 8 sweep it, recording the deviation in the audit.
+   - Recommendation: (a) if the harness or a person can run a step after verification; otherwise (b), with the deviation stated.
+2. **Phase 41 PR number in the audit.**
    - Known: the PR does not exist when the files are written. The next free number is probably #112, but that is not certain.
    - Recommendation: write "this closeout PR (ticket #111)" in the audit row and in MILESTONES. Do not guess a number.
-2. **STO-002 tick (A1).** Recommendation: tick it and record the debt (as v6.0 did for phase 36). Name the MCP prefix follow-up in STATE Deferred Items as "no issue yet".
-3. **Audit score for phases.** Recommendation: `phases: 5/5` and range 38–41, because 41 is a v7.0 roadmap phase.
-4. **Phase 41 folder (A2).** Recommendation: leave it. Note the `phases clear --archive-version v7.0` step for milestone 8.
+3. **STO-002 tick (A1).** Recommendation: tick it and record the debt (as v6.0 did for phase 36). Name the MCP prefix follow-up in STATE Deferred Items as "no issue yet".
+4. **Audit score for phases.** Recommendation: `phases: 5/5` and range 38–41, because 41 is a v7.0 roadmap phase.
 5. **Git tag `v7.0`.** `create_tag: true`, but v6.0 was not tagged, and a tag on a lane branch would point at a pre-merge commit. Recommendation: no tag in this phase. Mention in the audit or STATE that a person may tag the merge commit.
 
 ## Environment Availability
@@ -436,35 +453,143 @@ No missing dependencies.
 | Quick run command | `uv run pytest -q tests/test_no_local_paths.py tests/test_eval.py tests/test_config_docs.py` (about 6 s) |
 | Full suite command | `uv run ruff check . && uv run pytest -q` (about 3 min; baseline 2119 passed, 5 deselected) |
 
-### Acceptance criterion → shell check
-Run from the repo root after execution. Every check must print OK or exit 0.
+### Acceptance criterion → check ID
 
-| # | Criterion | Check |
-|---|---|---|
-| 1a | strict validation: only the 3 allowed warnings | `out=$(openspec validate --all --strict 2>&1); echo "$out" \| grep -q 'Totals: 16 passed, 2 failed (18 items)' && [ "$(echo "$out" \| grep -c '^✗')" = 2 ] && echo "$out" \| grep -q '^✗ spec/embeddings' && echo "$out" \| grep -q '^✗ spec/store' && [ "$(echo "$out" \| grep -c 'WARNING')" = 3 ] && [ "$(echo "$out" \| grep -c 'very long (>500')" = 3 ] && echo OK` |
-| 1b | change archived | `ls -d openspec/changes/archive/*-add-collections-and-hybrid-search && test ! -e openspec/changes/add-collections-and-hybrid-search && test -f openspec/specs/collections/spec.md && ! grep -q '^TBD' openspec/specs/collections/spec.md && echo OK` |
-| 1c | no requirement text changed beyond the archive | Re-run the archive in a scratch copy of `origin/main:openspec/` and diff `openspec/specs/` against the branch. The only difference allowed is the collections Purpose line: `diff -r <scratch>/openspec/specs openspec/specs`. |
-| 1d | tasks ticked | `ARCH=$(ls -d openspec/changes/archive/*-add-collections-and-hybrid-search); ! grep -q '^- \[ \]' $ARCH/tasks.md && [ "$(grep -c '^- \[x\]' $ARCH/tasks.md)" = 8 ] && echo OK` |
-| 2a | MILESTONES entry | `[ "$(grep -c '^## v7.0' .planning/MILESTONES.md)" = 1 ] && head -5 .planning/MILESTONES.md \| grep -q '^## v7.0' && echo OK` |
-| 2b | three archive files | `ls .planning/milestones/v7.0-{MILESTONE-AUDIT,REQUIREMENTS,ROADMAP}.md` |
-| 2c | audit maps every phase to a PR | `for p in 38 39 39.1 40 41; do grep -qE "^\\\| *$p *\\\|" .planning/milestones/v7.0-MILESTONE-AUDIT.md \|\| echo "missing $p"; done; for pr in '#101' '#103' '#108' '#106'; do grep -q "$pr" .planning/milestones/v7.0-MILESTONE-AUDIT.md \|\| echo "missing $pr"; done` (no output means OK) |
-| 2d | requirement index complete, ticked, no requirement text | `f=.planning/milestones/v7.0-REQUIREMENTS.md; [ "$(grep -c '^- \[x\] \*\*' $f)" = 19 ] && ! grep -q '^- \[ \]' $f && ! grep -Eq 'SHALL\|MUST' $f && ! grep -q 'changes/add-collections-and-hybrid-search' $f && echo OK` |
-| 2e | phases archived | `for d in 38 39 39.1 40; do ls -d .planning/milestones/v7.0-phases/$d-* >/dev/null \|\| echo "missing $d"; test -z "$(ls -d .planning/phases/$d-* 2>/dev/null)" \|\| echo "still live $d"; done` |
-| 3a | ROADMAP shows v7.0 shipped | `grep -q '^- ✅ \*\*v7.0 .*shipped.*(milestones/v7.0-ROADMAP.md)' .planning/ROADMAP.md && echo OK` |
-| 3b | no active milestone | `! grep -q '🚧' .planning/ROADMAP.md && ! grep -q '^### Phase' .planning/ROADMAP.md && ! grep -q '^- \[ \]' .planning/ROADMAP.md && ! grep -q 'changes/add-' .planning/ROADMAP.md && echo OK` |
-| 3c | live REQUIREMENTS removed, PROJECT has no current milestone | `test ! -e .planning/REQUIREMENTS.md && ! grep -q '^## Current Milestone' .planning/PROJECT.md && ! grep -q 'changes/add-collections-and-hybrid-search/' .planning/PROJECT.md && echo OK` |
-| 4a | lint | `uv run ruff check .` gives `All checks passed!` |
-| 4b | tests | `uv run pytest -q` gives `passed`, 0 failed (expect at least 2119 passed) |
-| 5 | scope: no product code | `git diff --name-only origin/main...HEAD -- src tests README.md pyproject.toml uv.lock` prints nothing |
-| 6 | STATE closed (re-run at the very end of the flow) | `grep -q '^status: Awaiting next milestone' .planning/STATE.md && grep -q '^milestone: v7.0' .planning/STATE.md && echo OK` |
-| 7 | links in new/edited planning files resolve | `python3 -c` script: for each of `.planning/{ROADMAP,PROJECT,MILESTONES}.md` and `.planning/milestones/v7.0-{ROADMAP,MILESTONE-AUDIT,REQUIREMENTS}.md`, every `](relative-path)` target without `http` exists relative to the file's folder (strip `#anchor`). |
-| 8 | milestone 8 not started | `git diff --name-only origin/main...HEAD -- openspec/changes/add-enrichment-and-access openspec/changes/add-answers-and-evals` prints nothing |
-| 9 | whitespace | `git diff --check origin/main...HEAD` prints nothing |
+| Check ID | Ticket criterion / guard |
+|---|---|
+| 1a | strict validation fails only on the EMB-001, STO-001, STO-002 length warnings (`Totals: 16 passed, 2 failed (18 items)`) |
+| 1b | change is under `openspec/changes/archive/`; collections spec has a real Purpose |
+| 1c | `openspec/specs/` equals a fresh archive of `origin/main`, except the one Purpose line (no requirement text changed) |
+| 1d | the 8 `tasks.md` boxes are ticked |
+| 2a | MILESTONES.md has one v7.0 entry, at the top |
+| 2b | `v7.0-MILESTONE-AUDIT.md`, `v7.0-REQUIREMENTS.md`, `v7.0-ROADMAP.md` exist |
+| 2c | the audit maps phases 38, 39, 39.1, 40, 41 and PRs #101, #103, #108, #106 |
+| 2d | the requirement index has 19 ticked IDs, no SHALL/MUST, no live change path |
+| 2e | phases 38, 39, 39.1, 40 are in `milestones/v7.0-phases/` and not live |
+| 3a, 3b | ROADMAP shows v7.0 shipped; no 🚧, no phase details, no open box, no live change link |
+| 3c | live REQUIREMENTS.md removed; PROJECT.md has no current milestone |
+| 4a, 4b | `uv run ruff check .` gives `All checks passed!`; `uv run pytest -q` passes with 0 failed (at least 2119 passed) |
+| 5, 8 | no product code changed; milestone-8 changes untouched |
+| 6 | STATE.md is closed (re-run at the very end of the flow) |
+| 7 | relative links in the new and edited planning files resolve |
+| 9 | `git diff --check` is clean |
+
+Run the script below from the repo root after execution, then run 4a and 4b. No `FAIL` line means every check passed. The script was tested in a scratch clone with the archive, the Purpose fix, the ticks and the phase moves applied, before any planning file was written:
+- 1a, 1b, 1c, 1d, 2e, 5, 8 and 9 printed no FAIL.
+- 2a to 3c, 6 and 7 printed FAIL, as expected, because those files were not written yet.
+- Check 7 listed the 27 now-broken `../openspec/changes/add-collections-and-hybrid-search/...` links in the old ROADMAP.md, plus the PROJECT.md proposal link. This confirms Pitfall 4. `[VERIFIED: scratch run]`
+
+```bash
+#!/usr/bin/env bash
+# Phase 41 closeout checks. Run from the repo root. Prints "FAIL <id> ..." lines; no FAIL means OK.
+set -u
+fail() { echo "FAIL $*"; }
+ARCH=$(ls -d openspec/changes/archive/*-add-collections-and-hybrid-search 2>/dev/null | head -1)
+
+# 1a strict validation: exactly the three allowed length warnings
+out=$(openspec validate --all --strict 2>&1)
+echo "$out" | grep -q 'Totals: 16 passed, 2 failed (18 items)' || fail 1a totals
+[ "$(echo "$out" | grep -c '^✗')" = 2 ] || fail 1a failed-count
+echo "$out" | grep -q '^✗ spec/embeddings' || fail 1a embeddings
+echo "$out" | grep -q '^✗ spec/store' || fail 1a store
+[ "$(echo "$out" | grep -c 'WARNING')" = 3 ] || fail 1a warning-count
+[ "$(echo "$out" | grep -c 'very long (>500')" = 3 ] || fail 1a length-warnings
+
+# 1b change archived, collections spec has a real Purpose
+[ -n "$ARCH" ] || fail 1b no-archive-dir
+[ ! -e openspec/changes/add-collections-and-hybrid-search ] || fail 1b live-change-left
+[ -f openspec/specs/collections/spec.md ] || fail 1b no-collections-spec
+! grep -q '^TBD' openspec/specs/collections/spec.md || fail 1b placeholder-purpose
+
+# 1c specs equal a fresh archive of origin/main, except the collections Purpose line
+tmp=$(mktemp -d)
+git archive origin/main openspec | tar -x -C "$tmp"
+( cd "$tmp" && openspec archive add-collections-and-hybrid-search --yes >/dev/null 2>&1 ) || fail 1c fresh-archive
+d=$(diff -r "$tmp/openspec/specs" openspec/specs)
+[ "$(echo "$d" | grep -c '^[<>]')" = 2 ] || { fail 1c spec-diff; echo "$d"; }
+echo "$d" | grep -q '^< TBD - created by archiving change add-collections-and-hybrid-search' || fail 1c purpose-only
+rm -rf "$tmp"
+
+# 1d all 8 task boxes ticked
+[ -n "$ARCH" ] && ! grep -q '^- \[ \]' "$ARCH/tasks.md" || fail 1d unticked
+[ -n "$ARCH" ] && [ "$(grep -c '^- \[x\]' "$ARCH/tasks.md")" = 8 ] || fail 1d count
+
+# 2a MILESTONES entry at the top
+[ "$(grep -c '^## v7.0' .planning/MILESTONES.md)" = 1 ] || fail 2a count
+head -5 .planning/MILESTONES.md | grep -q '^## v7.0' || fail 2a not-top
+
+# 2b archive files
+for f in MILESTONE-AUDIT REQUIREMENTS ROADMAP; do
+  [ -f ".planning/milestones/v7.0-$f.md" ] || fail 2b "$f"
+done
+
+# 2c audit maps every phase to a PR
+A=.planning/milestones/v7.0-MILESTONE-AUDIT.md
+for p in 38 39 39.1 40 41; do grep -qE "^\| *$p *\|" "$A" || fail 2c "phase $p"; done
+for pr in '#101' '#103' '#108' '#106'; do grep -q "$pr" "$A" || fail 2c "$pr"; done
+
+# 2d requirement index: 19 ticked IDs, no requirement text, no live change path
+R=.planning/milestones/v7.0-REQUIREMENTS.md
+[ "$(grep -c '^- \[x\] \*\*' "$R")" = 19 ] || fail 2d count
+! grep -q '^- \[ \]' "$R" || fail 2d unticked
+! grep -Eq 'SHALL|MUST' "$R" || fail 2d requirement-text
+! grep -q 'openspec/changes/add-collections-and-hybrid-search' "$R" || fail 2d live-path
+
+# 2e finished phases archived
+for p in 38 39 39.1 40; do
+  ls -d .planning/milestones/v7.0-phases/$p-* >/dev/null 2>&1 || fail 2e "missing $p"
+  [ -z "$(ls -d .planning/phases/$p-* 2>/dev/null)" ] || fail 2e "still live $p"
+done
+
+# 3a/3b ROADMAP: v7.0 shipped, no active milestone
+grep -q '^- ✅ \*\*v7.0 .*shipped.*(milestones/v7.0-ROADMAP.md)' .planning/ROADMAP.md || fail 3a shipped-line
+! grep -q '🚧' .planning/ROADMAP.md || fail 3b active-marker
+! grep -q '^### Phase' .planning/ROADMAP.md || fail 3b phase-details
+! grep -q '^- \[ \]' .planning/ROADMAP.md || fail 3b open-box
+! grep -q 'openspec/changes/add-' .planning/ROADMAP.md || fail 3b live-change-link
+
+# 3c live REQUIREMENTS removed; PROJECT has no current milestone
+[ ! -e .planning/REQUIREMENTS.md ] || fail 3c requirements-left
+! grep -q '^## Current Milestone' .planning/PROJECT.md || fail 3c project-current
+! grep -q 'changes/add-collections-and-hybrid-search/' .planning/PROJECT.md || fail 3c project-link
+
+# 5 and 8 scope
+[ -z "$(git diff --name-only origin/main...HEAD -- src tests README.md pyproject.toml uv.lock)" ] || fail 5 product-code
+[ -z "$(git diff --name-only origin/main...HEAD -- openspec/changes/add-enrichment-and-access openspec/changes/add-answers-and-evals)" ] || fail 8 milestone-8
+
+# 6 STATE closed
+grep -q '^status: Awaiting next milestone' .planning/STATE.md || fail 6 status
+grep -q '^milestone: v7.0' .planning/STATE.md || fail 6 milestone
+
+# 7 relative links in new and edited planning files resolve
+python3 - <<'PY' || fail 7 links
+import re, sys, pathlib
+files = [".planning/ROADMAP.md", ".planning/PROJECT.md", ".planning/MILESTONES.md",
+         ".planning/milestones/v7.0-ROADMAP.md", ".planning/milestones/v7.0-MILESTONE-AUDIT.md",
+         ".planning/milestones/v7.0-REQUIREMENTS.md"]
+bad = []
+for f in files:
+    p = pathlib.Path(f)
+    if not p.exists():
+        continue
+    for target in re.findall(r"\]\(([^)\s]+)\)", p.read_text(encoding="utf-8")):
+        if target.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        path = target.split("#", 1)[0]
+        if path and not (p.parent / path).exists():
+            bad.append(f"{f}: {target}")
+print("\n".join(bad))
+sys.exit(1 if bad else 0)
+PY
+
+# 9 whitespace
+[ -z "$(git diff --check origin/main...HEAD)" ] || fail 9 whitespace
+```
 
 ### Sampling Rate
-- **Per task commit:** `openspec validate --all --strict` (row 1a) and the quick pytest command.
-- **Per wave merge:** rows 1 to 3, 5 and 7 to 9.
-- **Phase gate:** the full suite (rows 4a and 4b) green, and rows 6 and 3a/3b re-run after the last flow step, before `/gsd-verify-work`.
+- **Per task commit:** `openspec validate --all --strict` (check 1a) and the quick pytest command.
+- **Plan end:** the whole check script, then 4a and 4b.
+- **Phase gate:** the full suite (4a, 4b) green, and checks 3a, 3b and 6 re-run after the last flow step, before `/gsd-verify-work`.
 
 ### Wave 0 Gaps
 None. The existing test infrastructure covers the gates, and this phase adds no code or test.
