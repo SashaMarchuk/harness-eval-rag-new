@@ -194,7 +194,7 @@ The first four rows are the mutations the plan names. The untimed transcript sto
 **Impact on plan:** The tests are stricter than the plan asks. Production scope is unchanged.
 
 ## Issues Encountered
-- The first write of the Task 2 tests turned the ` ` and ` ` escapes into raw characters in the source. I restored them as escape sequences before the commit, and the tests and ruff pass.
+- The first write of the Task 2 tests turned the `\u2028` and `\u2029` escapes into raw characters in the source. I restored them as escape sequences before the commit, and the tests and ruff pass.
 
 ## Deferred Items
 - None new.
