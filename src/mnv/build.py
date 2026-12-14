@@ -13,8 +13,8 @@ with `os.replace`, so a reader keeps the old file and a new reader gets the new 
 Duplicate links (COL-004, COL-005, D-13) are computed per collection on every build. A
 meeting whose only change is its `duplicate_of` keeps every other row untouched; the link
 change alone makes the store be written. Detection runs over every meeting the store keeps,
-unreadable ones included, with the content the store keeps (ticket #104). Review-band pairs replace the collection's
-`duplicate_pairs` rows in the manifest once the collection is handled.
+unreadable ones included, with the content the store keeps (ticket #104). Review-band pairs
+replace the collection's `duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
 import datetime
@@ -546,8 +546,8 @@ def _stored_dates(
 def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
     """The utterance texts and times a store keeps, in source order (D-10).
 
-    The transcripts have no date: the caller sets one from the manifest. Used only for
-    duplicate detection; the text never reaches an embedder (COL-003).
+    The transcripts have no date: the caller sets the stored date (`_stored_dates`). Used
+    only for duplicate detection; the text never reaches an embedder (COL-003).
     """
     if not meeting_ids:
         return {}
