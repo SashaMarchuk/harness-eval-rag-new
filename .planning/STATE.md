@@ -177,7 +177,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
-| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, follow-up ticket | 2026-12-14 | v6.0 |
+| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, needs a follow-up ticket (none open yet) | 2026-12-14 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
