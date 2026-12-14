@@ -1,7 +1,7 @@
 # Phase 40: Keyword and hybrid search - Context
 
 **Gathered:** 2026-12-14
-**Status:** Blocked: waits for ticket 99 (phase 39) to merge into this lane, and for answers to OQ-2 to OQ-6 (ticket 100, grill step, second pass)
+**Status:** Ready for planning (ticket 100, grill step, third pass). Phase 39 is on this lane (merge commit of `ho/20261214-021519-9eace4`, which holds PR #103). OQ-1 to OQ-6 are answered.
 
 <domain>
 ## Phase Boundary
@@ -23,45 +23,11 @@ Out of scope:
 </domain>
 
 <open_questions>
-## Open Questions (NOT decisions; a person must answer before planning)
+## Open Questions
 
-These points are deliberately left out of `<decisions>`. A planner must not treat any reading below as locked.
-
-### OQ-1: answered (see D-11)
-The operator answered on ticket 100 (comment 6): wait for ticket 99. It is now decision D-11.
-On 2026-12-14 (second grill pass) the condition is still not met:
-- `origin/main` is at `e495b81` (PR #101, phase 38). No PR for ticket 99 exists.
-- Branch `harness/20261214-021519-9eace4/t99` holds only phase 39 context docs. Its grill step is blocked on its own questions.
-- `src/mnv/config.py` still has no collection keys.
-
-### OQ-2: The collection field of a `mnv find` result under `--store DIR`
-SEM-004 requires a collection field on every result line. A plain `--store` directory has no configured collection name. Readings:
-- the store folder's base name (for example `index`);
-- a fixed placeholder such as `-`.
-
-### OQ-3: `mnv show <meeting_id>` without `--store` or `--collection`
-SEM-005 gives no default. Readings:
-- the store `index`, as `mnv semantic --store` defaults today (`src/mnv/cli.py`, `DEFAULT_INDEX_DIR`);
-- search every configured collection in `--index-dir`, as `mnv find` does;
-- a usage error.
-
-### OQ-4: How `--speaker` matches
-SEM-004 and MCP-008 (`openspec/changes/add-enrichment-and-access/specs/mcp/spec.md`) name the filter but give no match rule. Readings:
-- exact match, case-sensitive;
-- exact match, case-insensitive;
-- substring match.
-For a window or segment with several speakers, does any one speaker match?
-
-### OQ-5: Whether `--to DATE` includes the end date
-The SEM-004 "Date filter" scenario makes `--from` inclusive ("2026-11-10 or later"). No source covers `--to`. Readings:
-- inclusive (dates up to and including DATE);
-- exclusive.
-
-### OQ-6: The "no items of that type" line
-SEM-004 "Types not built yet" says one line and no result. It does not say:
-- whether the line goes to standard output or standard error;
-- the exit code (`openspec/specs/search/spec.md` "no match → exit code 0" is a precedent only, not a requirement);
-- what happens with several `--type` values when only some are empty: one line per empty type, or one line only when every type is empty.
+None. All six were answered by the operator; see D-11 to D-16.
+- OQ-1: ticket 100, comment 6, and the ticket's Decisions section (operator, home#253). PR #103 (ticket 99, phase 39) is merged into `origin/main` at `962c4fc`, and this lane now includes it.
+- OQ-2 to OQ-6: the ticket's Decisions section (operator, home#253), announced in comment 9.
 
 </open_questions>
 
@@ -79,17 +45,29 @@ SEM-004 "Types not built yet" says one line and no result. It does not say:
 - **D-06:** `mnv find` filters are applied before ranking, and a date filter drops meetings without a date. `DATE` is ISO `YYYY-MM-DD`, the form the SEM-004 scenario uses. Source: SEM-004.
 - **D-07:** `mnv semantic` keeps returning no windows. Today `_PROJECTIONS` in `src/mnv/semantic.py` already lists only segment, utterance and meeting. Phase 40 adds the SEM-001 "No windows" test on a format-2 store. Source: SEM-001.
 - **D-08:** The keyword search runs on the read-only connection with `enable_external_access` false (`open_store_reader(..., guarded=True)` in `src/mnv/store.py`). Source: SEM-002 "Offline and locked".
-- **D-09:** `--type decision|commitment|quote`: no store table holds these types yet, so the command prints the "no items" line (stream and exit code: OQ-6). Source: SEM-004 "Types not built yet"; orchestrator assumption on ticket 100.
+- **D-09:** `--type decision|commitment|quote`: no store table holds these types yet, so the command prints the "no items" line (stream and exit code: D-16). Source: SEM-004 "Types not built yet"; orchestrator assumption on ticket 100.
 
 ### README (CFG-001)
-- **D-10:** `tests/test_config_docs.py::test_readme_configuration_table_matches_loader` requires the README table to match the loader at every commit. So the phase that adds a key also adds its row: phase 38 added `layers.*` (38-CONTEXT D-01), and phase 39 adds the collection keys. SEM-001 to SEM-005 add no configuration keys; `--index-dir`, `--limit` and the others are CLI options. Phase 40's CFG-001 work is to confirm that the table is complete after phase 39 and that the test covers every key in the loader. Source: tests/test_config_docs.py; CFG-001 (`openspec/specs/providers/spec.md`).
+- **D-10:** Phase 40 adds this milestone's configuration keys, each with its default, to the single README table under `## Configuration`, and extends `tests/test_config_docs.py::test_readme_configuration_table_matches_loader` so the check covers them. Re-checked on this lane after the phase 39 merge: the loader (`src/mnv/config.py`) has `index_dir` (default `index`, `INDEX_DIR_DEFAULT`), `collections.<name>` with `description` (optional), `routing.rules` (default no rules; each rule has the conditions `RULE_CONDITIONS` and one action of `RULE_ACTIONS`), `routing.classify_threshold` (default `0.8`, `CLASSIFY_THRESHOLD_DEFAULT`) and `duplicates.threshold` (`0.5`), `duplicates.review_threshold` (`0.3`) and `duplicates.source_priority` (default empty). The README table ends at `layers.segment_max_windows`, and the test builds its expected set only from models, `data_dir`, sources and layers, so the test passes without these rows. The earlier reading of D-10 ("confirm only") was wrong. Exact row wording is the planner's choice; the defaults must come from the loader. The README routing example and backup note stay out of scope (group 2, already written by phase 39). Source: CFG-001 (`openspec/specs/providers/spec.md`); tasks.md group 3 ("README: add this milestone's keys to the configuration table (CFG-001)"); ticket 100 body.
 
 ### Order
-- **D-11:** Phase 40 is planned and built only after ticket 99 (phase 39) is merged and this lane is refreshed onto it. Then it builds all of SEM-001 to SEM-005, including the `--collection`, default-collection and duplicate paths. It does not ship only the `--store` paths. Source: operator answer on ticket 100 (comment 6); `.planning/ROADMAP.md` ("Depends on: Phase 39"); tasks.md ("in this order").
+- **D-11:** Phase 40 builds all of SEM-001 to SEM-005 on a lane that includes phase 39, including the `--collection`, default-collection and duplicate paths. It does not ship only the `--store` paths. The condition is met: PR #103 (ticket 99) is merged, and commit `c466330` merged `ho/20261214-021519-9eace4` into this lane. Source: ticket 100 Decisions OQ-1 (operator, home#253) and comment 6; `.planning/ROADMAP.md` ("Depends on: Phase 39"); tasks.md ("in this order").
+
+### Output details (operator, ticket 100 Decisions, home#253)
+- **D-12 (OQ-2):** Under `mnv find --store DIR`, the collection field of each result line shows the store folder's base name (for example `index`). The same name is the collection tie-break of D-04. Source: SEM-004 "Result lines"; operator OQ-2.
+- **D-13 (OQ-3):** `mnv show <meeting_id>` with neither `--store` nor `--collection` reads every configured collection in `--index-dir`, like `mnv find`. Meeting ids are unique across the service, so at most one store holds the id. Source: SEM-005; operator OQ-3.
+- **D-14 (OQ-4):** `--speaker NAME` matches the exact name, case-insensitive, after the same folding as keywords (`mnv.terms.fold`: lower case, NFKD, combining marks dropped). For a window or segment with several speakers, a match on any one speaker counts. Source: SEM-004; SEM-002 folding; operator OQ-4.
+- **D-15 (OQ-5):** `--to DATE` includes the end date, like `--from`. Source: SEM-004 "Date filter"; operator OQ-5.
+- **D-16 (OQ-6):** For a requested type with no items, `mnv find` prints the "no items of that type" line on standard error and no result lines on standard output for that type, and exits 0. With several `--type` values, it prints one such line per empty type, then the results of the other types. Source: SEM-004 "Types not built yet"; operator OQ-6.
+
+### Store resolution (settled from the sources)
+- **D-17:** A collection's store is `<index_dir>/<collection>/layers.duckdb` (`config.index_dir / name / STORE_FILE`, as `src/mnv/build.py` writes it). `--index-dir` on `mnv find` and `mnv show` defaults to the configured `index_dir`, whose default is `index`. Source: SEM-004 ("`--index-dir`, default `index`"); README "Collections and routing" ("Each collection is its own store at `<index_dir>/<collection>/layers.duckdb`. The default `index_dir` is `index`."); COL-001.
+- **D-18:** Duplicate hiding reads `meetings.duplicate_of` (set by `mnv build`, `src/mnv/duplicates.py`). Without `--include-duplicates`, items of a meeting whose `duplicate_of` is not null are dropped before ranking. Source: SEM-004 "Duplicates"; COL-005.
 
 ### Claude's Discretion
 - Module layout (for example `src/mnv/keyword.py` and `src/mnv/find.py`), and the SQL shape of the BM25 query.
 - The internal hit type, as long as D-04's fields are kept.
+- The wording of error lines for edge cases the spec does not name (a configured collection whose store is not built yet, or no configured collection and no `--store`), as long as each follows the existing pattern: one line on standard error, exit code 1 (`_command_error`), and a hint to run `mnv build` or pass `--store`.
 
 </decisions>
 
@@ -107,10 +85,12 @@ SEM-004 "Types not built yet" says one line and no result. It does not say:
 - `openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md`
 - `openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md` (COL-004 to COL-006, which this phase consumes)
 - `openspec/specs/providers/spec.md` (CFG-001)
+- Ticket 100 Decisions section (operator, home#253): OQ-1 to OQ-6, part of the acceptance
 - `openspec/changes/add-enrichment-and-access/specs/mcp/spec.md` (MCP-008, a later consumer of SEM-003; context only)
 
 ### Prior phase context
 - `.planning/phases/38-store-format-2-windows-and-segments/38-CONTEXT.md`
+- `.planning/phases/39-collections-routing-and-duplicates/39-CONTEXT.md`
 
 </canonical_refs>
 
@@ -130,7 +110,7 @@ SEM-004 "Types not built yet" says one line and no result. It does not say:
 
 ### Integration Points
 - New `find` and `show` subcommands in `src/mnv/cli.py`.
-- The collection resolution and store paths from phase 39 (D-11: not on this lane yet).
+- The collection configuration and store paths from phase 39: `Config.index_dir`, `Config.collections`, `STORE_FILE`, and `meetings.duplicate_of` (D-17, D-18).
 
 </code_context>
 

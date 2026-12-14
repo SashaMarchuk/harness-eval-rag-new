@@ -109,3 +109,12 @@ None.
 - OQ-1 (wait for phase 39 or ship `--store` only): answered by the operator on ticket 100, comment 6: wait. Recorded as D-11.
 - Phase 39 is still not on this lane: `origin/main` is at `e495b81`, no ticket 99 PR exists, and ticket 99 is blocked in its own grill step.
 - OQ-2 to OQ-6: re-read the SEM-004 and SEM-005 delta spec text, COL-006 and design.md. None of them settles these points. They stay open. The operator answer did not cover them.
+
+## Third pass (2026-12-14, after ticket 99 merged)
+
+- Lane refresh: `origin/main` is at `962c4fc` (PR #103, ticket 99, phase 39). The run's integration branch `ho/20261214-021519-9eace4` already held it. Commit `c466330` merged that branch into this lane. The only conflict was `.planning/STATE.md`; the integration side was taken.
+- OQ-1: answered (operator, ticket 100 Decisions, home#253; comment 6). Condition met. D-11 updated.
+- OQ-2 to OQ-6: answered by the operator in the ticket's Decisions section (home#253, comment 9). Recorded as D-12 to D-16, each the recommended option.
+- README table (D-10): re-checked against the phase 39 code. The loader has `index_dir`, `collections`, `routing` and `duplicates` keys, but the README table and `tests/test_config_docs.py` do not cover them yet. D-10 now says phase 40 adds those rows and extends the test, as tasks.md group 3 and the ticket ask.
+- New settled points: D-17 (store path and `--index-dir` default, from SEM-004, COL-001 and the README) and D-18 (duplicate hiding reads `meetings.duplicate_of`, from SEM-004 and COL-005).
+- `--auto` would chain into `/gsd-plan-phase` (`workflows/discuss-phase/modes/chain.md`). The grill step stops before that; planning is the next harness step.

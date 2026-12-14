@@ -5,7 +5,7 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: verifying
-stopped_at: Completed 39-06-PLAN.md
+stopped_at: Phase 40 context gathered (ready for planning)
 last_updated: "2026-12-14T12:26:31.670Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
@@ -281,8 +281,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-14T12:26:31.598Z
-Stopped at: Completed 39-06-PLAN.md
-Resume file: None
+Stopped at: Phase 40 context gathered (ready for planning)
+Resume file: .planning/phases/40-keyword-and-hybrid-search/40-CONTEXT.md
 
 ## Operator Next Steps
 
