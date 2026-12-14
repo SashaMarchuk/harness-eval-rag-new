@@ -158,8 +158,10 @@ Hash `segment_hit@3` rose from 0.90 to 1.00. Each sample meeting now has fewer t
 
 - `src/mnv/layers.py` is unchanged. A probe before any test was written showed that plans 38-01, 38-04 and 38-05 already meet every expected value. The plan allowed this, because it changes `layers.py` "only if a D-11 test exposes a defect".
 - The 3,200-token test asserts what the plan states: 16 windows, at least 2 segments, and at least one segment with no utterance. The current 3/8/5 window split comes from hash scores, so the test does not pin it.
+- The scratch stores for the eval numbers were made in the session scratch folder, not with a bare `mktemp -d`. Both are still outside the repo and were deleted after the run.
+- The model gate and the model2vec measurement ran with `HF_HUB_OFFLINE=1`. This adds a second guard on top of `local_files_only=True`, so no run could reach the Hugging Face hub.
 
-## TDD Note
+## TDD Gate Compliance
 
 The plan is `type: execute`, and `workflow.tdd_mode` is off, so the TDD gate is not enforced. Both tasks carry `tdd="true"`, but no test failed for the planned reason. The behavior already existed, which is the "unexpected GREEN" case of `tdd.md`. The investigation found that plans 38-01, 38-04 and 38-05 built the behavior, so no `feat` commit follows. At HEAD before this plan, `tests/test_segments.py` did not exist. The planned `-k sample_segment_hit` selection matched no test.
 
