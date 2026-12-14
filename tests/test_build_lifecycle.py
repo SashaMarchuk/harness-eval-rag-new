@@ -321,6 +321,30 @@ def test_person_move_of_unreadable_file_leaves_other_stores(tmp_path, monkeypatc
     assert _routing(tmp_path)[STANDUP] == ("collection", "finance")
 
 
+def test_person_decision_for_removed_collection_removes_unreadable_rows(
+    tmp_path, monkeypatch, capsys
+):
+    """COL-003 (WR-03): a person decision that names a collection no longer configured is a
+    hold, and a hold needs no file content: the unreadable meeting leaves every store."""
+    first = "finance/2026-02-01 f1.txt"
+    _project(tmp_path, monkeypatch, {**ENG, first: FINANCE[first]})
+    _sync_and_build(capsys)
+    finance_before = _ids(_store(tmp_path, "finance"))
+    code, _, err = _run(capsys, "review", STANDUP, "--collection", "finance")
+    assert (code, err) == (0, [])
+    _break_cache(tmp_path, STANDUP, b"\xc3\x28")
+    _write_config(tmp_path, [BASE_RULES[0]], collections=("eng",))
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    assert any(line.startswith(f"mnv: error: cannot read {STANDUP}") for line in err)
+    assert f"{STANDUP}: removed" in out
+    assert _ids(_store(tmp_path, "eng")) == {table: set() for table in STORE_TABLES}
+    # The finance folder is no configured collection now: it is ignored, not changed.
+    assert _ids(_store(tmp_path, "finance")) == finance_before
+
+
 def test_embedder_mismatch_changes_nothing_and_loads_no_model(
     tmp_path, monkeypatch, capsys, offline_network
 ):
