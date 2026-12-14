@@ -617,7 +617,8 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         )
         hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
     else:
-        # Only unbuilt types: each chosen store is still opened and checked, but no embedder is loaded.
+        # Only unbuilt types: each chosen store is still opened and checked,
+        # but no embedder is loaded.
         for ref in stores:
             with closing(open_find_store(ref)):
                 pass

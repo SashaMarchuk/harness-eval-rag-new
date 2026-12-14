@@ -12,7 +12,7 @@ list ranks every candidate, so "the expected item is first" proves nothing about
 
 import re
 import shutil
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import duckdb
@@ -24,7 +24,8 @@ from mnv.cli import main
 from mnv.config import load_config
 from mnv.embeddings import Model2VecEmbedder
 from mnv.find import DEFAULT_FIND_LIMIT, Filters, find, resolve_stores, store_ref
-from mnv.store import STORE_FILE
+from mnv.semantic import open_store_embedder
+from mnv.store import STORE_FILE, StoreError
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -183,13 +184,12 @@ def test_store_label_is_folder_name(data_store: Path, capsys: pytest.CaptureFixt
         assert {fields[COLLECTION] for fields in lines} == {"custom"}, argument
 
     # From inside the store folder, `.` still names the folder: the label comes from the
-    # resolved path, not from the argument text.
+    # absolute path, not from the argument text.
     with pytest.MonkeyPatch.context() as inside:
         inside.chdir(custom)
         code, lines, _ = run_find(capsys, "status", "--store", ".")
     assert code == 0 and lines
     assert {fields[COLLECTION] for fields in lines} == {"custom"}
-
 
 
 def test_store_label_keeps_symlink_name(
@@ -561,6 +561,31 @@ def test_every_store_is_checked_before_any_embedder(
     (line,) = err
     assert line.startswith("mnv: error:") and "index/finance/layers.duckdb" in line
 
+
+def test_every_embedder_is_checked_before_the_query_is_embedded(
+    two_collections: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """WR-01 / re-review IN-01: a later store's embedder check fails before any store embeds
+    the query, so an earlier openai store would not have sent it to a provider."""
+    real = open_store_embedder
+    embedded = []
+
+    @contextmanager
+    def checked(conn, **kwargs):
+        if checked.calls:
+            raise StoreError("store embedder openai:other does not match the configuration")
+        checked.calls += 1
+        with real(conn, **kwargs) as backend:
+            original = backend.embed_query
+            backend.embed_query = lambda text: embedded.append(text) or original(text)
+            yield backend
+
+    checked.calls = 0
+    monkeypatch.setattr("mnv.find.open_store_embedder", checked)
+    code, lines, err = run_find(capsys, "budget")
+    assert (code, lines, embedded) == (1, [], [])
+    (line,) = err
+    assert line.startswith("mnv: error:") and "does not match" in line
 
 # Duplicate helpers copied from tests/test_duplicates.py (no cross-module test imports here).
 DUPLICATE_NAME = "2026-11-03-design-review.txt"

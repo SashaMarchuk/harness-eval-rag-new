@@ -150,7 +150,9 @@ def resolve_stores(
     else:
         names = sorted(config.collections)
         if not names:
-            raise ConfigError("no collections configured; add collections to the configuration or pass --store DIR")
+            raise ConfigError(
+                "no collections configured; add collections to the configuration or pass --store DIR"
+            )
     base = config.index_dir if index_dir is None else index_dir
     refs = [StoreRef(name, base / name) for name in names]
     if collections:
@@ -345,16 +347,20 @@ def find(
 ) -> list[FindHit]:
     """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003).
 
-    Every store is opened and its format checked before any embedder is loaded, so a missing
-    or old store fails before the query is embedded or sent to a provider (40-REVIEW WR-01).
+    Every store is opened and its format checked, then every store's embedder is loaded and
+    checked, before the query is embedded. So a missing or old store, or an embedder that does
+    not match the configuration, fails before the query is sent to a provider (40-REVIEW WR-01).
     """
     terms = keyword_tokens(query)
     hits: list[FindHit] = []
     with ExitStack() as stack:
         conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
-        for ref, conn in conns:
-            with open_store_embedder(conn, role=role) as backend:
-                query_vector = backend.embed_query(query)
+        backends = [
+            (ref, conn, stack.enter_context(open_store_embedder(conn, role=role)))
+            for ref, conn in conns
+        ]
+        for ref, conn, backend in backends:
+            query_vector = backend.embed_query(query)
             loaded = load_candidates(conn, filters)
             scores = bm25_scores(conn, terms, filters)
             candidates = {item_id: item for item_id, (item, _) in loaded.items()}
