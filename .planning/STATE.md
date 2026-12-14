@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Completed 38-05-PLAN.md
-last_updated: "2026-12-14T06:59:19.666Z"
+stopped_at: Completed 38-06-PLAN.md
+last_updated: "2026-12-14T07:09:35.472Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 40fce1fcb12b1fc0218dd26a3c6711e93d7ec8bf
+state_head: d140dddc79bc8dcf66e55197f8c77e6fb175efd8
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
@@ -133,6 +133,8 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-05 (D-15): each layers key has its own rule in LAYER_FIELDS (whole number, bool refused, window >= 50, overlap >= 0, segments >= 6); the cross-field rule overlap < window runs last and names layers.overlap_max_tokens
 - [Phase 38]: 38-05: store.ingest takes layers=DEFAULT_SETTINGS from mnv.layers (ruff B008 refuses a call default); settings are not stored, so only the file digest marks a change (D-16)
 - [Phase 38]: 38-05: the Whisper NULL source_line test ingests a .txt copy of whisper.json, because mnv ingest takes only .txt and .vtt until plan 38-07
+- [Phase 38]: 38-06: duckdb_extensions() fails on a locked connection (it lists the user's extension folder), so the locked SEM-002 test checks that every duckdb_functions() provider is a statically linked extension and that fts is not one
+- [Phase 38]: 38-06: tests/fixtures/ukrainian-meeting.txt has 2 windows; the release phrase window is ukrainian-meeting#w0001; src/mnv/terms.py unchanged
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -242,11 +244,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P03 | 4min | 2 tasks | 2 files |
 | Phase 38 P04 | 13 min | 2 tasks | 3 files |
 | Phase 38 P05 | 10 min | 2 tasks | 8 files |
+| Phase 38 P06 | 5 min | 2 tasks | 2 files |
 
 ## Session
 
-Last session: 2026-12-14T06:59:19.638Z
-Stopped at: Completed 38-05-PLAN.md
+Last session: 2026-12-14T07:09:35.442Z
+Stopped at: Completed 38-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

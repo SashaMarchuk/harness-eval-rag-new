@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 1
 waived_count: 0
-fixed_count: 7
-total_count: 8
-last_updated: 2026-12-14T06:57:55.793Z
+fixed_count: 8
+total_count: 9
+last_updated: 2026-12-14T07:09:45.276Z
 ---
 
 # Broken Windows Ledger
@@ -23,6 +23,7 @@ last_updated: 2026-12-14T06:57:55.793Z
 | 6 | 38 | stub | src/mnv/layers.py |  | utterances.source_line is always NULL until plan 38-05 fills it from the readers | fixed |  | 2026-12-14T06:01:01.795Z | 2026-12-14T06:57:55.793Z |
 | 7 | 38 | stub | src/mnv/windows.py |  | a turn over window_max_tokens is one window over budget until plan 38-04 adds the LAY-004 long-turn split | fixed |  | 2026-12-14T06:01:01.846Z | 2026-12-14T06:42:17.873Z |
 | 8 | 38 | stub | src/mnv/store.py |  | no openai prefix mismatch check (STO-002 A different prefix) until plan 38-07 | open |  | 2026-12-14T06:01:01.897Z |  |
+| 9 | 38 | deviation | tests/test_terms.py |  | Locked-connection extension check uses duckdb_functions() providers, because duckdb_extensions() cannot list the extension folder when external access is disabled. | fixed |  | 2026-12-14T07:09:45.210Z | 2026-12-14T07:09:45.276Z |
 
 ````json
 [
@@ -128,6 +129,19 @@ last_updated: 2026-12-14T06:57:55.793Z
     "reason": "",
     "recorded_at": "2026-12-14T06:01:01.897Z",
     "resolved_at": null,
+    "milestone": "v7.0"
+  },
+  {
+    "id": 9,
+    "kind": "deviation",
+    "phase": "38",
+    "file": "tests/test_terms.py",
+    "line": null,
+    "description": "Locked-connection extension check uses duckdb_functions() providers, because duckdb_extensions() cannot list the extension folder when external access is disabled.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-14T07:09:45.210Z",
+    "resolved_at": "2026-12-14T07:09:45.276Z",
     "milestone": "v7.0"
   }
 ]
