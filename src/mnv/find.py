@@ -19,7 +19,7 @@ import numpy as np
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.index import K1, B
 from mnv.semantic import open_store_embedder
-from mnv.store import STORE_FILE, StoreError, open_store_reader
+from mnv.store import FORMAT_VERSION, STORE_FILE, StoreError, open_store_reader
 from mnv.terms import fold, keyword_tokens
 
 RRF_K = 60
@@ -285,13 +285,31 @@ def load_candidates(
 
 
 def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
-    """Open a store read-only on a guarded connection (D-08)."""
+    """Open a store read-only on a guarded connection (D-08) and check its format.
+
+    A store of another format gives one error line with a rebuild hint, not a raw DuckDB
+    catalog error (40-RESEARCH Assumption A13).
+    """
     path = ref.store_dir / STORE_FILE
     if not path.is_file():
         raise StoreError(
             f"layer store missing at {path.as_posix()}; run mnv ingest or mnv build first"
         )
-    return open_store_reader(ref.store_dir, guarded=True)
+    conn = open_store_reader(ref.store_dir, guarded=True)
+    try:
+        row = conn.execute(
+            "SELECT value FROM store_info WHERE key = 'format_version'"
+        ).fetchone()
+    except duckdb.Error:
+        row = None
+    found = "unknown" if row is None else row[0]
+    if found != FORMAT_VERSION:
+        conn.close()
+        raise StoreError(
+            f"unsupported layer store format {found}: "
+            f"rebuild {path.as_posix()} with mnv build or mnv ingest"
+        )
+    return conn
 
 
 def find(
