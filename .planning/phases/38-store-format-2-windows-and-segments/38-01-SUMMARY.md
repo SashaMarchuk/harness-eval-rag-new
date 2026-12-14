@@ -251,13 +251,27 @@ status: complete
   - ERROR `tests/test_mcp_fetch_payload.py::test_fetch_payload_stored_child_order`, `::test_fetch_payload_boundary_relations`
   - FAILED `tests/test_mcp_retrieval.py::test_fetch_plain`, `::test_fetch_parent_chain`, `::test_fetch_meeting_segments`, `::test_fetch_edges_and_order`
 
-  There are two causes:
-  - `mcp_fetch` still returns the format 1 column list, but the tests compare against `SELECT * EXCLUDE (embedding)`.
-  - The D-08 multi-segment precondition fails: `assert (1 > 1)` and `["Omar's ordering#u0042#s01"]`, because the weekly sync is now one segment.
+  Causes, read from `CI=1 uv run pytest -vv` output:
+  - The four fetch failures (`test_fetch_payload_plain_item`, `test_fetch_payload_parent_chain`, `test_fetch_plain`, `test_fetch_parent_chain`) have the same cause. The expected item comes from `SELECT * EXCLUDE (embedding)` and holds the new columns `window_ids`, `end_seconds` and `source_line`. `mcp_fetch` still returns the format 1 column list, so those keys are missing (RESEARCH Pitfall 9).
+  - The two fixture ERRORs fail the `reordered_transcript_store` precondition `assert ["Omar's ordering#u0042#s01"] != ["Omar's ordering#u0042#s01"]`. Its 13-cue fixture is now one window and so one segment, but the fixture needs stored segment ids that differ from the rebuilt ones.
+  - `test_fetch_meeting_segments` fails `assert (1 > 1)` (D-08: the weekly sync now has one segment). `test_fetch_edges_and_order` fails on the same missing fetch columns.
 
-  Plan 38-02 fixes both in the same wave.
+  Plan 38-02 fixes both groups in the same wave.
 - One earlier full run also failed `tests/test_command_provider.py::test_timed_out_invocation_preserves_other_active_slot`. It passed 5 of 5 times alone, and the final full run did not reproduce it. It imports no store code, so it is logged in `deferred-items.md` as a timing flake.
-- `uv run ruff check .` passes. `uv run pytest -m model tests/test_layers_model.py` passes with cached weights.
+- `uv run ruff check .` passes, and `uv run pytest -m model -q` (all 4 model tests) passes with cached weights. `tests/test_no_local_paths.py` passes on the final HEAD.
+
+## Requirements Status
+
+`requirements-completed` copies the plan's nine IDs, as the template asks. In `REQUIREMENTS.md`, though, only **LAY-003** (meeting layer) is ticked. `requirements.ready-ids` blocked the other eight (STO-001, STO-002, LAY-001, LAY-002, LAY-004, LAY-005, LAY-006, SEM-002), because sibling plans 38-02 to 38-08 also declare them and have no SUMMARY yet. They are ticked when the last declaring plan finishes.
+
+## Known Stubs
+
+| File | Line | Stub | Resolved by |
+|------|------|------|-------------|
+| `src/mnv/layers.py` | `source_line=None` in `build_meeting_layers` | `utterances.source_line` is always NULL; the readers do not carry the line yet (D-02) | plan 38-05 (after 38-03 adds `Utterance.source_line`) |
+| `src/mnv/windows.py` | `build_windows` long-turn branch | A turn over `window_max_tokens` becomes one window of its own, so it can exceed the budget | plan 38-04 (LAY-004 long-turn split) |
+| `src/mnv/store.py` | `_write_store` existing-store checks | No `query_prefix`/`document_prefix` mismatch check for openai stores (STO-002 "A different prefix") | plan 38-07 |
+
 
 ## User Setup Required
 

@@ -6,10 +6,10 @@ current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
 stopped_at: Completed 38-01-PLAN.md
-last_updated: "2026-12-14T05:56:36.521Z"
+last_updated: "2026-12-14T06:01:01.729Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 576bd19604a3662539033f7a4de6d6c0ba20038e
+state_head: 210554eb2a092c292313d0b0ece236c66b141efd
 progress:
   total_phases: 3
   completed_phases: 0
@@ -120,6 +120,7 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-01: store format 2 refusal line is 'unsupported layer store format <found>: delete <path> and rebuild it with mnv ingest', checked first inside the transaction before any embedder check or model load
 - [Phase 38]: 38-01: build_meeting_layers defaults to the module constant DEFAULT_SETTINGS (ruff B008); MeetingLayers(utterances, windows, segments, meeting, terms, term_docs) is the layer contract
 - [Phase 38]: 38-01: terms rows are deleted through the term_docs meeting-id subselect, never by id prefix; sample store has 999 terms rows and 37 term_docs rows
+- [Phase 38]: 38-01: only LAY-003 ticked in REQUIREMENTS.md; STO-001, STO-002, LAY-001, LAY-002, LAY-004, LAY-005, LAY-006 and SEM-002 wait for sibling plans 38-02 to 38-08 (requirements.ready-ids)
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
