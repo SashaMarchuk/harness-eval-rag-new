@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Completed 38-01-PLAN.md
-last_updated: "2026-12-14T06:01:01.729Z"
+stopped_at: Completed 38-02-PLAN.md
+last_updated: "2026-12-14T06:09:47.902Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 210554eb2a092c292313d0b0ece236c66b141efd
+state_head: be251ddb370124c3bfcea5574ae6eb340a35cb04
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
@@ -121,6 +121,9 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-01: build_meeting_layers defaults to the module constant DEFAULT_SETTINGS (ruff B008); MeetingLayers(utterances, windows, segments, meeting, terms, term_docs) is the layer contract
 - [Phase 38]: 38-01: terms rows are deleted through the term_docs meeting-id subselect, never by id prefix; sample store has 999 terms rows and 37 term_docs rows
 - [Phase 38]: 38-01: only LAY-003 ticked in REQUIREMENTS.md; STO-001, STO-002, LAY-001, LAY-002, LAY-004, LAY-005, LAY-006 and SEM-002 wait for sibling plans 38-02 to 38-08 (requirements.ready-ids)
+- [Phase 38]: 38-02: topics.txt keeps one line per paragraph; paragraph k of a topic takes pool sentences from index 3k onward until it reaches 110 tokens
+- [Phase 38]: 38-02: quoted_topics_store cue starts are 10 + 10*block + [2,0,1,5,3,4,7,6][n % 8] seconds, permuted only inside each topic block of 8
+- [Phase 38]: 38-02: mcp_fetch reads SELECT * EXCLUDE (embedding), so new store columns reach MCP clients with no change in mcp_fetch
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -226,11 +229,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 37 P02 | 7min | 2 tasks | 5 files |
 | Phase 37 P03 | 8 min | 2 tasks | 4 files |
 | Phase 38 P01 | 18 min | 4 tasks | 12 files |
+| Phase 38 P02 | 5min | 2 tasks | 5 files |
 
 ## Session
 
-Last session: 2026-12-14T05:56:36.496Z
-Stopped at: Completed 38-01-PLAN.md
+Last session: 2026-12-14T06:09:47.877Z
+Stopped at: Completed 38-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

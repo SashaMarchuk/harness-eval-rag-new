@@ -190,6 +190,12 @@ The plan assumed that this worktree still had store format 1 (plan 38-01 not mer
 
 None.
 
+## Requirements Status
+
+`requirements-completed` copies the plan's `[LAY-006]`, as the template asks. `REQUIREMENTS.md` does not tick LAY-006 yet. `requirements.ready-ids` blocked it, because sibling plans of phase 38 also declare it and have no SUMMARY yet. It is ticked when the last declaring plan finishes.
+
+`roadmap.update-plan-progress 38` made no change. `ROADMAP.md` has no plan-count table for phase 38, and the tool counted 2 of 8 summaries.
+
 ## User Setup Required
 
 None - no external service configuration required.
