@@ -25,7 +25,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 
 **Goal:** Deliver [OpenSpec task group 1](../openspec/changes/add-collections-and-hybrid-search/tasks.md).
 **Depends on:** Phase 37
-**Requirements**: STO-001, STO-002, LAY-001, LAY-003, LAY-004, LAY-005, LAY-006, SEM-002 (the `terms` table build only)
+**Requirements**: STO-001, STO-002, LAY-001, LAY-002 (removed), LAY-003, LAY-004, LAY-005, LAY-006, SEM-002 (the `terms` table build only)
 **Success Criteria**:
   1. Verify the [STO-001 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md#requirement-sto-001-layer-store-and-mnv-ingest).
   2. Verify the [STO-002 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md#requirement-sto-002-re-ingest-is-idempotent).

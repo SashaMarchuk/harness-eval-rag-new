@@ -16,3 +16,8 @@ The milestone files were written by hand on the model of PR #69 and PR #78. The 
 - `uv run ruff check .`: All checks passed!
 - `uv run pytest`: 1714 passed, 4 deselected.
 - `openspec validate --all --strict`: 17 passed, 1 failed. The promoted EMB-001 text is 889 characters, over the 500-character limit. Accepted by the ticket #95 acceptance criterion, which allows this one warning; the fix is tracked in #96.
+
+## Corrective round (validator finding on bdf7091)
+
+- D-04 changed: `.planning/REQUIREMENTS.md` now indexes all 19 `### Requirement:` headings of `add-collections-and-hybrid-search`. LAY-002 (Topic segment layer) is listed once, marked "(removed)", because the change removes it under `## REMOVED Requirements`.
+- Phase 38 (task group 1) lists LAY-002 (removed), as tasks.md group 1 notes "LAY-002 removed".
