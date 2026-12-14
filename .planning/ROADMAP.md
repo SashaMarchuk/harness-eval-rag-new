@@ -118,9 +118,16 @@ Plans:
 **Plans:** 4 plans
 
 Plans:
+**Wave 1**
 - [ ] 41-01-PLAN.md — Tracer: archive the OpenSpec change with the exact strict-validation result, write the v7.0 requirement index, archive phases 38 to 40
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 41-02-PLAN.md — Write the v7.0 milestone audit (phase-to-PR map) and the v7.0 roadmap archive
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 41-03-PLAN.md — Add the v7.0 entry to MILESTONES.md and RETROSPECTIVE.md; mark v7.0 shipped in PROJECT.md
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 41-04-PLAN.md — Close STATE.md, state.json and ROADMAP.md (last), run every gate, then archive the phase 41 folder
 
 <canonical_refs>

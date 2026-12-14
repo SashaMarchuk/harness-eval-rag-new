@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: "39.1"
-current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
-status: verifying
+current_phase: 41
+current_phase_name: "Close milestone v7.0 (ticket #111)"
+status: executing
 stopped_at: Completed 39.1-04-PLAN.md (gap closure)
-last_updated: "2026-12-15T00:00:00.000Z"
+last_updated: "2026-12-14T21:07:50.956Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 39.1 gap-closure plan 04 executed
-state_head: 883ecbb899929a8b2be536b84e7d39da7b0e3135
+state_head: c51d77698d46b87163a2801a5fef99e2d5801d33
 progress:
-  total_phases: 4
+  total_phases: 5
   completed_phases: 1
-  total_plans: 25
+  total_plans: 29
   completed_plans: 25
-  percent: 25
+  percent: 20
 ---
 
 # Project State
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — EXECUTING
+Phase: 41 (Close milestone v7.0 (ticket #111)) — READY TO EXECUTE
 Plan: 4 of 4 (39.1-04 closes the verify gaps on the text of unchanged meetings and the Doc-export rule)
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick task 261215-3w1 completed (ticket 107, STO-002)
 
 ## Accumulated Context
