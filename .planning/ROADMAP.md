@@ -18,6 +18,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 - [ ] Phase 38: Store format 2, windows and segments
 - [ ] Phase 39: Collections, routing and duplicates
 - [ ] Phase 40: Keyword and hybrid search
+- [ ] Phase 41: Close milestone v7.0 (ticket #111)
 
 ## Phase Details
 
@@ -107,4 +108,22 @@ Plans:
 - openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 - openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
+</canonical_refs>
+
+### Phase 41: Close milestone v7.0 (ticket #111)
+
+**Goal:** Close milestone v7.0 as v6.0 was closed in ticket #95 (PR #97), without starting milestone 8: archive the OpenSpec change `add-collections-and-hybrid-search` into the canonical specs, and write the v7.0 milestone audit, phase archive, requirement index and MILESTONES.md entry. Planning and OpenSpec files only.
+**Requirements**: none (closeout; no requirement text changes)
+**Depends on:** Phase 40
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 41 to break down)
+
+<canonical_refs>
+- openspec/changes/add-collections-and-hybrid-search/proposal.md
+- openspec/changes/add-collections-and-hybrid-search/design.md
+- openspec/changes/add-collections-and-hybrid-search/tasks.md
+- .planning/milestones/v6.0-MILESTONE-AUDIT.md
+- .planning/MILESTONES.md
 </canonical_refs>

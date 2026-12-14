@@ -174,6 +174,7 @@ Last activity: 2026-12-15 — Phase 39.1 gap-closure plan 04 executed; quick tas
 - [Phase 40]: mnv show header is <title><TAB><date or no date> (Assumption A11); title, date, speaker and text pass through _field
 
 ### Roadmap Evolution
+- Phase 41 added: Close milestone v7.0 (ticket #111)
 - Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
 - Phase 3 added: Chunking (ticket #4, ING-003)
