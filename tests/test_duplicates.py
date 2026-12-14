@@ -1179,3 +1179,137 @@ def test_unreadable_copy_is_never_linked_across_collections(tmp_path, monkeypatc
     assert not any("duplicate" in text for text in out)
     assert {name: _file_state(_store(tmp_path, name)) for name in before} == before
     assert _pairs(tmp_path) == []
+
+
+def _set_manifest(tmp_path: Path, sql: str, params: tuple) -> None:
+    conn = sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")
+    try:
+        with conn:
+            conn.execute(sql, params)
+    finally:
+        conn.close()
+
+
+def _build_after_exclusion(
+    tmp_path: Path, monkeypatch, capsys, variant: str, other: str, fail: str | None = None
+) -> tuple[int, list[str], list[str]]:
+    """Exclude `other`, then build as `variant`: removal_only, full or failed_write.
+
+    A failed write makes the insert of meeting `fail` raise, so the fallback runs.
+    """
+    assert _run(capsys, "review", other, "--exclude")[0] == 0
+    if variant == "removal_only":
+        return _run(capsys, "build", "--collection", "finance")
+    if variant == "full":
+        return _run(capsys, "build")
+    real_insert = mnv.build.insert_meeting
+
+    def failing_insert(*args, **kwargs):
+        if args[1] == fail:
+            raise StoreError("injected failure")
+        return real_insert(*args, **kwargs)
+
+    # Not `monkeypatch.undo()`: it would also undo `chdir` and `MNV_EMBEDDER=hash`.
+    with monkeypatch.context() as patch:
+        patch.setattr(mnv.build, "insert_meeting", failing_insert)
+        return _run(capsys, "build")
+
+
+@pytest.mark.parametrize("variant", ["removal_only", "full"])
+def test_reader_change_keeps_the_stored_link(tmp_path, monkeypatch, capsys, variant):
+    """COL-005, COL-006 (ticket #104, verify gap P8): a meeting whose bytes did not change
+    is not rewritten, so detection uses the text the store keeps. A new reader on its
+    source changes the text a fresh parse gives, but no link."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    # Jaccard 0.5025 as speaker lines and 0.4611 as paragraphs; the threshold is 0.5.
+    _copy_in_notes(tmp_path, words, replace_every(words, 9, "n"))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(3))
+    _sync_and_build(capsys)
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    notes = _meeting_id(tmp_path, "notes")
+    before = _links(tmp_path, "eng")
+    assert sorted(target is None for target in before.values()) == [False, True, True]
+    stored = _content(tmp_path, "eng", notes)
+    config = tmp_path / "mnv.yaml"
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "notes: {type: folder, path: notes}",
+            "notes: {type: folder, path: notes, format: paragraphs}",
+        ),
+        encoding="utf-8",
+    )
+    assert _run(capsys, "sync")[0] == 0
+    assert _manifest(tmp_path, "SELECT format FROM files WHERE meeting_id = ?", (notes,)) == [
+        ("paragraphs",)
+    ]
+
+    code, out, err = _build_after_exclusion(tmp_path, monkeypatch, capsys, variant, other)
+
+    assert (code, err) == (0, [])
+    assert f"{other}: removed" in out
+    before.pop(other)
+    assert _links(tmp_path, "eng") == before
+    assert not any("duplicate" in line for line in out)
+    assert _content(tmp_path, "eng", notes) == stored
+
+
+@pytest.mark.parametrize("variant", ["removal_only", "full", "failed_write"])
+@pytest.mark.parametrize("suffix", [".srt", ".md"])
+def test_suffix_rename_to_txt_keeps_the_stored_link(
+    tmp_path, monkeypatch, capsys, suffix, variant
+):
+    """COL-005, COL-006 (ticket #104, verify gap P5r): a copy dated only by its stored file
+    name is renamed to `.txt` with the same bytes and no Drive created time. Sync then moves
+    its cache to `.txt`. It is not a Google Doc export, so the stored name still dates it."""
+    _project(tmp_path, monkeypatch)
+    if suffix == ".md":
+        config = tmp_path / "mnv.yaml"
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(
+                "notes: {type: folder, path: notes}",
+                "notes: {type: folder, path: notes, suffixes: [.md]}",
+            ),
+            encoding="utf-8",
+        )
+    words = synthetic_words(1)
+    name = "2026-11-03-design-review" + suffix
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / name, replace_every(words, 10, "n"))
+    write_meeting(tmp_path / "recorder" / "2026-11-05-other.txt", synthetic_words(3))
+    _sync_and_build(capsys)
+    other = _meeting_id(tmp_path, "recorder", "2026-11-05-other.txt")
+    notes = _meeting_id(tmp_path, "notes", name)
+    before = _links(tmp_path, "eng")
+    assert sorted(target is None for target in before.values()) == [False, True, True]
+    fail = None
+    if variant == "failed_write":
+        write_meeting(tmp_path / "recorder" / "2026-11-06-new.txt", synthetic_words(5))
+        assert _run(capsys, "sync")[0] == 0
+        fail = _meeting_id(tmp_path, "recorder", "2026-11-06-new.txt")
+    stored = _content(tmp_path, "eng", notes)
+    # The update `mnv sync` makes on a Drive rename to `.txt` with unchanged bytes: the
+    # new name, and the cache copy under the new suffix (sources.py).
+    ((cache_path, created),) = _manifest(
+        tmp_path, "SELECT cache_path, created_time FROM files WHERE meeting_id = ?", (notes,)
+    )
+    assert created is None
+    moved = cache_path[: -len(suffix)] + ".txt"
+    (tmp_path / ".mnv" / cache_path).rename(tmp_path / ".mnv" / moved)
+    _set_manifest(
+        tmp_path,
+        "UPDATE files SET name = ?, cache_path = ? WHERE meeting_id = ?",
+        ("2026-11-03-design-review.txt", moved, notes),
+    )
+
+    code, out, err = _build_after_exclusion(tmp_path, monkeypatch, capsys, variant, other, fail)
+
+    if variant == "failed_write":
+        assert (code, err) == (1, ["mnv: error: injected failure"])
+    else:
+        assert (code, err) == (0, [])
+    assert f"{other}: removed" in out
+    before.pop(other)
+    assert _links(tmp_path, "eng") == before
+    assert not any("duplicate" in line for line in out)
+    assert _content(tmp_path, "eng", notes) == stored
