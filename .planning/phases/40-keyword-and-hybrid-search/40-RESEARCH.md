@@ -528,13 +528,15 @@ lines = [f"{p} {format_time(s)} {display_speaker(sp)}: {field(t)}" for p, s, sp,
 | A13 | A `format_version` check with a rebuild hint before querying. Not required by SEM-004 or CONTEXT; optional hardening | Pattern 2 | Low: without it, an old store gives a raw DuckDB error line (still exit 1) |
 | A14 | Cross-store merge is a plain sort by (-fused, collection, id); not probed on two real stores | Pattern 3 | Low |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Prefix check on openai queries (STO-002 text vs. current code).**
+1. **Prefix check on openai queries (STO-002 text vs. current code).** — RESOLVED: out of scope for phase 40; deferred to a new ticket.
    - What we know: STO-002 says a query on an openai store "SHALL refuse when the configured `embed` role's model or prefixes differ from the store's". The query path checks only model and dimension (store.py:50-70), and `OpenAIEmbedder` uses the configured `query_prefix`.
    - What's unclear: whether phase 40 owns the prefix part. The ticket acceptance names only the model scenario, and 38-CONTEXT gives phase 40 only the "Query on an openai store" scenario.
    - Recommendation: keep phase 40 to the model scenario (AGENTS.md "Do only what the ticket asks"). Record the prefix gap as a new ticket. Do not change `load_openai_store_embedder`, because `mnv semantic`, `mnv eval` and MCP share it.
-2. **Embedder reuse across several stores.** Each store calls `open_store_embedder`. For openai that costs one "dimension probe" request per store; for model2vec it loads the model once per store. This is correct, just slower. Recommendation: per store is enough for this phase. An optional cache keyed by the store's `embedder` name is the planner's choice; it must keep the per-store model check.
+   - Resolution: ticket 100's acceptance asks only for the model-mismatch case: SEM-004 and the STO-002 scenario "Query on an openai store", a query on an openai store whose configured `embed` model differs. AGENTS.md says "Do only what the ticket asks. Put extra ideas in a new ticket." The plans follow this. 40-04 Task 3 tests only the model case (`test_openai_model_mismatch`) and changes neither `src/mnv/semantic.py` nor `src/mnv/store.py`. The 40-04 summary records the prefix check as a new ticket.
+2. **Embedder reuse across several stores.** — RESOLVED: one embedder per store; phase 40 needs no cache. Each store calls `open_store_embedder`. For openai that costs one "dimension probe" request per store; for model2vec it loads the model once per store. This is correct, just slower. Recommendation: per store is enough for this phase. An optional cache keyed by the store's `embedder` name is the planner's choice; it must keep the per-store model check.
+   - Resolution: D-03 says each store embeds the query with its own embedder. The plans follow this. In 40-01, `find` opens `open_store_embedder(conn, role=role)` once for each `StoreRef`, so the per-store model check runs for every store. No plan adds a cache.
 
 ## Environment Availability
 
