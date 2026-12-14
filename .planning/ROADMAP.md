@@ -66,6 +66,25 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 - openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 </canonical_refs>
 
+### Phase 39.1: Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104) (INSERTED)
+
+**Goal:** Fix ticket #104 (two Codex P2 findings on PR #103) in `src/mnv/build.py`: after any build, duplicate links come from the content the store keeps, over all retained stored meetings, unreadable ones included.
+**Requirements**: COL-005, COL-006
+**Depends on:** Phase 39
+**Success Criteria**:
+  1. Verify the [COL-005 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md#requirement-col-005-primary-of-a-duplicate-group) for a retained unreadable secondary whose primary is removed, excluded or moved (ticket #104, case 1).
+  2. Verify the [COL-006 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md#requirement-col-006-collection-stores) for removal-only plans and the failed-write fallback (ticket #104, case 2).
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 39.1 to break down)
+
+<canonical_refs>
+- openspec/changes/add-collections-and-hybrid-search/proposal.md
+- openspec/changes/add-collections-and-hybrid-search/design.md
+- openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+</canonical_refs>
+
 ### Phase 40: Keyword and hybrid search
 
 **Goal:** Deliver [OpenSpec task group 3](../openspec/changes/add-collections-and-hybrid-search/tasks.md).

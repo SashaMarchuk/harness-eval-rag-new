@@ -6,16 +6,16 @@ current_phase: 39
 current_phase_name: Collections, routing and duplicates
 status: verifying
 stopped_at: Completed 39-06-PLAN.md
-last_updated: "2026-12-14T12:26:31.670Z"
+last_updated: "2026-12-14T14:42:10.603Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: df1cc620a30c6d160a97383c97185ec2ef06288a
+state_head: 5eed4c1a052131364a70f35ec2c7810ac9470f45
 progress:
-  total_phases: 3
-  completed_phases: 0
+  total_phases: 4
+  completed_phases: 1
   total_plans: 16
   completed_plans: 16
-  percent: 0
+  percent: 25
 ---
 
 # Project State
@@ -186,6 +186,7 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - Ticket 61 integrated the handlers on the phase 27 server base d0efb80. All 22 original server checks passed on t61. The orchestrator owns the ticket 58 retry.
 
 - Phase 31 added: Retrieval eval (ticket 62, EVAL-001)
+- Phase 39.1 inserted after Phase 39: Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104) (URGENT)
 
 ### Blockers/Concerns
 
