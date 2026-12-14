@@ -74,10 +74,10 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-collec
 **Success Criteria**:
   1. Verify the [COL-005 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md#requirement-col-005-primary-of-a-duplicate-group) for a retained unreadable secondary whose primary is removed, excluded or moved (ticket #104, case 1).
   2. Verify the [COL-006 scenarios](../openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md#requirement-col-006-collection-stores) for removal-only plans and the failed-write fallback (ticket #104, case 2).
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 39.1 to break down)
+- [ ] 39.1-01-PLAN.md — ticket #104 tests red first, then one kept map (content the store keeps) for full, removal-only and fallback duplicate links
 
 <canonical_refs>
 - openspec/changes/add-collections-and-hybrid-search/proposal.md
