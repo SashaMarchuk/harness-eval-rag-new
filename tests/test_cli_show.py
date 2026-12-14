@@ -124,6 +124,16 @@ def test_show_reads_every_configured_collection(
     assert len(err.splitlines()) == 1
     assert err.startswith("mnv: error:") and "nope" in err
 
+    # --index-dir replaces the configured index_dir.
+    (two_collections / "index").rename(two_collections / "other")
+    assert main(["show", "2026-01-07-budget-review"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:") and "mnv build" in err
+    assert main(["show", "2026-01-07-budget-review", "--index-dir", "other"]) == 0
+    assert capsys.readouterr() == ("\n".join(finance) + "\n", "")
+
 
 def test_show_store_and_collection_are_exclusive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
