@@ -12,10 +12,12 @@ with `os.replace`, so a reader keeps the old file and a new reader gets the new 
 
 Duplicate links (COL-004, COL-005, D-13) are computed per collection on every build. A
 meeting whose only change is its `duplicate_of` keeps every other row untouched; the link
-change alone makes the store be written. Review-band pairs replace the collection's
+change alone makes the store be written. Detection runs over every meeting the store keeps,
+unreadable ones included, with the content the store keeps (ticket #104). Review-band pairs replace the collection's
 `duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
+import datetime
 import fcntl
 import os
 import shutil
@@ -29,6 +31,7 @@ import duckdb
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.ingest import Transcript, Utterance
 from mnv.manifest import open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -97,6 +100,8 @@ class _Plan:
     relinks: set[str] = field(default_factory=set)
     # The meetings routed to this collection (empty for a removal-only plan).
     members: set[str] = field(default_factory=set)
+    # COL-005: the detection input of every stored meeting this plan keeps, as the store holds it.
+    kept: dict[str, DuplicateMember] = field(default_factory=dict)
 
     @property
     def changes(self) -> bool:
@@ -212,6 +217,19 @@ def _build_locked(
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
+        # Routing keeps no manifest row for an unreadable file; detection needs its source
+        # and first sync (COL-005).
+        unreadable_rows: dict[str, tuple[str, str]] = {}
+        if run.unreadable:
+            unreadable = sorted(run.unreadable)
+            unreadable_rows = {
+                row["meeting_id"]: (row["source"], row["first_sync"])
+                for row in conn.execute(
+                    "SELECT meeting_id, source, first_sync FROM files"
+                    f" WHERE meeting_id IN ({', '.join('?' * len(unreadable))})",
+                    unreadable,
+                )
+            }
         plans = []
         for name in names:
             members = {
@@ -246,7 +264,24 @@ def _build_locked(
                 for meeting_id in members
                 if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
-            links = _links(run.files, members, config)
+            kept = (
+                _kept_members(
+                    config.index_dir / name / STORE_FILE,
+                    stored,
+                    set(stored) - removals,
+                    run.files,
+                    unreadable_rows,
+                )
+                if live is not None
+                else {}
+            )
+            # Routed meetings use the content this plan applies; the other kept meetings
+            # (unreadable ones) use the content the store keeps (COL-005, ticket #104).
+            links = find_links(
+                [_file_member(run.files[meeting_id]) for meeting_id in sorted(members)]
+                + [kept[meeting_id] for meeting_id in sorted(set(kept) - members)],
+                config.duplicates,
+            )
             plans.append(
                 _Plan(
                     name=name,
@@ -261,6 +296,7 @@ def _build_locked(
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
                     members=members,
+                    kept=kept,
                 )
             )
         save_decisions(conn, run)
@@ -398,6 +434,81 @@ def _links(files: dict[str, ManifestFile], members: set[str], config: Config) ->
         ],
         config.duplicates,
     )
+
+
+def _file_member(file: ManifestFile) -> DuplicateMember:
+    return DuplicateMember(
+        meeting_id=file.meeting_id,
+        source=file.source,
+        first_sync=file.first_sync,
+        transcript=file.transcript,
+    )
+
+
+def _kept_members(
+    path: Path,
+    stored: dict[str, tuple[str, str | None]],
+    kept: set[str],
+    files: dict[str, ManifestFile],
+    unreadable_rows: dict[str, tuple[str, str]],
+) -> dict[str, DuplicateMember]:
+    """COL-005: the duplicate-detection input of every kept stored meeting, as stored.
+
+    The cache copy is used only when its digest equals the stored one: then it is the
+    stored content. Any other meeting (an unreadable cache, or new content a plan may not
+    apply) is read from the store; its source and first sync come from the manifest.
+    """
+    members = {}
+    from_store = set()
+    for meeting_id in kept:
+        file = files.get(meeting_id)
+        if file is not None and file.sha256 == stored[meeting_id][0]:
+            members[meeting_id] = _file_member(file)
+        else:
+            from_store.add(meeting_id)
+    for meeting_id, transcript in _stored_transcripts(path, from_store).items():
+        file = files.get(meeting_id)
+        source, first_sync = (
+            (file.source, file.first_sync) if file is not None else unreadable_rows[meeting_id]
+        )
+        members[meeting_id] = DuplicateMember(meeting_id, source, first_sync, transcript)
+    return members
+
+
+def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcript]:
+    """The utterance texts, times and date a store keeps, in source order (D-10).
+
+    Used only for duplicate detection; the text never reaches an embedder (COL-003).
+    """
+    if not meeting_ids:
+        return {}
+    ids = sorted(meeting_ids)
+    marks = ", ".join("?" * len(ids))
+    try:
+        # Read-only and closed before any write in this process (Pitfall 1, D-16).
+        with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            dates = conn.execute(
+                f"SELECT meeting_id, date FROM meetings WHERE meeting_id IN ({marks})", ids
+            ).fetchall()
+            # `position` is the 1-based source-order index (layers.py), not the time order.
+            rows = conn.execute(
+                "SELECT meeting_id, start_seconds, text FROM utterances"
+                f" WHERE meeting_id IN ({marks}) ORDER BY meeting_id, position",
+                ids,
+            ).fetchall()
+    except duckdb.Error as exc:
+        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+    utterances: dict[str, list[Utterance]] = {}
+    for meeting_id, start, text in rows:
+        utterances.setdefault(meeting_id, []).append(Utterance(None, start, text))
+    return {
+        meeting_id: Transcript(
+            title=None,
+            utterances=utterances.get(meeting_id, []),
+            date=None if day is None else datetime.date.fromisoformat(day),
+        )
+        for meeting_id, day in dates
+    }
 
 
 def _relinks(links: Links, stored_links: dict[str, str | None]) -> set[str]:
