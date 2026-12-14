@@ -20,11 +20,11 @@ estimate:
   tokens: 60000
   tasks: 3
 actuals:
-  tokens: 5095
+  tokens: 5372
   tasks: 3
-  commits: 4
+  commits: 6
 plan_head_before: 104ec543bfdfba037e607f814cf565dc8b0dc045
-plan_head_after: b8d1185a7b0cbe7e703b44f2be4ab568f4de283a
+plan_head_after: 2103667c3128382a78a79cab82667540e7efb5f3
 
 tech-stack:
   added: []
@@ -50,7 +50,7 @@ requirements-completed: []
 
 coverage:
   - id: D1
-    description: "`--collection eng` removes moved, excluded and held meetings from finance in every table and adds nothing there"
+    description: "`--collection eng` removes moved, excluded and held meetings from finance in every table, terms included, and keeps f1 intact"
     requirement: COL-003
     verification:
       - kind: integration
@@ -90,7 +90,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 7min
+duration: 9min
 completed: 2026-12-14
 status: complete
 ---
@@ -101,7 +101,7 @@ status: complete
 
 ## Performance
 
-- **Duration:** about 7 min (2026-12-14T11:42:22Z to 11:49Z)
+- **Duration:** about 9 min (2026-12-14T11:42:22Z to 11:51Z)
 - **Tasks:** 3 (1 tracer, 2 TDD)
 - **Files modified:** 2 (1 created, 1 modified)
 
@@ -117,6 +117,9 @@ status: complete
 1. **Task 1 (tracer): `--collection` clears other stores.** `ae2d4a6` (feat)
 2. **Task 2: failure paths change nothing.** `5060842` (test)
 3. **Task 3: removed files, empty collections, unconfigured folders.** RED `faeecd6` (test), GREEN `b8d1185` (feat)
+4. **Test hardening after review.** `2103667` (test). The resolution 1 test now also checks the `terms` table through `term_docs` items: the removed meetings' items leave it, and f1's items stay.
+
+The measured `commits: 6` also counts the first docs commit `3e7c2fe`.
 
 ## Files Created/Modified
 
@@ -166,4 +169,4 @@ None beyond the plan's threat model. T-39-13 is mitigated by the removal-only re
 ## Self-Check: PASSED
 
 - Files found: src/mnv/build.py, tests/test_build_lifecycle.py
-- Commits found in HEAD history: ae2d4a6, 5060842, faeecd6, b8d1185
+- Commits found in HEAD history: ae2d4a6, 5060842, faeecd6, b8d1185, 3e7c2fe, 2103667
