@@ -8,16 +8,20 @@ from itertools import combinations
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 from mnv import store
+from mnv.config import RoleConfig
 from mnv.embeddings import get_embedder
-from mnv.ingest import Transcript, Utterance
+from mnv.ingest import Transcript, Utterance, read_transcript
 from mnv.layers import build_meeting_layers
 from mnv.windows import Record, build_windows, token_count, window_header
 
 ROOT = Path(__file__).resolve().parent.parent
 WEEKLY_SYNC = ROOT / "data" / "2026-11-03-weekly-sync.txt"
+UKRAINIAN = ROOT / "tests" / "fixtures" / "formats" / "ukrainian.txt"
+TOPICS = ROOT / "tests" / "fixtures" / "topics.txt"
 
 
 def words(count: int, start: int = 1) -> str:
@@ -138,3 +142,153 @@ def test_window_header_is_stored_and_text_has_none(tmp_path):
     text = rows[0][1]
     assert not text.startswith("Weekly sync")
     assert text.startswith("Anna: Morning everyone. Three items today:")
+
+
+def split(records, max_tokens=200):
+    return build_windows(records, max_tokens=max_tokens, overlap_max_tokens=60)
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [(200, [200]), (201, [101, 100])],
+    ids=["exactly-200", "201"],
+)
+def test_turn_at_budget_edge(count, expected):
+    """LAY-004 adjacency: a 200-token turn is one window; a 201-token turn is split in two."""
+    windows = split([Record(0, None, words(count))])
+    assert [token_count(window.text) for window in windows] == expected
+    assert all(window.records == (0,) for window in windows)
+    assert " ".join(window.text for window in windows) == words(count)
+
+
+def test_long_turn_split_167_166_167():
+    """LAY-004 "A long turn is split", D-05, ticket check 11: 500 one-token words."""
+    transcript = Transcript(None, [Utterance(None, None, words(500))])
+    layers = build_meeting_layers("long", transcript, get_embedder("hash"))
+    windows = layers.windows
+    assert [token_count(window.text) for window in windows] == [167, 166, 167]
+    assert [window.text for window in windows] == [
+        words(167), words(166, 168), words(167, 334)
+    ]
+    assert all(
+        (window.first_utterance, window.last_utterance) == ("long#u0001", "long#u0001")
+        for window in windows
+    )
+    assert " ".join(window.text for window in windows) == words(500)
+    assert layers.utterances[0].window_ids == ["long#w0001", "long#w0002", "long#w0003"]
+
+
+def test_long_speaker_turn_pieces_within_budget():
+    """D-05: pieces of an Anna turn of two utterances (450 tokens) each start `Anna: `."""
+    records = [
+        Record(0, "Marco", words(10, 900)),
+        Record(1, "Anna", words(250, 1)),
+        Record(2, "Anna", words(198, 251)),
+        Record(3, "Marco", words(10, 950)),
+    ]
+    windows = split(records)
+    # n = 3 and the running count, `Anna: ` included, first reaches 150, 300 and 450
+    # at w149, w298 and w448; a piece that starts inside an utterance repeats the prefix.
+    assert windows == [
+        ((0,), "Marco: " + words(10, 900)),
+        ((1,), "Anna: " + words(149, 1)),
+        ((1, 2), "Anna: " + words(101, 150) + " Anna: " + words(48, 251)),
+        ((2,), "Anna: " + words(150, 299)),
+        ((3,), "Marco: " + words(10, 950)),
+    ]
+    assert [token_count(window.text) for window in windows] == [11, 150, 151, 151, 11]
+
+
+CJK_RUN = ("日本語漢字かなカナ한국" * 45)[:450]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (CJK_RUN, [CJK_RUN[:150], CJK_RUN[150:300], CJK_RUN[300:]]),
+        ("a b c " + CJK_RUN[:200], ["a b c " + CJK_RUN[:99], CJK_RUN[99:200]]),
+    ],
+    ids=["450-character-run", "short-words-then-200-character-run"],
+)
+def test_long_cjk_run_is_cut_inside_the_word(text, expected):
+    """D-05, T-38-09: a run with no spaces over the budget is cut between CJK characters."""
+    windows = split([Record(0, None, text)])
+    assert [window.text for window in windows] == expected
+    assert all(token_count(window.text) <= 200 for window in windows)
+    assert all(window.records == (0,) for window in windows)
+    # No text is lost: the run is cut, never shortened.
+    assert "".join(window.text for window in windows).replace(" ", "") == text.replace(" ", "")
+
+
+@pytest.mark.parametrize("name_tokens", [50, 60], ids=["name-at-budget", "name-over-budget"])
+def test_prefix_over_budget_keeps_one_token(name_tokens):
+    """D-18: a `Name: ` prefix of the budget or more gives the full prefix plus one token."""
+    name = " ".join(f"n{number:02}" for number in range(name_tokens))
+    text = "Hello, world. This is fine"
+    windows = split([Record(0, name, text)], max_tokens=50)
+    assert all(window.records == (0,) for window in windows)
+    assert all(window.text.startswith(f"{name}: ") for window in windows)
+    pieces = [window.text.removeprefix(f"{name}: ") for window in windows]
+    assert all(token_count(piece) == 1 for piece in pieces)
+    assert all(token_count(window.text) == name_tokens + 1 for window in windows)
+    assert " ".join(pieces) == text
+
+
+def test_unpunctuated_ukrainian_fixture():
+    """LAY-004 "Text without punctuation", ticket check 11: the SRC-007 fixture."""
+    transcript = read_transcript(UKRAINIAN)
+    layers = build_meeting_layers("ukrainian", transcript, get_embedder("hash"))
+    assert sum(len(u.text.split()) for u in transcript.utterances) == 300
+    assert all(token_count(window.text) <= 200 for window in layers.windows)
+    texts = {window.window_id: window.text.split() for window in layers.windows}
+    for utterance in layers.utterances:
+        for word in utterance.text.split():
+            assert any(word in texts[window_id] for window_id in utterance.window_ids)
+
+
+def _scripted_embedder(openai_transport, monkeypatch):
+    """An openai embedder over scripted replies; the role keeps the default max_input_chars."""
+    fake = openai_transport(*[
+        httpx.Response(200, json={"data": [{"index": 0, "embedding": [1, 2, 3]}]})
+        for _ in range(2)
+    ])
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    role = RoleConfig("openai", {"base_url": "http://127.0.0.1:11434/v1", "model": "fake-embed"})
+    return fake, get_embedder("openai", role=role)
+
+
+def test_full_ukrainian_window_is_not_cut(openai_transport, monkeypatch):
+    """LAY-004 "A full window is not cut", ticket check 11, CFG-005."""
+    transcript = read_transcript(UKRAINIAN)
+    fixture_words = [word for u in transcript.utterances for word in u.text.split()]
+    windows = split([Record(0, None, " ".join(fixture_words[:200]))])
+    assert [token_count(window.text) for window in windows] == [200]
+    full = window_header(transcript.title, None, [None]) + "\n" + windows[0].text
+
+    fake, backend = _scripted_embedder(openai_transport, monkeypatch)
+    try:
+        backend.embed([full])
+        assert backend.cut_count == 0
+    finally:
+        backend.close()
+    assert fake.requests[1]["body"]["input"] == [full]
+
+
+def test_window_ids_stable_across_two_stores(tmp_path):
+    """LAY-005 "Stable ids", ticket check 11: one meeting in two fresh stores."""
+    rows = []
+    for name in ("first", "second"):
+        store.ingest(TOPICS, tmp_path / name, "hash")
+        with duckdb.connect(str(tmp_path / name / store.STORE_FILE), read_only=True) as db:
+            rows.append(db.execute(
+                "SELECT window_id, first_utterance, last_utterance, text"
+                " FROM windows ORDER BY window_id"
+            ).fetchall())
+    assert rows[0] == rows[1]
+    assert [row[0] for row in rows[0]] == [f"topics#w{number:04}" for number in range(1, 25)]
