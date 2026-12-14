@@ -16,11 +16,11 @@ provides:
 affects: [39-07, phase-40]
 
 actuals:
-  tokens: 4370
+  tokens: 4567
   tasks: 2
-  commits: 3
+  commits: 5
 plan_head_before: f1333b758b74a34c4747571fb018d88b9f4fad09
-plan_head_after: 8ee50e203919b43bbfa7a013012e18c09ee4e75c
+plan_head_after: 0f49432350766adadbf34eda447dfa92ffb9e5bc
 
 tech-stack:
   added: []
@@ -49,7 +49,7 @@ requirements-completed: []
 
 coverage:
   - id: D1
-    description: "Sync stores the path inside the source on new, unchanged and moved Drive rows"
+    description: "Sync stores the path inside the source on new, unchanged, moved and changed Drive rows"
     requirement: COL-001
     verification:
       - kind: integration
@@ -105,7 +105,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 6min
+duration: 11min
 completed: 2026-12-14
 status: complete
 ---
@@ -116,9 +116,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** about 6 min
+- **Duration:** about 11 min
 - **Started:** 2026-12-14T11:53:47Z
-- **Completed:** 2026-12-14T11:59:36Z
+- **Completed:** 2026-12-14T12:05:03Z
 - **Tasks:** 2
 - **Files modified:** 4 (1 created, 3 modified)
 
@@ -126,7 +126,7 @@ status: complete
 
 - `record_entry` has a new keyword `source_path`. It writes the path in the INSERT and in both UPDATEs. The unchanged-content UPDATE sets it too, so a Drive file moved to another folder gets its new path with status `unchanged`.
 - `_sync_folder` passes the relative path (`label`). `_sync_drive` passes the Drive label (`<folder path>/<name>`). `upload.add_file` is unchanged and keeps NULL (resolution 6).
-- Four Drive tests cover these cases: the stored path and a move, `folder: "Meetings/"` through sync and build, a Doc titled `Plan.docx` built as text with the date `2026-11-30`, and a row with no path that is held until the next sync.
+- Four Drive tests cover these cases: the stored path, a move with the same bytes and a move with new bytes, `folder: "Meetings/"` through sync and build, a Doc titled `Plan.docx` built as text with the date `2026-11-30`, and a row with no path that is held until the next sync.
 - New `tests/test_routing_paths.py` covers three cases. An upload is routed by `source: upload` and never by `folder`. `eng/` is a literal prefix. Folder rows route by their source file id when `source_path` is NULL.
 - `src/mnv/routing.py` did not need a change.
 
@@ -135,6 +135,9 @@ status: complete
 1. **Task 1 (tracer): a Drive file in `Meetings/` reaches the eng store through a `folder` rule**: `3e91856` (feat)
 2. **Task 2: uploads, literal prefixes and folder rows synced before this phase**: `815c67a` (test)
 3. **Deferred findings**: `8ee50e2` (docs)
+4. **Changed-row path test after review**: `0f49432` (test). The changed-content UPDATE had no test behind its `source_path` write. A file moved back to the root with new bytes must now report `changed` and the path `call.vtt`.
+
+The measured `commits: 5` also counts the first docs commit `5b58634`. A closing docs commit records this update.
 
 ## Files Created/Modified
 
@@ -172,15 +175,16 @@ Task 1 mutations had the same result:
 
 - The unchanged UPDATE writes NULL: two tests fail.
 - Drive sync passes no path: three tests fail.
+- The changed-content UPDATE keeps the old path: `test_drive_path_is_stored_on_every_sync` fails (added after review, because the first set of tests stayed green under this mutation).
 - A Doc export is parsed with its title: the Doc build test fails with `cannot read ... as DOCX`.
 
 The restored `routing.py` matches HEAD.
 
 ## Issues Encountered
 
-- **Doc titled like a `.txt` file (deferred):** `_read_file` sees a Doc export only when the title's suffix differs from `.txt`. A Doc titled `2026-01-05 notes.txt` is parsed with its title as the file name. The build then takes the date `2026-01-05`, not the Drive created time. I checked this with `parse_transcript_bytes`. A fix needs the mime type in the manifest, which is a schema change. Logged in `deferred-items.md`.
+- **Doc titled like a `.txt` file (deferred):** `_read_file` sees a Doc export only when the title's suffix differs from `.txt`. A Doc titled `2026-01-05 notes.txt` is parsed with its title as the file name. The build then takes the date `2026-01-05`, not the Drive created time. I checked this with `parse_transcript_bytes`. A fix needs the mime type in the manifest, which is a schema change. 39-RESEARCH.md assumption A5 already accepts this case as harmless, and resolution 6 keeps today's behaviour. Logged in `deferred-items.md`.
 - **Slash in a Drive name (deferred):** a Drive name with `/` gives a label that looks like a folder path. See Threat Flags.
-- **Flaky test:** `tests/test_command_provider.py` hit the known psutil `SystemError` once in the full suite (`test_timeout_stops_launcher_work_before_queued_command[reparented-session]`). That file passed on rerun (57 passed). Full suite: 1973 passed, 1 known flake, 5 deselected. `uv run ruff check .`: all checks passed.
+- **Flaky test:** `tests/test_command_provider.py` hit the known psutil `SystemError` once in the full suite (`test_timeout_stops_launcher_work_before_queued_command[reparented-session]`). That file passed on rerun (57 passed). Full suite: 1973 passed, 1 known flake, 5 deselected. After the review commit the full suite passed clean: 1974 passed, 5 deselected. `uv run ruff check .`: all checks passed.
 
 ## Known Stubs
 
@@ -201,4 +205,4 @@ T-39-22: `source_path` is stored through `?` parameters only and compared with `
 ## Self-Check: PASSED
 
 - Files found: src/mnv/sources.py, tests/test_gdrive.py, tests/test_routing_paths.py
-- Commits found in HEAD history: 3e91856, 815c67a, 8ee50e2
+- Commits found in HEAD history: 3e91856, 815c67a, 8ee50e2, 5b58634, 0f49432
