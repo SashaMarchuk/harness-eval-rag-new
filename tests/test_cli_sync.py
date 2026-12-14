@@ -38,7 +38,12 @@ SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_t
 PARAGRAPH_ONE = "reader=paragraphs utterances=1 appended=none no_speaker=1 no_time=1 timed=0/1"
 WEBVTT_ONE = "reader=webvtt utterances=1 appended=none no_speaker=1 no_time=0 timed=1/1"
 FIXTURE_SUMMARIES = {
+    "document.docx": "reader=docx utterances=2 appended=5,7 no_speaker=0 no_time=1 timed=1/2",
+    "numbered.srt": "reader=srt utterances=4 appended=none no_speaker=2 no_time=0 timed=4/4",
+    "teams.vtt": "reader=webvtt utterances=5 appended=none no_speaker=1 no_time=0 timed=5/5",
     "turns.txt": "reader=speaker-lines utterances=5 appended=7 no_speaker=0 no_time=2 timed=3/5",
+    "ukrainian.txt": "reader=paragraphs utterances=8 appended=none no_speaker=8 no_time=8 timed=0/8",
+    "whisper.json": "reader=whisper utterances=3 appended=none no_speaker=0 no_time=0 timed=3/3",
 }
 
 
@@ -837,6 +842,96 @@ def test_sync_source_format_chooses_the_reader(tmp_path, monkeypatch, capsys):
     oracle = json.loads((FORMATS / "turns.expected.json").read_text(encoding="utf-8"))
     assert out[1].split("\t")[3].split()[0] == f"reader={oracle['reader']}"
     assert [row["format"] for row in _rows(tmp_path)] == [None]
+
+
+def test_sync_reads_each_fixture_with_the_detected_reader(tmp_path, monkeypatch, capsys):
+    # SRC-005 without a source `format`: DOCX by name, then the content order.
+    # Only the fixtures are copied: an `*.expected.json` oracle would be read as a file.
+    source = _team_source(tmp_path, monkeypatch)
+    for file_name in FIXTURE_SUMMARIES:
+        shutil.copy(FORMATS / file_name, source / file_name)
+
+    code, out, err = _sync(capsys)
+
+    expected = []
+    for file_name, summary in FIXTURE_SUMMARIES.items():
+        meeting_id = file_name.split(".")[0]
+        expected += [
+            f"new\tteam\t{file_name}\t{meeting_id}",
+            f"parsed\tteam\t{file_name}\t{summary}",
+        ]
+    assert (code, out, err) == (0, expected, [])
+    assert len(out) == 12
+    for file_name, line in zip(FIXTURE_SUMMARIES, out[1::2], strict=True):
+        oracle_path = FORMATS / (file_name.split(".")[0] + ".expected.json")
+        oracle = json.loads(oracle_path.read_text(encoding="utf-8"))
+        assert line.split("\t")[3].split()[0] == f"reader={oracle['reader']}", file_name
+
+
+def test_sync_file_that_becomes_empty_keeps_its_row(tmp_path, monkeypatch, capsys):
+    # SRC-009: a file that now fails to read is never removed and keeps its meeting.
+    source = _team_source(tmp_path, monkeypatch)
+    path = source / "a.txt"
+    path.write_bytes(b"Anna: hello\n")
+    assert _sync(capsys)[0] == 0
+    synced = _rows(tmp_path)[0]
+
+    path.write_bytes(b"")
+    code, out, err = _sync(capsys)
+
+    assert (code, out, err) == (1, ["error\tteam\ta.txt\ttranscript contains no utterances"], [])
+    assert not any(line.startswith("removed") for line in out)
+    rows = _rows(tmp_path)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["status"] == "error"
+    for column in ("sha256", "meeting_id", "cache_path", "first_sync"):
+        assert row[column] == synced[column], column
+    assert (tmp_path / ".mnv" / row["cache_path"]).read_bytes() == b"Anna: hello\n"
+
+    path.write_bytes(b"Anna: hello\n")
+    assert _sync(capsys) == (
+        0, ["unchanged\tteam\ta.txt\ta", f"parsed\tteam\ta.txt\t{SPEAKER_ONE}"], []
+    )
+
+
+def test_sync_undecodable_file_is_an_error_line(tmp_path, monkeypatch, capsys):
+    source = _team_source(tmp_path, monkeypatch)
+    (source / "bad.txt").write_bytes(b"caf\xe9\n")
+    (source / "good.txt").write_bytes(b"Anna: hello\n")
+
+    assert _sync(capsys) == (
+        1,
+        [
+            "error\tteam\tbad.txt\tcannot decode the file as UTF-8 or UTF-16",
+            "new\tteam\tgood.txt\tgood",
+            f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
+        ],
+        [],
+    )
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["good.txt"]
+    assert len(_cache_files(tmp_path)) == 1
+
+
+def test_sync_docx_format_on_a_text_file_is_an_error_line(tmp_path, monkeypatch, capsys):
+    # An explicit format wins over the name: the `.docx` file is still read as DOCX,
+    # and the text file is refused by the DOCX reader.
+    source = _team_source(tmp_path, monkeypatch)
+    _write_config(tmp_path, TEAM_CONFIG + "    format: docx\n")
+    (source / "a.txt").write_bytes(b"Anna: hello\n")
+    shutil.copy(FORMATS / "document.docx", source / "document.docx")
+
+    docx = FIXTURE_SUMMARIES["document.docx"]
+    assert _sync(capsys) == (
+        1,
+        [
+            "error\tteam\ta.txt\tcannot read the file as DOCX",
+            "new\tteam\tdocument.docx\tdocument",
+            f"parsed\tteam\tdocument.docx\t{docx}",
+        ],
+        [],
+    )
+    assert [row["source_file_id"] for row in _rows(tmp_path)] == ["document.docx"]
 
 
 def _fail_cache_write(monkeypatch, content: bytes) -> None:
