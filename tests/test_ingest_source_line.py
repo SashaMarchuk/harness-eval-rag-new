@@ -103,6 +103,19 @@ INLINE_SRT = _lines(
     "Ana: Three.",  # 9
 )
 
+# A stray line sits above the cue number in the same block. It is appended to the previous
+# cue, and the cue starts at its number line 6, not at the block's first line 5.
+SRT_STRAY_BEFORE_NUMBER = _lines(
+    "1",  # 1
+    "00:00:01,000 --> 00:00:02,000",  # 2
+    "Ana: One.",  # 3
+    "",  # 4
+    "Loose words.",  # 5: appended to the cue at line 1
+    "2",  # 6: cue number
+    "00:00:05,000 --> 00:00:06,000",  # 7
+    "Ben: Two.",  # 8
+)
+
 
 @pytest.mark.parametrize(
     ("source", "filename", "expected"),
@@ -119,8 +132,16 @@ INLINE_SRT = _lines(
         (INLINE_WEBVTT, "sample.vtt", [(None, 4), ("Ana", 6), ("Ben", 10), (None, 16)]),
         (WEBVTT_HEADER_CUE, "sample.vtt", [("Ana", 2)]),
         (INLINE_SRT, "sample.srt", [("Ana", 1), ("Ben", 4), ("Ana", 8)]),
+        (SRT_STRAY_BEFORE_NUMBER, "sample.srt", [("Ana", 1), ("Ben", 6)]),
     ],
-    ids=["numbered-srt", "teams-vtt", "inline-webvtt", "webvtt-header-cue", "inline-srt"],
+    ids=[
+        "numbered-srt",
+        "teams-vtt",
+        "inline-webvtt",
+        "webvtt-header-cue",
+        "inline-srt",
+        "srt-stray-before-number",
+    ],
 )
 def test_caption_readers_record_cue_lines(source, filename, expected):
     if isinstance(source, Path):
@@ -141,6 +162,9 @@ def test_inline_captions_keep_their_text():
     ]
     srt = parse_transcript_bytes(INLINE_SRT.encode("utf-8"), filename="sample.srt")
     assert [u.text for u in srt.utterances] == ["One.", "Two. 7", "Three."]
+    stray = parse_transcript_bytes(SRT_STRAY_BEFORE_NUMBER.encode("utf-8"), filename="sample.srt")
+    assert [u.text for u in stray.utterances] == ["One. Loose words.", "Two."]
+    assert stray.report.appended_lines == (5,)
 
 
 def test_whisper_has_no_source_line():
