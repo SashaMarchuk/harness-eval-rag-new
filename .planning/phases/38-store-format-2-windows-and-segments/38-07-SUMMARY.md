@@ -209,7 +209,8 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - Plan 38-08 is the last plan of phase 38.
-- The query side of STO-002 is outside this plan. STO-002 says a query on an openai store must also refuse a changed prefix. `semantic.py` and `mcp_query_safety.py` check only the model and dimension today, and the 38-08 plan does not mention prefixes. A later plan must cover it, or the phase verifier must flag it.
+- The query side of STO-002 is outside this plan. STO-002 says a query on an openai store must also refuse a changed prefix. `semantic.py` and `mcp_query_safety.py` check only the model and dimension today. 38-CONTEXT puts the scenario "Query on an openai store" in phase 40 (`mnv find`), so phase 40 must also refuse a changed prefix.
+- `requirements.ready-ids` reported STO-001 and STO-002 as ready, because no unfinished plan of phase 38 declares them. Both are ticked in `REQUIREMENTS.md` for their phase 38 scope.
 
 ---
 *Phase: 38-store-format-2-windows-and-segments*
