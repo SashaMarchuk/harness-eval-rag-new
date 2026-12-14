@@ -43,7 +43,18 @@ from mnv.config import (
     redaction_markers,
 )
 from mnv.eval import EvalError
-from mnv.find import DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, Filters, FindHit, find, store_ref
+from mnv.find import (
+    BUILT_TYPES,
+    DEFAULT_FIND_LIMIT,
+    DEFAULT_TYPE,
+    FIND_TYPES,
+    MAX_FIND_LIMIT,
+    Filters,
+    FindHit,
+    find,
+    open_find_store,
+    store_ref,
+)
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
@@ -217,6 +228,17 @@ def main(argv: list[str] | None = None) -> int:
         metavar="N",
         help=f"most results to print, 1 to {MAX_FIND_LIMIT} (default: {DEFAULT_FIND_LIMIT})",
     )
+    # No list default: argparse appends to it, so `--type meeting` would also keep `window`.
+    find_parser.add_argument(
+        "--type",
+        dest="types",
+        action="append",
+        choices=FIND_TYPES,
+        help=f"item type to search, repeatable (default: {DEFAULT_TYPE})",
+    )
+    find_parser.add_argument(
+        "--speaker", metavar="NAME", help="only items with this speaker (case-insensitive)"
+    )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -275,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
             semantic_parser.error("query must not be blank")
         if args.command == "find" and not args.query.strip():
             find_parser.error("query must not be blank")
+        if args.command == "find" and args.speaker is not None and not args.speaker.strip():
+            find_parser.error("--speaker must not be blank")
         if args.command == "review":
             chosen = args.collection is not None or args.exclude
             if args.key is not None and not chosen:
@@ -540,8 +564,23 @@ def _find_line(hit: FindHit) -> str:
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     stores = [store_ref(args.store)]
-    filters = Filters(date_from=args.date_from, date_to=args.date_to)
-    hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
+    types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
+    built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
+    if built:
+        filters = Filters(
+            types=built, speaker=args.speaker, date_from=args.date_from, date_to=args.date_to
+        )
+        hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
+    else:
+        # Only unbuilt types: a missing store is still an error, but no embedder is loaded.
+        for ref in stores:
+            with closing(open_find_store(ref)):
+                pass
+        hits = []
+    # D-16: one line per requested type that no store table holds yet, in the order given.
+    for item_type in types:
+        if item_type not in BUILT_TYPES:
+            print(f"mnv: the store has no items of type {item_type}", file=sys.stderr)
     lines = [_find_line(hit) for hit in hits]
     if lines:
         _print_output(secrets, *lines)

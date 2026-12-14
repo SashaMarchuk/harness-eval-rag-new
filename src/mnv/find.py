@@ -20,7 +20,7 @@ from mnv.config import RoleConfig
 from mnv.index import K1, B
 from mnv.semantic import open_store_embedder
 from mnv.store import STORE_FILE, StoreError, open_store_reader
-from mnv.terms import keyword_tokens
+from mnv.terms import fold, keyword_tokens
 
 RRF_K = 60
 LIST_SIZE = 50
@@ -41,11 +41,29 @@ _DATE_PREDICATES = (
 # One fixed query per item type. Columns: item id, meeting id, title, date, start seconds,
 # speakers, display text, embedding. Window display text is `text`, never `header` (LAY-005).
 # These are separate from `mnv.semantic._PROJECTIONS`, which keeps returning no windows.
+# An utterance's one speaker becomes a one-item list, so a NULL speaker stays `None` (shown as
+# `Unknown`). A meeting has no start column, so its time is NULL (`--:--:--`), its speakers
+# are its participants and its text is its summary.
 _FIND_PROJECTIONS = {
+    "utterance": (
+        "SELECT u.utterance_id, u.meeting_id, m.title, m.date, u.start_seconds, [u.speaker], "
+        "u.text, u.embedding FROM utterances u JOIN meetings m USING (meeting_id) "
+        f"WHERE {_DATE_PREDICATES} ORDER BY u.utterance_id"
+    ),
     "window": (
         "SELECT w.window_id, w.meeting_id, m.title, m.date, w.start_seconds, w.speakers, "
         "w.text, w.embedding FROM windows w JOIN meetings m USING (meeting_id) "
         f"WHERE {_DATE_PREDICATES} ORDER BY w.window_id"
+    ),
+    "segment": (
+        "SELECT s.segment_id, s.meeting_id, m.title, m.date, s.start_seconds, s.speakers, "
+        "s.text, s.embedding FROM segments s JOIN meetings m USING (meeting_id) "
+        f"WHERE {_DATE_PREDICATES} ORDER BY s.segment_id"
+    ),
+    "meeting": (
+        "SELECT m.meeting_id, m.meeting_id, m.title, m.date, NULL, m.participants, "
+        f"m.summary, m.embedding FROM meetings m WHERE {_DATE_PREDICATES} "
+        "ORDER BY m.meeting_id"
     ),
 }
 
@@ -205,10 +223,20 @@ def bm25_scores(
     return {item_id: float(score) for item_id, score in rows}
 
 
+def speaker_matches(speakers: Iterable[str | None], name: str) -> bool:
+    """D-14: some speaker equals `name` after `fold` and lower case; `None` never matches."""
+    key = fold(name).lower()
+    return any(speaker is not None and fold(speaker).lower() == key for speaker in speakers)
+
+
 def load_candidates(
     conn: duckdb.DuckDBPyConnection, filters: Filters
 ) -> dict[str, tuple[Candidate, list[float]]]:
-    """Every item of the chosen types that passes the filters, with its embedding."""
+    """Every item of the chosen types that passes the filters, with its embedding.
+
+    The date filter runs in SQL and the speaker filter here, both before either ranked list
+    is cut to its top 50, so a filtered-out item never takes a list place (D-06).
+    """
     candidates: dict[str, tuple[Candidate, list[float]]] = {}
     for item_type, sql in _FIND_PROJECTIONS.items():
         if item_type not in filters.types:
@@ -217,6 +245,8 @@ def load_candidates(
             sql, {"date_from": filters.date_from, "date_to": filters.date_to}
         ).fetchall()
         for item_id, meeting_id, title, date, start, speakers, text, embedding in rows:
+            if filters.speaker is not None and not speaker_matches(speakers, filters.speaker):
+                continue
             candidates[item_id] = (
                 Candidate(
                     item_type, item_id, meeting_id, title, date, start, tuple(speakers), text
