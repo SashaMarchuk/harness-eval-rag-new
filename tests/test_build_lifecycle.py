@@ -559,8 +559,9 @@ def test_removed_source_file_leaves_the_store(tmp_path, monkeypatch, capsys):
     assert F1 not in _routing(tmp_path)
 
 
-def test_collection_without_meetings_gets_no_store(tmp_path, monkeypatch, capsys):
-    """Resolution 8: a configured collection that no meeting is routed to gets no folder."""
+def test_collection_without_meetings_gets_an_empty_store(tmp_path, monkeypatch, capsys):
+    """Ticket 100, option A: a configured collection that no meeting is routed to gets an
+    empty store, so `mnv find` and `mnv show` can treat a missing store as an error."""
     _project(tmp_path, monkeypatch, ENG)
     _write_config(tmp_path, BASE_RULES, collections=("archive", "eng", "finance"))
     _sync(capsys)
@@ -568,8 +569,18 @@ def test_collection_without_meetings_gets_no_store(tmp_path, monkeypatch, capsys
     code, out, err = _run(capsys, "build")
 
     assert (code, err) == (0, [])
-    assert "archive: no meetings" in out
-    assert not (tmp_path / "index" / "archive").exists()
+    archive = _store(tmp_path, "archive")
+    assert out[:2] == ["archive: no meetings", f"saved: {Path('index/archive/layers.duckdb')}"]
+    assert _ids(archive) == {table: set() for table in STORE_TABLES}
+    before = _file_state(archive)
+
+    # D-16: the empty store that is already there is not written again.
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert out[0] == "archive: no meetings"
+    assert not any("archive/layers.duckdb" in line for line in out)
+    assert _file_state(archive) == before
 
 
 def test_unconfigured_folder_is_warned_once_and_left_alone(tmp_path, monkeypatch, capsys):

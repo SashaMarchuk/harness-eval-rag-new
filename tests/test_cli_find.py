@@ -471,9 +471,13 @@ def _unknown_collection(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[
 
 
 def _remove_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    # Named with --collection, a missing store stays an error; the default skips it (CR-01).
+    # Ticket 100, option A: by default a configured collection with no store is an error.
     (project / "index" / "finance" / STORE_FILE).unlink()
-    return ["budget", "--collection", "finance"]
+    return ["budget"]
+
+
+def _remove_named_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    return [*_remove_finance_store(project, monkeypatch), "--collection", "finance"]
 
 
 def _no_configuration(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -493,11 +497,18 @@ def _old_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[s
     ("prepare", "expected"),
     [
         (_unknown_collection, ["unknown collection nope"]),
-        (_remove_finance_store, ["index/finance/layers.duckdb", "mnv build"]),
+        (_remove_finance_store, ["collection finance", "run mnv build"]),
+        (_remove_named_finance_store, ["collection finance", "run mnv build"]),
         (_no_configuration, ["add collections to the configuration", "--store"]),
         (_old_finance_store, ["unsupported layer store format 1", "mnv build"]),
     ],
-    ids=["unknown-collection", "store-not-built", "no-configuration", "old-format"],
+    ids=[
+        "unknown-collection",
+        "store-not-built",
+        "named-store-not-built",
+        "no-configuration",
+        "old-format",
+    ],
 )
 def test_collection_errors(
     two_collections: Path,
@@ -515,21 +526,21 @@ def test_collection_errors(
         assert text in line
 
 
-def test_empty_collection_is_skipped(
+def test_empty_collection_store(
     two_collections: Path, empty_collection: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """CR-01: a configured collection that mnv build wrote no store for is skipped by default."""
+    """Option A: the empty store mnv build wrote is read like any other and adds no result."""
     code, lines, err = run_find(capsys, "budget")
     assert (code, err) == (0, [])
     assert {fields[COLLECTION] for fields in lines} == {"eng", "finance"}
     assert (lines[0][COLLECTION], lines[0][ID]) == ("finance", "2026-01-07-budget-review#w0001")
 
-    # Named with --collection, the missing store is still one error line.
-    code, lines, err = run_find(capsys, "budget", "--collection", empty_collection)
-    assert (code, lines) == (1, [])
-    (line,) = err
-    assert line.startswith("mnv: error:")
-    assert f"index/{empty_collection}/layers.duckdb" in line
+    # Only the empty store: no result, no error (BM25 over zero items).
+    for item_type in ("window", "utterance", "segment", "meeting"):
+        code, lines, err = run_find(
+            capsys, "budget", "--collection", empty_collection, "--type", item_type
+        )
+        assert (code, lines, err) == (0, [], [])
 
 
 @pytest.mark.parametrize(

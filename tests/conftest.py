@@ -244,8 +244,8 @@ def two_collections(tmp_path, monkeypatch, capsys):
 def empty_collection(request, two_collections, capsys) -> str:
     """`two_collections` plus one configured collection that no rule routes a meeting to.
 
-    `mnv build` succeeds and writes no store for it (40-REVIEW CR-01). The name sorts before
-    `eng` (`alpha`) or after `finance` (`zz`); the fixture returns it.
+    `mnv build` succeeds and writes an empty store for it (ticket 100, option A). The name
+    sorts before `eng` (`alpha`) or after `finance` (`zz`); the fixture returns it.
     """
     from mnv.cli import main
 
@@ -255,7 +255,7 @@ def empty_collection(request, two_collections, capsys) -> str:
     config.write_text(text.replace("collections:\n", f"collections:\n  {name}: {{}}\n"), "utf-8")
     assert main(["build"]) == 0
     assert f"{name}: no meetings" in capsys.readouterr().out
-    assert not (two_collections / "index" / name).exists()
+    assert (two_collections / "index" / name / "layers.duckdb").is_file()
     return name
 
 

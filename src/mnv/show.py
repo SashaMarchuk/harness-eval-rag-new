@@ -9,7 +9,7 @@ loaded (D-08).
 """
 
 from collections.abc import Iterable
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 
 from mnv.find import StoreRef, open_find_store
@@ -27,10 +27,13 @@ class ShownMeeting:
 def show_meeting(stores: Iterable[StoreRef], meeting_id: str) -> ShownMeeting:
     """The meeting from the first store that holds it, with utterances in position order.
 
-    Meeting ids are unique across the service (D-13), so at most one store matches.
+    Meeting ids are unique across the service (D-13), so at most one store matches. Every
+    store is opened and checked first, so a missing or old store is an error even when an
+    earlier store holds the meeting (ticket 100, option A).
     """
-    for ref in stores:
-        with closing(open_find_store(ref)) as conn:
+    with ExitStack() as opened:
+        conns = [opened.enter_context(closing(open_find_store(ref))) for ref in stores]
+        for conn in conns:
             meeting = conn.execute(
                 "SELECT title, date FROM meetings WHERE meeting_id = ?", [meeting_id]
             ).fetchone()
@@ -41,6 +44,6 @@ def show_meeting(stores: Iterable[StoreRef], meeting_id: str) -> ShownMeeting:
                 "WHERE meeting_id = ? ORDER BY position",
                 [meeting_id],
             ).fetchall()
-        title, date = meeting
-        return ShownMeeting(title, date, tuple(tuple(row) for row in rows))
+            title, date = meeting
+            return ShownMeeting(title, date, tuple(tuple(row) for row in rows))
     raise StoreError(f"unknown meeting id {meeting_id}")

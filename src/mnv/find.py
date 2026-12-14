@@ -111,6 +111,8 @@ ORDER BY score DESC, a.item_id
 class StoreRef:
     collection: str
     store_dir: Path
+    # A configured collection, not a `--store DIR`: a missing store names the collection.
+    configured: bool = False
 
 
 def store_ref(path: Path) -> StoreRef:
@@ -135,10 +137,8 @@ def resolve_stores(
     or else every configured one, in name order, is read at `<index_dir>/<name>`. A name must
     be a configured collection before any path is built from it.
 
-    A named collection whose store is missing stays in the list, so opening it is an error.
-    By default a configured collection without a store is skipped: `mnv build` writes no store
-    for a collection with no meetings (40-REVIEW CR-01). It is an error only when no
-    configured collection has a store.
+    A collection whose store is missing stays in the list, so opening it is an error:
+    `mnv build` writes a store for every configured collection, an empty one included.
     """
     if store is not None:
         return [store_ref(store)]
@@ -154,13 +154,7 @@ def resolve_stores(
                 "no collections configured; add collections to the configuration or pass --store DIR"
             )
     base = config.index_dir if index_dir is None else index_dir
-    refs = [StoreRef(name, base / name) for name in names]
-    if collections:
-        return refs
-    built = [ref for ref in refs if (ref.store_dir / STORE_FILE).is_file()]
-    if not built:
-        raise StoreError(f"no collection store under {base.as_posix()}; run mnv build first")
-    return built
+    return [StoreRef(name, base / name, configured=True) for name in names]
 
 
 @dataclass(frozen=True)
@@ -317,6 +311,11 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
     """
     path = ref.store_dir / STORE_FILE
     if not path.is_file():
+        if ref.configured:
+            raise StoreError(
+                f"collection {ref.collection} has no store at {path.as_posix()}; "
+                "run mnv build first"
+            )
         raise StoreError(
             f"layer store missing at {path.as_posix()}; run mnv ingest or mnv build first"
         )

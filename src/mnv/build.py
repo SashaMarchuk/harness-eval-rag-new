@@ -116,7 +116,7 @@ def embedder_name(config: Config) -> str:
 
 
 class _Embedders:
-    """Load the embedder at most once per build, and only when a meeting is inserted."""
+    """Load the embedder at most once per build, and only when it is needed."""
 
     def __init__(
         self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack
@@ -328,6 +328,11 @@ def _apply_plan(
         result.lines.append(f"saved: {plan.store.as_posix()}")
     elif not plan.order:
         result.lines.append(f"{plan.name}: no meetings")
+        if not plan.exists:
+            # An empty store, so default `mnv find` and `mnv show` can treat a missing
+            # store as never built (ticket 100, option A).
+            _write_collection(plan, files, embedders, config, remote_role)
+            result.lines.append(f"saved: {plan.store.as_posix()}")
     elif not plan.changes:
         # D-16: nothing changed, so the store is not copied or rewritten.
         result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
@@ -461,7 +466,9 @@ def _write_collection(
         with closing(duckdb.connect(str(tmp))) as conn:
             conn.begin()
             if not plan.exists:
-                create_store_schema(conn, embedders.get(None), remote_role)
+                # A local identity needs no model load, so an empty store loads nothing.
+                identity = embedders.backend if remote_role is None else embedders.get(None)
+                create_store_schema(conn, identity, remote_role)
             for meeting_id in plan.order:
                 if meeting_id in plan.removals:
                     delete_meeting(conn, meeting_id)

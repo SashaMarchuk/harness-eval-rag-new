@@ -135,10 +135,10 @@ def test_show_reads_every_configured_collection(
     assert capsys.readouterr() == ("\n".join(finance) + "\n", "")
 
 
-def test_show_skips_empty_collection(
+def test_show_reads_empty_collection(
     two_collections: Path, empty_collection: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """CR-01: a configured collection that mnv build wrote no store for is skipped by default."""
+    """Option A: the empty store mnv build wrote is read like any other."""
     for meeting_id, collection in [
         ("2026-01-05-eng-standup", "eng"),
         ("2026-01-07-budget-review", "finance"),
@@ -147,12 +147,27 @@ def test_show_skips_empty_collection(
         assert main(["show", meeting_id]) == 0
         assert capsys.readouterr() == ("\n".join(expected) + "\n", "")
 
-    # Named with --collection, the missing store is still one error line.
+    # Only the empty store: the id is not there.
     assert main(["show", "2026-01-05-eng-standup", "--collection", empty_collection]) == 1
     out, err = capsys.readouterr()
     assert out == ""
     assert len(err.splitlines()) == 1
-    assert err.startswith("mnv: error:") and f"index/{empty_collection}/layers.duckdb" in err
+    assert err.startswith("mnv: error:") and "unknown meeting id" in err
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_show_missing_collection_store_is_an_error(
+    two_collections: Path, capsys: pytest.CaptureFixture[str], named: bool
+) -> None:
+    """Option A: a configured collection with no store is one error line naming it, exit 1."""
+    (two_collections / "index" / "finance" / STORE_FILE).unlink()
+    args = ["show", "2026-01-05-eng-standup"] + (["--collection", "finance"] if named else [])
+    assert main(args) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    assert err.startswith("mnv: error:")
+    assert "collection finance" in err and "run mnv build" in err
 
 
 def test_show_store_and_collection_are_exclusive(
