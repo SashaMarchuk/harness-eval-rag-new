@@ -65,8 +65,8 @@ coverage:
         status: pass
     human_judgment: false
   - id: D3
+    # No requirement ID: the backup guidance comes from D-19 and tasks.md group 2 (ticket check 7).
     description: "README What to back up names the config file, .mnv with manifest and mnv add cache, and a rebuildable index"
-    requirement: COL-003
     verification:
       - kind: unit
         ref: "tests/test_readme_collections.py#test_readme_backup_section_names_the_folders"
@@ -129,7 +129,8 @@ After the Task 1 commit, its check (`uv run pytest tests/test_readme_collections
 Task 2 adds only tests over code from plans 39-02 and 39-04, so there was no production step and no RED commit. The tests passed on the first run, as expected. Two mutations in a throwaway copy showed that the tests can fail:
 
 - A rule that routes `other/` to `eng` makes the test fail with `AssertionError: HELDMARKER`.
-- Without the patched `httpx.Client`, the build fails on the blocked network, so the positive control works.
+- Without the patched `httpx.Client`, the build fails on the blocked network. This proves the build really calls the embed provider.
+- Without `monkeypatch.delenv("MNV_EMBEDDER")`, the `hash` embedder runs and the test fails with `the fake embed server is not wired in`. This proves the positive control works.
 
 The copy was deleted, and one `test(39-07)` commit holds the tests.
 
