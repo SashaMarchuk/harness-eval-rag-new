@@ -68,6 +68,7 @@ def _write_config(
     tmp_path: Path,
     rules: list[str] = SAME_SOURCE_RULES,
     priority: list[str] | None = None,
+    review_threshold: float | None = None,
 ) -> None:
     lines = [
         "sources:",
@@ -80,8 +81,13 @@ def _write_config(
         "  rules:",
         *(f"    - {rule}" for rule in rules),
     ]
+    duplicates = []
     if priority is not None:
-        lines.append(f"duplicates: {{source_priority: [{', '.join(priority)}]}}")
+        duplicates.append(f"source_priority: [{', '.join(priority)}]")
+    if review_threshold is not None:
+        duplicates.append(f"review_threshold: {review_threshold}")
+    if duplicates:
+        lines.append(f"duplicates: {{{', '.join(duplicates)}}}")
     (tmp_path / "mnv.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -461,3 +467,45 @@ def test_links_are_transitive_and_pairs_inside_a_group_are_not_listed(
     assert _pairs(tmp_path) == []
     code, out, _ = _run(capsys, "review")
     assert (code, out) == (0, ["nothing to review"])
+
+
+def _file_state(path: Path) -> tuple[bytes, int]:
+    return path.read_bytes(), path.stat().st_mtime_ns
+
+
+def test_review_pairs_are_replaced_when_the_store_is_not_written(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 7, "notes"))
+    _sync_and_build(capsys)
+    assert len(_pairs(tmp_path)) == 1
+    before = _file_state(_store(tmp_path, "eng"))
+
+    # About 0.40 is now below the review band, so the pair goes and nothing else changes.
+    _write_config(tmp_path, review_threshold=0.45)
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert _file_state(_store(tmp_path, "eng")) == before
+    assert not any(line.startswith("saved:") for line in out)
+    assert _pairs(tmp_path) == []
+    code, out, _ = _run(capsys, "review")
+    assert (code, out) == (0, ["nothing to review"])
+
+
+def test_unchanged_linked_group_is_not_rewritten(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    _exact_copies(tmp_path)
+    _sync_and_build(capsys)
+    links = _links(tmp_path, "eng")
+    assert sorted(target is None for target in links.values()) == [False, True]
+    before = _file_state(_store(tmp_path, "eng"))
+
+    code, out, err = _run(capsys, "build")
+
+    # D-16: a stored link that still holds is no change.
+    assert (code, err) == (0, [])
+    assert _file_state(_store(tmp_path, "eng")) == before
+    unchanged = [f"{meeting_id}: unchanged" for meeting_id in sorted(links)]
+    assert out == [*unchanged, "finance: no meetings"]
+    assert _links(tmp_path, "eng") == links
