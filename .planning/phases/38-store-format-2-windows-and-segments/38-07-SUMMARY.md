@@ -87,7 +87,7 @@ coverage:
     description: "mnv index keeps its .txt and .vtt list (IDX-001)"
     verification:
       - kind: unit
-        ref: "tests/test_index.py and tests/test_cli_index.py (unchanged, all pass)"
+        ref: "tests/test_index.py#test_only_top_level_lowercase_suffixes"
         status: pass
     human_judgment: false
 
@@ -210,7 +210,10 @@ None - no external service configuration required.
 
 - Plan 38-08 is the last plan of phase 38.
 - The query side of STO-002 is outside this plan. STO-002 says a query on an openai store must also refuse a changed prefix. `semantic.py` and `mcp_query_safety.py` check only the model and dimension today. 38-CONTEXT puts the scenario "Query on an openai store" in phase 40 (`mnv find`), so phase 40 must also refuse a changed prefix.
-- `requirements.ready-ids` reported STO-001 and STO-002 as ready, because no unfinished plan of phase 38 declares them. Both are ticked in `REQUIREMENTS.md` for their phase 38 scope.
+- `requirements.ready-ids` reported STO-001 and STO-002 as ready, because no unfinished plan of phase 38 declares them. That check looks only at sibling plans, not at the spec.
+  - STO-001 is ticked in `REQUIREMENTS.md`. All its scenarios are about `mnv ingest`, and they are built.
+  - STO-002 stays unticked, as ING-002 did in phase 35. Its ingest part is done. Its `mnv build` part belongs to phase 39, and its query refusal on an openai store belongs to phase 40.
+  - `requirements-completed` above copies the plan's list as the template asks, as 38-02 did for LAY-006.
 
 ---
 *Phase: 38-store-format-2-windows-and-segments*

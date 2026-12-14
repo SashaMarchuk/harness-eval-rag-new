@@ -1,7 +1,7 @@
 # Requirements — v7.0 Collections, turn windows and hybrid search
 
 - [x] **STO-001**: Layer store and mnv ingest — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
-- [x] **STO-002**: Re-ingest is idempotent — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
+- [ ] **STO-002**: Re-ingest is idempotent — openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
 - [x] **LAY-001**: Utterance layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [ ] **LAY-002**: Topic segment layer (removed) — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md
 - [x] **LAY-003**: Meeting layer — openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md

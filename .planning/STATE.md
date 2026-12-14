@@ -6,10 +6,10 @@ current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
 stopped_at: Completed 38-07-PLAN.md
-last_updated: "2026-12-14T07:26:09.686Z"
+last_updated: "2026-12-14T07:29:10.810Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 2ff5bb734024d57f89d573d0ecc38fbf96e0ca9d
+state_head: 3a5103d614c5e02f0362bea5188b0ea0be1f57da
 progress:
   total_phases: 3
   completed_phases: 0
@@ -138,6 +138,7 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-07 (D-04): mnv ingest refuses an openai store whose document_prefix or query_prefix differs from the embed role; the check runs in _write_store after openai_store_dimension, before the unchanged check and before any provider request; values printed with repr
 - [Phase 38]: 38-07: the prefix check is ingest-only; semantic.py and mcp_query_safety.py (query side of STO-002) still check only model and dimension
 - [Phase 38]: 38-07: mnv ingest takes SRC-002 types through mnv.sources.accepted(name, DEFAULT_SUFFIXES); mnv index keeps TRANSCRIPT_SUFFIXES
+- [Phase 38]: 38-07: STO-002 left unticked in REQUIREMENTS.md; only its ingest part is done, mnv build is phase 39 and the openai query refusal is phase 40
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
