@@ -11,17 +11,20 @@ from mnv.providers import ProviderError
 from mnv.semantic import load_openai_store_embedder, read_stored_embedder
 from mnv.store import StoreError
 
+# D-12: every table of a format 2 store, in catalogue order, each column described.
 _COLUMN_DESCRIPTIONS = {
     "meetings": {
         "meeting_id": "Meeting ID derived from the transcript filename.",
         "title": "Meeting title as displayed to readers.",
-        "date": "ISO date derived from the meeting ID, when available.",
+        "date": "ISO date the transcript reader found (header, filename or Drive time).",
         "participants": "Distinct speakers in order of first appearance.",
-        "duration_seconds": "Offset in seconds of the meeting's last utterance.",
+        "duration_seconds": "Offset in seconds of the last utterance that has a time.",
         "summary": "Representative utterances in chronological order.",
+        "metadata": "Header lines of the transcript, in file order.",
         "segment_ids": "IDs of the meeting's segments in chronological order.",
         "source_file": "Original transcript filename including its extension.",
         "source_sha256": "SHA-256 digest of the original transcript bytes.",
+        "duplicate_of": "ID of the meeting this one duplicates; NULL unless a duplicate is linked.",
         "embedding": "Embedding of the meeting title and summary.",
     },
     "segments": {
@@ -31,22 +34,51 @@ _COLUMN_DESCRIPTIONS = {
         "start_seconds": "Offset in seconds of the segment's first utterance.",
         "last_start_seconds": "Offset in seconds of the segment's last utterance.",
         "speakers": "Distinct speakers in order of first appearance in the segment.",
+        "window_ids": "IDs of the segment's windows in order.",
         "utterance_ids": "IDs of the segment's utterances in chronological order.",
         "text": "Text of the segment's utterances joined in chronological order.",
-        "embedding": "Embedding of the segment text.",
+        "embedding": "Mean of the segment's window embeddings, scaled to unit length.",
+    },
+    "windows": {
+        "window_id": "Unique window ID within the store.",
+        "meeting_id": "ID of the parent meeting.",
+        "segment_id": "ID of the parent segment.",
+        "position": "One-based position of the window within the meeting.",
+        "first_utterance": "ID of the window's first utterance.",
+        "last_utterance": "ID of the window's last utterance.",
+        "start_seconds": "Offset in seconds of the window's first utterance.",
+        "speakers": "Distinct speakers in order of first appearance in the window.",
+        "header": "'<title> | <date> | <speakers>'; embedded and keyword-indexed, not returned.",
+        "text": "Utterance texts of whole speaker turns, each prefixed with its speaker.",
+        "embedding": "Embedding of the header, a newline and the text.",
     },
     "utterances": {
         "utterance_id": "Unique utterance ID within the store.",
         "meeting_id": "ID of the parent meeting.",
         "segment_id": "ID of the parent segment.",
+        "window_ids": "IDs of the windows that hold this utterance, in order.",
         "position": "One-based position among nonblank utterances in transcript order.",
         "speaker": "Speaker name or label from the transcript.",
         "start_seconds": "Offset in seconds from the start of the meeting.",
+        "end_seconds": "End offset in seconds when the transcript gives one.",
+        "source_line": "One-based line in the decoded file where the utterance starts; NULL for JSON.",
         "text": "Transcript text for this utterance.",
         "embedding": "Embedding of the utterance text.",
     },
+    "terms": {
+        "item_type": "Type of the indexed item: window, utterance, segment or meeting.",
+        "item_id": "ID of the indexed item.",
+        "term": "Keyword token, lower-cased with accents removed.",
+        "tf": "Number of times the term occurs in the item's keyword text.",
+    },
+    "term_docs": {
+        "item_type": "Type of the indexed item: window, utterance, segment or meeting.",
+        "item_id": "ID of the indexed item.",
+        "meeting_id": "ID of the meeting the item belongs to.",
+        "length": "Number of keyword tokens in the item's keyword text.",
+    },
     "store_info": {
-        "key": "Name of a store setting, such as embedder or dimension.",
+        "key": "Setting name: format_version, embedder, dimension, query_prefix, document_prefix.",
         "value": "Persisted value of the setting as text.",
     },
 }
