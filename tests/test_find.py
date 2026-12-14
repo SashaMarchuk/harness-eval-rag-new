@@ -6,9 +6,12 @@ Stores are read only inside `closing(...)` and closed before each `main` call: D
 second connection to the same file with a different configuration (40-RESEARCH Pitfall 1).
 """
 
+import math
+from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from mnv import store
@@ -18,6 +21,7 @@ from mnv.find import (
     Candidate,
     Filters,
     FindHit,
+    bm25_scores,
     find,
     fuse,
     hits_for_store,
@@ -25,6 +29,8 @@ from mnv.find import (
     ranked_ids,
     store_ref,
 )
+from mnv.index import K1, B
+from mnv.terms import keyword_tokens
 
 UKRAINIAN_MEETING = Path(__file__).resolve().parent / "fixtures" / "ukrainian-meeting.txt"
 RELEASE_PHRASE = "перенесли реліз на п'ятницю"
@@ -152,3 +158,137 @@ def test_merge_order_and_hit_fields() -> None:
         (0.22, False),
     ]
     assert merged == [hits[3], hits[2], hits[1]]
+
+
+def _reference_bm25(
+    store_dir: Path, query: str, types: tuple[str, ...]
+) -> tuple[dict[str, float], dict[str, tuple[int, float]]]:
+    """BM25 in Python from the stored rows, with N, avgdl and df per item type."""
+    with closing(store.open_store_reader(store_dir, guarded=True)) as conn:
+        docs = conn.execute("SELECT item_type, item_id, length FROM term_docs").fetchall()
+        rows = conn.execute("SELECT item_type, item_id, term, tf FROM terms").fetchall()
+    terms = dict.fromkeys(keyword_tokens(query))
+    lengths: dict[str, list[int]] = defaultdict(list)
+    length_of = {}
+    for item_type, item_id, length in docs:
+        lengths[item_type].append(length)
+        length_of[(item_type, item_id)] = length
+    stats = {name: (len(values), sum(values) / len(values)) for name, values in lengths.items()}
+    df: dict[tuple[str, str], int] = defaultdict(int)
+    for item_type, _, term, _ in rows:
+        df[(item_type, term)] += 1
+    parts: dict[str, list[float]] = defaultdict(list)
+    for item_type, item_id, term, tf in rows:
+        if item_type not in types or term not in terms:
+            continue
+        n, avgdl = stats[item_type]
+        frequency = df[(item_type, term)]
+        idf = math.log(1 + (n - frequency + 0.5) / (frequency + 0.5))
+        dl = length_of[(item_type, item_id)]
+        parts[item_id].append(idf * tf * (K1 + 1) / (tf + K1 * (1 - B + B * dl / avgdl)))
+    return {item_id: math.fsum(values) for item_id, values in parts.items()}, stats
+
+
+def test_bm25_matches_reference_formula(ukrainian_store: Path) -> None:
+    query = "реліз п'ятницю тести"
+    types = ("window", "utterance")
+    expected, stats = _reference_bm25(ukrainian_store, query, types)
+    # Per-type statistics differ, so a store-wide N or avgdl would change the scores (D-02).
+    assert stats["window"] != stats["utterance"]
+    with closing(store.open_store_reader(ukrainian_store, guarded=True)) as conn:
+        actual = bm25_scores(conn, keyword_tokens(query), Filters(types=types))
+    assert any(item_id.endswith("#w0001") for item_id in actual)
+    assert any("#u" in item_id for item_id in actual)
+    assert set(actual) == set(expected)
+    for item_id, score in expected.items():
+        assert actual[item_id] == pytest.approx(score, rel=1e-9)
+
+
+def test_accents_fold_the_same_way(
+    ukrainian_store: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["find", "йосип", "--store", str(ukrainian_store)]) == 0
+    first = capsys.readouterr().out.splitlines()[0].split("\t")
+    assert first[1] == "window"
+    assert "Йосип" in _window_text(ukrainian_store, first[2])
+
+    with closing(store.open_store_reader(ukrainian_store, guarded=True)) as conn:
+        maps = [
+            bm25_scores(conn, keyword_tokens(query), Filters())
+            for query in ("йосип", "ЙОСИП", "Йосип")
+        ]
+    assert maps[0]
+    assert maps[0] == maps[1] == maps[2]
+
+    hit = find([store_ref(ukrainian_store)], "йосип", Filters(), 10, role=None)[0]
+    assert hit.item_id == first[2]
+    assert hit.keyword_matched is True
+
+
+def test_query_without_keyword_tokens_ranks_by_vector(
+    ukrainian_store: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert keyword_tokens("...") == []
+    assert main(["find", "...", "--store", str(ukrainian_store)]) == 0
+    assert capsys.readouterr().out.splitlines()
+
+    hits = find([store_ref(ukrainian_store)], "...", Filters(), 10, role=None)
+    assert hits
+    assert not any(hit.keyword_matched for hit in hits)
+    # Only the vector list contributes: the k-th hit scores 1 / (RRF_K + k).
+    for rank, hit in enumerate(hits, 1):
+        assert hit.fused == pytest.approx(1 / (RRF_K + rank))
+    assert [hit.vector_score for hit in hits] == sorted(
+        (hit.vector_score for hit in hits), reverse=True
+    )
+
+
+def test_keyword_search_offline_and_locked(
+    ukrainian_store: Path, offline_network: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # duckdb_extensions() lists the user's extension folder, which a locked connection may not
+    # read, so the statically linked extensions come from a plain in-memory connection.
+    with closing(duckdb.connect()) as plain:
+        static = {
+            row[0]
+            for row in plain.execute(
+                "SELECT extension_name FROM duckdb_extensions()"
+                " WHERE install_mode = 'STATICALLY_LINKED'"
+            ).fetchall()
+        }
+    assert static
+
+    # The held reader shares its database instance with the connection `find` opens. If `find`
+    # opened the file with another configuration, DuckDB would refuse it (Pitfall 1).
+    held = store.open_store_reader(ukrainian_store, guarded=True)
+    try:
+        assert main(["find", "РЕЛІЗ", "--store", str(ukrainian_store)]) == 0
+        captured = capsys.readouterr()
+        assert captured.err == ""
+        assert captured.out.splitlines()[0].split("\t")[2] == RELEASE_WINDOW
+        assert held.execute("SELECT current_setting('enable_external_access')").fetchone() == (
+            False,
+        )
+        providers = {
+            row[0]
+            for row in held.execute(
+                "SELECT DISTINCT extension_name FROM duckdb_functions()"
+                " WHERE extension_name IS NOT NULL"
+            ).fetchall()
+        }
+    finally:
+        held.close()
+    assert providers
+    assert providers <= static
+    assert "fts" not in providers
+
+
+def test_repeated_find_is_identical(
+    ukrainian_store: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["find", "реліз", "--store", str(ukrainian_store)]) == 0
+    first = capsys.readouterr().out
+    assert main(["find", "реліз", "--store", str(ukrainian_store)]) == 0
+    second = capsys.readouterr().out
+    assert first
+    assert first == second
