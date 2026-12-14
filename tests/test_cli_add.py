@@ -4,7 +4,9 @@ Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.
 """
 
 import hashlib
+import json
 import os
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -13,6 +15,12 @@ import pytest
 from mnv.cli import main
 
 TEAM_CONFIG = "sources:\n  team:\n    type: folder\n    path: src\n"
+FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
+
+# SRC-009 summary of every one-line `Name: text` input in this file, written by hand.
+SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
+READER_LIST = "docx, whisper, webvtt, srt, speaker-lines, paragraphs"
+FORMAT_USAGE_ERROR = f"mnv add: error: argument --format: must be one of {READER_LIST}"
 
 
 def _add(capsys, *args: str) -> tuple[int, list[str], list[str]]:
@@ -49,7 +57,10 @@ def test_add_upload_registers_weekly_sync(tmp_path, monkeypatch, capsys):
     code, out, err = _add(capsys, "notes/Weekly Sync.txt")
 
     assert (code, err) == (0, [])
-    assert out == [f"new\tupload\t{resolved}\tweekly-sync"]
+    assert out == [
+        f"new\tupload\t{resolved}\tweekly-sync",
+        f"parsed\tupload\t{resolved}\t{SPEAKER_ONE}",
+    ]
     [row] = _rows(tmp_path)
     assert row["source"] == "upload"
     assert row["source_file_id"] == resolved
@@ -139,7 +150,7 @@ def test_add_other_source_name(tmp_path, monkeypatch, capsys):
     code, out, err = _add(capsys, "f.txt", "--source", "inbox")
 
     assert (code, err) == (0, [])
-    assert out == [f"new\tinbox\t{resolved}\tf"]
+    assert out == [f"new\tinbox\t{resolved}\tf", f"parsed\tinbox\t{resolved}\t{SPEAKER_ONE}"]
     [row] = _rows(tmp_path)
     assert (row["source"], row["origin"]) == ("inbox", "add")
     assert (tmp_path / ".mnv" / row["cache_path"]).is_file()
@@ -147,12 +158,21 @@ def test_add_other_source_name(tmp_path, monkeypatch, capsys):
 
 
 def test_add_stores_format(tmp_path, monkeypatch, capsys):
+    # D-05 (D-03 rule): an unknown reader name used to be stored as given; it is now a
+    # usage error that writes nothing, which is at least as strict as the old check.
     monkeypatch.chdir(tmp_path)
     for name in ("a.srt", "b.txt", "c.txt", "d.txt"):
         _transcript(tmp_path, name)
 
-    assert _add(capsys, "a.srt", "--format", "srt")[0] == 0
-    assert _add(capsys, "b.txt", "--format", "anything-at-all")[0] == 0
+    code, out, err = _add(capsys, "a.srt", "--format", "srt")
+    assert (code, err) == (0, [])
+    assert out[1].endswith(
+        "\treader=srt utterances=1 appended=none no_speaker=1 no_time=1 timed=0/1"
+    )
+    with pytest.raises(SystemExit) as excinfo:
+        main(["add", "b.txt", "--format", "anything-at-all"])
+    assert excinfo.value.code == 2
+    assert capsys.readouterr().err.splitlines()[-1] == FORMAT_USAGE_ERROR
     assert _add(capsys, "c.txt")[0] == 0
     with pytest.raises(SystemExit) as excinfo:
         main(["add", "d.txt", "--format", ""])
@@ -160,7 +180,69 @@ def test_add_stores_format(tmp_path, monkeypatch, capsys):
     assert "--format" in capsys.readouterr().err
 
     formats = {row["name"]: row["format"] for row in _rows(tmp_path)}
-    assert formats == {"a.srt": "srt", "b.txt": "anything-at-all", "c.txt": None}
+    assert formats == {"a.srt": "srt", "c.txt": None}
+
+
+def test_add_format_chooses_the_reader(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    shutil.copy(FORMATS / "turns.txt", tmp_path / "turns.txt")
+    resolved = str((tmp_path / "turns.txt").resolve())
+
+    assert _add(capsys, "turns.txt", "--format", "paragraphs") == (
+        0,
+        [
+            f"new\tupload\t{resolved}\tturns",
+            (
+                f"parsed\tupload\t{resolved}\treader=paragraphs utterances=1 appended=none"
+                " no_speaker=1 no_time=1 timed=0/1"
+            ),
+        ],
+        [],
+    )
+    [row] = _rows(tmp_path)
+    assert row["format"] == "paragraphs"
+
+    code, out, err = _add(capsys, "turns.txt")
+    assert (code, out, err) == (
+        0,
+        [
+            f"unchanged\tupload\t{resolved}\tturns",
+            (
+                f"parsed\tupload\t{resolved}\treader=speaker-lines utterances=5 appended=7"
+                " no_speaker=0 no_time=2 timed=3/5"
+            ),
+        ],
+        [],
+    )
+    [row] = _rows(tmp_path)
+    assert row["format"] is None
+    expected = json.loads((FORMATS / "turns.expected.json").read_text(encoding="utf-8"))
+    assert out[1].split("\t")[3].split()[0] == f"reader={expected['reader']}"
+
+
+@pytest.mark.parametrize("content", [b"", b"\n \n\t\n"], ids=["empty", "blank-lines"])
+def test_add_file_without_utterances_is_refused(tmp_path, monkeypatch, capsys, content):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "empty.txt").write_bytes(content)
+
+    code, out, err = _add(capsys, "empty.txt")
+
+    _assert_refused(tmp_path, code, out, err)
+    assert err == ["mnv: error: cannot read empty.txt: transcript contains no utterances"]
+    assert not (tmp_path / ".mnv").exists()
+
+
+@pytest.mark.parametrize("name", ["SRT", " srt", "webvtt ", "no-such-reader"])
+def test_add_unknown_format_is_a_usage_error(tmp_path, monkeypatch, capsys, name):
+    monkeypatch.chdir(tmp_path)
+    _transcript(tmp_path, "f.txt")
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(["add", "f.txt", "--format", name])
+
+    assert excinfo.value.code == 2
+    assert capsys.readouterr().err.splitlines()[-1] == FORMAT_USAGE_ERROR
+    assert not (tmp_path / ".mnv").exists()
 
 
 def test_add_twice_is_unchanged(tmp_path, monkeypatch, capsys):
@@ -168,15 +250,18 @@ def test_add_twice_is_unchanged(tmp_path, monkeypatch, capsys):
     path = _transcript(tmp_path, "notes/Weekly Sync.txt")
     resolved = str(path.resolve())
 
-    assert _add(capsys, str(path)) == (0, [f"new\tupload\t{resolved}\tweekly-sync"], [])
+    parsed = f"parsed\tupload\t{resolved}\t{SPEAKER_ONE}"
+    assert _add(capsys, str(path)) == (
+        0, [f"new\tupload\t{resolved}\tweekly-sync", parsed], []
+    )
     assert _add(capsys, "notes/Weekly Sync.txt") == (
-        0, [f"unchanged\tupload\t{resolved}\tweekly-sync"], []
+        0, [f"unchanged\tupload\t{resolved}\tweekly-sync", parsed], []
     )
     assert len(_rows(tmp_path)) == 1
 
     path.write_text("Anna: hello again\n", encoding="utf-8")
     assert _add(capsys, "notes/Weekly Sync.txt") == (
-        0, [f"changed\tupload\t{resolved}\tweekly-sync"], []
+        0, [f"changed\tupload\t{resolved}\tweekly-sync", parsed], []
     )
     [row] = _rows(tmp_path)
     assert (row["status"], row["meeting_id"]) == ("changed", "weekly-sync")
@@ -218,7 +303,10 @@ def test_add_id_clash_with_a_synced_meeting(tmp_path, monkeypatch, capsys):
     code, out, err = _add(capsys, "other/Weekly Sync.txt")
 
     assert (code, err) == (0, [])
-    assert out == [f"new\tupload\t{resolved}\tweekly-sync-{suffix}"]
+    assert out == [
+        f"new\tupload\t{resolved}\tweekly-sync-{suffix}",
+        f"parsed\tupload\t{resolved}\t{SPEAKER_ONE}",
+    ]
     ids = {row["source"]: row["meeting_id"] for row in _rows(tmp_path)}
     assert ids == {"team": "weekly-sync", "upload": f"weekly-sync-{suffix}"}
 
