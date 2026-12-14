@@ -2,13 +2,16 @@
 
 Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 (COL-003, COL-006) and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
-(STO-002). Phase 39 context: D-16, D-17, D-18, resolution 1 and resolution 8.
+(STO-002). Phase 39 context: D-16, D-17, D-18 and resolution 1. Resolution 8 (no store for a
+collection with no meetings) is replaced by ticket 100, option A: such a collection gets an
+empty store.
 
 Stores are read only inside `closing(...)` and closed before the next `main` call: DuckDB
 keeps one instance per path in a process, so an open connection would hide the swapped
 file (39-RESEARCH Pitfall 1).
 """
 
+import json
 import sqlite3
 import subprocess
 import sys
@@ -16,6 +19,7 @@ from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import httpx
 import pytest
 
 import mnv.build
@@ -559,8 +563,9 @@ def test_removed_source_file_leaves_the_store(tmp_path, monkeypatch, capsys):
     assert F1 not in _routing(tmp_path)
 
 
-def test_collection_without_meetings_gets_no_store(tmp_path, monkeypatch, capsys):
-    """Resolution 8: a configured collection that no meeting is routed to gets no folder."""
+def test_collection_without_meetings_gets_an_empty_store(tmp_path, monkeypatch, capsys):
+    """Ticket 100, option A: a configured collection that no meeting is routed to gets an
+    empty store, so `mnv find` and `mnv show` can treat a missing store as an error."""
     _project(tmp_path, monkeypatch, ENG)
     _write_config(tmp_path, BASE_RULES, collections=("archive", "eng", "finance"))
     _sync(capsys)
@@ -568,8 +573,112 @@ def test_collection_without_meetings_gets_no_store(tmp_path, monkeypatch, capsys
     code, out, err = _run(capsys, "build")
 
     assert (code, err) == (0, [])
-    assert "archive: no meetings" in out
-    assert not (tmp_path / "index" / "archive").exists()
+    archive = _store(tmp_path, "archive")
+    assert out[:2] == ["archive: no meetings", f"saved: {Path('index/archive/layers.duckdb')}"]
+    assert _ids(archive) == {table: set() for table in STORE_TABLES}
+    before = _file_state(archive)
+
+    # D-16: the empty store that is already there is not written again.
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert out[0] == "archive: no meetings"
+    assert not any("archive/layers.duckdb" in line for line in out)
+    assert _file_state(archive) == before
+
+
+def _store_embedder(path: Path) -> str:
+    with closing(duckdb.connect(str(path), read_only=True)) as conn:
+        (name,) = conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone()
+    return name
+
+
+def test_empty_store_loads_no_local_model(tmp_path, monkeypatch, capsys, offline_network):
+    """Option A (40-REVIEW iteration 3 WR-02): a local identity is written without a model."""
+
+    def unexpected_model_load(*args, **kwargs):
+        raise AssertionError("mnv build constructed a model2vec model")
+
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", unexpected_model_load)
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    _project(tmp_path, monkeypatch, {})
+    _write_config(tmp_path, ['{folder: "archive/", collection: archive}'], ("archive",))
+    (tmp_path / "meetings").mkdir()
+    _sync(capsys)
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert out == ["archive: no meetings", "saved: index/archive/layers.duckdb"]
+    archive = _store(tmp_path, "archive")
+    assert _ids(archive) == {table: set() for table in STORE_TABLES}
+    assert _store_embedder(archive) == Model2VecEmbedder.name
+
+
+def _remote_project(tmp_path, monkeypatch, openai_transport, *replies):
+    monkeypatch.delenv("MNV_EMBEDDER")
+    fake = openai_transport(*replies)
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    _project(tmp_path, monkeypatch, {})
+    (tmp_path / "meetings").mkdir()
+    (tmp_path / "mnv.yaml").write_text(
+        "sources:\n  team:\n    type: folder\n    path: meetings\n"
+        "collections:\n  archive: {}\n"
+        "models:\n  embed:\n    type: openai\n"
+        "    base_url: https://embed.example.test/v1\n    model: synthetic:small\n",
+        encoding="utf-8",
+    )
+    return fake
+
+
+def _probe_reply(request: httpx.Request) -> httpx.Response:
+    inputs = json.loads(request.content)["input"]
+    return httpx.Response(200, json={"data": [
+        {"index": index, "embedding": [1.0, 0.5, 0.25]} for index, _ in enumerate(inputs)
+    ]})
+
+
+def test_empty_store_with_remote_embedder_probes_once(
+    tmp_path, monkeypatch, capsys, openai_transport
+):
+    """Option A (WR-02): a remote identity needs one dimension probe; D-16 then sends none."""
+    fake = _remote_project(tmp_path, monkeypatch, openai_transport, _probe_reply)
+    _sync(capsys)
+
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err) == (0, [])
+    assert out == ["archive: no meetings", "saved: index/archive/layers.duckdb"]
+    assert [request["body"]["input"] for request in fake.requests] == [["dimension probe"]]
+    assert _ids(_store(tmp_path, "archive")) == {table: set() for table in STORE_TABLES}
+
+    # The scripted provider has no reply left, so any request would fail the build.
+    code, out, err = _run(capsys, "build")
+
+    assert (code, err, out) == (0, [], ["archive: no meetings"])
+    assert len(fake.requests) == 1
+
+
+def test_failed_empty_store_write_adds_no_line(tmp_path, monkeypatch, capsys, openai_transport):
+    """Option A (40-REVIEW iteration 3 WR-01): a failed write adds an error and no line."""
+    fake = _remote_project(
+        tmp_path, monkeypatch, openai_transport, httpx.Response(401, json={"error": {}})
+    )
+    _sync(capsys)
+
+    code, out, err = _run(capsys, "build")
+
+    assert code == 1
+    assert out == []
+    assert len(err) == 1
+    assert len(fake.requests) == 1
+    assert not _store(tmp_path, "archive").exists()
 
 
 def test_unconfigured_folder_is_warned_once_and_left_alone(tmp_path, monkeypatch, capsys):

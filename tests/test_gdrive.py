@@ -908,7 +908,8 @@ def test_drive_row_without_path_routes_after_next_sync(fake_drive, tmp_path, cap
     assert (code, err) == (0, [])
     assert out[-1] == "held: 2"
     assert _routing(tmp_path)["q3-plan-v2-1"] == ("hold", None, "no rule matched")
-    assert not (tmp_path / "index" / "eng" / "layers.duckdb").exists()
+    # Ticket 100, option A: eng gets an empty store.
+    assert _stored(tmp_path, "SELECT meeting_id FROM meetings") == []
 
     _sync_ok(capsys)
     assert _paths(tmp_path)["d1"] == ("unchanged", "Meetings/Q3 plan v2.1")

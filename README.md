@@ -20,6 +20,8 @@ Required fields must be supplied for the applicable provider. Optional fields ar
 
 Under `sources`, the Provider column names the source type: `folder` or `gdrive`. A source `<name>` uses lower-case letters, digits and single `-` or `_`. A relative `data_dir` or `path` is relative to the working directory. `format` names the reader for every file of that source: `docx`, `whisper`, `webvtt`, `srt`, `speaker-lines` or `paragraphs`. Without `format`, the reader is detected from the file. Any other name is a configuration error. `credentials_env` names an environment variable. That variable holds the path of a service-account or authorized-user JSON file. `mnv sync [--source NAME]` writes `<data_dir>/manifest.sqlite` and `<data_dir>/cache/<source>/`. `mnv sync` and `mnv add FILE [--format READER]` print a `parsed` line with the parse summary after each file they read. A file with no utterances is an error and is not recorded. Set lists such as `suffixes` and `folder_ids` in the file.
 
+Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
+
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
@@ -53,6 +55,22 @@ Under `sources`, the Provider column names the source type: `folder` or `gdrive`
 | `layers.window_max_tokens` | — | Any | `200` |
 | `layers.overlap_max_tokens` | — | Any | `60` |
 | `layers.segment_max_windows` | — | Any | `15` |
+| `index_dir` | — | Any | `index` |
+| `collections` | — | Any | No collections |
+| `collections.<name>.description` | — | Any | Optional |
+| `routing.rules` | — | Any | No rules |
+| `routing.rules[].source` | — | Any | At least one condition |
+| `routing.rules[].folder` | — | Any | At least one condition |
+| `routing.rules[].name` | — | Any | At least one condition |
+| `routing.rules[].participants` | — | Any | At least one condition |
+| `routing.rules[].keywords` | — | Any | At least one condition |
+| `routing.rules[].collection` | — | Any | Exactly one action |
+| `routing.rules[].exclude` | — | Any | Exactly one action |
+| `routing.rules[].hold` | — | Any | Exactly one action |
+| `routing.classify_threshold` | — | Any | `0.8` |
+| `duplicates.threshold` | — | Any | `0.5` |
+| `duplicates.review_threshold` | — | Any | `0.3` |
+| `duplicates.source_priority` | — | Any | `[]` |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 

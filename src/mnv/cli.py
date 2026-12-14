@@ -12,6 +12,8 @@ and the parse summary (SRC-009) used by mnv sync and mnv add are specified in th
 
 mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
 specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
+mnv find (SEM-002, SEM-003, SEM-004) and mnv show (SEM-005) are specified in
+openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
 """
 
 import argparse
@@ -21,6 +23,7 @@ import sqlite3
 import sys
 from contextlib import closing
 from copy import deepcopy
+from datetime import date
 from logging import LogRecord
 from pathlib import Path
 
@@ -40,11 +43,34 @@ from mnv.config import (
     redaction_markers,
 )
 from mnv.eval import EvalError
+from mnv.find import (
+    BUILT_TYPES,
+    DEFAULT_FIND_LIMIT,
+    DEFAULT_TYPE,
+    FIND_TYPES,
+    MAX_FIND_LIMIT,
+    Filters,
+    FindHit,
+    find,
+    open_find_store,
+    resolve_stores,
+)
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
-from mnv.search import MAX_RESULTS, NO_MATCH_MESSAGE, SearchError, format_hit, load_index, search
+from mnv.search import (
+    MAX_RESULTS,
+    NO_MATCH_MESSAGE,
+    SearchError,
+    display_speaker,
+    format_hit,
+    format_time,
+    load_index,
+    search,
+    strip_control_chars,
+)
+from mnv.show import show_meeting
 from mnv.sources import SourceError, sync
 from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
@@ -59,6 +85,27 @@ def _parse_limit(raw: str) -> int:
     if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_K:
         raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_K}")
     return int(raw)
+
+
+def _parse_find_limit(raw: str) -> int:
+    """--limit N on mnv find (SEM-004): a whole number from 1 to MAX_FIND_LIMIT."""
+    if _LIMIT_RE.fullmatch(raw) is None or not 1 <= int(raw) <= MAX_FIND_LIMIT:
+        raise argparse.ArgumentTypeError(f"must be a whole number from 1 to {MAX_FIND_LIMIT}")
+    return int(raw)
+
+
+def _parse_date(raw: str) -> str:
+    """--from / --to DATE (SEM-004): ISO `YYYY-MM-DD` only, returned unchanged.
+
+    The regex is needed because Python 3.11+ `date.fromisoformat` also accepts `20261110`.
+    """
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw) is None:
+        raise argparse.ArgumentTypeError("must be a date YYYY-MM-DD")
+    try:
+        date.fromisoformat(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a date YYYY-MM-DD") from None
+    return raw
 
 
 def _parse_format(raw: str) -> str:
@@ -102,6 +149,10 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
 def _diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
     return redact_diagnostic(" ".join(safe.splitlines()), secrets)
+
+
+def _field(value: str) -> str:
+    return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
 
 def _command_error(message: str, secrets: set[str]) -> int:
@@ -160,6 +211,71 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
+    find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
+    find_parser.add_argument("query")
+    # D-05: one store or chosen collections, never both; with neither, every collection.
+    find_stores = find_parser.add_mutually_exclusive_group()
+    find_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
+    find_stores.add_argument(
+        "--collection",
+        dest="collections",
+        action="append",
+        metavar="NAME",
+        help="read only this collection's store, repeatable (default: every collection)",
+    )
+    find_parser.add_argument(
+        "--index-dir",
+        type=Path,
+        metavar="DIR",
+        help="folder that holds the collection stores (default: the configured index_dir)",
+    )
+    find_parser.add_argument(
+        "--from", dest="date_from", type=_parse_date, metavar="DATE",
+        help="only meetings on or after this date (YYYY-MM-DD)",
+    )
+    find_parser.add_argument(
+        "--to", dest="date_to", type=_parse_date, metavar="DATE",
+        help="only meetings on or before this date (YYYY-MM-DD)",
+    )
+    find_parser.add_argument(
+        "--limit",
+        type=_parse_find_limit,
+        default=DEFAULT_FIND_LIMIT,
+        metavar="N",
+        help=f"most results to print, 1 to {MAX_FIND_LIMIT} (default: {DEFAULT_FIND_LIMIT})",
+    )
+    # No list default: argparse appends to it, so `--type meeting` would also keep `window`.
+    find_parser.add_argument(
+        "--type",
+        dest="types",
+        action="append",
+        choices=FIND_TYPES,
+        help=f"item type to search, repeatable (default: {DEFAULT_TYPE})",
+    )
+    find_parser.add_argument(
+        "--speaker", metavar="NAME", help="only items with this speaker (case-insensitive)"
+    )
+    find_parser.add_argument(
+        "--include-duplicates",
+        action="store_true",
+        help="also return items of meetings linked as duplicates of another",
+    )
+    show_parser = subparsers.add_parser("show", help="print a meeting with utterance positions")
+    show_parser.add_argument("meeting_id")
+    # D-05: one store or one collection, never both; with neither, every collection (D-13).
+    show_stores = show_parser.add_mutually_exclusive_group()
+    show_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
+    show_stores.add_argument(
+        "--collection",
+        metavar="NAME",
+        help="read only this collection's store (default: every collection)",
+    )
+    show_parser.add_argument(
+        "--index-dir",
+        type=Path,
+        metavar="DIR",
+        help="folder that holds the collection stores (default: the configured index_dir)",
+    )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -216,6 +332,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.parse_args(arguments, namespace=args)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
+        if args.command == "find" and not args.query.strip():
+            find_parser.error("query must not be blank")
+        if args.command == "find" and args.speaker is not None and not args.speaker.strip():
+            find_parser.error("--speaker must not be blank")
         if args.command == "review":
             chosen = args.collection is not None or args.exclude
             if args.key is not None and not chosen:
@@ -257,6 +377,10 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_config_check(config, secrets)
     if args.command == "semantic":
         return _run_semantic(args, config, secrets)
+    if args.command == "find":
+        return _run_find(args, config, secrets)
+    if args.command == "show":
+        return _run_show(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
     if args.command == "ingest":
@@ -440,28 +564,87 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
 
 
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.search import format_time, strip_control_chars
     from mnv.semantic import semantic_search
 
     hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
-
-    def field(value: str) -> str:
-        return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
     summaries = []
     for rank, hit in enumerate(hits, 1):
         fields = (
             str(rank),
             hit.layer,
-            field(hit.item_id),
+            _field(hit.item_id),
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
-            field(hit.label),
-            field(hit.text[:160]),
+            _field(hit.label),
+            _field(hit.text[:160]),
         )
         summaries.append("\t".join(fields))
     if summaries:
         _print_output(secrets, *summaries)
+    return 0
+
+
+def _find_line(hit: FindHit) -> str:
+    """One SEM-004 result line: tab-separated, every free-text field cleaned."""
+    fields = (
+        _field(hit.collection),
+        hit.item_type,
+        _field(hit.item_id),
+        f"{hit.fused:.4f}",
+        _field(hit.title),
+        _field(hit.date or "no date"),
+        format_time(hit.start_seconds),
+        _field(", ".join(display_speaker(speaker) for speaker in hit.speakers)),
+        _field(hit.text[:200]),
+    )
+    return "\t".join(fields)
+
+
+def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    stores = resolve_stores(
+        config, store=args.store, collections=args.collections, index_dir=args.index_dir
+    )
+    types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
+    built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
+    if built:
+        filters = Filters(
+            types=built,
+            speaker=args.speaker,
+            date_from=args.date_from,
+            date_to=args.date_to,
+            include_duplicates=args.include_duplicates,
+        )
+        hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
+    else:
+        # Only unbuilt types: each chosen store is still opened and checked,
+        # but no embedder is loaded.
+        for ref in stores:
+            with closing(open_find_store(ref)):
+                pass
+        hits = []
+    # D-16: one line per requested type that no store table holds yet, in the order given.
+    for item_type in types:
+        if item_type not in BUILT_TYPES:
+            print(f"mnv: the store has no items of type {item_type}", file=sys.stderr)
+    lines = [_find_line(hit) for hit in hits]
+    if lines:
+        _print_output(secrets, *lines)
+    return 0
+
+
+def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    collections = None if args.collection is None else [args.collection]
+    stores = resolve_stores(
+        config, store=args.store, collections=collections, index_dir=args.index_dir
+    )
+    meeting = show_meeting(stores, args.meeting_id)
+    lines = [f"{_field(meeting.title)}\t{_field(meeting.date or 'no date')}"]
+    for position, start, speaker, text in meeting.utterances:
+        lines.append(
+            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(text)}"
+        )
+    _print_output(secrets, *lines)
     return 0
 
 
