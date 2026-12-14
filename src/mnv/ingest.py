@@ -13,6 +13,7 @@ import math
 import os
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
@@ -766,6 +767,16 @@ def _title_and_date(
             break
     if title is None:
         title = next((line for line in header if not _is_date_or_duration(line)), meeting_id)
+    return title, reader_date(header, filename, drive_created_time)
+
+
+def reader_date(
+    header: Sequence[str],
+    filename: str | None,
+    drive_created_time: datetime.datetime | None,
+) -> datetime.date | None:
+    """SRC-008: the first ISO date in the header, else at the start of the file name, else
+    the Drive created time (UTC), else None."""
     day = next(
         (
             day
@@ -782,7 +793,7 @@ def _title_and_date(
         if drive_created_time.tzinfo is not None:
             drive_created_time = drive_created_time.astimezone(datetime.UTC)
         day = drive_created_time.date()
-    return title, day
+    return day
 
 
 _NON_ID_RUN_RE = re.compile(r"(?:[^\w-]|_)+")

@@ -124,7 +124,8 @@ def _boundaries(scores: np.ndarray, max_windows: int) -> list[int]:
     return cuts
 
 
-def _meeting_date(meeting_id: str) -> str | None:
+def meeting_id_date(meeting_id: str) -> str | None:
+    """The date at the start of a meeting id: the stored date when the reader found none."""
     prefix = meeting_id[:10]
     if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", prefix):
         try:
@@ -181,7 +182,7 @@ def build_meeting_layers(
     # SRC-008: the reader's date (header, then file name, then Drive time) wins. A
     # transcript built by hand has no date, so the meeting id prefix is the fallback.
     meeting_date = (
-        transcript.date.isoformat() if transcript.date is not None else _meeting_date(meeting_id)
+        transcript.date.isoformat() if transcript.date is not None else meeting_id_date(meeting_id)
     )
     windows = build_windows(
         [Record(index, u.speaker, u.text) for index, (_, u) in enumerate(rows)],
