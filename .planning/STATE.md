@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
 current_phase: 39
 current_phase_name: Collections, routing and duplicates
-status: executing
-stopped_at: Completed 39-07-PLAN.md
-last_updated: "2026-12-14T12:11:48.744Z"
+status: verifying
+stopped_at: Completed 39-06-PLAN.md
+last_updated: "2026-12-14T12:26:31.670Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: 8a9d5f5253f06554eeb659ddbcfa89d9aea4cf05
+state_head: df1cc620a30c6d160a97383c97185ec2ef06288a
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 16
-  completed_plans: 15
+  completed_plans: 16
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 Phase: 39 (Collections, routing and duplicates) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 39 execution started
 
 ## Accumulated Context
@@ -155,6 +155,8 @@ Last activity: 2026-12-14 — Phase 39 execution started
 - [Phase 39]: 39-05: upload folder test also uses the upload's absolute parent folder as prefix (T-39-23); a Doc titled *.txt taking a file-name date is deferred (needs mime type in manifest)
 - [Phase 39]: 39-07: README Collections and routing is its own section with no table; the Configuration table stays for phase 40
 - [Phase 39]: 39-07: README notes that a Drive file name with / can match a folder rule (39-05 deferred item)
+- [Phase 39]: Review-band duplicate pairs are filtered after every union, so a pair inside one linked group is never listed (A9)
+- [Phase 39]: A removal-only rewrite relinks only the meetings it keeps, and a link-only change rewrites the store with one UPDATE of duplicate_of
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -274,11 +276,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 39 P03 | 7min | 3 tasks | 2 files |
 | Phase 39 P05 | 6min | 2 tasks | 4 files |
 | Phase 39 P07 | 4min | 2 tasks | 3 files |
+| Phase 39 P06 | 10min | 3 tasks | 4 files |
 
 ## Session
 
-Last session: 2026-12-14T12:11:48.669Z
-Stopped at: Completed 39-07-PLAN.md
+Last session: 2026-12-14T12:26:31.598Z
+Stopped at: Completed 39-06-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
