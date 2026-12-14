@@ -25,12 +25,15 @@ from mnv.duplicates import (
     DuplicateMember,
     find_links,
     jaccard,
+    meeting_duration,
     normalized_text,
     text_hash,
     word_shingles,
 )
+from mnv.embeddings import HashEmbedder
 from mnv.ingest import Transcript, Utterance
-from mnv.store import StoreError
+from mnv.layers import DEFAULT_SETTINGS
+from mnv.store import StoreError, create_store_schema, insert_meeting
 
 MEETING_NAME = "2026-11-03-design-review.txt"
 SAME_SOURCE_RULES = ["{source: recorder, collection: eng}", "{source: notes, collection: eng}"]
@@ -761,4 +764,94 @@ def test_unapplied_content_uses_the_date_of_its_new_parse(tmp_path, monkeypatch,
     assert f"{excluded}: removed" in out
     assert not any("duplicate of" in line for line in out)
     assert _content(tmp_path, "eng", notes) == before
+    assert _pairs(tmp_path) == []
+
+
+def test_stored_transcript_round_trips_detection_input(tmp_path):
+    """D-10 (review WR-02): the text and duration rebuilt from stored rows equal those of the
+    original transcript, also when the store keeps utterances in time order."""
+    cases = {
+        "2026-11-03-out-of-order": [Utterance("A", 50, "c d"), Utterance("B", 10, "a b")],
+        "2026-11-03-mixed": [
+            Utterance("A", 50, "x"),
+            Utterance("B", None, "y"),
+            Utterance("A", 10, "z"),
+        ],
+        "2026-11-03-blanks": [
+            Utterance("A", 5, "  "),
+            Utterance("B", 7, "Hello  WORLD \ufb01ne"),
+            Utterance("A", 3, "\u00a0"),
+        ],
+        "2026-11-03-untimed": [Utterance("A", None, "late"), Utterance("B", None, "early")],
+    }
+    path = tmp_path / "layers.duckdb"
+    with closing(duckdb.connect(str(path))) as conn:
+        create_store_schema(conn, HashEmbedder(), None)
+        for meeting_id, utterances in cases.items():
+            insert_meeting(
+                conn,
+                meeting_id,
+                Transcript(title=None, utterances=utterances),
+                source_file=meeting_id,
+                digest="x",
+                embedder=HashEmbedder(),
+                settings=DEFAULT_SETTINGS,
+            )
+
+    got = mnv.build._stored_transcripts(path, set(cases))
+
+    assert set(got) == set(cases)
+    for meeting_id, utterances in cases.items():
+        original = Transcript(title=None, utterances=utterances)
+        assert normalized_text(got[meeting_id]) == normalized_text(original)
+        assert meeting_duration(got[meeting_id]) == meeting_duration(original)
+
+
+def test_unreadable_exact_copy_stays_linked_by_its_stored_text(tmp_path, monkeypatch, capsys):
+    """D-10 (review WR-02): copies with different dates link only by their text hash, so an
+    unreadable copy stays linked only when the store gives back its exact text."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    write_meeting(tmp_path / "recorder" / MEETING_NAME, words)
+    write_meeting(tmp_path / "notes" / "2026-11-04-design-review.txt", words)
+    _sync_and_build(capsys)
+    recorder = _meeting_id(tmp_path, "recorder")
+    notes = _meeting_id(tmp_path, "notes", "2026-11-04-design-review.txt")
+    links = _links(tmp_path, "eng")
+    (copy,) = [meeting_id for meeting_id, target in links.items() if target is not None]
+    assert set(links) == {recorder, notes}
+    before = _file_state(_store(tmp_path, "eng"))
+    _break_cache(tmp_path, copy)
+
+    code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == links
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {copy}")
+    assert not any("not a duplicate" in text for text in out)
+    assert _file_state(_store(tmp_path, "eng")) == before
+
+
+def test_unreadable_near_copy_stays_linked_by_its_date(tmp_path, monkeypatch, capsys):
+    """D-11 (review WR-02): a near-copy links only on the Jaccard path, which needs a known
+    date, so an unreadable near-copy stays linked only when its date is kept."""
+    _project(tmp_path, monkeypatch)
+    words = synthetic_words(1)
+    _copy_in_notes(tmp_path, words, replace_every(words, 10, "notes"))
+    _sync_and_build(capsys)
+    recorder, notes = _meeting_id(tmp_path, "recorder"), _meeting_id(tmp_path, "notes")
+    primary, copy = sorted([recorder, notes])
+    assert _links(tmp_path, "eng") == {primary: None, copy: primary}
+    before = _file_state(_store(tmp_path, "eng"))
+    _break_cache(tmp_path, copy)
+
+    code, out, err = _run(capsys, "build")
+
+    assert _links(tmp_path, "eng") == {primary: None, copy: primary}
+    assert code == 1
+    (line,) = err
+    assert line.startswith(f"mnv: error: cannot read {copy}")
+    assert not any("not a duplicate" in text for text in out)
+    assert _file_state(_store(tmp_path, "eng")) == before
     assert _pairs(tmp_path) == []
