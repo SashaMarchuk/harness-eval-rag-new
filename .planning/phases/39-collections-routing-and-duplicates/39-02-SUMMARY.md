@@ -184,7 +184,7 @@ status: complete
 - `src/mnv/config.py`: `RULE_PATTERNS`, the `participants` and `keywords` fields, `_fraction`, `routing.classify_threshold`, `DuplicateSettings`, `DUPLICATE_KEYS`, `_file_duplicates`, `_build_duplicates`, `_collection_override` and the new `_apply_overrides` branches.
 - `src/mnv/routing.py`: `TEXT_CHARS`, `CLASSIFY_QUESTION`, `ManifestFile.text`, `RoutingRun.new_scores`, `_PreScore`, `_pre_score`, the new conditions in `_matches`, and score inserts in `save_decisions`.
 - `tests/conftest.py`: the `fake_classify` fixture. No existing fixture was changed.
-- `tests/test_routing.py`: 12 test functions (19 cases).
+- `tests/test_routing.py`: 13 test functions (19 cases).
 - `tests/test_collections_config.py`: new pattern, threshold, duplicates and override cases.
 
 ## Decisions Made
