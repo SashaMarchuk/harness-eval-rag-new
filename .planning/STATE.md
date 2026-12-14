@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Collections, turn windows and hybrid search
-current_phase: 39
-current_phase_name: Collections, routing and duplicates
-status: verifying
+current_phase: "39.1"
+current_phase_name: "Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)"
+status: executing
 stopped_at: Completed 39-06-PLAN.md
-last_updated: "2026-12-14T14:42:10.603Z"
+last_updated: "2026-12-14T15:24:55.648Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 39 execution started
-state_head: 5eed4c1a052131364a70f35ec2c7810ac9470f45
+state_head: 4838b96def3668a4a56836956308c8bd40a573c7
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 16
+  total_plans: 17
   completed_plans: 16
   percent: 25
 ---
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 39 (Collections, routing and duplicates) — EXECUTING
+Phase: 39.1 (Fix duplicate links after build for unreadable kept meetings and removal-only plans (ticket #104)) — READY TO EXECUTE
 Plan: 8 of 8
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-14 — Phase 39 execution started
 
 ## Accumulated Context
