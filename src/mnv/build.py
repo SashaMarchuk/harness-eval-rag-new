@@ -170,6 +170,15 @@ def _build_locked(
     remote_role: RoleConfig | None,
 ) -> BuildResult:
     names = sorted(config.collections)
+    # D-18: a folder mnv does not own is only named, never opened. Files directly in
+    # `index_dir` (an `mnv ingest` store, the lock) and dot folders are not warned about.
+    warnings = [
+        f"{entry.as_posix()} is not a configured collection; ignored"
+        for entry in sorted(config.index_dir.iterdir())
+        if entry.is_dir()
+        and not entry.name.startswith(".")
+        and entry.name not in config.collections
+    ]
     stores = {}
     for name in names:
         path = config.index_dir / name / STORE_FILE
@@ -227,7 +236,7 @@ def _build_locked(
             )
         save_decisions(conn, run)
 
-    result = BuildResult()
+    result = BuildResult(warnings=warnings)
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
         for plan in plans:
