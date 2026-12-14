@@ -13,7 +13,7 @@ import math
 import os
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -25,6 +25,9 @@ class Utterance:
     start_seconds: int | None
     text: str
     end_seconds: float | None = None
+    # D-02, D-14: the 1-based physical line, in the decoded file, where the utterance starts;
+    # None when the source has no lines (Whisper JSON). It takes no part in equality.
+    source_line: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -255,14 +258,13 @@ def _read_speaker_lines(
         parsed = _speaker_line(line)
         if parsed is not None:
             # Consecutive lines by one speaker stay separate utterances (ING-001).
-            utterances.append(Utterance(*parsed))
+            utterances.append(Utterance(*parsed, source_line=number))
         elif not utterances:
             header.append(line)
         else:
             previous = utterances[-1]
-            utterances[-1] = Utterance(
-                previous.speaker, previous.start_seconds, f"{previous.text} {line}"
-            )
+            # An appended line keeps the utterance's start line (D-02).
+            utterances[-1] = replace(previous, text=f"{previous.text} {line}")
             appended.append(number)
     if not utterances:
         return _read_paragraphs(lines)
@@ -282,15 +284,17 @@ def _read_paragraphs(
         numbered = numbered[1:]
     utterances: list[Utterance] = []
     block: list[str] = []
-    previous_number = None
+    first_number = previous_number = None
     for number, line in numbered:
         if block and number != previous_number + 1:
-            utterances.append(Utterance(None, None, " ".join(block)))
+            utterances.append(Utterance(None, None, " ".join(block), source_line=first_number))
             block = []
+        if not block:
+            first_number = number
         block.append(line)
         previous_number = number
     if block:
-        utterances.append(Utterance(None, None, " ".join(block)))
+        utterances.append(Utterance(None, None, " ".join(block), source_line=first_number))
     return header, utterances, []
 
 
