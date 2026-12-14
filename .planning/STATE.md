@@ -5,16 +5,16 @@ milestone_name: Collections, turn windows and hybrid search
 current_phase: 38
 current_phase_name: Store format 2, windows and segments
 status: executing
-stopped_at: Completed 38-03-PLAN.md
-last_updated: "2026-12-14T06:19:53.463Z"
+stopped_at: Completed 38-04-PLAN.md
+last_updated: "2026-12-14T06:43:32.610Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 38 execution started
-state_head: 979d129af35fd1875ad07eb664656b9b9774e40b
+state_head: a4a6acd41e2fe3ea239148e2b745da910796bc72
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 8
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 38 (Store format 2, windows and segments) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 38 execution started
 
@@ -127,6 +127,9 @@ Last activity: 2026-12-14 — Phase 38 execution started
 - [Phase 38]: 38-03: a timed cue starts at its identifier line, else its timing line, never at the first line of its block
 - [Phase 38]: 38-03: a later cue in one SRT block starts at its number line only when the reader accepts it as the next cue number, else at its timing line
 - [Phase 38]: 38-03: a cue in the WEBVTT header block starts at its timing line
+- [Phase 38]: 38-04: a word of more than 16 tokens (or more than the room after the Name: prefix) is cut into one-token parts sliced from the original text, so the n + 1 recompute ends in a few steps (T-38-09)
+- [Phase 38]: 38-04 (D-18): when the Name: prefix alone has window_max_tokens tokens or more, each piece is the full prefix plus one token; the only window allowed over budget
+- [Phase 38]: 38-04: zero-cost words after the word that reaches a piece target stay in that piece; n starts at max(ceil(T/B), ceil(text/(B - prefix)))
 
 ### Roadmap Evolution
 - Phase 28 added: Let the agent write its own queries (ticket 59)
@@ -234,11 +237,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 38 P01 | 18 min | 4 tasks | 12 files |
 | Phase 38 P02 | 5min | 2 tasks | 5 files |
 | Phase 38 P03 | 4min | 2 tasks | 2 files |
+| Phase 38 P04 | 13 min | 2 tasks | 3 files |
 
 ## Session
 
-Last session: 2026-12-14T06:19:53.436Z
-Stopped at: Completed 38-03-PLAN.md
+Last session: 2026-12-14T06:43:32.582Z
+Stopped at: Completed 38-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
