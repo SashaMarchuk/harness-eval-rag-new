@@ -10,20 +10,26 @@ list ranks every candidate, so "the expected item is first" proves nothing about
 (40-RESEARCH Pitfall 3).
 """
 
+import re
 import shutil
+from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from mnv import store
 from mnv.cli import main
+from mnv.embeddings import Model2VecEmbedder
+from mnv.find import DEFAULT_FIND_LIMIT, Filters, find, store_ref
+from mnv.store import STORE_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 UKRAINIAN_MEETING = ROOT / "tests" / "fixtures" / "ukrainian-meeting.txt"
 
 # Result line fields: collection, type, id, score, title, date, time, speakers, text.
-DATE = 5
+COLLECTION, TYPE, ID, SCORE, TITLE, DATE, TIME, SPEAKERS, TEXT = range(9)
 
 
 @pytest.fixture(scope="module")
@@ -37,6 +43,25 @@ def dated_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
     store_dir = root / "dated"
     store.ingest(folder, store_dir, "hash")
     return store_dir
+
+
+@pytest.fixture(scope="module")
+def ukrainian_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A hash store of the synthetic Ukrainian meeting; tests open their own connections."""
+    store_dir = tmp_path_factory.mktemp("ukrainian-store")
+    store.ingest(UKRAINIAN_MEETING, store_dir, "hash")
+    return store_dir
+
+
+@pytest.fixture
+def data_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Path:
+    """`mnv ingest data --embedder hash` run in a fresh working folder; returns `index`."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    return tmp_path / "index"
 
 
 def run_find(
@@ -89,3 +114,143 @@ def test_date_filter_same_day(dated_store: Path, capsys: pytest.CaptureFixture[s
         capsys, "status", "--from", "2026-11-17", "--to", "2026-11-03", "--store", str(dated_store)
     )
     assert (code, lines, err) == (0, [], [])
+
+
+def test_result_lines(ukrainian_store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    window_id = "ukrainian-meeting#w0001"
+    with closing(duckdb.connect(str(ukrainian_store / STORE_FILE), read_only=True)) as conn:
+        title, meeting_date = conn.execute(
+            "SELECT title, date FROM meetings WHERE meeting_id = 'ukrainian-meeting'"
+        ).fetchone()
+        start, speakers, header, text = conn.execute(
+            "SELECT start_seconds, speakers, header, text FROM windows WHERE window_id = ?",
+            [window_id],
+        ).fetchone()
+    assert meeting_date is None and start == 5 and len(text) > 200
+    hit = find([store_ref(ukrainian_store)], "п'ятницю", Filters(), DEFAULT_FIND_LIMIT, role=None)[0]
+    assert hit.item_id == window_id
+
+    code, lines, err = run_find(capsys, "п'ятницю", "--store", str(ukrainian_store))
+    assert (code, err) == (0, [])
+    assert lines[0] == [
+        ukrainian_store.name,
+        "window",
+        window_id,
+        f"{hit.fused:.4f}",
+        title,
+        "no date",
+        "00:00:05",
+        ", ".join(speakers),
+        text[:200],
+    ]
+    assert ", ".join(speakers) == "Олена, Йосип, Марко"
+    assert not lines[0][TEXT].startswith(header)
+    assert all(len(fields) == 9 for fields in lines)
+    assert all(re.fullmatch(r"[0-9]\.[0-9]{4}", fields[SCORE]) for fields in lines)
+
+
+def test_untimed_window_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    (folder / "notes.txt").write_text(
+        "Quarterly zebra budget planning.\n\nHiring roadmap for zebra teams.\n", encoding="utf-8"
+    )
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+
+    code, lines, err = run_find(capsys, "zebra", "--store", "index")
+    assert (code, err) == (0, [])
+    windows = [fields for fields in lines if fields[TYPE] == "window"]
+    assert windows
+    assert all(fields[TIME] == "--:--:--" for fields in windows)
+    assert all(fields[SPEAKERS] == "Unknown" for fields in windows)
+
+
+def test_store_label_is_folder_name(data_store: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, lines, _ = run_find(capsys, "status", "--store", "index")
+    assert code == 0 and lines
+    assert {fields[COLLECTION] for fields in lines} == {"index"}
+
+    custom = data_store.rename(data_store.with_name("custom"))
+    for argument in ["custom", "custom/", "./custom", str(custom)]:
+        code, lines, _ = run_find(capsys, "status", "--store", argument)
+        assert code == 0 and lines
+        assert {fields[COLLECTION] for fields in lines} == {"custom"}, argument
+
+    # From inside the store folder, `.` still names the folder: the label comes from the
+    # resolved path, not from the argument text.
+    with pytest.MonkeyPatch.context() as inside:
+        inside.chdir(custom)
+        code, lines, _ = run_find(capsys, "status", "--store", ".")
+    assert code == 0 and lines
+    assert {fields[COLLECTION] for fields in lines} == {"custom"}
+
+
+def test_store_embedder_used_whatever_environment(
+    data_store: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda *a, **kw: pytest.fail("loaded model"))
+    code, lines, err = run_find(capsys, "billing", "--store", "index")
+    assert (code, err) == (0, [])
+    assert lines
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["x", "--limit", "0"], "argument --limit: must be a whole number from 1 to 50"),
+        (["x", "--limit", "51"], "argument --limit: must be a whole number from 1 to 50"),
+        (["x", "--limit", "abc"], "argument --limit: must be a whole number from 1 to 50"),
+        (["  "], "query must not be blank"),
+        (["x", "--from", "2026-13-01"], "argument --from: must be a date YYYY-MM-DD"),
+        (["x", "--from", "20261110"], "argument --from: must be a date YYYY-MM-DD"),
+        (["x", "--to", "x"], "argument --to: must be a date YYYY-MM-DD"),
+    ],
+    ids=["limit-0", "limit-51", "limit-abc", "blank-query", "month-13", "no-dashes", "to-x"],
+)
+def test_find_usage_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    message: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as error:
+        main(["find", *args, "--store", "index"])
+    assert error.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "usage: mnv find" in err
+    assert message in err
+    assert not list(tmp_path.iterdir())
+
+
+def test_find_output_redacts_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    secret = "synthetic-find-credential"
+    monkeypatch.setenv("TEST_FIND_KEY", secret)
+    (tmp_path / "mnv.yaml").write_text(
+        "models:\n  summarize:\n    type: openai\n"
+        "    base_url: https://chat.example.test/v1\n    model: m\n"
+        "    api_key_env: TEST_FIND_KEY\n",
+        encoding="utf-8",
+    )
+    folder = tmp_path / "meetings"
+    folder.mkdir()
+    (folder / "secret.txt").write_text(
+        f"[00:00:01] Ada: the token is {secret}\n", encoding="utf-8"
+    )
+    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+
+    assert main(["find", "token", "--store", "index"]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()
+    assert secret not in out and secret not in err
