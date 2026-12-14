@@ -836,6 +836,21 @@ def test_drive_path_is_stored_on_every_sync(fake_drive, tmp_path, capsys):
         "v1": ("unchanged", "Meetings/call.vtt"),
     }
 
+    # Moved back to the root with new bytes: the changed row gets the new path too.
+    fake_drive.tree["root1"] = [
+        {"files": [_file("sub1", "Meetings", FOLDER), _file("v1", "call.vtt")]}
+    ]
+    fake_drive.tree["sub1"] = [{"files": [_file("d1", "Q3 plan v2.1", DOC)]}]
+    fake_drive.blobs["v1"] = b"WEBVTT\n\n00:01.000 --> 00:02.000\n<v Anna>bye\n"
+    code, out, err = _sync(capsys)
+
+    assert (code, err) == (0, [])
+    assert "changed\tdrive\tcall.vtt\tcall" in out
+    assert _paths(tmp_path) == {
+        "d1": ("unchanged", "Meetings/Q3 plan v2.1"),
+        "v1": ("changed", "call.vtt"),
+    }
+
 
 def test_folder_rule_routes_drive_subfolder_file(fake_drive, tmp_path, capsys):
     """COL-001 Condition forms (D-07): `folder` reads the Drive path of a Drive file."""
