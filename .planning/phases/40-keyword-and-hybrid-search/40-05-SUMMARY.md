@@ -16,11 +16,11 @@ provides:
 affects: [EVAL-003 gold files, MCP-008]
 
 actuals:
-  tokens: 3770
+  tokens: 3894
   tasks: 2
-  commits: 2
+  commits: 6  # measured from the ledger: 3 task commits and 3 docs commits (SUMMARY, its escape fix-up, state)
 plan_head_before: 339bbfd00d9814ae04f503a84515115e92410557
-plan_head_after: 2d3d3a85626abd62841fbfd3219cbb281767a5e5
+plan_head_after: 5d7234211a41a3f960997342d43d1880064e19f6
 
 tech-stack:
   added: []
@@ -62,7 +62,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: D3
-    description: "With no store option, mnv show reads every configured collection (D-13); --collection reads only that one; an unconfigured name is one error line; --store with --collection is a usage error with exit 2 (D-05)"
+    description: "With no store option, mnv show reads every configured collection (D-13); --collection reads only that one; an unconfigured name is one error line; --index-dir replaces the configured index_dir; --store with --collection is a usage error with exit 2 (D-05)"
     requirement: SEM-005
     verification:
       - kind: integration
@@ -127,7 +127,7 @@ status: complete
 ## Task Commits
 
 1. **Task 1 (tracer): `mnv show --store` prints the 9 sample lines** - `fe8a542` (feat)
-2. **Task 2: unknown ids, D-13, D-05, cleaned lines, read-only proof and the phase gate** - `2d3d3a8` (test). No production change was needed.
+2. **Task 2: unknown ids, D-13, D-05, cleaned lines, read-only proof and the phase gate** - `2d3d3a8` (test) and `5d72342` (test, the `--index-dir` case). No production change was needed.
 
 **Plan metadata:** in the docs commit that adds this SUMMARY.
 
@@ -150,6 +150,7 @@ Instead, each test is proven by a mutation. I applied each mutation to the commi
 | unknown id returns an empty meeting, no error | test_unknown_meeting_id | 2 failed |
 | exclusive group replaced by two plain options | test_show_store_and_collection_are_exclusive | 1 failed |
 | `show_meeting` writes a table through a read-write connection | test_find_and_show_write_nothing | 1 failed |
+| `--index-dir` not passed to `resolve_stores` | test_show_reads_every_configured_collection | 1 failed (before `5d72342` all 8 cases stayed green) |
 
 The first four rows are the mutations the plan names. The untimed transcript stores NULL for both start times, so `ORDER BY start_seconds` alone might keep insert order. For this reason, the test gives position 2 an earlier time (5 s) than the untimed position 1, and it still expects line 1 before line 2.
 
@@ -190,7 +191,17 @@ The first four rows are the mutations the plan names. The untimed transcript sto
 
 ---
 
-**Total deviations:** 3 (2 test-only Rule 2 fixes, 1 TDD gate note)
+**4. [Rule 2 - Missing test] `--index-dir` on `mnv show` had no test**
+- **Found during:** the final review, after the SUMMARY commit
+- **Issue:** The plan's third truth names `--index-dir`, but no show test passed it. With `index_dir=args.index_dir` removed from `_run_show`, all 8 cases stayed green.
+- **Fix:** `test_show_reads_every_configured_collection` now renames `index` to `other`. Without the option it expects one `mnv: error:` line naming `mnv build`, and with `--index-dir other` it expects the finance meeting. The pinned counts (3 and 7) are unchanged.
+- **Files modified:** tests/test_cli_show.py
+- **Verification:** the mutation now fails the test.
+- **Committed in:** `5d72342`
+
+---
+
+**Total deviations:** 4 (3 test-only Rule 2 fixes, 1 TDD gate note)
 **Impact on plan:** The tests are stricter than the plan asks. Production scope is unchanged.
 
 ## Issues Encountered
@@ -210,8 +221,9 @@ None. No external service needs configuration.
 
 ## Self-Check: PASSED
 - FOUND: src/mnv/show.py, src/mnv/cli.py, tests/test_cli_show.py
-- FOUND commits: fe8a542, 2d3d3a8 (measured from the ledger: 2 commits from `339bbfd` to `2d3d3a8`)
+- FOUND commits: fe8a542, 2d3d3a8, 5d72342 (measured from the ledger: 6 commits from `339bbfd` to `5d72342`, 3 of them docs commits)
 - Task 1 acceptance: the verify gave 1 passed. `add_parser("show"` count is 1. `def show_meeting` count is 1. `tests/test_cli_find.py tests/test_find.py` gave 46 passed. Ruff passed.
+- After `5d72342`: `tests/test_cli_show.py` gave 8 passed, ruff passed and `tests/test_no_local_paths.py` passed.
 - Task 2 acceptance: the six-test verify gave 7 passed. The unknown-id and D-13 pair gave 3 passed. Full suite, eval thresholds, local paths and ruff all passed.
 - Plan verification: `uv run pytest tests/test_cli_show.py tests/test_cli_find.py tests/test_find.py -q` gave 54 passed.
 
