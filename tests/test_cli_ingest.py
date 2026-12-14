@@ -948,8 +948,8 @@ def test_ingest_stores_source_lines(tmp_path):
     # Line 1 is the title; the nine speaker lines are lines 2 to 10 of the file.
     assert [line for (line,) in lines] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-    # `mnv ingest` takes only .txt and .vtt names, and the reader is chosen by content,
-    # so a .txt copy of the JSON goes through the Whisper reader.
+    # The reader is chosen by content, not by suffix, so a .txt copy of the JSON still
+    # goes through the Whisper reader.
     whisper = tmp_path / "whisper" / "vendor-review.txt"
     whisper.parent.mkdir()
     shutil.copyfile(WHISPER_JSON, whisper)

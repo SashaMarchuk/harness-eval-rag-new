@@ -117,6 +117,6 @@ def test_speakerless_long_turn_segments(tmp_path, words, windows):
         np.testing.assert_allclose(
             embedding, _unit_mean([window_of[w][2] for w in ids]), rtol=1e-6, atol=1e-6
         )
-    if words == 3200:
-        assert len(segment_rows) >= 2
-        assert empty
+    # Both sizes give at least one segment that owns no utterance (D-11).
+    assert len(segment_rows) >= 2
+    assert empty
