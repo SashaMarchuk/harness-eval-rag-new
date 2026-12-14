@@ -355,7 +355,15 @@ def find(
     with ExitStack() as stack:
         conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
         backends = [
-            (ref, conn, stack.enter_context(open_store_embedder(conn, role=role)))
+            (
+                ref,
+                conn,
+                stack.enter_context(
+                    open_store_embedder(
+                        conn, role=role, label=f"store {ref.store_dir.as_posix()}"
+                    )
+                ),
+            )
             for ref, conn in conns
         ]
         for ref, conn, backend in backends:

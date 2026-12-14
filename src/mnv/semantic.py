@@ -1,6 +1,6 @@
 """Rank stored transcript layers against a query embedding."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,9 +61,22 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
 
 def load_openai_store_embedder(
     name: str, dimension: str | None, role: RoleConfig | None, *, quiet: bool = False,
+    prefixes: Mapping[str, str | None] | None = None, label: str = "store",
 ) -> OpenAIEmbedder:
     """Validate stored metadata and probe compatibility before accepting query text."""
     width = openai_store_dimension(name, dimension, role)
+    if prefixes is not None:
+        assert role is not None  # openai_store_dimension refuses a missing role
+        # STO-002: the prefixes are part of the embedder identity. Checked before
+        # get_embedder, whose dimension probe is already a provider request. A missing
+        # row is refused, the same rule as check_store_identity on ingest.
+        for key in ("document_prefix", "query_prefix"):
+            stored = prefixes.get(key)
+            configured = role.options.get(key, "")
+            if stored != configured:
+                raise StoreError(
+                    f"{label} uses {key} {stored!r}, but configuration sets {key} {configured!r}"
+                )
     try:
         backend = get_embedder("openai", role=role, quiet=quiet)
     except ProviderError as exc:
@@ -81,11 +94,19 @@ def load_openai_store_embedder(
 
 def store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
+    label: str = "store",
 ) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
-        row = conn.execute("SELECT value FROM store_info WHERE key = 'dimension'").fetchone()
-        return load_openai_store_embedder(name, row[0] if row else None, role, quiet=quiet)
+        info = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+        return load_openai_store_embedder(
+            name,
+            info.get("dimension"),
+            role,
+            quiet=quiet,
+            prefixes={key: info.get(key) for key in ("document_prefix", "query_prefix")},
+            label=label,
+        )
     try:
         return get_embedder(alias, quiet=quiet)
     except ModelLoadError as exc:
@@ -95,9 +116,10 @@ def store_embedder(
 @contextmanager
 def open_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
+    label: str = "store",
 ) -> Iterator[HashEmbedder | Model2VecEmbedder | OpenAIEmbedder]:
     """Close any owned remote provider and report safe store errors to callers."""
-    backend = store_embedder(conn, quiet=quiet, role=role)
+    backend = store_embedder(conn, quiet=quiet, role=role, label=label)
     try:
         yield backend
     except (ModelLoadError, ProviderError) as exc:
