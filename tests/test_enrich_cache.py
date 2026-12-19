@@ -387,7 +387,8 @@ def test_replay_cache_from_before_whitespace_normalization(
     assert store.read_bytes() == before
 
 
-def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch, capsys, offline_network):
+@pytest.mark.parametrize("upgrade", [False, True], ids=["current", "structured-cache-upgrade"])
+def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch, capsys, offline_network, upgrade):
     transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
     original = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R")
     edited = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R")
@@ -399,6 +400,15 @@ def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch
     meeting, = read_meetings(store)
     segment, = meeting.segments
     prompt = segment_prompt(meeting, segment)
+
+    if upgrade:
+        config = load_config(tmp_path / "mnv.yaml")
+        cache = enrich_cache.EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+        current = cache.key(enrich_cache.digest(prompt), prompt, SEGMENT_SCHEMA)
+        cache.write(cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA), REPLIES["segment"])
+        (cache.directory / f"{current.key}.json").unlink()
+        assert main(["enrich"]) == 0
+        assert len(calls(tmp_path)) == 2
 
     (tmp_path / "meetings" / "eng" / "teams.vtt").write_text(edited)
     assert main(["sync"]) == 0

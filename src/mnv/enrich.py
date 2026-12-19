@@ -215,6 +215,7 @@ class SegmentWork:
     normalized_key: CacheKey
     legacy_key: CacheKey
     note: dict | None
+    promote_cached_note: bool
 
 
 @dataclass(frozen=True)
@@ -258,7 +259,8 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             note = cache.read(candidate, SEGMENT_SCHEMA, valid)
             if note is not None:
                 break
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note))
+        promote = note is not None and candidate in (normalized_key, legacy_key)
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note, promote))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
@@ -425,7 +427,7 @@ def _enrich_locked(
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
                     note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
-                    if not cached:
+                    if not cached or segment_work.promote_cached_note:
                         # A dropped item can become valid if another segment changes.
                         cache.write(segment_work.filtered_key if segment_drops else key, note)
                     items.extend(segment_items)

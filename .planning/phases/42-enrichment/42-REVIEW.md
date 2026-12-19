@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 4
+  warning: 5
   info: 0
-  total: 4
+  total: 5
 ---
 
 # Phase 42 code review
@@ -40,3 +40,9 @@ The review of `4a2d194` covered store permissions, language validation, summary 
 Re-reviewed the changes since `bae3486`, including the short-title language checks, offline word lists and normalized prompt keys. On an unchanged synthetic meeting with a double space, the ENR-005 CLI regression seeded the previous release's cache keys and reproduced `Pruned 2 cache entries`. Both entries belonged to the stored meeting.
 
 **Disposition — fixed.** Pruning retains both input identities for stored meetings. Replay checks the old keys with the current validators and recognizes the matching publication digest. The regression covers both accepted and filtered segment replies. Each case prunes zero entries, plans zero calls and replays with the original provider call count and unchanged store bytes. All four findings are closed.
+
+## W5 — Replaying a structured cache entry loses reuse after an equivalent edit
+
+Reviewed the ENR-005 cache changes in `b03d900` against the prior phase review. A synthetic Teams transcript replayed from an older structured segment key without a provider call. Moving text across the speaker separator preserved the rendered prompt byte for byte. After rebuilding and pruning, the dry run planned two calls and the zero-call budget prevented republication.
+
+**Disposition — fixed.** An enrichment run now saves fully validated replies read from the older segment keys under the rendered-prompt key. Filtered replies retain their meeting-specific keys. The regression exercises the upgrade through the CLI and checks the provider call count and published notes after the edit. All 26 cache tests passed. W1 through W5 are closed for #114. The separate ENR-002 language defect remains tracked in #121.
