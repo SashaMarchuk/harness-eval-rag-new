@@ -86,29 +86,34 @@ def _scripts(text: str) -> Counter:
     return Counter(unicodedata.name(c, "").split(" ", 1)[0] for c in text if c.isalpha())
 
 
+def _plausible_languages(text: str) -> set[str]:
+    ranked = _detector().rank(text)
+    best, probability = ranked[0]
+    if probability >= 0.6:
+        return {best}
+    # Short texts often split probability across several languages. Retain
+    # candidates within one order of magnitude of the leading language.
+    return {code for code, score in ranked if score >= probability / 10}
+
+
 @dataclass(frozen=True)
 class MeetingLanguage:
-    code: str | None
+    codes: set[str]
     scripts: set[str]
 
     @classmethod
     def infer(cls, meeting: Meeting):
         transcript = " ".join(text for segment in meeting.segments for _, _, text in segment.utterances)
-        code, confidence = _detector().classify(transcript)
         counts = _scripts(transcript)
         # Include commonly used scripts in multilingual and mixed-script text.
         scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
-        return cls(code if confidence >= 0.6 else None, scripts)
+        return cls(_plausible_languages(transcript), scripts)
 
     def accepts(self, text: str) -> bool:
         scripts = _scripts(text)
         if scripts and self.scripts and self.scripts.isdisjoint(scripts):
             return False
-        if self.code is None:
-            return True
-        code, confidence = _detector().classify(text)
-        # Short names and technical titles often have no reliable language signal.
-        return confidence < 0.6 or code == self.code
+        return not scripts or not self.scripts or not self.codes.isdisjoint(_plausible_languages(text))
 
 
 def segment_check(reply: dict, language: MeetingLanguage) -> bool:

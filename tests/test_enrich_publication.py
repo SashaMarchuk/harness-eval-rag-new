@@ -241,3 +241,26 @@ def test_wrong_language_retried_before_cache_or_publication(
                                                        {"summary": good["summary"]}]))
     assert main(["enrich"]) == 0
     assert len(read_notes(store)[0]) == segments
+
+
+@pytest.mark.parametrize(("transcript", "field", "foreign_text"), [
+    ((FIXTURES / "meeting.txt").read_text(), "title", "Entrega el viernes"),
+    ("Anna: We ship on Friday.", "summary",
+     "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
+])
+def test_same_script_language_mismatch(tmp_path, monkeypatch, capsys, offline_network,
+                                       transcript, field, foreign_text):
+    good = REPLIES["segment"]
+    bad = {**good, field: foreign_text}
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript},
+                          [bad, bad, good, REPLIES["meeting"]])
+    before = store.read_bytes()
+    assert main(["enrich"]) == 1
+    assert len(calls(tmp_path)) == 2
+    assert "Correct the previous JSON reply" in calls(tmp_path)[1]
+    assert store.read_bytes() == before
+    assert not list((tmp_path / ".mnv" / "enrich-cache").glob("*.json"))
+
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 4
+    assert read_notes(store)[0][0][1:] == (good["title"], good["summary"])
