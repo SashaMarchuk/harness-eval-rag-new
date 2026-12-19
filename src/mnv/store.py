@@ -262,6 +262,8 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         )
     if "meeting_notes" in tables:
         conn.execute("DELETE FROM meeting_notes WHERE meeting_id = ?", [meeting_id])
+    if "items" in tables:
+        conn.execute("DELETE FROM items WHERE meeting_id = ?", [meeting_id])
     for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
         conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
 

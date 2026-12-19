@@ -128,7 +128,7 @@ def _enrich_locked(
                     for index, raw in enumerate(note["items"], 1):
                         try:
                             items.append(validate_item(raw, meeting.meeting_id,
-                                                       segment.segment_id, utterances))
+                                                       segment.segment_id, utterances, meeting.date))
                         except ItemRejected as exc:
                             drops.append(f"{segment.segment_id} item {index}: {exc}")
                 reply = chat_role_json(config, "summarize", [meeting_prompt(meeting, notes)],

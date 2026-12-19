@@ -5,6 +5,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 
 
 class ItemRejected(ValueError):
@@ -46,9 +47,27 @@ def _person_occurs(name: str, utterances: dict[int, tuple[str | None, str]]) -> 
     )
 
 
+def _calendar_date(value: object) -> date | None:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _due_date(value: object, meeting_date: str | None) -> str | None:
+    due = _calendar_date(value)
+    meeting = _calendar_date(meeting_date)
+    if due is None or (meeting is not None and due < meeting):
+        return None
+    return due.isoformat()
+
+
 def validate_item(
     raw: object, meeting_id: str, segment_id: str,
     utterances: dict[int, tuple[str | None, str]],
+    meeting_date: str | None,
 ) -> Item:
     """Return a validated item or raise ItemRejected with a safe rejection reason."""
     if not isinstance(raw, dict):
@@ -84,12 +103,11 @@ def validate_item(
             raise ItemRejected("commitment who does not occur in meeting")
         to_whom = raw.get("to_whom")
         due_phrase = raw.get("due_phrase")
-        due_date = raw.get("due_date")
         if any(value is not None and not _string(value)
-               for value in (to_whom, due_phrase, due_date)):
+               for value in (to_whom, due_phrase)):
             raise ItemRejected("invalid commitment fields")
         fields = {"who": speaker, "to_whom": to_whom, "what": text,
-                  "due_phrase": due_phrase, "due_date": due_date}
+                  "due_phrase": due_phrase, "due_date": _due_date(raw.get("due_date"), meeting_date)}
     identity = json.dumps([meeting_id, kind, first, last, normalize(text)], ensure_ascii=False)
     item_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return Item(item_id, segment_id, kind, first, last, speaker, fields, text)
