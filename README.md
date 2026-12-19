@@ -207,7 +207,7 @@ models:
 
 Launchers must pass `MNV_COMMAND_INVOCATION_ID` unchanged to every worker. If your launcher replaces the child environment or builds it from an allowlist, copy this variable and its value into the child environment.
 
-If a worker detaches into a separate session, is reparented, and loses the marker, timeout cleanup can no longer identify it. That worker can keep running after the next request takes the concurrency slot.
+On POSIX, the provider starts the launcher in a private process group and signals that group on an execution timeout. On Windows, it makes a bounded request to terminate the launcher's process tree. On both platforms, cleanup also takes a snapshot of the launcher's descendants, reaps the launcher and checks for surviving workers whose readable environment contains the exact invocation ID. Slot reuse follows confirmation that the identifiable work has stopped. Work that can no longer be identified by cleanup may remain active even after the next request takes the slot.
 
 ### Where meeting text goes
 

@@ -699,7 +699,7 @@ print('{"summary": "ready"}')
 
 
 @pytest.mark.parametrize("mode", [
-    "ordinary", "separate",
+    "ordinary", "separate", "replaced_env",
     pytest.param("reparented-session", marks=pytest.mark.skipif(os.name != "posix",
                                                                 reason="POSIX sessions")),
     pytest.param("reparented-group", marks=pytest.mark.skipif(os.name != "posix",
@@ -710,6 +710,7 @@ def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_net
     script.write_text(
         """
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -718,6 +719,9 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 if sys.argv[-1] == "child":
+    if (directory / 'expected-invocation').exists():
+        assert os.environ['MNV_COMMAND_INVOCATION_ID'] == (directory / 'expected-invocation').read_text()
+        assert 'MNV_TEST_LAUNCHER_SENTINEL' not in os.environ
     # The lock is held for the child's lifetime and released by the OS on exit.
     db = sqlite3.connect(directory / 'work.db')
     db.execute('BEGIN EXCLUSIVE')
@@ -739,6 +743,15 @@ elif 'first request' in sys.stdin.read():
     options = {'start_new_session': separate} if sys.platform != 'win32' else {
         'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP if separate else 0,
     }
+    if sys.argv[2] == 'replaced_env':
+        os.environ['MNV_TEST_LAUNCHER_SENTINEL'] = 'launcher only'
+        invocation = os.environ['MNV_COMMAND_INVOCATION_ID']
+        assert invocation
+        (directory / 'expected-invocation').write_text(invocation)
+        env = {'MNV_COMMAND_INVOCATION_ID': invocation}
+        if sys.platform == 'win32':
+            env['SystemRoot'] = os.environ['SystemRoot']
+        options['env'] = env
     subprocess.run([sys.executable, __file__, str(directory), 'child'], check=True, **options)
 else:
     db = sqlite3.connect(directory / 'work.db', timeout=0)
