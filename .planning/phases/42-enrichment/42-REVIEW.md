@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 3
+  warning: 4
   info: 0
-  total: 3
+  total: 4
 ---
 
 # Phase 42 code review
@@ -34,3 +34,9 @@ Compared the merged tree at `11401fe` with the reviewed tree at `c4d1be7`. The o
 The review of `4a2d194` covered store permissions, language validation, summary cache sharing and pruning. The legacy replay fixture used an old summary cache entry alongside a new store digest. With the digest actually written by the previous release, the CLI estimated zero calls but invoked the embedder and attempted to replace the store (ENR-005).
 
 **Disposition — fixed in `eafd993`.** After validating cached notes and the summary, replay recognizes both publication digest formats. The regression seeds the legacy digest, fails on an embedding call, checks the summarize call count and compares the complete store bytes. It failed before the fix and passed on re-review. All three findings are closed.
+
+## W4 — Pruning removes live cache entries after the whitespace-key change
+
+Re-reviewed the changes since `bae3486`, including the short-title language checks, offline word lists and normalized prompt keys. On an unchanged synthetic meeting with a double space, the ENR-005 CLI regression seeded the previous release's cache keys and reproduced `Pruned 2 cache entries`. Both entries belonged to the stored meeting.
+
+**Disposition — fixed.** Pruning retains both input identities for stored meetings. Replay checks the old keys with the current validators and recognizes the matching publication digest. The regression covers both accepted and filtered segment replies. Each case prunes zero entries, plans zero calls and replays with the original provider call count and unchanged store bytes. All four findings are closed.

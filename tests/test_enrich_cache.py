@@ -363,3 +363,25 @@ def test_whitespace_edit_reuses_validated_prompt(tmp_path, monkeypatch, capsys, 
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert read_notes(store) == notes
+
+
+@pytest.mark.parametrize("segment_reply", ["segment", "mixed"])
+def test_replay_cache_from_before_whitespace_normalization(
+    tmp_path, monkeypatch, capsys, offline_network, segment_reply,
+):
+    transcript = TRANSCRIPT.replace("decided to", "decided  to")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript},
+                          [REPLIES[segment_reply], REPLIES["meeting"]])
+    with monkeypatch.context() as old:
+        old.setattr("mnv.enrich.segment_source", lambda m, s, **kwargs: enrich_cache.digest(
+            ["segment", m.date, [], s.utterances]))
+        assert main(["enrich"]) == 0
+    before = store.read_bytes()
+    capsys.readouterr()
+    assert main(["enrich", "--prune"]) == 0
+    assert capsys.readouterr().out == "Pruned 0 cache entries\n"
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert store.read_bytes() == before

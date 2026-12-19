@@ -173,14 +173,15 @@ def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
             for position, speaker, text in segment.utterances}
 
 
-def segment_source(meeting: Meeting, segment: Segment) -> str:
+def segment_source(meeting: Meeting, segment: Segment, *, legacy: bool = False) -> str:
     # Identical prompt inputs can be shared across meetings. Cached items are
     # rechecked against the entire current meeting before they can be reused.
-    return digest(["segment", meeting.date, _language(meeting), _prompt_utterances(segment)])
+    rows = segment.utterances if legacy else _prompt_utterances(segment)
+    return digest(["segment", meeting.date, _language(meeting), rows])
 
 
-def meeting_source(meeting: Meeting) -> str:
-    return digest(["meeting", meeting.date, [segment_source(meeting, s) for s in meeting.segments]])
+def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
+    return digest(["meeting", meeting.date, [segment_source(meeting, s, legacy=legacy) for s in meeting.segments]])
 
 
 def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[dict, list[Item], list[str]]:
@@ -211,6 +212,7 @@ class SegmentWork:
     prompt: dict[str, str]
     key: CacheKey
     filtered_key: CacheKey
+    legacy_key: CacheKey
     note: dict | None
 
 
@@ -222,13 +224,15 @@ class MeetingWork:
     tokens: int
 
 
-def _read_summary(cache: EnrichCache, prompt: dict, meeting_input: str) -> tuple[CacheKey, dict | None]:
+def _read_summary(cache: EnrichCache, prompt: dict, meeting_input: str, legacy_input: str) -> tuple[CacheKey, dict | None]:
     key = cache.key(digest(prompt), prompt, MEETING_SCHEMA)
     reply = cache.read(key, MEETING_SCHEMA, meeting_check)
     if reply is None:
         # Older stores addressed the same prompt by its transcript as well.
-        legacy = cache.key(meeting_input, prompt, MEETING_SCHEMA)
-        reply = cache.read(legacy, MEETING_SCHEMA, meeting_check)
+        for source in dict.fromkeys((meeting_input, legacy_input)):
+            reply = cache.read(cache.key(source, prompt, MEETING_SCHEMA), MEETING_SCHEMA, meeting_check)
+            if reply is not None:
+                break
     return key, reply
 
 
@@ -237,6 +241,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     segments = []
     language = MeetingLanguage.infer(meeting)
     meeting_input = meeting_source(meeting)
+    legacy_input = meeting_source(meeting, legacy=True)
     for segment in meeting.segments:
         prompt = segment_prompt(meeting, segment)
         key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
@@ -245,15 +250,18 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         def valid(reply, s=segment):
             return _cached_segment_valid(reply, meeting, s, language)
 
-        note = cache.read(filtered_key, SEGMENT_SCHEMA, valid)
-        if note is None:
-            note = cache.read(key, SEGMENT_SCHEMA, valid)
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, note))
+        legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
+        legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, legacy_key)):
+            note = cache.read(candidate, SEGMENT_SCHEMA, valid)
+            if note is not None:
+                break
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, legacy_key, note))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
         prompt = meeting_prompt(meeting, [work.note for work in segments])
-        _, summary = _read_summary(cache, prompt, meeting_input)
+        _, summary = _read_summary(cache, prompt, meeting_input, legacy_input)
     return MeetingWork(
         language, segments, len(missing) + int(summary is None),
         sum(token_count(work.prompt["content"]) for work in missing)
@@ -285,8 +293,9 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
             meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
             for meeting in meetings:
                 if prune:
-                    live_sources.add(meeting_source(meeting))
-                    live_sources.update(segment_source(meeting, s) for s in meeting.segments)
+                    for legacy in (False, True):
+                        live_sources.add(meeting_source(meeting, legacy=legacy))
+                        live_sources.update(segment_source(meeting, s, legacy=legacy) for s in meeting.segments)
                 else:
                     work = plan_meeting(cache, meeting)
                     calls += work.calls
@@ -420,7 +429,8 @@ def _enrich_locked(
                     identities.append([key.key, note])
                 prompt = meeting_prompt(meeting, notes)
                 meeting_input = meeting_source(meeting)
-                key, reply = _read_summary(cache, prompt, meeting_input)
+                legacy_input = meeting_source(meeting, legacy=True)
+                key, reply = _read_summary(cache, prompt, meeting_input, legacy_input)
                 if reply is None:
                     reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
                 cache.write(key, reply, owner=meeting_input)
@@ -428,10 +438,12 @@ def _enrich_locked(
                 if work.calls == 0 and meeting.published:
                     if meeting.published == publication:
                         continue
-                    # Stores published before prompt-based summary sharing used the
-                    # transcript-scoped key in the digest of the same validated notes.
-                    legacy = cache.key(meeting_input, prompt, MEETING_SCHEMA)
-                    if meeting.published == digest([identities, legacy.key, reply]):
+                    # Earlier releases used raw utterances for segment identity and
+                    # either a shared or transcript-scoped summary cache key.
+                    old_segments = [[part.legacy_key.key, note] for part, note in zip(work.segments, notes)]
+                    old_summary = cache.key(legacy_input, prompt, MEETING_SCHEMA)
+                    if meeting.published in (digest([old_segments, key.key, reply]),
+                                             digest([old_segments, old_summary.key, reply])):
                         continue
                 publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
             except _ConfiguredLimit as exc:
