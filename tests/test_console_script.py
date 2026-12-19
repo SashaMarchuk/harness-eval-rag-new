@@ -36,6 +36,7 @@ def test_entry_point_declared():
         "python-docx==1.2.0",
         "pyyaml==6.0.4",
         "uvicorn>=0.55.0",
+        "wordfreq>=3.1.1,<4",
     ]
     assert data["project"]["optional-dependencies"] == {
         "gdrive": ["google-api-python-client==2.204.1", "google-auth==2.63.5"]

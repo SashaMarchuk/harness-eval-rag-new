@@ -343,3 +343,23 @@ def test_legacy_summary_is_reused_under_zero_budget(tmp_path, monkeypatch, capsy
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert store.read_bytes() == before
+
+
+
+@pytest.mark.parametrize("segment_reply", ["segment", "mixed"])
+def test_whitespace_edit_reuses_validated_prompt(tmp_path, monkeypatch, capsys, offline_network,
+                                                segment_reply):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT},
+                          [REPLIES[segment_reply], REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    notes = read_notes(store)
+    path = tmp_path / "meetings" / "eng" / "a.txt"
+    path.write_text(TRANSCRIPT.replace("decided to", "decided  to"))
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert main(["enrich", "--prune"]) == 0
+    assert main(["enrich", "--dry-run"]) == 0
+    assert "Planned 0 calls, 0 input tokens" in capsys.readouterr().out
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert read_notes(store) == notes

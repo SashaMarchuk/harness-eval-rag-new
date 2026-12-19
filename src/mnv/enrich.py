@@ -1,5 +1,6 @@
 """Enrich stored meetings with the configured summarize role."""
 
+import re
 import unicodedata
 from collections import Counter
 from contextlib import ExitStack, nullcontext
@@ -8,6 +9,7 @@ from functools import cache, partial
 
 import duckdb
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
+from wordfreq import available_languages, get_frequency_dict
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError, EnrichSettings
@@ -41,11 +43,19 @@ MEETING_SCHEMA = {
 }
 
 
+def _prompt_utterances(segment: Segment) -> list[tuple[int, str | None, str]]:
+    rows = []
+    for position, speaker, text in segment.utterances:
+        label = " ".join((speaker or "-").split())
+        rows.append((position, None if label == "-" else label, " ".join(text.split())))
+    return rows
+
+
 def segment_prompt(meeting: Meeting, segment: Segment) -> dict[str, str]:
     language = _language(meeting)
     lines = [
-        f"[{position}] {' '.join((speaker or '-').split())}: {' '.join(text.split())}"
-        for position, speaker, text in segment.utterances
+        f"[{position}] {speaker if speaker is not None else '-'}: {text}"
+        for position, speaker, text in _prompt_utterances(segment)
     ]
     return _data_message(
         "Write a segment title (at most 12 words) and summary (at most 80 words) "
@@ -86,14 +96,37 @@ def _scripts(text: str) -> Counter:
     return Counter(unicodedata.name(c, "").split(" ", 1)[0] for c in text if c.isalpha())
 
 
-def _plausible_languages(text: str) -> set[str]:
-    ranked = _detector().rank(text)
+def _plausible_languages(ranked: list) -> set[str]:
     best, probability = ranked[0]
     if probability >= 0.6:
         return {best}
-    # Short texts often split probability across several languages. Retain
-    # candidates within one order of magnitude of the leading language.
     return {code for code, score in ranked if score >= probability / 10}
+
+
+@cache
+def _wordlist_languages() -> set[str]:
+    return set(available_languages("small"))
+
+
+def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
+    # Character n-grams give little evidence for short headings. Compare the
+    # least frequent word in each language's bundled common-word dictionary.
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    if not 1 <= len(words) <= 4 or not expected <= _wordlist_languages():
+        return None
+
+    def frequency(code):
+        frequencies = get_frequency_dict(code, "small")
+        return min(frequencies.get(word, 0) for word in words)
+
+    local = max(frequency(code) for code in expected)
+    alternatives = {code for code, _ in ranked[:10]} & _wordlist_languages() - expected
+    other = max((frequency(code) for code in alternatives), default=0)
+    if local or other:
+        # Shared vocabulary is valid when it also has comparable usage in
+        # the transcript language (for example, an English "Status" title).
+        return local > 0 and local >= other / 10
+    return None
 
 
 @dataclass(frozen=True)
@@ -107,13 +140,19 @@ class MeetingLanguage:
         counts = _scripts(transcript)
         # Include commonly used scripts in multilingual and mixed-script text.
         scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
-        return cls(_plausible_languages(transcript), scripts)
+        return cls(_plausible_languages(_detector().rank(transcript)), scripts)
 
     def accepts(self, text: str) -> bool:
         scripts = _scripts(text)
         if scripts and self.scripts and self.scripts.isdisjoint(scripts):
             return False
-        return not scripts or not self.scripts or not self.codes.isdisjoint(_plausible_languages(text))
+        if not scripts or not self.scripts:
+            return True
+        ranked = _detector().rank(text.lower())
+        lexical_match = _short_text_match(text, self.codes, ranked)
+        if lexical_match is not None:
+            return lexical_match
+        return not self.codes.isdisjoint(_plausible_languages(ranked))
 
 
 def segment_check(reply: dict, language: MeetingLanguage) -> bool:
@@ -137,7 +176,7 @@ def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
 def segment_source(meeting: Meeting, segment: Segment) -> str:
     # Identical prompt inputs can be shared across meetings. Cached items are
     # rechecked against the entire current meeting before they can be reused.
-    return digest(["segment", meeting.date, _language(meeting), segment.utterances])
+    return digest(["segment", meeting.date, _language(meeting), _prompt_utterances(segment)])
 
 
 def meeting_source(meeting: Meeting) -> str:

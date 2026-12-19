@@ -245,6 +245,8 @@ def test_wrong_language_retried_before_cache_or_publication(
 
 @pytest.mark.parametrize(("transcript", "field", "foreign_text"), [
     ((FIXTURES / "meeting.txt").read_text(), "title", "Entrega el viernes"),
+    ((FIXTURES / "meeting.txt").read_text(), "title", "Alles fertig"),
+    ((FIXTURES / "meeting.txt").read_text(), "title", "Lancement"),
     ("Anna: We ship on Friday.", "summary",
      "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
 ])
@@ -264,3 +266,14 @@ def test_same_script_language_mismatch(tmp_path, monkeypatch, capsys, offline_ne
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 4
     assert read_notes(store)[0][0][1:] == (good["title"], good["summary"])
+
+
+@pytest.mark.parametrize("title", ["Status", "Summary"])
+def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title):
+    reply = {**REPLIES["segment"], "title": title}
+    store = setup_project(tmp_path, monkeypatch, capsys,
+                          {"a.txt": (FIXTURES / "meeting.txt").read_text()},
+                          [reply, REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert read_notes(store)[0][0][1] == title
