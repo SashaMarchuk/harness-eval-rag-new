@@ -16,7 +16,7 @@
     {
       "number": "44",
       "name": "Catalog and admin commands",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "45",
@@ -27,7 +27,7 @@
   "next": {
     "command": "$gsd-progress --next",
     "label": "Plan phase 43",
-    "reason": "Phase 42 verified. Phase 43 is the next planned work."
+    "reason": "Phases 42 and 44 are verified. Phase 43 is the next pending phase."
   },
-  "updated_at": "2026-12-19T19:46:49.444Z"
+  "updated_at": "2026-12-19T19:50:38.270Z"
 }
