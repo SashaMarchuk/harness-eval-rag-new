@@ -24,6 +24,10 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 All 15 named scenarios passed at `3e23d0a`. Ticket #114 comment 31 assigns the ENR-002 language defect to #121. Its historical reproductions follow. Scenario numbers refer to source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
+## Subsequent validator finding on #127
+
+The independent validator returned `failed` at `5279940`. A segment reply contained one valid decision and one item missing its first utterance. After a speaker/text edit preserved the prompt byte for byte, the dry run planned two calls (256 input tokens). A zero-call cap blocked publication. Uncapped replay made a third provider call overall (`assert 3 == 2`). Owner comment 55 on #114 assigns this supplemental ENR-005 case to #127. The validator confirmed all 15 named scenarios on #114.
+
 ## Open finding on #121, recorded at `396ca5b`
 
 Each reproduction created a fresh project with `tests/test_enrich_cli.py::setup_project`, synthetic `tests/fixtures/enrich/meeting.txt`, the hash embedder and a local command provider. The provider sent the fixture segment reply with only its title changed, followed by the fixture meeting reply. After `main(["enrich"])`, a fresh DuckDB reader checked the title and the verifier inspected the cache JSON. A second invocation measured replay.
