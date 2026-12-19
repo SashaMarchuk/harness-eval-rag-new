@@ -104,6 +104,15 @@ def _store_info(conn: duckdb.DuckDBPyConnection) -> dict[str, str]:
     return dict(conn.execute("SELECT key, value FROM store_info").fetchall())
 
 
+def read_stored_prefixes(
+    conn: duckdb.DuckDBPyConnection, *, info: Mapping[str, str] | None = None,
+) -> dict[str, str | None]:
+    """Snapshot both prefixes, preserving missing rows as None."""
+    if info is None:
+        info = _store_info(conn)
+    return {key: info.get(key) for key in ("document_prefix", "query_prefix")}
+
+
 def check_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None, label: str = "store",
 ) -> None:
@@ -132,7 +141,7 @@ def store_embedder(
             info.get("dimension"),
             role,
             quiet=quiet,
-            prefixes={key: info.get(key) for key in ("document_prefix", "query_prefix")},
+            prefixes=read_stored_prefixes(conn, info=info),
             label=label,
         )
     try:

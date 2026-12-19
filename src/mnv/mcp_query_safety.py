@@ -15,7 +15,7 @@ from mnv.config import RoleConfig, provider_fields
 from mnv.embeddings import DIMENSION, ModelLoadError
 from mnv.mcp_query import embedding_dimension
 from mnv.providers import role_slots
-from mnv.semantic import read_stored_embedder
+from mnv.semantic import read_stored_embedder, read_stored_prefixes
 from mnv.store import StoreError, open_store_reader, openai_store_dimension
 
 MAX_ROWS = 100
@@ -106,7 +106,10 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     if embed_text is None:
         name, alias = read_stored_embedder(connection)
         dimension = embedding_dimension(connection)
-        embed_text = _prepare_store_embedder(alias, name, dimension, role, deadline, resources)
+        prefixes = read_stored_prefixes(connection) if alias == "openai" else None
+        embed_text = _prepare_store_embedder(
+            alias, name, dimension, role, deadline, resources, prefixes=prefixes,
+        )
     vector_type = f"FLOAT[{dimension}]"
 
     # Bind with a typed placeholder so DuckDB checks foldability before seeing the UDF.
@@ -176,7 +179,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     return _serialize_prefix(columns, raw_rows, format_cell, check_deadline)
 
 
-def _prepare_store_embedder(alias, name, dimension, role, deadline, resources):
+def _prepare_store_embedder(alias, name, dimension, role, deadline, resources, *, prefixes):
     worker = None
 
     def embed_text(text):
@@ -196,6 +199,7 @@ def _prepare_store_embedder(alias, name, dimension, role, deadline, resources):
                 remote_setup = {
                     "name": name,
                     "dimension": str(dimension),
+                    "prefixes": prefixes,
                     "options": {
                         field: value for field, value in role.options.items() if field in fields
                     },
