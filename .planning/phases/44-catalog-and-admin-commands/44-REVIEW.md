@@ -1,16 +1,16 @@
 ---
 phase: 44
-status: issues_found
+status: clean
 depth: standard
 files_reviewed: 7
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
 ---
 
 # Phase 44 code review
 
-### WR-01 — Revocation accepts values outside the catalog ID format
+Reviewed the CLI dispatch, catalog transactions, principal and grant queries, key lifecycle, audit writes, and both catalog test modules. Scope came from the phase summaries and the phase-range diff.
 
-In `src/mnv/catalog_keys.py`, `revoke_key` binds arbitrary text directly to an integer primary key. SQLite numeric affinity can round a fractional input to an existing integer ID. The command can therefore revoke a key even though the supplied value identifies no catalog row. Validate the decimal ID before the update and cover rejected input through the CLI (ACC-004, D-03).
+Re-review of WR-01 confirmed that revocation checks for ASCII decimal digits before running the update. The CLI regression covers the rejection, subsequent valid revocation, audit records, and preservation of the other key with the same hint. All findings are closed.
