@@ -57,13 +57,27 @@ class EnrichCache:
         except (OSError, ValueError, RecursionError):
             return None
 
-    def write(self, key: CacheKey, reply: dict) -> None:
+    def write(self, key: CacheKey, reply: dict, *, owner: str | None = None) -> None:
+        entry = {"source": key.source, "reply": reply}
+        if owner is not None:
+            # Several transcript revisions or meetings may produce the same summary
+            # prompt. Keep their provenance separate from the reusable prompt key.
+            try:
+                old = json.loads((self.directory / f"{key.key}.json").read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError, RecursionError):
+                old = None
+            owners = old.get("owners") if isinstance(old, dict) else None
+            if not isinstance(owners, list) or not all(isinstance(s, str) for s in owners):
+                owners = []
+            entry["owners"] = sorted({*owners, owner})
+            if entry == old:
+                return
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.directory,
                                          delete=False) as tmp:
             path = Path(tmp.name)
             try:
-                json.dump({"source": key.source, "reply": reply}, tmp, ensure_ascii=True)
+                json.dump(entry, tmp, ensure_ascii=True)
                 tmp.flush()
                 os.fsync(tmp.fileno())
                 tmp.close()
@@ -82,7 +96,12 @@ class EnrichCache:
                 continue
             source = entry.get("source") if isinstance(entry, dict) else None
             # Unrecognized entries have no proven input identity.
-            if isinstance(source, str) and re.fullmatch(r"[a-f0-9]{64}", source) and source not in live_sources:
+            if isinstance(source, str) and re.fullmatch(r"[a-f0-9]{64}", source):
+                owners = entry.get("owners", [source])
+                if not isinstance(owners, list) or any(
+                    not isinstance(s, str) or s in live_sources for s in owners
+                ):
+                    continue
                 path.unlink()
                 removed += 1
         return removed

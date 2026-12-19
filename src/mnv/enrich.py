@@ -1,9 +1,13 @@
 """Enrich stored meetings with the configured summarize role."""
 
+import unicodedata
+from collections import Counter
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
+from functools import cache, partial
 
 import duckdb
+from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError, EnrichSettings
@@ -73,8 +77,43 @@ def _word_limit(text: str, limit: int) -> bool:
     return 0 < len(text.split()) <= limit
 
 
-def segment_check(reply: dict) -> bool:
-    return _word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
+@cache
+def _detector() -> LanguageIdentifier:
+    return LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
+
+
+def _scripts(text: str) -> Counter:
+    return Counter(unicodedata.name(c, "").split(" ", 1)[0] for c in text if c.isalpha())
+
+
+@dataclass(frozen=True)
+class MeetingLanguage:
+    code: str | None
+    scripts: set[str]
+
+    @classmethod
+    def infer(cls, meeting: Meeting):
+        transcript = " ".join(text for segment in meeting.segments for _, _, text in segment.utterances)
+        code, confidence = _detector().classify(transcript)
+        counts = _scripts(transcript)
+        # Include commonly used scripts in multilingual and mixed-script text.
+        scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
+        return cls(code if confidence >= 0.6 else None, scripts)
+
+    def accepts(self, text: str) -> bool:
+        scripts = _scripts(text)
+        if scripts and self.scripts and self.scripts.isdisjoint(scripts):
+            return False
+        if self.code is None:
+            return True
+        code, confidence = _detector().classify(text)
+        # Short names and technical titles often have no reliable language signal.
+        return confidence < 0.6 or code == self.code
+
+
+def segment_check(reply: dict, language: MeetingLanguage) -> bool:
+    return (_word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
+            and language.accepts(reply["title"]) and language.accepts(reply["summary"]))
 
 
 def meeting_check(reply: dict) -> bool:
@@ -115,8 +154,8 @@ def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[
     return {**note, "items": accepted}, items, drops
 
 
-def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment) -> bool:
-    if not segment_check(note):
+def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment, language: MeetingLanguage) -> bool:
+    if not segment_check(note, language):
         return False
     validated, _, drops = _validated_segment(note, meeting, segment)
     return not drops and validated == note
@@ -133,15 +172,26 @@ class SegmentWork:
 
 @dataclass(frozen=True)
 class MeetingWork:
+    language: MeetingLanguage
     segments: list[SegmentWork]
-    summary: dict | None
     calls: int
     tokens: int
+
+
+def _read_summary(cache: EnrichCache, prompt: dict, meeting_input: str) -> tuple[CacheKey, dict | None]:
+    key = cache.key(digest(prompt), prompt, MEETING_SCHEMA)
+    reply = cache.read(key, MEETING_SCHEMA, meeting_check)
+    if reply is None:
+        # Older stores addressed the same prompt by its transcript as well.
+        legacy = cache.key(meeting_input, prompt, MEETING_SCHEMA)
+        reply = cache.read(legacy, MEETING_SCHEMA, meeting_check)
+    return key, reply
 
 
 def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     """Estimate uncached work without writing anything or calling a provider."""
     segments = []
+    language = MeetingLanguage.infer(meeting)
     meeting_input = meeting_source(meeting)
     for segment in meeting.segments:
         prompt = segment_prompt(meeting, segment)
@@ -149,7 +199,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
 
         def valid(reply, s=segment):
-            return _cached_segment_valid(reply, meeting, s)
+            return _cached_segment_valid(reply, meeting, s, language)
 
         note = cache.read(filtered_key, SEGMENT_SCHEMA, valid)
         if note is None:
@@ -159,10 +209,9 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     summary = None
     if not missing:
         prompt = meeting_prompt(meeting, [work.note for work in segments])
-        key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
-        summary = cache.read(key, MEETING_SCHEMA, meeting_check)
+        _, summary = _read_summary(cache, prompt, meeting_input)
     return MeetingWork(
-        segments, summary, len(missing) + int(summary is None),
+        language, segments, len(missing) + int(summary is None),
         sum(token_count(work.prompt["content"]) for work in missing)
         + (92 * len(segments) if summary is None else 0),
     )
@@ -174,12 +223,21 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
     result = BuildResult()
     live_sources = set()
     calls = tokens = 0
-    names = sorted(config.collections) if prune or collection is None else [collection]
+    names = sorted(config.collections) if collection is None else [collection]
+    if prune:
+        # Collection configuration can be removed while its store remains on disk.
+        try:
+            names = sorted(path.name for path in config.index_dir.iterdir() if path.is_dir())
+        except OSError as exc:
+            result.errors.append(f"cannot enumerate collection stores: {exc}")
+            return result
     for name in names:
         store = config.index_dir / name / STORE_FILE
-        if not store.exists():
-            continue
         try:
+            try:
+                store.stat()
+            except FileNotFoundError:
+                continue
             meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
             for meeting in meetings:
                 if prune:
@@ -304,7 +362,8 @@ def _enrich_locked(
                     try:
                         cached = note is not None
                         if not cached:
-                            note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, segment_check)
+                            check = partial(segment_check, language=work.language)
+                            note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, check)
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
                     note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
@@ -316,11 +375,11 @@ def _enrich_locked(
                     notes.append(note)
                     identities.append([key.key, note])
                 prompt = meeting_prompt(meeting, notes)
-                key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
-                reply = work.summary if work.summary is not None else cache.read(key, MEETING_SCHEMA, meeting_check)
+                meeting_input = meeting_source(meeting)
+                key, reply = _read_summary(cache, prompt, meeting_input)
                 if reply is None:
                     reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
-                    cache.write(key, reply)
+                cache.write(key, reply, owner=meeting_input)
                 publication = digest([identities, key.key, reply])
                 if work.calls == 0 and meeting.published == publication:
                     continue

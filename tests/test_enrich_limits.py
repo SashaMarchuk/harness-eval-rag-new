@@ -105,7 +105,8 @@ def test_correction_denied_after_admission(tmp_path, monkeypatch, capsys, offlin
 
 def test_usage_limit_retains_finished_meetings_and_cache(tmp_path, monkeypatch, capsys, offline_network):
     store = setup_project(tmp_path, monkeypatch, capsys, SINGLE,
-                          [SEGMENT, SUMMARY, SEGMENT, 75, SUMMARY, SEGMENT, SUMMARY])
+                          [SEGMENT, SUMMARY, {**SEGMENT, "title": "Manual"}, 75, SUMMARY,
+                           {**SEGMENT, "title": "Report"}, SUMMARY])
     script = tmp_path / "fake_summarize.py"
     script.write_text(script.read_text().replace("print(json.dumps(reply))",
         "if isinstance(reply, int):\n    sys.exit(reply)\nprint(json.dumps(reply))"))

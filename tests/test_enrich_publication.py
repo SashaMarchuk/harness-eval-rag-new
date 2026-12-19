@@ -1,6 +1,7 @@
 """Atomic enrichment publication and CLI failure handling."""
 
 import json
+import os
 import select
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from test_enrich_cli import FIXTURES, REPLIES, calls, change_model, setup_projec
 import mnv.build
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder
+from mnv.enrich_store import read_meetings
 from mnv.providers import ProviderError
 from mnv.terms import term_rows
 
@@ -206,3 +208,36 @@ def test_build_cleans_enriched_meeting(tmp_path, monkeypatch, capsys, offline_ne
     remaining_segments, remaining_meetings = read_notes(store)
     assert remaining_segments == [row for row in segments if not row[0].startswith("a#s")]
     assert remaining_meetings == [row for row in meetings if row[0] != "a"]
+
+
+def test_publish_preserves_private_store_mode(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]},
+                          [REPLIES["segment"], REPLIES["meeting"]])
+    store.chmod(0o600)
+    previous = os.umask(0o022)
+    try:
+        assert main(["enrich"]) == 0
+    finally:
+        os.umask(previous)
+    assert store.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("field", ["title", "summary"])
+def test_wrong_language_retried_before_cache_or_publication(
+    tmp_path, monkeypatch, capsys, offline_network, field,
+):
+    text = (FIXTURES.parent / "ukrainian-meeting.txt").read_text()
+    good = {"title": "Планування спринту", "summary": "Команда обговорила план тестування.", "items": []}
+    bad = {**good, field: REPLIES["segment"][field]}
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": text}, [bad, bad])
+    before = store.read_bytes()
+    assert main(["enrich"]) == 1
+    assert len(calls(tmp_path)) == 2
+    assert "Correct the previous JSON reply" in calls(tmp_path)[1]
+    assert store.read_bytes() == before
+    assert not list((tmp_path / ".mnv" / "enrich-cache").glob("*.json"))
+    segments = len(read_meetings(store)[0].segments)
+    (tmp_path / "replies.json").write_text(json.dumps([bad, bad, *[good] * segments,
+                                                       {"summary": good["summary"]}]))
+    assert main(["enrich"]) == 0
+    assert len(read_notes(store)[0]) == segments

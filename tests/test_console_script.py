@@ -31,6 +31,7 @@ def test_entry_point_declared():
         "model2vec==0.12.1",
         "numpy>=2.4.6",
         "psutil>=6",
+        "py3langid>=0.4.0",
         # python-docx: openspec/changes/add-providers-and-readers/tasks.md group 4.
         "python-docx==1.2.0",
         "pyyaml==6.0.4",

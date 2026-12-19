@@ -11,8 +11,9 @@ from test_enrich_publication import read_notes
 
 from mnv import enrich_cache
 from mnv.cli import main
+from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
-from mnv.enrich import segment_prompt
+from mnv.enrich import MEETING_SCHEMA, meeting_prompt, meeting_source, segment_prompt
 from mnv.enrich_store import read_meetings
 from mnv.providers import ProviderError
 from mnv.windows import token_count
@@ -73,8 +74,15 @@ def test_invalidates_changed_input(tmp_path, monkeypatch, capsys, offline_networ
         assert main(["build"]) == 0
         assert capsys.readouterr().err == ""
     assert main(["enrich"]) == 0
-    assert len(calls(tmp_path)) == 4
-    assert len(cache_entries(tmp_path)) == 4
+    expected = 3 if change == "input" else 4
+    assert len(calls(tmp_path)) == expected
+    assert len(cache_entries(tmp_path)) == expected
+    if change == "input":
+        assert "Write a segment title" in calls(tmp_path)[-1]
+        assert main(["enrich", "--prune"]) == 0
+        assert len(cache_entries(tmp_path)) == 2
+        assert main(["enrich"]) == 0
+        assert len(calls(tmp_path)) == expected
     assert read_notes(store)[1] == [("a", REPLIES["meeting"]["summary"])]
     if change == "date":
         assert "Meeting date: 2026-11-04" in calls(tmp_path)[2]
@@ -191,7 +199,8 @@ def test_changed_segment_reuses_unchanged_inputs(tmp_path, monkeypatch, capsys, 
     assert main(["enrich", "--dry-run"]) == 0
     assert capsys.readouterr().out == f"Planned 2 calls, {expected} input tokens\n"
     assert main(["enrich"]) == 0
-    assert len(calls(tmp_path)) == 6
+    assert len(calls(tmp_path)) == 5
+    assert "Write a segment title" in calls(tmp_path)[-1]
 
 
 def test_prune_absent_cache(tmp_path, monkeypatch, capsys, offline_network):
@@ -237,6 +246,9 @@ def test_prune_keeps_shared_inputs_and_obsolete_models(tmp_path, monkeypatch, ca
     assert main(["build"]) == 0
     capsys.readouterr()
     finance = tmp_path / "index" / "finance" / "layers.duckdb"
+    del config["collections"]["finance"]
+    config["routing"]["rules"].pop()
+    path.write_text(yaml.safe_dump(config))
     before = {p: p.read_bytes() for p in (store, finance)}
     calls_before = calls(tmp_path)
     cache_before = cache_snapshot(tmp_path)
@@ -271,4 +283,40 @@ def test_filtered_segment_rechecks_after_other_segment_names_person(
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         assert conn.execute("SELECT segment_id, speaker, text FROM items").fetchall() == [
             ("topics#s01", "Mira", "Water the garden")]
-    assert len(calls(tmp_path)) == 7
+    assert len(calls(tmp_path)) == 6
+    assert "Write a segment title" in calls(tmp_path)[-1]
+
+
+def test_shared_summary_survives_removal_of_first_meeting(tmp_path, monkeypatch, capsys, offline_network):
+    files = {"a.txt": "Anna: Review the plan.", "b.txt": "Omar: Prepare the release."}
+    setup_project(tmp_path, monkeypatch, capsys, files,
+                  [REPLIES["segment"], REPLIES["meeting"], REPLIES["segment"]])
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 3
+    assert len(cache_entries(tmp_path)) == 3
+    (tmp_path / "meetings" / "eng" / "a.txt").unlink()
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert main(["enrich", "--prune"]) == 0
+    assert len(cache_entries(tmp_path)) == 2
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 3
+
+def test_legacy_summary_is_reused_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT},
+                          [REPLIES["segment"], REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    config = load_config(tmp_path / "mnv.yaml")
+    cache = enrich_cache.EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    meeting, = read_meetings(store)
+    prompt = meeting_prompt(meeting, [REPLIES["segment"]])
+    (cache.directory / f"{cache.key(enrich_cache.digest(prompt), prompt, MEETING_SCHEMA).key}.json").unlink()
+    cache.write(cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA), REPLIES["meeting"])
+    assert main(["enrich", "--dry-run"]) == 0
+    assert "Planned 0 calls, 0 input tokens" in capsys.readouterr().out
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2

@@ -641,12 +641,16 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
         for leftover in (tmp, wal):
             leftover.unlink(missing_ok=True)
         if exists:
+            # Restrict access before copying the first byte of transcript data.
+            tmp.touch(mode=0o600, exist_ok=False)
             shutil.copyfile(store, tmp)
         with closing(duckdb.connect(str(tmp))) as conn:
             conn.begin()
             yield conn
             conn.commit()
             conn.execute("CHECKPOINT")
+        if exists:
+            shutil.copymode(store, tmp)
         os.replace(tmp, store)
     except BaseException as exc:
         for leftover in (tmp, wal):
