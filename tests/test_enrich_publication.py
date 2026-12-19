@@ -44,9 +44,9 @@ def test_failed_segment_preserves_meeting_and_continues(
         assert len(calls(tmp_path)) == 6
         (tmp_path / "calls.json").unlink()
     before_segments, before_meetings = read_notes(store)
-    long = {"title": " ".join(["word"] * 20), "summary": "Too long."}
+    long = {"title": " ".join(["word"] * 20), "summary": "Too long.", "items": []}
     (tmp_path / "replies.json").write_text(json.dumps([
-        {"title": "Changed title", "summary": "Changed"}, long, long,
+        {"title": "Changed title", "summary": "Changed", "items": []}, long, long,
         REPLIES["segment"], {"summary": "Later meeting finished."},
     ]))
     assert main(["enrich"]) == 1

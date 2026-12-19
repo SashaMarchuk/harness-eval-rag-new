@@ -7,6 +7,7 @@ import duckdb
 from mnv.build import BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError
 from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.enrich_items import Item, ItemRejected, validate_item
 from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -16,8 +17,13 @@ from mnv.store import STORE_FILE, StoreError
 
 SEGMENT_SCHEMA = {
     "type": "object",
-    "properties": {"title": {"type": "string"}, "summary": {"type": "string"}},
-    "required": ["title", "summary"],
+    "properties": {
+        "title": {"type": "string"},
+        "summary": {"type": "string"},
+        # Validate the envelope here and reject invalid entries individually.
+        "items": {"type": "array", "items": {}},
+    },
+    "required": ["title", "summary", "items"],
     "additionalProperties": False,
 }
 MEETING_SCHEMA = {
@@ -37,6 +43,12 @@ def segment_prompt(meeting: Meeting, segment: Segment) -> dict[str, str]:
     return _data_message(
         "Write a segment title (at most 12 words) and summary (at most 80 words) "
         "in the meeting's language.\n"
+        "Extract decisions, commitments and quotes into the items array. Each item "
+        "has type (decision, commitment or quote), first_utterance and last_utterance "
+        "(inclusive numbered positions). Decisions have text; commitments have who, "
+        "to_whom (null when unstated), what, due_phrase and due_date (ISO YYYY-MM-DD "
+        "or null; resolve relative dates using the meeting date); quotes have speaker "
+        "and verbatim text. Use an empty items array when there are none.\n"
         f"Meeting date: {meeting.date or 'unknown'}\nLanguage: infer from the transcript",
         ["\n".join(lines), *language],
     )
@@ -102,6 +114,10 @@ def _enrich_locked(
         for meeting in meetings:
             try:
                 notes = []
+                items: list[Item] = []
+                drops = []
+                utterances = {position: (speaker, text) for segment in meeting.segments
+                              for position, speaker, text in segment.utterances}
                 for segment in meeting.segments:
                     try:
                         note = chat_role_json(config, "summarize", [segment_prompt(meeting, segment)],
@@ -109,11 +125,20 @@ def _enrich_locked(
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
                     notes.append(note)
+                    for index, raw in enumerate(note["items"], 1):
+                        try:
+                            items.append(validate_item(raw, meeting.meeting_id,
+                                                       segment.segment_id, utterances))
+                        except ItemRejected as exc:
+                            drops.append(f"{segment.segment_id} item {index}: {exc}")
                 reply = chat_role_json(config, "summarize", [meeting_prompt(meeting, notes)],
                                        MEETING_SCHEMA, check=meeting_check)
-                publish_notes(store, meeting, notes, reply["summary"], embedders.get(width))
+                publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items)
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
                 result.errors.append(f"{meeting.meeting_id}: {exc}")
             else:
                 result.lines.append(f"{meeting.meeting_id}: enriched")
+            if drops:
+                result.lines.append(f"{meeting.meeting_id}: {len(drops)} items dropped")
+                result.lines.extend(drops)
     return result

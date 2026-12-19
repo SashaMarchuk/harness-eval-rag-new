@@ -1,10 +1,22 @@
 {
-  "segment": {"title": "Release plan", "summary": "The launch is ready and Omar will prepare notes."},
+  "segment": {"title": "Release plan", "summary": "The launch is ready and Omar will prepare notes.", "items": []},
+  "mixed": {
+    "title": "Release plan",
+    "summary": "The launch is ready and Omar will prepare notes.",
+    "items": [
+      {"type": "decision", "first_utterance": 1, "last_utterance": 1, "text": "Release on Friday"},
+      {"type": "commitment", "first_utterance": 2, "last_utterance": 2, "who": "Omar", "to_whom": null, "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "2026-11-06"},
+      {"type": "quote", "first_utterance": 3, "last_utterance": 3, "speaker": "Anna", "text": "The launch is ready."},
+      {"type": "quote", "first_utterance": 3, "last_utterance": 3, "speaker": "Anna", "text": "The launch is canceled."},
+      {"type": "decision", "first_utterance": 4, "last_utterance": 5, "text": "Hold a party"},
+      {"type": "commitment", "first_utterance": 2, "last_utterance": 2, "who": "Bob", "to_whom": null, "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "2026-11-06"}
+    ]
+  },
   "meeting": {"summary": "The team agreed on the Friday release."},
   "topics": [
-    {"title": "Garden work", "summary": "Care for plants."},
-    {"title": "Ship operations", "summary": "Maintain the vessel."},
-    {"title": "Music practice", "summary": "Practice the piano."},
+    {"title": "Garden work", "summary": "Care for plants.", "items": []},
+    {"title": "Ship operations", "summary": "Maintain the vessel.", "items": []},
+    {"title": "Music practice", "summary": "Practice the piano.", "items": []},
     {"summary": "Three topics were discussed."}
   ]
 }

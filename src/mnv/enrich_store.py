@@ -1,5 +1,6 @@
 """Read and publish generated notes in a collection store."""
 
+import json
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,7 @@ import duckdb
 
 from mnv.build import staged_store
 from mnv.config import RoleConfig
+from mnv.enrich_items import Item
 from mnv.layers import _unit_mean
 from mnv.store import Backend, Embedder, StoreError, check_store_identity
 from mnv.terms import term_rows
@@ -96,6 +98,7 @@ def refresh_windows(
 
 def publish_notes(
     store: Path, meeting: Meeting, segment_notes: list[dict], summary: str, embedder: Embedder,
+    items: list[Item],
 ) -> None:
     with staged_store(store) as conn:
         conn.execute("""
@@ -116,3 +119,33 @@ def publish_notes(
             "INSERT OR REPLACE INTO meeting_notes VALUES (?, ?)",
             [meeting.meeting_id, summary],
         )
+        publish_items(conn, meeting.meeting_id, items, embedder)
+
+
+def publish_items(
+    conn: duckdb.DuckDBPyConnection, meeting_id: str, items: list[Item], embedder: Embedder,
+) -> None:
+    conn.execute(f"""
+        CREATE TABLE IF NOT EXISTS items (
+            item_id VARCHAR PRIMARY KEY, meeting_id VARCHAR NOT NULL,
+            segment_id VARCHAR NOT NULL, type VARCHAR NOT NULL,
+            first_utterance INTEGER NOT NULL, last_utterance INTEGER NOT NULL,
+            speaker VARCHAR, fields JSON NOT NULL, text VARCHAR NOT NULL,
+            embedding FLOAT[{embedder.dimension}] NOT NULL
+        )
+    """)
+    conn.execute("DELETE FROM items WHERE meeting_id = ?", [meeting_id])
+    unique = list({item.item_id: item for item in items}.values())
+    if not unique:
+        return
+    try:
+        vectors = embedder.embed([item.text for item in unique])
+    except (ValueError, RuntimeError) as exc:
+        raise StoreError("cannot embed enriched items") from exc
+    if vectors.shape != (len(unique), embedder.dimension):
+        raise StoreError("invalid enriched item embedding dimensions")
+    conn.executemany("INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        (item.item_id, meeting_id, item.segment_id, item.type, item.first, item.last,
+         item.speaker, json.dumps(item.fields, ensure_ascii=False), item.text, vector.tolist())
+        for item, vector in zip(unique, vectors, strict=True)
+    ])
