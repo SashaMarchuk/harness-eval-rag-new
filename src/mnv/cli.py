@@ -31,8 +31,10 @@ import duckdb
 import uvicorn
 from uvicorn.logging import DefaultFormatter
 
+from mnv.admin_cli import register_admin_commands, run_admin
 from mnv.api import MAX_K, create_app
 from mnv.build import BuildError
+from mnv.catalog import CatalogError
 from mnv.config import (
     Config,
     ConfigError,
@@ -186,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
     subparsers = parser.add_subparsers(dest="command", required=True)
+    register_admin_commands(subparsers)
     config_parser = subparsers.add_parser("config", help="inspect configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
     config_commands.add_parser("check", help="check the configuration")
@@ -372,13 +375,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _dispatch(args, config, secrets)
     except (
-        ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
+        CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
         ManifestError, BuildError, ReviewError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
         return _command_error(str(exc), secrets)
 
 
 def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    if hasattr(args, "admin_handler"):
+        return run_admin(args, config)
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
