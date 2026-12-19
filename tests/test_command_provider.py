@@ -628,7 +628,8 @@ def test_proc_environ_failure_during_cleanup(monkeypatch, failure):
     unrelated.environ.return_value = {cleanup.INVOCATION_ENV: "another"}
     error = SystemError("<built-in function proc_environ> returned a result with an exception set")
     if failure == "persistent":
-        unrelated.environ.side_effect = error
+        # A runaway retry exhausts the double even if the simulated clock stalls.
+        unrelated.environ.side_effect = repeat(error, 1000)
     else:
         candidate = marked if failure == "marked" else unrelated
         candidate.environ.side_effect = chain([error], repeat(candidate.environ.return_value))
@@ -647,6 +648,9 @@ def test_proc_environ_failure_during_cleanup(monkeypatch, failure):
 
     assert cleanup.stop_command(launcher, "current") is (failure != "persistent")
     assert now <= cleanup._CLEANUP_TIMEOUT_S
+    if failure == "persistent":
+        assert now == pytest.approx(cleanup._CLEANUP_TIMEOUT_S)
+        assert unrelated.environ.call_count > 1
     marked.kill.assert_called_once_with()
     unrelated.kill.assert_not_called()
 
