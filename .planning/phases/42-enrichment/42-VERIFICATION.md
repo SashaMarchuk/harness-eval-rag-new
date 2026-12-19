@@ -1,25 +1,20 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T21:29:27Z
-status: gaps_found
-score: 10/11 checks verified
+verified: 2026-12-19T21:47:35Z
+status: passed
+score: 15/15 ticket scenarios verified
 covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:e38f334f1bd7a4a0475bad644bf2adcef74e1e3f09c8dfc16b7faf42da51c1de"
+covered_digest: "v4:sha256:d15c47c7f7a30ca9b48983bffc6b63b92a389a2ac7f6e59dae93ecccfede2d71"
 re_verification:
-  previous_status: passed
-  previous_score: 11/11
+  previous_status: gaps_found
+  previous_score: 10/11
   gaps_closed: []
-  gaps_remaining: ["ENR-002 segment language and decision 1 cache admission"]
-  regressions: ["Previously passing segment language check has reproducible counterexamples"]
-gaps:
-  - truth: "ENR-002 segment language and decision 1 cache admission"
-    status: failed
-    reason: "The English meeting's published and cached titles included German Liefertermin and Spanish Entregables."
-    artifacts:
-      - path: src/mnv/enrich.py
-        issue: "The live and cache-read validators both accepted these titles."
-    missing:
-      - "Handle these validation failures before cache admission and publication."
+  gaps_remaining: []
+  regressions: []
+deferred:
+  - truth: "ENR-002 language validation on live and cached replies"
+    addressed_in: "Ticket #121"
+    evidence: "Owner decision on #114, comment 31. The German and Spanish counterexamples remain open, with evidence at 396ca5b."
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -27,9 +22,9 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-At `3133936`, the named scenarios, fixture checks and eight plan truths have passing regression coverage. The additional ENR-002 language check failed in two fresh CLI runs, affecting the recorded decision on invalid cache entries. Scenario numbers below follow the source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
+At `7c451b3`, all 15 named scenarios on ticket #114 passed. The owner assigned the separate ENR-002 language defect to #121 in comment 31. The historical reproductions below remain evidence for that ticket. Scenario numbers in the table follow the source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
-## Current verification
+## Open finding on #121, recorded at `396ca5b`
 
 Each reproduction created a fresh project with `tests/test_enrich_cli.py::setup_project`, synthetic `tests/fixtures/enrich/meeting.txt`, the hash embedder and a local command provider. The provider sent the fixture segment reply with only its title changed, followed by the fixture meeting reply. After `main(["enrich"])`, a fresh DuckDB reader checked the title and the verifier inspected the cache JSON. A second invocation measured replay.
 
@@ -54,7 +49,7 @@ Both cases of `test_same_script_language_mismatch` also passed. Each isolated on
 
 ## Scenario and fixture evidence
 
-At `3133936`, `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py` passed all 75 tests in 17.45 seconds.
+At `7c451b3`, `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest tests/test_enrich*.py` passed all 75 tests in 18.94 seconds. The assertions below ran against the ticket branch. A comparison with `396ca5b` showed that only the plan 42-04 summary changed, preserving the complete test suite, fixtures and configuration.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -95,11 +90,11 @@ The GSD gate recognized zero machine-tagged decisions in CONTEXT.md. The table r
 
 ### Corrective changes
 
-The passing suite exercised `test_publish_preserves_private_store_mode` (0600 after replacement under umask 022), `test_shared_summary_survives_removal_of_first_meeting` (three calls before and after prune/replay), and `test_legacy_summary_is_reused_under_zero_budget` (unchanged store bytes without a provider or embedding call). `test_prune_keeps_shared_inputs_and_obsolete_models` retained entries for an on-disk collection removed from configuration.
+The passing suite exercised `test_publish_preserves_private_store_mode` (0600 after replacement under umask 022), `test_shared_summary_survives_removal_of_first_meeting` (three calls before and after prune/replay), and `test_legacy_summary_is_reused_under_zero_budget` (unchanged store bytes without a provider or embedding call). `test_prune_keeps_shared_inputs_and_obsolete_models` retained entries for an on-disk collection removed from configuration. For both ordinary and individually filtered replies, `test_whitespace_edit_reuses_validated_prompt` observed zero new calls after a whitespace edit producing the same prompt. `test_replay_cache_from_before_whitespace_normalization` pruned zero live entries and preserved the store bytes during replay.
 
 ### Test quality and human verification
 
-All six enrichment test modules ran against the corrective commit. The CLI, stored values, call ordering and failure behavior have automated observations. No acceptance check needs a human decision.
+All six enrichment test modules ran against `7c451b3`. The verification worker also ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest`: 2,200 passed in 181.00 seconds, with five deselected by the existing configuration. `UV_OFFLINE=1 uv run ruff check .` reported “All checks passed!” The CLI, stored values, call ordering and failure behavior have automated observations. No acceptance check needs a human decision.
 
 ### Advisory
 
