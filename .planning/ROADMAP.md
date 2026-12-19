@@ -17,7 +17,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 - [ ] Phase 42: Enrichment
 - [ ] Phase 43: MCP tools on stdio
-- [ ] Phase 44: Catalog and admin commands
+- [x] Phase 44: Catalog and admin commands
 - [ ] Phase 45: Shared HTTP server
 
 ## Phase Details
@@ -68,7 +68,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Wave 1**
 - [x] 44-01-PLAN.md — Catalog principals, grants and effective access
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2**
 - [x] 44-02-PLAN.md — API keys and group 3 regression checks
 
 <canonical_refs>
@@ -104,5 +104,5 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 |---|---|---|---|
 | 42. Enrichment | 0/TBD | Not started | — |
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
-| 44. Catalog and admin commands | 2/2 | In Progress | — |
+| 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
