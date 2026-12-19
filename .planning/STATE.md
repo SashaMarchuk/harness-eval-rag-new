@@ -325,6 +325,8 @@ Resume file: .planning/phases/44-catalog-and-admin-commands/44-VERIFICATION.md
 
 ## Operator Next Steps
 
+These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
-- The phase 36 concurrent first-sync gap has no tracking issue yet. The v7.0 STO-002 MCP prefix gap is tracked by ticket #123.
+- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
