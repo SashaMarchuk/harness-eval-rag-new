@@ -385,3 +385,64 @@ def test_replay_cache_from_before_whitespace_normalization(
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert store.read_bytes() == before
+
+
+def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch, capsys, offline_network):
+    transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
+    original = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R")
+    edited = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"teams.vtt": original},
+                          [REPLIES["segment"], REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    published = read_notes(store)
+    assert published[1] == [("teams", REPLIES["meeting"]["summary"])]
+    meeting, = read_meetings(store)
+    segment, = meeting.segments
+    prompt = segment_prompt(meeting, segment)
+
+    (tmp_path / "meetings" / "eng" / "teams.vtt").write_text(edited)
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    updated, = read_meetings(store)
+    changed, = updated.segments
+    assert changed.utterances != segment.utterances
+    assert segment_prompt(updated, changed) == prompt
+    assert read_notes(store)[1] == []
+
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    assert main(["enrich", "--prune"]) == 0
+    assert main(["enrich", "--dry-run"]) == 0
+    assert "Planned 0 calls, 0 input tokens" in capsys.readouterr().out
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert read_notes(store) == published
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])
+def test_replay_structured_segment_cache_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network,
+                                                           legacy):
+    transcript = TRANSCRIPT.replace("decided to", "decided  to")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [])
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    config = load_config(path)
+    cache = enrich_cache.EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    meeting, = read_meetings(store)
+    segment, = meeting.segments
+    prompt = segment_prompt(meeting, segment)
+    key = cache.key(segment_source(meeting, segment, legacy=legacy), prompt, SEGMENT_SCHEMA)
+    cache.write(key, REPLIES["segment"])
+    summary = meeting_prompt(meeting, [REPLIES["segment"]])
+    cache.write(cache.key(meeting_source(meeting, legacy=legacy), summary, MEETING_SCHEMA), REPLIES["meeting"])
+
+    assert main(["enrich", "--prune"]) == 0
+    assert main(["enrich", "--dry-run"]) == 0
+    assert "Planned 0 calls, 0 input tokens" in capsys.readouterr().out
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == []
+    assert read_notes(store)[1] == [("a", REPLIES["meeting"]["summary"])]

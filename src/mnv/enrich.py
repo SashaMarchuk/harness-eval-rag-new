@@ -212,6 +212,7 @@ class SegmentWork:
     prompt: dict[str, str]
     key: CacheKey
     filtered_key: CacheKey
+    normalized_key: CacheKey
     legacy_key: CacheKey
     note: dict | None
 
@@ -244,7 +245,8 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     legacy_input = meeting_source(meeting, legacy=True)
     for segment in meeting.segments:
         prompt = segment_prompt(meeting, segment)
-        key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
+        key = cache.key(digest(prompt), prompt, SEGMENT_SCHEMA)
+        normalized_key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
         filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
 
         def valid(reply, s=segment):
@@ -252,11 +254,11 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
 
         legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
-        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, legacy_key)):
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
             note = cache.read(candidate, SEGMENT_SCHEMA, valid)
             if note is not None:
                 break
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, legacy_key, note))
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
@@ -293,6 +295,9 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
             meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
             for meeting in meetings:
                 if prune:
+                    prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
+                    live_sources.update(prompt_sources)
+                    live_sources.add(digest(prompt_sources))
                     for legacy in (False, True):
                         live_sources.add(meeting_source(meeting, legacy=legacy))
                         live_sources.update(segment_source(meeting, s, legacy=legacy) for s in meeting.segments)
@@ -426,14 +431,15 @@ def _enrich_locked(
                     items.extend(segment_items)
                     drops.extend(segment_drops)
                     notes.append(note)
-                    identities.append([key.key, note])
+                    # Keep publication markers compatible with existing stores.
+                    identities.append([segment_work.normalized_key.key, note])
                 prompt = meeting_prompt(meeting, notes)
                 meeting_input = meeting_source(meeting)
                 legacy_input = meeting_source(meeting, legacy=True)
                 key, reply = _read_summary(cache, prompt, meeting_input, legacy_input)
                 if reply is None:
                     reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
-                cache.write(key, reply, owner=meeting_input)
+                cache.write(key, reply, owner=digest([part.key.source for part in work.segments]))
                 publication = digest([identities, key.key, reply])
                 if work.calls == 0 and meeting.published:
                     if meeting.published == publication:
