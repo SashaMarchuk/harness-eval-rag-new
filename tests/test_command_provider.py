@@ -608,6 +608,53 @@ def test_cleanup_follows_marked_successor_before_confirming_exit(monkeypatch):
     unrelated.kill.assert_not_called()
 
 
+@pytest.mark.parametrize("failure", ["marked", "unrelated", "persistent"])
+def test_proc_environ_failure_during_cleanup(monkeypatch, failure):
+    from itertools import chain, repeat
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from mnv import command_cleanup as cleanup
+
+    launcher = Mock(pid=100)
+    marked = Mock(pid=201)
+    unrelated = Mock(pid=202)
+    live = {marked.pid: marked, unrelated.pid: unrelated}
+    launcher.children.return_value = []
+    processes = {launcher.pid: launcher, **live}
+    marked.is_running.side_effect = lambda: marked.pid in live
+    marked.kill.side_effect = lambda: live.pop(marked.pid)
+    marked.environ.return_value = {cleanup.INVOCATION_ENV: "current"}
+    unrelated.environ.return_value = {cleanup.INVOCATION_ENV: "another"}
+    error = SystemError("<built-in function proc_environ> returned a result with an exception set")
+    if failure == "persistent":
+        # A runaway retry exhausts the double even if the simulated clock stalls.
+        unrelated.environ.side_effect = repeat(error, 1000)
+    else:
+        candidate = marked if failure == "marked" else unrelated
+        candidate.environ.side_effect = chain([error], repeat(candidate.environ.return_value))
+
+    now = 0.0
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr(cleanup, "time", SimpleNamespace(monotonic=lambda: now, sleep=advance))
+    monkeypatch.setattr(cleanup.psutil, "Process", processes.__getitem__)
+    monkeypatch.setattr(cleanup.psutil, "pids", lambda: list(live))
+    monkeypatch.setattr(cleanup, "_kill_group", Mock())
+    monkeypatch.setattr(cleanup, "_windows_tree", Mock(return_value=True))
+
+    assert cleanup.stop_command(launcher, "current") is (failure != "persistent")
+    assert now <= cleanup._CLEANUP_TIMEOUT_S
+    if failure == "persistent":
+        assert now == pytest.approx(cleanup._CLEANUP_TIMEOUT_S)
+        assert unrelated.environ.call_count > 1
+    marked.kill.assert_called_once_with()
+    unrelated.kill.assert_not_called()
+
+
 def test_cleanup_confirms_reaped_launcher_at_deadline(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock, Mock

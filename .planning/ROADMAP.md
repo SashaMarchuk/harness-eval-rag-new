@@ -116,3 +116,11 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Plans:** 1/1 plans executed
 
 - [x] 46-01-PLAN.md — Redact configured values in Uvicorn access output and verify ordinary access logging.
+
+### Phase 47: Ticket 120 - Command-provider cleanup on proc_environ failure
+
+**Requirements**: [CFG-007](../openspec/specs/providers/spec.md)
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+- [x] 47-01-PLAN.md — Reproduce the environment-read failure, repair cleanup and verify provider behavior.
