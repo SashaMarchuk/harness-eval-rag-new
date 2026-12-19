@@ -6,6 +6,7 @@ Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.
 import errno
 import hashlib
 import json
+import multiprocessing
 import os
 import pathlib
 import shutil
@@ -105,6 +106,68 @@ def _team_source(tmp_path: Path, monkeypatch) -> Path:
     source = tmp_path / "src"
     source.mkdir()
     return source
+
+
+def _first_syncs(source, directories, start):
+    # Align the processes after CLI imports and config loading on every fresh database.
+    def open_together(data_dir):
+        start.wait(timeout=30)
+        return open_manifest(data_dir)
+
+    mnv.sources.open_manifest = open_together
+    for directory in directories:
+        os.chdir(directory)
+        code = main(["sync", "--source", source])
+        if code:
+            start.abort()
+            raise SystemExit(code)
+
+
+def test_concurrent_first_syncs(tmp_path, offline_network):
+    sources = ("a", "b")
+    expected = {}
+    for source in sources:
+        folder = tmp_path / source
+        folder.mkdir()
+        for index in range(10):
+            name = f"{index}.txt"
+            content = f"Anna: {source} {index}\n".encode()
+            (folder / name).write_bytes(content)
+            expected[source, name] = content
+
+    config = "sources:\n" + "".join(
+        f"  {source}:\n    type: folder\n    path: ../{source}\n" for source in sources
+    )
+    directories = []
+    for index in range(8):
+        directory = tmp_path / f"round-{index}"
+        directory.mkdir()
+        _write_config(directory, config)
+        directories.append(directory)
+
+    ctx = multiprocessing.get_context("spawn")
+    start = ctx.Barrier(len(sources))
+    workers = [ctx.Process(target=_first_syncs, args=(s, directories, start)) for s in sources]
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=45)
+            assert worker.exitcode == 0
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+
+    for directory in directories:
+        data = directory / ".mnv"
+        rows = _rows(directory)
+        assert {(row["source"], row["source_file_id"]) for row in rows} == expected.keys()
+        for row in rows:
+            assert (data / row["cache_path"]).read_bytes() == expected[row["source"], row["source_file_id"]]
+        with closing(sqlite3.connect(data / "manifest.sqlite")) as conn:
+            assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
 
 
 def test_sync_twice_reports_new_then_unchanged(tmp_path, monkeypatch, capsys):

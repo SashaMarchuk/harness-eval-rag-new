@@ -234,6 +234,7 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 | 261210-20a | Reconcile phase 31 with reviewed MCP integration | 2026-12-10 | 1676083 | Verified | [261210-20a](./quick/261210-20a-reconcile-phase-31-with-reviewed-integra/) |
 | 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (EMB-001 strict warning accepted, #96) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
 | 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
+| 261220-8qg | Concurrent first syncs (ticket #124) | 2026-12-20 | 33f12fc | Tested | [261220-8qg](./quick/261220-8qg-serialize-first-sync-manifest-initializa/) |
 
 ## Deferred Items
 
@@ -246,7 +247,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
-| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | gaps_found, needs a follow-up ticket (none open yet) | 2026-12-14 | v6.0 |
+| verification_gaps | 36/36-VERIFICATION.md: two first mnv sync runs at once on an empty data_dir; one fails with "database is locked" (no rows lost, a rerun works) | addressed by ticket #124 (33f12fc) | 2026-12-14 | v6.0 |
 | verification_gaps | 01/01-VERIFICATION.md (archived v1.0) | human_needed | 2026-12-06 | v2.0 |
 | verification_gaps | 07/07-VERIFICATION.md (archived v1.0) | gaps_found | 2026-12-06 | v2.0 |
 
@@ -325,4 +326,4 @@ Resume file: .planning/phases/44-catalog-and-admin-commands/44-VERIFICATION.md
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
-- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
+- The v7.0 STO-002 MCP prefix gap (Deferred Items) has no tracking issue yet.
