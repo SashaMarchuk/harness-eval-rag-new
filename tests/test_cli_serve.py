@@ -3,10 +3,14 @@
 The pages and API it serves are specified in openspec/specs/.
 """
 
+import json
+import re
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.request import ProxyHandler, build_opener
 
 import pytest
 import uvicorn
@@ -92,3 +96,49 @@ def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured):
     else:
         assert port in errors[0]
         assert "address already in use" in errors[0].lower()
+
+
+def test_serve_redacts_configured_value_in_access_output(tmp_path):
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
+    )
+    synthetic_value = "openapi.json"
+    stdout_path = tmp_path / "stdout.log"
+    stderr_path = tmp_path / "stderr.log"
+    with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
+        process = subprocess.Popen(
+            [str(Path(sys.executable).with_name("mnv")), "serve", "--port", "0"],
+            cwd=tmp_path, env={"TEST_KEY": synthetic_value}, stdout=stdout, stderr=stderr,
+        )
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                assert process.poll() is None, "mnv serve exited before startup"
+                startup = re.search(
+                    r"Uvicorn running on http://127\.0\.0\.1:(\d+)",
+                    stderr_path.read_text(encoding="utf-8"),
+                )
+                if startup is not None:
+                    port = int(startup.group(1))
+                    break
+                time.sleep(0.05)
+            else:
+                pytest.fail("mnv serve did not start before the deadline")
+
+            opener = build_opener(ProxyHandler({}))
+            with opener.open(f"http://127.0.0.1:{port}/openapi.json", timeout=5) as response:
+                assert response.status == 200
+                assert json.load(response)["info"]["title"] == "mnv API"
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+    access_output = stdout_path.read_text(encoding="utf-8")
+    diagnostic_output = stderr_path.read_text(encoding="utf-8")
+    assert "<redacted>" in access_output.splitlines()
+    assert synthetic_value not in access_output
+    assert synthetic_value not in diagnostic_output
