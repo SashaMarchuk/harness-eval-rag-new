@@ -133,3 +133,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Wave 1**
 - [x] 48-01-PLAN.md — Verify both MCP query paths against stored prefix metadata.
+
+### Phase 49: Ticket 88 - Command-provider timeout containment
+
+**Requirements**: [CFG-007](../openspec/specs/providers/spec.md)
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+**Wave 1**
+- [x] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.

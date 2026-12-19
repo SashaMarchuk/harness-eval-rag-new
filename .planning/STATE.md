@@ -180,6 +180,8 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 
 ### Roadmap Evolution
 
+- Standalone phase 49 for ticket 88 (CFG-007) is executed outside v8.0. Plan 49-01 passed its focused regression checks; the orchestrator owns repository gates.
+
 - Standalone phase 48 for ticket 123 (STO-002) is executed outside v8.0. Plan 48-01 passed the six regression cases, full offline suite and lint.
 - Added standalone phase 47 for ticket 120 outside v8.0. Plan 47-01 executed and passed the offline suite and lint.
 - Added standalone phase 46 for ticket 82 outside v8.0.
@@ -317,6 +319,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 41 P01 | 3min | 3 tasks | 98 files |
 | Phase 46 P01 | 4min 11s | 2 tasks | 2 files |
 | Phase 48 P01 | 5min 38s | 2 tasks | 5 files |
+| Phase 49 P01 | 1min 41s | 2 tasks | 2 files |
 
 ## Session
 
