@@ -113,4 +113,6 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Requirements**: [CFG-003](../openspec/specs/providers/spec.md)
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 46-01-PLAN.md — Redact configured values in Uvicorn access output and verify ordinary access logging.
