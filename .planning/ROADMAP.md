@@ -28,7 +28,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Depends on:** None
 **Requirements**: ENR-001, ENR-002, ENR-003, ENR-004, ENR-005
 **Success Criteria**:
-  1. Verify all ENR-001 through ENR-005 scenarios.
+  1. Verify the ENR-001 through ENR-005 scenarios assigned to #114. The remaining ENR-002 language check is tracked in #121.
   2. Run the recorded-reply fixture checks defined in task group 1.
 **Plans:** 4/4 plans executed
 **Wave 1**
