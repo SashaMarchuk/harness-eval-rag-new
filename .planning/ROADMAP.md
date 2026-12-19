@@ -124,3 +124,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Plans:** 1/1 plans executed
 
 - [x] 47-01-PLAN.md — Reproduce the environment-read failure, repair cleanup and verify provider behavior.
+
+### Phase 48: Ticket 123 - MCP query embedding prefix checks
+
+**Requirements**: [STO-002](../openspec/specs/store/spec.md)
+**Depends on:** Nothing
+**Plans:** TBD
