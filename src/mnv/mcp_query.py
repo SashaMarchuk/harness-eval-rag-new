@@ -8,7 +8,7 @@ import duckdb
 from mnv.config import RoleConfig
 from mnv.embeddings import ModelLoadError, get_embedder
 from mnv.providers import ProviderError
-from mnv.semantic import load_openai_store_embedder, read_stored_embedder
+from mnv.semantic import load_openai_store_embedder, read_stored_embedder, read_stored_prefixes
 from mnv.store import StoreError
 
 # D-12: every table of a format 2 store, in catalogue order, each column described. A format 1
@@ -168,13 +168,16 @@ def make_query_embedder(
     """Return the dimension and a lazy embedding callback for a guarded query."""
     name, alias = read_stored_embedder(conn)
     dimension = embedding_dimension(conn)
+    prefixes = read_stored_prefixes(conn) if alias == "openai" else None
     backend = None
 
     def embed(text: str) -> list[float]:
         nonlocal backend
         try:
             if alias == "openai":
-                with closing(load_openai_store_embedder(name, str(dimension), role)) as remote:
+                with closing(load_openai_store_embedder(
+                    name, str(dimension), role, prefixes=prefixes,
+                )) as remote:
                     return remote.embed_query(text).tolist()
             if backend is None:
                 backend = get_embedder(alias)
