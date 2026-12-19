@@ -1,0 +1,71 @@
+"""Content-addressed storage for validated enrichment replies."""
+
+import hashlib
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from jsonschema.validators import validator_for
+
+from mnv.config import RoleConfig
+
+# Change these when prompt semantics or validation rules change.
+PROMPT_VERSION = 1
+SCHEMA_VERSION = 1
+
+
+def digest(value: object) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def model_identity(role: RoleConfig) -> str:
+    if role.provider == "command":
+        identity = [role.provider, role.options["argv"], role.options.get("output_field")]
+    else:
+        identity = [role.provider, role.options.get("base_url"), role.options.get("model")]
+    return digest(identity)
+
+
+@dataclass(frozen=True)
+class CacheKey:
+    key: str
+    source: str
+
+
+class EnrichCache:
+    def __init__(self, directory: Path, role: RoleConfig):
+        self.directory = directory
+        self.model = model_identity(role)
+
+    def key(self, source: str, prompt: dict, schema: dict) -> CacheKey:
+        return CacheKey(digest([source, prompt, PROMPT_VERSION, SCHEMA_VERSION, schema, self.model]), source)
+
+    def read(self, key: CacheKey, schema: dict, check: Callable[[dict], bool]) -> dict | None:
+        try:
+            entry = json.loads((self.directory / f"{key.key}.json").read_text(encoding="utf-8"))
+            if not isinstance(entry, dict) or entry.get("source") != key.source:
+                return None
+            reply = entry.get("reply")
+            if not validator_for(schema)(schema).is_valid(reply) or not check(reply):
+                return None
+            return reply
+        except (OSError, ValueError, RecursionError):
+            return None
+
+    def write(self, key: CacheKey, reply: dict) -> None:
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.directory,
+                                         delete=False) as tmp:
+            path = Path(tmp.name)
+            try:
+                json.dump({"source": key.source, "reply": reply}, tmp, ensure_ascii=True)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                tmp.close()
+                os.replace(path, self.directory / f"{key.key}.json")
+            finally:
+                path.unlink(missing_ok=True)

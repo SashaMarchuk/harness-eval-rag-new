@@ -29,16 +29,20 @@ class Meeting:
     date: str | None
     metadata: list[str]
     segments: list[Segment]
+    published: str | None = None
 
 
 def read_meetings(
-    store: Path, meeting: str | None = None,
+    store: Path, meeting: str | None = None, *, include_duplicates: bool = False,
 ) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
+        published = dict(conn.execute("SELECT meeting_id, cache_digest FROM enrichment_state").fetchall()) \
+            if "enrichment_state" in tables else {}
         rows = conn.execute(
             "SELECT meeting_id, title, date, metadata FROM meetings "
-            "WHERE duplicate_of IS NULL AND (? IS NULL OR meeting_id = ?) ORDER BY meeting_id",
-            [meeting, meeting],
+            "WHERE (? OR duplicate_of IS NULL) AND (? IS NULL OR meeting_id = ?) ORDER BY meeting_id",
+            [include_duplicates, meeting, meeting],
         ).fetchall()
         meetings = []
         for meeting_id, title, date, metadata in rows:
@@ -53,7 +57,7 @@ def read_meetings(
                     [segment_id, meeting_id],
                 ).fetchall()
                 segments.append(Segment(segment_id, utterances))
-            meetings.append(Meeting(meeting_id, title, date, metadata, segments))
+            meetings.append(Meeting(meeting_id, title, date, metadata, segments, published.get(meeting_id)))
     return meetings
 
 
@@ -98,7 +102,7 @@ def refresh_windows(
 
 def publish_notes(
     store: Path, meeting: Meeting, segment_notes: list[dict], summary: str, embedder: Embedder,
-    items: list[Item],
+    items: list[Item], cache_digest: str,
 ) -> None:
     with staged_store(store) as conn:
         conn.execute("""
@@ -107,6 +111,9 @@ def publish_notes(
             );
             CREATE TABLE IF NOT EXISTS meeting_notes (
                 meeting_id VARCHAR PRIMARY KEY, summary VARCHAR NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS enrichment_state (
+                meeting_id VARCHAR PRIMARY KEY, cache_digest VARCHAR NOT NULL
             );
         """)
         for segment, note in zip(meeting.segments, segment_notes, strict=True):
@@ -120,6 +127,8 @@ def publish_notes(
             [meeting.meeting_id, summary],
         )
         publish_items(conn, meeting.meeting_id, items, embedder)
+        conn.execute("INSERT OR REPLACE INTO enrichment_state VALUES (?, ?)",
+                     [meeting.meeting_id, cache_digest])
 
 
 def publish_items(

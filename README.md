@@ -213,6 +213,12 @@ If a worker detaches into a separate session, is reparented, and loses the marke
 
 The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
 
+Enrichment caches validated replies under `<data_dir>/enrich-cache/`. For the
+command provider, the configured argument list identifies the model, before any
+temporary placeholders are expanded. When changing the model behind a wrapper,
+version the wrapper path in `argv` (for example, replace `summarize-v1` with
+`summarize-v2`) or change the configured model argument to request fresh replies.
+
 To keep meeting text on your infrastructure, point every enabled role that uses a server at a local server, such as the Ollama endpoint above. The built-in `model2vec` and `hash` embedders process text locally.
 
 ## Connect a local MCP client

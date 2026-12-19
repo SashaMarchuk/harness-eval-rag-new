@@ -6,7 +6,7 @@ from contextlib import closing
 import duckdb
 import numpy as np
 import pytest
-from test_enrich_cli import FIXTURES, REPLIES, calls, setup_project
+from test_enrich_cli import FIXTURES, REPLIES, calls, change_model, setup_project
 
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder
@@ -93,6 +93,7 @@ def test_item_embedding_failure_preserves_previous_publication(
     assert main(["enrich"]) == 0
     capsys.readouterr()
     before = store.read_bytes()
+    change_model(tmp_path)
     embed = HashEmbedder.embed
 
     def fail_on_items(self, texts):
@@ -135,9 +136,11 @@ def test_dates_and_stable_item_ids(tmp_path, monkeypatch, capsys, offline_networ
     }
     assert all(fields["due_phrase"] == "by Friday" for fields in dates.values())
     assert dates[(1, 2)]["to_whom"] == "Anna"
+    change_model(tmp_path)
     assert main(["enrich"]) == 0
     capsys.readouterr()
     assert read_items(store) == first
+    change_model(tmp_path)
     assert main(["enrich"]) == 0
     capsys.readouterr()
     final = read_items(store)

@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pytest
-from test_enrich_cli import FIXTURES, REPLIES, calls, setup_project
+from test_enrich_cli import FIXTURES, REPLIES, calls, change_model, setup_project
 
 import mnv.build
 from mnv.cli import main
@@ -43,6 +43,7 @@ def test_failed_segment_preserves_meeting_and_continues(
         capsys.readouterr()
         assert len(calls(tmp_path)) == 6
         (tmp_path / "calls.json").unlink()
+        change_model(tmp_path)
     before_segments, before_meetings = read_notes(store)
     long = {"title": " ".join(["word"] * 20), "summary": "Too long.", "items": []}
     (tmp_path / "replies.json").write_text(json.dumps([
@@ -128,6 +129,7 @@ conn.close()
         try:
             assert select.select([proc.stdout], [], [], 30)[0], "reader did not open store"
             assert proc.stdout.readline().strip() == REPLIES["meeting"]["summary"]
+            change_model(tmp_path)
             assert main(["enrich"]) == 0
             assert read_notes(store)[1] == [("b", "New summary")]
             out, err = proc.communicate("\n", timeout=30)
@@ -171,6 +173,7 @@ def test_embedding_failure_discards_private_store(tmp_path, monkeypatch, capsys,
     if previous:
         assert main(["enrich"]) == 0
         capsys.readouterr()
+        change_model(tmp_path)
     before = store.read_bytes()
 
     def fail(_self, _texts):

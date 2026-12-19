@@ -7,6 +7,7 @@ import duckdb
 from mnv.build import BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError
 from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.enrich_cache import EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
 from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
 from mnv.openai_embeddings import OpenAIEmbedder
@@ -35,7 +36,7 @@ MEETING_SCHEMA = {
 
 
 def segment_prompt(meeting: Meeting, segment: Segment) -> dict[str, str]:
-    language = [line for line in meeting.metadata if line.casefold().startswith("language:")]
+    language = _language(meeting)
     lines = [
         f"[{position}] {' '.join((speaker or '-').split())}: {' '.join(text.split())}"
         for position, speaker, text in segment.utterances
@@ -78,6 +79,48 @@ def meeting_check(reply: dict) -> bool:
     return _word_limit(reply["summary"], 200)
 
 
+def _language(meeting: Meeting) -> list[str]:
+    return [line for line in meeting.metadata if line.casefold().startswith("language:")]
+
+
+def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
+    return {position: (speaker, text) for segment in meeting.segments
+            for position, speaker, text in segment.utterances}
+
+
+def segment_source(meeting: Meeting, segment: Segment) -> str:
+    # Items can cite or name people elsewhere in the meeting. Bind that validation
+    # context as well as the prompt input, without binding to a store or meeting ID.
+    return digest(["segment", meeting.date, _language(meeting), segment.utterances,
+                   _utterances(meeting)])
+
+
+def meeting_source(meeting: Meeting) -> str:
+    return digest(["meeting", meeting.date, [segment_source(meeting, s) for s in meeting.segments]])
+
+
+def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[dict, list[Item], list[str]]:
+    items, drops, accepted = [], [], []
+    utterances = _utterances(meeting)
+    for index, raw in enumerate(note["items"], 1):
+        try:
+            item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
+        except ItemRejected as exc:
+            drops.append(f"{segment.segment_id} item {index}: {exc}")
+        else:
+            items.append(item)
+            accepted.append({"type": item.type, "first_utterance": item.first,
+                             "last_utterance": item.last, **item.fields})
+    return {**note, "items": accepted}, items, drops
+
+
+def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment) -> bool:
+    if not segment_check(note):
+        return False
+    validated, _, drops = _validated_segment(note, meeting, segment)
+    return not drops and validated == note
+
+
 def enrich(
     config: Config, collection: str | None = None, meeting_id: str | None = None,
 ) -> BuildResult:
@@ -100,6 +143,7 @@ def _enrich_locked(
     config: Config, collection: str | None, meeting_id: str | None, embedders: _Embedders,
 ) -> BuildResult:
     result = BuildResult()
+    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
     names = [collection] if collection is not None else sorted(config.collections)
     for name in names:
         store = config.index_dir / name / STORE_FILE
@@ -112,28 +156,43 @@ def _enrich_locked(
             result.errors.append(f"{name}: {exc}")
             continue
         for meeting in meetings:
+            drops = []
             try:
                 notes = []
                 items: list[Item] = []
-                drops = []
-                utterances = {position: (speaker, text) for segment in meeting.segments
-                              for position, speaker, text in segment.utterances}
+                identities = []
+                all_hits = True
                 for segment in meeting.segments:
+                    prompt = segment_prompt(meeting, segment)
+                    key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
+                    note = cache.read(key, SEGMENT_SCHEMA, lambda reply, m=meeting, s=segment:
+                                      _cached_segment_valid(reply, m, s))
                     try:
-                        note = chat_role_json(config, "summarize", [segment_prompt(meeting, segment)],
-                                              SEGMENT_SCHEMA, check=segment_check)
+                        cached = note is not None
+                        if not cached:
+                            all_hits = False
+                            note = chat_role_json(config, "summarize", [prompt],
+                                                  SEGMENT_SCHEMA, check=segment_check)
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
+                    note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
+                    if not cached:
+                        cache.write(key, note)
+                    items.extend(segment_items)
+                    drops.extend(segment_drops)
                     notes.append(note)
-                    for index, raw in enumerate(note["items"], 1):
-                        try:
-                            items.append(validate_item(raw, meeting.meeting_id,
-                                                       segment.segment_id, utterances, meeting.date))
-                        except ItemRejected as exc:
-                            drops.append(f"{segment.segment_id} item {index}: {exc}")
-                reply = chat_role_json(config, "summarize", [meeting_prompt(meeting, notes)],
-                                       MEETING_SCHEMA, check=meeting_check)
-                publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items)
+                    identities.append([key.key, note])
+                prompt = meeting_prompt(meeting, notes)
+                key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
+                reply = cache.read(key, MEETING_SCHEMA, meeting_check)
+                if reply is None:
+                    all_hits = False
+                    reply = chat_role_json(config, "summarize", [prompt], MEETING_SCHEMA, check=meeting_check)
+                    cache.write(key, reply)
+                publication = digest([identities, key.key, reply])
+                if all_hits and meeting.published == publication:
+                    continue
+                publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
                 result.errors.append(f"{meeting.meeting_id}: {exc}")
             else:

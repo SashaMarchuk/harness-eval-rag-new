@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-log, replies = map(Path, sys.argv[1:])
+log, replies = map(Path, sys.argv[1:3])
 calls = json.loads(log.read_text()) if log.exists() else []
 reply = json.loads(replies.read_text())[len(calls)]
 calls.append(sys.stdin.read())
@@ -53,6 +53,17 @@ def setup_project(tmp_path, monkeypatch, capsys, files, replies):
 def calls(tmp_path):
     path = tmp_path / "calls.json"
     return json.loads(path.read_text()) if path.exists() else []
+
+
+def change_model(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    config = yaml.safe_load(path.read_text())
+    argv = config["models"]["summarize"]["argv"]
+    wrapper = Path(argv[1])
+    versioned = wrapper.with_name(f"{wrapper.stem}-next.py")
+    versioned.write_text(wrapper.read_text())
+    argv[1] = str(versioned)
+    path.write_text(yaml.safe_dump(config))
 
 
 def test_role_off(tmp_path, monkeypatch, capsys):
