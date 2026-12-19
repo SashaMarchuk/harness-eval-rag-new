@@ -30,7 +30,18 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify all ENR-001 through ENR-005 scenarios.
   2. Run the recorded-reply fixture checks defined in task group 1.
-**Plans:** TBD
+**Plans:** 4 plans
+**Wave 1**
+- [ ] 42-01-PLAN.md — Publish meeting and segment notes
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 42-02-PLAN.md — Validate and persist extracted items
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 42-03-PLAN.md — Cache validated work and preview costs
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 42-04-PLAN.md — Enforce run budgets and verify resume
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
