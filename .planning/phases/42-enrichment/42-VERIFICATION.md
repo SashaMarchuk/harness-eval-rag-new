@@ -1,10 +1,16 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T19:40:50Z
+verified: 2026-12-19T20:12:16Z
 status: passed
 score: 10/10 must-haves verified
 covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/test_config_docs.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py"]
-covered_digest: "v4:sha256:f9078cf4701de3bb6e895c03fb4c626f1abe8fbb8bcd818efc6c045e72335ae1"
+covered_digest: "v4:sha256:b9da4cdb8bef4c91395cd866648fa047bc1abe0b656c4307d4b2d87dcd297600"
+re_verification:
+  previous_status: passed
+  previous_score: 10/10
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -12,11 +18,11 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-Verified the two roadmap checks and both truths in each of plans 42-01 through 42-04 against [task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md) and its [canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md). Initial verification of commit `c4d1be7`.
+Verified the two roadmap checks and both truths in each of plans 42-01 through 42-04 against [task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md) and its [canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) at commit `23d80c9`. The merged CLI still dispatches `mnv enrich` to `_run_enrich`. The fixture tests below exercised that entry point after integration.
 
 ## Scenario and fixture evidence
 
-The verifier ran `UV_OFFLINE=1 uv run pytest -q tests/test_enrich_cli.py tests/test_enrich_items.py tests/test_enrich_publication.py tests/test_enrich_cache.py tests/test_enrich_limits.py tests/test_enrich_attempts.py`. All 60 cases passed in 13.80 seconds. The following observations refer to assertions exercised in that run. Scenario numbers follow source order within each ID.
+The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 60 cases passed in 15.48 seconds. Scenario numbers follow source order within each ID.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -47,8 +53,18 @@ The four plan artifact checks passed. The GSD static key-link checker returned �
 
 ### Decision coverage
 
-No trackable decisions in CONTEXT.md. That is the GSD gate's parser result. The ticket owner's answers were separately verified by the atomic publication, retry accounting, ordered admission and prior-failure exit tests. The command cache identity uses configured argv. README's `summarize-v1` to `summarize-v2` example and the forced model-change replay cover that decision.
+The GSD gate recognized zero machine-tagged decisions in CONTEXT.md. The following checks covered all three numbered owner decisions.
+
+| Decision | Evidence at the reviewed commit |
+| --- | --- |
+| 1 | Both variants of `test_failed_segment_preserves_meeting_and_continues` observed the correction attempt and a single summary call for the later meeting. `test_partial_segment_reuse_and_invalid_reply_exclusion` inspected the sole cache entry after failure and confirmed only the first valid segment survived. `test_mixed_items` checked each reason and the three surviving rows. |
+| 2 | `test_token_admission_stops_before_later_smaller_meeting` observed zero calls. `test_correction_denied_after_admission` and `test_token_cap_checks_actual_correction_input` checked that the provider never received a refused attempt. `test_http_counts_retries_fallbacks_and_correction` matched five charged prompts to five requests. `test_http_final_status_is_typed` checked final 429 and 402. The same typed statuses reach the stop branch in `_enrich_locked`. `test_prior_failure_takes_precedence_over_configured_cap` returned 1. `test_call_limit_and_resume` returned 0 at the configured cap. |
+| 3 | `model_identity` reads configured argv in `enrich_cache.py`. The command provider expands placeholders at invocation. The README documents changing `summarize-v1` to `summarize-v2`. `test_invalidates_changed_input[model]` changed the wrapper path and observed two fresh calls. |
 
 ### Test quality and human verification
+
+`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest` completed with 2,185 passed and five real-model tests deselected by the repository default in 181.59 seconds. `UV_OFFLINE=1 uv run ruff check .` reported “All checks passed!”.
+
+An additional offline CLI check called `main(["enrich"])` against two synthetic meetings with `httpx.MockTransport` and one configured transport retry. HTTP 429 produced two requests and HTTP 402 produced one. Each invocation returned 1, identified the first meeting and status in stderr, and preserved the store byte-for-byte.
 
 All six enrichment test modules executed. Expected rows, rejection counts, CLI statuses, provider calls and recorded values came from synthetic inputs or explicit assertions. The scenario tests exercised the application entry point, local subprocesses and persistent store contents. No skipped enrichment cases, unresolved debt markers, separate probe scripts, acceptance gaps or human checks were identified.
