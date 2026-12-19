@@ -381,8 +381,14 @@ def _enrich_locked(
                     reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
                 cache.write(key, reply, owner=meeting_input)
                 publication = digest([identities, key.key, reply])
-                if work.calls == 0 and meeting.published == publication:
-                    continue
+                if work.calls == 0 and meeting.published:
+                    if meeting.published == publication:
+                        continue
+                    # Stores published before prompt-based summary sharing used the
+                    # transcript-scoped key in the digest of the same validated notes.
+                    legacy = cache.key(meeting_input, prompt, MEETING_SCHEMA)
+                    if meeting.published == digest([identities, legacy.key, reply]):
+                        continue
                 publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
             except _ConfiguredLimit as exc:
                 result.lines.append(f"{meeting.meeting_id}: stopped at configured limit {exc}")

@@ -13,7 +13,14 @@ from mnv import enrich_cache
 from mnv.cli import main
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
-from mnv.enrich import MEETING_SCHEMA, meeting_prompt, meeting_source, segment_prompt
+from mnv.enrich import (
+    MEETING_SCHEMA,
+    SEGMENT_SCHEMA,
+    meeting_prompt,
+    meeting_source,
+    segment_prompt,
+    segment_source,
+)
 from mnv.enrich_store import read_meetings
 from mnv.providers import ProviderError
 from mnv.windows import token_count
@@ -311,7 +318,22 @@ def test_legacy_summary_is_reused_under_zero_budget(tmp_path, monkeypatch, capsy
     meeting, = read_meetings(store)
     prompt = meeting_prompt(meeting, [REPLIES["segment"]])
     (cache.directory / f"{cache.key(enrich_cache.digest(prompt), prompt, MEETING_SCHEMA).key}.json").unlink()
-    cache.write(cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA), REPLIES["meeting"])
+    legacy_key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
+    cache.write(legacy_key, REPLIES["meeting"])
+    segment, = meeting.segments
+    segment_key = cache.key(
+        segment_source(meeting, segment), segment_prompt(meeting, segment), SEGMENT_SCHEMA,
+    )
+    identities = [[segment_key.key, REPLIES["segment"]]]
+    old_digest = enrich_cache.digest([identities, legacy_key.key, REPLIES["meeting"]])
+    with closing(duckdb.connect(str(store))) as conn:
+        conn.execute("UPDATE enrichment_state SET cache_digest = ?", [old_digest])
+    before = store.read_bytes()
+
+    def unexpected_embed(*_args):
+        pytest.fail("legacy cache replay must not re-embed an unchanged meeting")
+
+    monkeypatch.setattr(HashEmbedder, "embed", unexpected_embed)
     assert main(["enrich", "--dry-run"]) == 0
     assert "Planned 0 calls, 0 input tokens" in capsys.readouterr().out
     path = tmp_path / "mnv.yaml"
@@ -320,3 +342,4 @@ def test_legacy_summary_is_reused_under_zero_budget(tmp_path, monkeypatch, capsy
     path.write_text(yaml.safe_dump(settings))
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
+    assert store.read_bytes() == before
