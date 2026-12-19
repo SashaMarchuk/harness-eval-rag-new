@@ -692,18 +692,29 @@ def _cleanup_marker(staging: Path) -> Path:
     return staging / f".mnv-cleanup-{info.st_dev}-{info.st_ino}"
 
 
+def _recover_staging(staging: Path) -> None:
+    # Only recover marked directories and the files a writer put there.
+    with suppress(OSError):
+        if staging.is_symlink() or not staging.is_dir():
+            return
+        marker = _cleanup_marker(staging)
+        if marker.is_symlink() or not marker.is_dir():
+            return
+        for suffix in (".tmp", ".tmp.wal"):
+            (staging / (STORE_FILE + suffix)).unlink(missing_ok=True)
+        marker.rmdir()
+        try:
+            staging.rmdir()
+        except OSError:
+            marker.mkdir(mode=0o700)
+
+
 @contextmanager
 def _private_staging(parent: Path) -> Iterator[Path]:
     staging = parent / ".layers-staging"
-    # Recover known DuckDB files only in a directory marked by an earlier writer.
-    if staging.is_dir() and not staging.is_symlink():
-        marker = _cleanup_marker(staging)
-        if marker.is_dir() and not marker.is_symlink():
-            with suppress(OSError):
-                for suffix in (".tmp", ".tmp.wal"):
-                    (staging / (STORE_FILE + suffix)).unlink(missing_ok=True)
-                marker.rmdir()
-                staging.rmdir()
+    _recover_staging(staging)
+    for fallback in parent.glob(".layers-staging-*"):
+        _recover_staging(fallback)
     try:
         staging.mkdir(mode=0o700)
     except FileExistsError:

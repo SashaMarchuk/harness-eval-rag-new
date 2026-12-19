@@ -376,3 +376,31 @@ def test_access_copy_error_preserves_published_store(tmp_path, monkeypatch, caps
     assert "access metadata unavailable" in capsys.readouterr().err
     assert store.stat().st_ino == inode
     assert store.read_bytes() == before
+
+
+def test_next_publication_recovers_fallback_staging(tmp_path, monkeypatch):
+    store = tmp_path / "layers.duckdb"
+    source = tmp_path / ".layers-staging"
+    source.mkdir()
+    transcript = source / "meeting.txt"
+    transcript.write_text("A: Meeting notes.")
+    unrelated = tmp_path / ".layers-staging-archive"
+    unrelated.mkdir()
+    archived = unrelated / "layers.duckdb.tmp"
+    archived.write_text("keep")
+
+    with monkeypatch.context() as patch:
+        def busy_directory(path):
+            raise PermissionError("busy")
+
+        patch.setattr(mnv.build.shutil, "rmtree", busy_directory)
+        with mnv.build.staged_store(store, exists=False) as conn:
+            conn.execute("CREATE TABLE published AS SELECT 1 AS value")
+
+    leftovers = set(tmp_path.glob(".layers-staging-*")) - {unrelated}
+    assert len(leftovers) == 1
+    with mnv.build.staged_store(store) as conn:
+        assert conn.execute("SELECT value FROM published").fetchall() == [(1,)]
+    assert not leftovers.pop().exists()
+    assert transcript.read_text() == "A: Meeting notes."
+    assert archived.read_text() == "keep"

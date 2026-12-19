@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 6
+  warning: 7
   info: 0
-  total: 6
+  total: 7
 ---
 
 # Phase 42 code review
@@ -54,3 +54,9 @@ Reviewed the private DuckDB staging directory added in `18dfe7b` and its callers
 If directory removal raised an OS error after the atomic swap, the writer reported a store failure with the new data already visible. The same cleanup path could mask a provider error during rollback.
 
 **Disposition — fixed.** Final cleanup preserves the transaction outcome. The next writer must remove any leftover staging directory before opening DuckDB. A regression injected a directory removal failure and reproduced the erroneous store failure before the fix. On re-review it passed, including reading the published row in the next transaction and confirming cleanup. All six findings are closed for #114. The ENR-002 language follow-up remains with #121.
+
+## W7 — A later writer leaves fallback staging directories behind
+
+Reviewed the store-access and staging changes in `ea5da37`, their publication tests and the previous six dispositions. When a source occupies the preferred staging path, the writer uses a temporary sibling. If cleanup fails, the next writer previously checked only the preferred path. The regression reproduced the abandoned marked directory after a second successful publication.
+
+**Disposition — fixed.** Recovery now checks both the preferred path and fallback siblings under the build lock. It requires a directory-specific marker, ignores symlinks and removes only the known temporary store, WAL and empty directories. The regression confirms recovery while preserving the configured source and an unmarked archive containing a file named like the temporary store. W1 through W7 are closed for #114. The live and cached reply language follow-up remains with #121.
