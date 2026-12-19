@@ -1,10 +1,10 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T22:46:02Z
+verified: 2026-12-19T23:21:03Z
 status: passed
 score: 15/15 ticket scenarios verified
 covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/formats/teams.vtt","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:3aa57c56a440a0c3c17fdc0590e5bc4eab46e88c911729509eec2b785fde5f25"
+covered_digest: "v4:sha256:f3fc829a8208a619cc186550f717ef53ec1b226ac993631448db505a569645d3"
 re_verification:
   previous_status: passed
   previous_score: 15/15
@@ -22,7 +22,7 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-All 15 named scenarios passed at `f55937e`. Ticket #114 comment 31 assigns the ENR-002 language defect to #121. Its historical reproductions follow. Scenario numbers refer to source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
+All 15 named scenarios passed at `3e23d0a`. Ticket #114 comment 31 assigns the ENR-002 language defect to #121. Its historical reproductions follow. Scenario numbers refer to source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
 ## Open finding on #121, recorded at `396ca5b`
 
@@ -49,7 +49,7 @@ Both cases of `test_same_script_language_mismatch` also passed. Each isolated on
 
 ## Scenario and fixture evidence
 
-`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py` passed all 80 cases in 19.94 seconds at `f55937e`. From the owner's round-five baseline at `396ca5b`, the test diff adds 71 cache-test lines and 37 publication-test lines. It removes zero test lines and preserves the fixtures and pytest configuration.
+`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py` passed all 85 cases in 20.12 seconds at `3e23d0a`. Relative to the owner’s round-five baseline at `396ca5b`, the test diff adds 71 cache-test lines and 127 publication-test lines, with zero deletions. The recorded fixtures and pytest configuration are unchanged.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -100,9 +100,17 @@ The passing suite exercised `test_publish_preserves_private_store_mode` (0600 af
 
 At `f55937e`, `test_publish_preserves_private_store_mode` observed a nonempty DuckDB write-ahead log during commit. Its staging directory had mode 0700 under umask 022. After publication the directory was gone and the store retained mode 0600. Both cases of `test_embedding_failure_discards_private_store` checked the original store bytes and removal of staging. `test_cleanup_error_after_swap_preserves_publication_outcome` forced directory removal to fail after the swap. The next writer read back the committed row and completed cleanup.
 
-The verification worker ran the complete offline `uv run pytest` suite at `f55937e`. All 2,205 selected tests passed in 191.37 seconds. The existing `not model` configuration deselected five. `uv run ruff check .` reported `All checks passed!`.
+The verification worker ran the complete offline `uv run pytest` suite at `3e23d0a`. All 2,210 selected tests passed in 187.87 seconds. The existing `not model` configuration deselected five. `uv run ruff check .` reported `All checks passed!`.
 
-All six enrichment test modules ran against `f55937e`. The fixtures supply literal replies, expected prompt lines, dates and item counts. The CLI tests inspect provider input, subsequent command behavior and DuckDB rows through fresh readers. Every in-scope acceptance check has automated evidence.
+All six enrichment test modules ran against `3e23d0a` on Darwin. The five publication tests added since the previous verification exercised the following paths through `build` and `enrich`.
+
+| Test | Observed outcome |
+| --- | --- |
+| `test_build_preserves_configured_source_at_staging_path` | The transcript survived sync and build at the usual staging path. A fresh reader found its meeting ID in the published store. |
+| `test_enrich_preserves_named_darwin_acl` | The named deny entry survived enrichment and the reader found the new summary. |
+| `test_first_build_inherits_collection_file_acl` | The newly published store had the collection’s inherited deny entry. |
+| `test_access_copy_error_preserves_published_store` | Failure to copy access metadata returned 1 and preserved both the inode and bytes of the published store. |
+| `test_next_publication_recovers_fallback_staging` | Following a simulated cleanup failure, the next writer read the committed row and removed the marked fallback directory. The source transcript and an unrelated archive file survived. |
 
 ### Advisory
 
