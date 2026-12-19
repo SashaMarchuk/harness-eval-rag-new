@@ -19,6 +19,7 @@ def chat_role_json(
     *,
     check: Callable[[Any], bool] | None = None,
     transport: httpx.BaseTransport | None = None,
+    before_attempt: Callable[[str], None] | None = None,
 ) -> Any:
     """Return a validated JSON reply from a configured chat role."""
     if role == "embed":
@@ -29,10 +30,13 @@ def chat_role_json(
     if declaration is None or declaration.provider == "off":
         raise ProviderError(f"{role} chat role is off")
     if declaration.provider == "openai":
-        with OpenAIProvider(role, declaration, transport=transport) as client:
+        with OpenAIProvider(role, declaration, transport=transport, before_attempt=before_attempt) as client:
             return chat_json(client, messages, schema, check=check)
     if declaration.provider == "command":
-        client = CommandProvider(role, declaration, credential_names=config.diagnostic_credential_names)
+        client = CommandProvider(
+            role, declaration, credential_names=config.diagnostic_credential_names,
+            before_attempt=before_attempt,
+        )
         return validated_json_reply(
             client.request, client.error, messages, schema,
             check=check, output_field=declaration.options.get("output_field"),

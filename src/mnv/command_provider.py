@@ -4,7 +4,7 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore, Lock
@@ -34,8 +34,10 @@ class CommandProvider:
 
     def __init__(
         self, role: str, config: RoleConfig, *, credential_names: frozenset[str] = frozenset(),
+        before_attempt: Callable[[str], None] | None = None,
     ):
         self.role = role
+        self._before_attempt = before_attempt
         self._credential_names = credential_names
         fields = provider_fields(role, "command")
         options = config.options
@@ -54,8 +56,8 @@ class CommandProvider:
             self._slots = slots
         self._tokens = {match for arg in self._argv for match in _PLACEHOLDER.findall(arg)}
 
-    def error(self, detail: str) -> ProviderError:
-        return ProviderError(f"{self.role} command: {detail}")
+    def error(self, detail: str, *, exit_code: int | None = None) -> ProviderError:
+        return ProviderError(f"{self.role} command: {detail}", exit_code=exit_code)
 
     def _exit_detail(self, completed: subprocess.CompletedProcess[bytes]) -> str:
         detail = f"exited with code {completed.returncode}"
@@ -74,6 +76,8 @@ class CommandProvider:
         reusable = True
         try:
             invocation = uuid4().hex
+            if self._before_attempt is not None:
+                self._before_attempt(prompt.decode("utf-8"))
             process = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 env={**os.environ, INVOCATION_ENV: invocation},
@@ -124,7 +128,7 @@ class CommandProvider:
                 ]
                 completed = self._run(argv, prompt.encode("utf-8"))
                 if completed.returncode:
-                    raise self.error(self._exit_detail(completed))
+                    raise self.error(self._exit_detail(completed), exit_code=completed.returncode)
                 if "{out_file}" in self._tokens:
                     return output_file.read_bytes()
                 return completed.stdout
