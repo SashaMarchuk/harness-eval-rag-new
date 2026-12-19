@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 5
+  warning: 6
   info: 0
-  total: 5
+  total: 6
 ---
 
 # Phase 42 code review
@@ -46,3 +46,11 @@ Re-reviewed the changes since `bae3486`, including the short-title language chec
 Reviewed the ENR-005 cache changes in `b03d900` against the prior phase review. A synthetic Teams transcript replayed from an older structured segment key without a provider call. Moving text across the speaker separator preserved the rendered prompt byte for byte. After rebuilding and pruning, the dry run planned two calls and the zero-call budget prevented republication.
 
 **Disposition — fixed.** An enrichment run now saves fully validated replies read from the older segment keys under the rendered-prompt key. Filtered replies retain their meeting-specific keys. The regression exercises the upgrade through the CLI and checks the provider call count and published notes after the edit. All 26 cache tests passed. W1 through W5 are closed for #114. The separate ENR-002 language defect remains tracked in #121.
+
+## W6 — Staging cleanup can report failure after the store was published
+
+Reviewed the private DuckDB staging directory added in `18dfe7b` and its callers in build and enrichment. Both writers hold the build lock. DuckDB creates the WAL inside the private directory, and the replacement store inherits the existing store's permissions.
+
+If directory removal raised an OS error after the atomic swap, the writer reported a store failure with the new data already visible. The same cleanup path could mask a provider error during rollback.
+
+**Disposition — fixed.** Final cleanup preserves the transaction outcome. The next writer must remove any leftover staging directory before opening DuckDB. A regression injected a directory removal failure and reproduced the erroneous store failure before the fix. On re-review it passed, including reading the published row in the next transaction and confirming cleanup. All six findings are closed for #114. The ENR-002 language follow-up remains with #121.

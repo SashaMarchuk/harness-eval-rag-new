@@ -293,3 +293,24 @@ def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert read_notes(store)[0][0][1] == title
+
+
+def test_cleanup_error_after_swap_preserves_publication_outcome(tmp_path, monkeypatch):
+    store = tmp_path / "layers.duckdb"
+    staging = tmp_path / ".layers-staging"
+    rmdir = os.rmdir
+
+    def busy_staging(path, *args, **kwargs):
+        if Path(path) == staging:
+            raise PermissionError("staging directory busy")
+        return rmdir(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "rmdir", busy_staging)
+        with mnv.build.staged_store(store, exists=False) as conn:
+            conn.execute("CREATE TABLE published AS SELECT 1 AS value")
+
+    assert staging.is_dir()
+    with mnv.build.staged_store(store) as conn:
+        assert conn.execute("SELECT value FROM published").fetchall() == [(1,)]
+    assert not staging.exists()

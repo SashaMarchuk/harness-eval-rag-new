@@ -660,7 +660,9 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
                 shutil.copymode(store, tmp)
             os.replace(tmp, store)
         finally:
-            shutil.rmtree(staging)
+            # Preserve the transaction outcome. The next writer retries cleanup
+            # under the lock before it opens a new staging database.
+            shutil.rmtree(staging, ignore_errors=True)
     except BaseException as exc:
         if isinstance(exc, (ProviderError, ModelLoadError)):
             raise StoreError(str(exc)) from exc
