@@ -21,3 +21,7 @@ Ran the installed CLI in a fresh project with the synthetic release meeting, has
 Copywriting scored 3/4. The preview and completion messages distinguish estimates from attempts. The selector flags show their value types but have no explanatory help text. Experience design scored 4/4 for this walkthrough. The user can preview the workload, run enrichment and confirm that no work remains. Visuals, color, typography and spacing are inapplicable to this plain argparse interface.
 
 `uv run --offline pytest -q tests/test_enrich_cli.py tests/test_enrich_limits.py` passed all 21 tests.
+
+The shipping check reran the CLI, limits and publication modules together with
+`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich_publication.py tests/test_enrich_cli.py tests/test_enrich_limits.py`.
+All 41 tests passed in 9.17 seconds.
