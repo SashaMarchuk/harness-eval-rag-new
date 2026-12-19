@@ -29,7 +29,7 @@ from pathlib import Path
 
 import duckdb
 import uvicorn
-from uvicorn.logging import DefaultFormatter
+from uvicorn.logging import AccessFormatter, DefaultFormatter
 
 from mnv.admin_cli import register_admin_commands, run_admin
 from mnv.api import MAX_K, create_app
@@ -677,6 +677,15 @@ class _ServerDiagnosticFormatter(DefaultFormatter):
         return f"{record.levelname}: {message}" if message == redaction_marker(self.secrets) else message
 
 
+class _ServerAccessFormatter(AccessFormatter):
+    def __init__(self, secrets: set[str], **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.secrets = secrets
+
+    def format(self, record: LogRecord) -> str:
+        return redact_diagnostic(super().format(record), self.secrets)
+
+
 def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
     options = {}
     if secrets:
@@ -684,6 +693,9 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
         log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
         log_config["formatters"]["default"].update(
             {"()": _ServerDiagnosticFormatter, "secrets": secrets}
+        )
+        log_config["formatters"]["access"].update(
+            {"()": _ServerAccessFormatter, "secrets": secrets}
         )
         options["log_config"] = log_config
     uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port, workers=1, **options)

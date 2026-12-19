@@ -106,3 +106,13 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
+
+## Standalone bug fixes
+
+### Phase 46: Ticket 82 - Uvicorn access-log credential redaction
+
+**Requirements**: [CFG-003](../openspec/specs/providers/spec.md)
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+- [x] 46-01-PLAN.md — Redact configured values in Uvicorn access output and verify ordinary access logging.

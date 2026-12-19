@@ -179,6 +179,9 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 - [Phase 41]: 41-03: PROJECT.md Next milestone says only Awaiting milestone planning.; the milestone 8 change is not named
 
 ### Roadmap Evolution
+
+- Added standalone phase 46 for ticket 82 outside v8.0.
+- Phase 46 plan 01 executed and passed the project gates. Phase verification passed all three plan checks.
 - Phase 41 added: Close milestone v7.0 (ticket #111)
 - Phase 28 added: Let the agent write its own queries (ticket 59)
 - Phase 1 added: CI: ruff and pytest in GitHub Actions (ticket 1, CI-001)
@@ -309,6 +312,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P04 | 8 min | 3 tasks | 4 files |
 | Phase 40 P05 | 5min | 2 tasks | 3 files |
 | Phase 41 P01 | 3min | 3 tasks | 98 files |
+| Phase 46 P01 | 4min 11s | 2 tasks | 2 files |
 
 ## Session
 
