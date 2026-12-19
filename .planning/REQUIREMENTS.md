@@ -4,9 +4,9 @@ Requirement text is in the linked OpenSpec delta specs.
 
 - [x] **ENR-001**: Enrich command — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [x] **ENR-002**: Segment and meeting results — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
-- [ ] **ENR-003**: Extracted items — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
-- [ ] **ENR-004**: Item validation — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
-- [ ] **ENR-005**: Cache and limits — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [x] **ENR-003**: Extracted items — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [x] **ENR-004**: Item validation — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [x] **ENR-005**: Cache and limits — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [ ] **MCP-001**: Local MCP server — openspec/changes/add-enrichment-and-access/specs/mcp/spec.md
 - [ ] **MCP-002**: Schema tool — openspec/changes/add-enrichment-and-access/specs/mcp/spec.md
 - [ ] **MCP-005**: Semantic search tool — openspec/changes/add-enrichment-and-access/specs/mcp/spec.md
