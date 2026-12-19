@@ -48,12 +48,19 @@ def _invocation_workers(invocation: str, deadline: float) -> list[psutil.Process
     pending = snapshot
     while True:
         workers = []
+        retry = set()
         for pid in pending:
             if time.monotonic() >= deadline:
                 raise TimeoutError
             try:
                 proc = psutil.Process(pid)
-                if proc.environ().get(INVOCATION_ENV) != invocation:
+                try:
+                    environ = proc.environ()
+                except SystemError:
+                    # A native proc_environ failure leaves membership unknown.
+                    retry.add(pid)
+                    continue
+                if environ.get(INVOCATION_ENV) != invocation:
                     continue
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 # Uninspectable processes provide no evidence of membership.
@@ -69,7 +76,13 @@ def _invocation_workers(invocation: str, deadline: float) -> list[psutil.Process
             return workers
         # A worker can hand off to a new PID and exit during inspection.
         current = set(psutil.pids())
-        pending = current - snapshot
+        retry.intersection_update(current)
+        if retry:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            time.sleep(min(0.02, remaining))
+        pending = (current - snapshot) | retry
         if not pending:
             return []
         snapshot = current
