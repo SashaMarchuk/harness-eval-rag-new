@@ -63,3 +63,7 @@ None. Existing JSON negotiation in `provider_json.py` sends every physical attem
 ## Self-Check: PASSED
 
 Both created test files exist and both task commits are ancestors of the current branch head.
+
+## Ticket #114 execution follow-up
+
+The phase 42 plan index lists completion summaries for 42-01 through 42-04. The owner assigned the outstanding ENR-002 language-validation defect to #121. Verification at `396ca5b` recorded that English meetings accepted the titles `Liefertermin` and `Entregables` during publication, then reused them from cache. That finding remains open under #121 for correction and replay checks.
