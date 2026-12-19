@@ -15,6 +15,25 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin INTEGER NOT NULL DEFAULT 0 CHECK(is_admin IN (0,1)),
     disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1))
 );
+
+CREATE TABLE IF NOT EXISTS teams (
+    name TEXT PRIMARY KEY NOT NULL CHECK(length(trim(name)) > 0)
+);
+CREATE TABLE IF NOT EXISTS memberships (
+    team TEXT NOT NULL REFERENCES teams(name) ON DELETE CASCADE,
+    user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+    PRIMARY KEY (team, user)
+);
+CREATE TABLE IF NOT EXISTS grants (
+    collection TEXT NOT NULL CHECK(length(trim(collection)) > 0),
+    user TEXT REFERENCES users(name) ON DELETE CASCADE,
+    team TEXT REFERENCES teams(name) ON DELETE CASCADE,
+    CHECK(user IS NULL OR team IS NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS grants_user ON grants(collection, user) WHERE user IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS grants_team ON grants(collection, team) WHERE team IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS grants_anyone ON grants(collection)
+    WHERE team IS NULL AND user IS NULL;
 """
 
 

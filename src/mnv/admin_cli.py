@@ -3,7 +3,7 @@
 import json
 
 from mnv.audit import audit_change
-from mnv.catalog import change_user, open_catalog
+from mnv.catalog import CatalogError, change_user, open_catalog
 
 
 def register_admin_commands(subparsers):
@@ -21,6 +21,27 @@ def register_admin_commands(subparsers):
         flags.add_argument(f"--{choice}", dest="change", action="store_const", const=choice)
     users.set_defaults(admin_handler=_users)
 
+    teams = subparsers.add_parser("teams", help="manage teams and their members")
+    teams.set_defaults(admin_handler=_teams)
+    team_commands = teams.add_subparsers(dest="operation", required=True)
+    team_commands.add_parser("list")
+    for operation in ("add", "remove"):
+        action = team_commands.add_parser(operation)
+        action.add_argument("name", metavar="TEAM")
+        action.add_argument("--user", metavar="USER")
+
+    grants = subparsers.add_parser("grants", help="manage collection read grants")
+    grants.set_defaults(admin_handler=_grants)
+    grant_commands = grants.add_subparsers(dest="operation", required=True)
+    grant_commands.add_parser("list")
+    for operation in ("add", "remove"):
+        action = grant_commands.add_parser(operation)
+        action.add_argument("--collection", required=True)
+        target = action.add_mutually_exclusive_group(required=True)
+        target.add_argument("--user")
+        target.add_argument("--team")
+        target.add_argument("--anyone", action="store_true")
+
 
 def _users(db, args):
     if args.operation == "list":
@@ -31,6 +52,57 @@ def _users(db, args):
     else:
         change_user(db, args.name, args.change if args.operation == "set" else "remove")
     return None, args.name
+
+
+def _teams(db, args):
+    if args.operation == "list":
+        rows = db.execute(
+            "SELECT teams.name, memberships.user FROM teams "
+            "LEFT JOIN memberships ON teams.name=memberships.team ORDER BY teams.name, user"
+        )
+        members = {}
+        for name, user in rows:
+            team = members.setdefault(name, [])
+            if user is not None:
+                team.append(user)
+        return json.dumps(members), None
+
+    if args.user is None:
+        if args.operation == "add":
+            db.execute("INSERT INTO teams(name) VALUES (?)", (args.name,))
+        elif not db.execute("DELETE FROM teams WHERE name=?", (args.name,)).rowcount:
+            raise CatalogError("team does not exist")
+    elif args.operation == "add":
+        db.execute("INSERT INTO memberships(team,user) VALUES (?,?)", (args.name, args.user))
+    elif not db.execute(
+        "DELETE FROM memberships WHERE team=? AND user=?", (args.name, args.user)
+    ).rowcount:
+        raise CatalogError("membership does not exist")
+    return None, args.name
+
+
+def _grants(db, args):
+    if args.operation == "list":
+        rows = db.execute("SELECT collection, user, team FROM grants ORDER BY collection, user, team")
+        grants = []
+        for collection, user, team in rows:
+            if user is not None:
+                principal = {"user": user}
+            elif team is not None:
+                principal = {"team": team}
+            else:
+                principal = {"anyone": True}
+            grants.append({"collection": collection, **principal})
+        return json.dumps(grants), None
+
+    values = (args.collection, args.user, args.team)
+    if args.operation == "add":
+        db.execute("INSERT INTO grants(collection,user,team) VALUES (?,?,?)", values)
+    elif not db.execute(
+        "DELETE FROM grants WHERE collection=? AND user IS ? AND team IS ?", values
+    ).rowcount:
+        raise CatalogError("grant does not exist")
+    return None, args.collection
 
 
 def run_admin(args, config):
