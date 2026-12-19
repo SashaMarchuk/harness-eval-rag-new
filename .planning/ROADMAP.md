@@ -69,7 +69,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 - [x] 44-01-PLAN.md — Catalog principals, grants and effective access
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 44-02-PLAN.md — API keys and group 3 regression checks
+- [x] 44-02-PLAN.md — API keys and group 3 regression checks
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
@@ -104,5 +104,5 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 |---|---|---|---|
 | 42. Enrichment | 0/TBD | Not started | — |
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
-| 44. Catalog and admin commands | 1/2 | In Progress | — |
+| 44. Catalog and admin commands | 2/2 | In Progress | — |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
