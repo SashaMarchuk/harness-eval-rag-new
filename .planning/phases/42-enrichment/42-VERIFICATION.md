@@ -15,6 +15,9 @@ deferred:
   - truth: "ENR-002 language validation on live and cached replies"
     addressed_in: "Ticket #121"
     evidence: "Owner decision on #114, comment 31. The German and Spanish counterexamples remain open, with evidence at 396ca5b."
+  - truth: "ENR-005 supplemental replay after an identical-prompt edit"
+    addressed_in: "Ticket #127"
+    evidence: "Independent validator failed at 5279940. Owner decision on #114, comment 55."
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}

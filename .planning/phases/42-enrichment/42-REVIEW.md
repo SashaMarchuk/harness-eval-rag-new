@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 7
+  warning: 8
   info: 0
-  total: 7
+  total: 8
 ---
 
 # Phase 42 code review
@@ -60,3 +60,9 @@ If directory removal raised an OS error after the atomic swap, the writer report
 Reviewed the store-access and staging changes in `ea5da37`, their publication tests and the previous six dispositions. When a source occupies the preferred staging path, the writer uses a temporary sibling. If cleanup fails, the next writer previously checked only the preferred path. The regression reproduced the abandoned marked directory after a second successful publication.
 
 **Disposition — fixed.** Recovery now checks both the preferred path and fallback siblings under the build lock. It requires a directory-specific marker, ignores symlinks and removes only the known temporary store, WAL and empty directories. The regression confirms recovery while preserving the configured source and an unmarked archive containing a file named like the temporary store. W1 through W7 are closed for #114. The live and cached reply language follow-up remains with #121.
+
+## W8 — The verification metadata omitted #127
+
+At `2535011`, the requirements index and verification narrative recorded the supplemental ENR-005 replay failure, but the verification report's structured list of deferred findings named only #121. Readers of that list would miss the validator's failed verdict for #127.
+
+**Disposition — fixed.** The list now cites #127, the failed validation at `5279940` and owner comment 55. The historical verdict and the separate #121 language finding remain recorded. Comparing the tree with the previous code review at `3e23d0a` showed that only planning records changed. W1 through W7 retain their fixes.
