@@ -60,6 +60,7 @@ def test_revoke_by_id_with_matching_hints(cli, tmp_path, monkeypatch, capsys):
     assert first["id"] != second["id"]
     assert first["hint"] == second["hint"]
     target = str(second["id"])
+    assert cli("keys", "revoke", target + ".0000000000000001") == 1
     assert cli("keys", "revoke", target) == 0
     assert cli("keys", "revoke", target) == 1
     assert cli("keys", "list") == 0
