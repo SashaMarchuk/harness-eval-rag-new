@@ -1,9 +1,9 @@
 # Requirements: v8.0 Enrichment, shared access and MCP
 
-Requirement text is in the linked OpenSpec delta specs.
+Requirement text is in the linked OpenSpec delta specs. Ticket #114 verified its assigned ENR-002 scenarios. The remaining ENR-002 check is tracked in #121.
 
 - [x] **ENR-001**: Enrich command — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
-- [x] **ENR-002**: Segment and meeting results — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [ ] **ENR-002**: Segment and meeting results — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [x] **ENR-003**: Extracted items — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [x] **ENR-004**: Item validation — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [x] **ENR-005**: Cache and limits — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
