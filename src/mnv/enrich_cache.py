@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -69,3 +70,19 @@ class EnrichCache:
                 os.replace(path, self.directory / f"{key.key}.json")
             finally:
                 path.unlink(missing_ok=True)
+
+    def prune(self, live_sources: set[str]) -> int:
+        removed = 0
+        for path in self.directory.glob("*.json"):
+            if not re.fullmatch(r"[a-f0-9]{64}", path.stem):
+                continue
+            try:
+                entry = json.loads(path.read_text(encoding="utf-8"))
+            except (ValueError, RecursionError):
+                continue
+            source = entry.get("source") if isinstance(entry, dict) else None
+            # Unrecognized entries have no proven input identity.
+            if isinstance(source, str) and re.fullmatch(r"[a-f0-9]{64}", source) and source not in live_sources:
+                path.unlink()
+                removed += 1
+        return removed

@@ -305,6 +305,9 @@ def main(argv: list[str] | None = None) -> int:
     enrich_parser = subparsers.add_parser("enrich", help="summarize stored meetings")
     enrich_parser.add_argument("--collection", metavar="NAME")
     enrich_parser.add_argument("--meeting", metavar="ID")
+    enrich_mode = enrich_parser.add_mutually_exclusive_group()
+    enrich_mode.add_argument("--dry-run", action="store_true", help="preview calls and input tokens")
+    enrich_mode.add_argument("--prune", action="store_true", help="remove orphaned cache entries")
     route_parser = subparsers.add_parser(
         "route", help="route every synced file and print each decision"
     )
@@ -494,7 +497,7 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 def _run_enrich(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.enrich import enrich
 
-    result = enrich(config, args.collection, args.meeting)
+    result = enrich(config, args.collection, args.meeting, dry_run=args.dry_run, prune=args.prune)
     if result.lines:
         _print_output(secrets, *result.lines)
     for message in result.errors:

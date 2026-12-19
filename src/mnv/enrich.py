@@ -1,13 +1,14 @@
 """Enrich stored meetings with the configured summarize role."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
+from dataclasses import dataclass
 
 import duckdb
 
-from mnv.build import BuildResult, _Embedders, build_lock, embedder_name
+from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError
 from mnv.embeddings import ModelLoadError, select_embedder
-from mnv.enrich_cache import EnrichCache, digest
+from mnv.enrich_cache import CacheKey, EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
 from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
 from mnv.openai_embeddings import OpenAIEmbedder
@@ -15,6 +16,7 @@ from mnv.providers import ProviderError
 from mnv.role_chat import chat_role_json
 from mnv.role_contracts import _data_message
 from mnv.store import STORE_FILE, StoreError
+from mnv.windows import token_count
 
 SEGMENT_SCHEMA = {
     "type": "object",
@@ -89,10 +91,9 @@ def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
 
 
 def segment_source(meeting: Meeting, segment: Segment) -> str:
-    # Items can cite or name people elsewhere in the meeting. Bind that validation
-    # context as well as the prompt input, without binding to a store or meeting ID.
-    return digest(["segment", meeting.date, _language(meeting), segment.utterances,
-                   _utterances(meeting)])
+    # Identical prompt inputs can be shared across meetings. Cached items are
+    # rechecked against the entire current meeting before they can be reused.
+    return digest(["segment", meeting.date, _language(meeting), segment.utterances])
 
 
 def meeting_source(meeting: Meeting) -> str:
@@ -121,13 +122,94 @@ def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment) -> boo
     return not drops and validated == note
 
 
+@dataclass(frozen=True)
+class SegmentWork:
+    segment: Segment
+    prompt: dict[str, str]
+    key: CacheKey
+    note: dict | None
+
+
+@dataclass(frozen=True)
+class MeetingWork:
+    segments: list[SegmentWork]
+    summary: dict | None
+    calls: int
+    tokens: int
+
+
+def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
+    """Estimate uncached work without writing anything or calling a provider."""
+    segments = []
+    for segment in meeting.segments:
+        prompt = segment_prompt(meeting, segment)
+        key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
+        note = cache.read(key, SEGMENT_SCHEMA, lambda reply, s=segment:
+                          _cached_segment_valid(reply, meeting, s))
+        segments.append(SegmentWork(segment, prompt, key, note))
+    missing = [work for work in segments if work.note is None]
+    summary = None
+    if not missing:
+        prompt = meeting_prompt(meeting, [work.note for work in segments])
+        key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
+        summary = cache.read(key, MEETING_SCHEMA, meeting_check)
+    return MeetingWork(
+        segments, summary, len(missing) + int(summary is None),
+        sum(token_count(work.prompt["content"]) for work in missing)
+        + (92 * len(segments) if summary is None else 0),
+    )
+
+
+def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | None,
+                      *, prune: bool) -> BuildResult:
+    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    result = BuildResult()
+    live_sources = set()
+    calls = tokens = 0
+    names = sorted(config.collections) if prune or collection is None else [collection]
+    for name in names:
+        store = config.index_dir / name / STORE_FILE
+        if not store.exists():
+            continue
+        try:
+            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
+            for meeting in meetings:
+                if prune:
+                    live_sources.add(meeting_source(meeting))
+                    live_sources.update(segment_source(meeting, s) for s in meeting.segments)
+                else:
+                    work = plan_meeting(cache, meeting)
+                    calls += work.calls
+                    tokens += work.tokens
+        except (StoreError, duckdb.Error, OSError) as exc:
+            result.errors.append(f"{name}: {exc}")
+    if prune:
+        if not result.failed:
+            try:
+                removed = cache.prune(live_sources)
+            except OSError as exc:
+                result.errors.append(f"cannot prune enrichment cache: {exc}")
+            else:
+                result.lines.append(f"Pruned {removed} cache entries")
+    else:
+        result.lines.append(f"Planned {calls} calls, {tokens} input tokens")
+    return result
+
+
 def enrich(
     config: Config, collection: str | None = None, meeting_id: str | None = None,
+    *, dry_run: bool = False, prune: bool = False,
 ) -> BuildResult:
     if config.models["summarize"].provider in (None, "off"):
         raise ConfigError("mnv enrich requires the summarize role, which is off")
     if collection is not None and collection not in config.collections:
         raise ConfigError(f"unknown collection {collection}")
+    if dry_run or prune:
+        # A preview of an unbuilt index must not create even a lock file.
+        lock = (build_lock(config.index_dir) if prune or (config.index_dir / LOCK_FILE).exists()
+                else nullcontext())
+        with lock:
+            return _preview_or_prune(config, collection, meeting_id, prune=prune)
     role = config.models["embed"]
     try:
         alias, backend = select_embedder(embedder_name(config), role=role)
@@ -161,16 +243,13 @@ def _enrich_locked(
                 notes = []
                 items: list[Item] = []
                 identities = []
-                all_hits = True
-                for segment in meeting.segments:
-                    prompt = segment_prompt(meeting, segment)
-                    key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
-                    note = cache.read(key, SEGMENT_SCHEMA, lambda reply, m=meeting, s=segment:
-                                      _cached_segment_valid(reply, m, s))
+                work = plan_meeting(cache, meeting)
+                for segment_work in work.segments:
+                    segment = segment_work.segment
+                    prompt, key, note = segment_work.prompt, segment_work.key, segment_work.note
                     try:
                         cached = note is not None
                         if not cached:
-                            all_hits = False
                             note = chat_role_json(config, "summarize", [prompt],
                                                   SEGMENT_SCHEMA, check=segment_check)
                     except ProviderError as exc:
@@ -184,13 +263,12 @@ def _enrich_locked(
                     identities.append([key.key, note])
                 prompt = meeting_prompt(meeting, notes)
                 key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
-                reply = cache.read(key, MEETING_SCHEMA, meeting_check)
+                reply = work.summary if work.summary is not None else cache.read(key, MEETING_SCHEMA, meeting_check)
                 if reply is None:
-                    all_hits = False
                     reply = chat_role_json(config, "summarize", [prompt], MEETING_SCHEMA, check=meeting_check)
                     cache.write(key, reply)
                 publication = digest([identities, key.key, reply])
-                if all_hits and meeting.published == publication:
+                if work.calls == 0 and meeting.published == publication:
                     continue
                 publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:

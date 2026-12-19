@@ -12,7 +12,10 @@ from test_enrich_publication import read_notes
 from mnv import enrich_cache
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder
+from mnv.enrich import segment_prompt
+from mnv.enrich_store import read_meetings
 from mnv.providers import ProviderError
+from mnv.windows import token_count
 
 TRANSCRIPT = (FIXTURES / "meeting.txt").read_text()
 
@@ -128,3 +131,121 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
     assert "3 items dropped" in capsys.readouterr().out
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         assert conn.execute("SELECT count(*) FROM items").fetchone() == (3,)
+
+
+def cache_snapshot(tmp_path):
+    return {path.name: path.read_bytes() for path in cache_entries(tmp_path)}
+
+
+def test_dry_run_without_cache(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys,
+                          {"a.txt": TRANSCRIPT, "b.txt": "Omar: Finish the manual.\n"}, [])
+    meetings = read_meetings(store)
+    expected = sum(token_count(segment_prompt(meeting, segment)["content"]) + 92
+                   for meeting in meetings for segment in meeting.segments)
+    before = store.read_bytes()
+    assert not (tmp_path / ".mnv" / "enrich-cache").exists()
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == f"Planned 4 calls, {expected} input tokens\n"
+    assert calls(tmp_path) == []
+    assert store.read_bytes() == before
+    assert not (tmp_path / ".mnv" / "enrich-cache").exists()
+
+
+def test_dry_run_mixed_cache_and_uncached_summary(tmp_path, monkeypatch, capsys, offline_network):
+    notes = REPLIES["topics"]
+    bad = {"title": " ".join(["word"] * 20), "summary": "Invalid", "items": []}
+    store = setup_project(tmp_path, monkeypatch, capsys,
+                          {"a.txt": (FIXTURES.parent / "topics.txt").read_text()},
+                          [notes[0], bad, bad, *notes[1:]])
+    assert main(["enrich"]) == 1
+    capsys.readouterr()
+    meeting = read_meetings(store)[0]
+    expected = (sum(token_count(segment_prompt(meeting, s)["content"])
+                    for s in meeting.segments[1:]) + 92 * len(meeting.segments))
+    before, cache_before, calls_before = store.read_bytes(), cache_snapshot(tmp_path), calls(tmp_path)
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == f"Planned 3 calls, {expected} input tokens\n"
+    assert calls(tmp_path) == calls_before
+    assert cache_snapshot(tmp_path) == cache_before
+    assert store.read_bytes() == before
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    assert len(calls(tmp_path)) == len(calls_before) + 3
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+
+
+def test_changed_segment_reuses_unchanged_inputs(tmp_path, monkeypatch, capsys, offline_network):
+    notes = REPLIES["topics"]
+    text = (FIXTURES.parent / "topics.txt").read_text()
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": text}, [*notes, notes[0], notes[3]])
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    (tmp_path / "meetings" / "eng" / "a.txt").write_text(text.replace("tomato", "pepper", 1))
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    meeting = read_meetings(store)[0]
+    expected = token_count(segment_prompt(meeting, meeting.segments[0])["content"]) + 92 * 3
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == f"Planned 2 calls, {expected} input tokens\n"
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 6
+
+
+def test_prune_absent_cache(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT}, [])
+    before = store.read_bytes()
+    assert main(["enrich", "--prune"]) == 0
+    assert capsys.readouterr().out == "Pruned 0 cache entries\n"
+    assert not (tmp_path / ".mnv" / "enrich-cache").exists()
+    assert not calls(tmp_path)
+    assert store.read_bytes() == before
+
+
+def test_prune_keeps_shared_inputs_and_obsolete_models(tmp_path, monkeypatch, capsys, offline_network):
+    unique = "Omar: Separate meeting.\n"
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT, "b.txt": unique},
+                          [REPLIES["segment"], REPLIES["meeting"]] * 3)
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    original = cache_snapshot(tmp_path)
+    assert len(original) == 4
+    change_model(tmp_path)
+    assert main(["enrich", "--meeting", "a"]) == 0
+    capsys.readouterr()
+    assert len(cache_entries(tmp_path)) == 6
+
+    path = tmp_path / "mnv.yaml"
+    config = yaml.safe_load(path.read_text())
+    config["collections"]["finance"] = {}
+    config["routing"]["rules"].append({"folder": "finance/", "collection": "finance"})
+    path.write_text(yaml.safe_dump(config))
+    folder = tmp_path / "meetings" / "finance"
+    folder.mkdir()
+    (folder / "copy.txt").write_text(TRANSCRIPT)
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    assert main(["enrich", "--prune"]) == 0
+    assert capsys.readouterr().out == "Pruned 0 cache entries\n"
+    assert len(cache_entries(tmp_path)) == 6
+    (tmp_path / "meetings" / "eng" / "a.txt").unlink()
+    (tmp_path / "meetings" / "eng" / "b.txt").unlink()
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    finance = tmp_path / "index" / "finance" / "layers.duckdb"
+    before = {p: p.read_bytes() for p in (store, finance)}
+    calls_before = calls(tmp_path)
+    cache_before = cache_snapshot(tmp_path)
+    assert main(["enrich", "--collection", "eng", "--prune"]) == 0
+    assert capsys.readouterr().out == "Pruned 2 cache entries\n"
+    survivors = cache_snapshot(tmp_path)
+    assert len(survivors) == 4
+    # Old model entries for the still-stored meeting remain, as do new ones.
+    assert len(set(survivors) & set(original)) == 2
+    assert all(cache_before[name] == data for name, data in survivors.items())
+    assert calls(tmp_path) == calls_before
+    assert {p: p.read_bytes() for p in before} == before
