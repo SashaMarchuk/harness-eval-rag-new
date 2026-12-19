@@ -1,16 +1,25 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T20:58:55Z
-status: passed
-score: 11/11 checks verified
+verified: 2026-12-19T21:29:27Z
+status: gaps_found
+score: 10/11 checks verified
 covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:efc537c6233f2830d2e67450f13e0ddcbf2a74649512b0b2de133f5199b35cc6"
+covered_digest: "v4:sha256:e38f334f1bd7a4a0475bad644bf2adcef74e1e3f09c8dfc16b7faf42da51c1de"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 10/11
-  gaps_closed: ["ENR-002 same-script segment language validation"]
-  gaps_remaining: []
-  regressions: []
+  previous_status: passed
+  previous_score: 11/11
+  gaps_closed: []
+  gaps_remaining: ["ENR-002 segment language and decision 1 cache admission"]
+  regressions: ["Previously passing segment language check has reproducible counterexamples"]
+gaps:
+  - truth: "ENR-002 segment language and decision 1 cache admission"
+    status: failed
+    reason: "The English meeting's published and cached titles included German Liefertermin and Spanish Entregables."
+    artifacts:
+      - path: src/mnv/enrich.py
+        issue: "The live and cache-read validators both accepted these titles."
+    missing:
+      - "Handle these validation failures before cache admission and publication."
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -18,9 +27,20 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-At `8a8e9b9`, both roadmap checks, eight plan truths, and the additional ENR-002 language check passed. Scenario numbers below follow the source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
+At `3133936`, the named scenarios, fixture checks and eight plan truths have passing regression coverage. The additional ENR-002 language check failed in two fresh CLI runs, affecting the recorded decision on invalid cache entries. Scenario numbers below follow the source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
-## Re-verification of the language correction
+## Current verification
+
+Each reproduction created a fresh project with `tests/test_enrich_cli.py::setup_project`, synthetic `tests/fixtures/enrich/meeting.txt`, the hash embedder and a local command provider. The provider sent the fixture segment reply with only its title changed, followed by the fixture meeting reply. After `main(["enrich"])`, a fresh DuckDB reader checked the title and the verifier inspected the cache JSON. A second invocation measured replay.
+
+| English fixture with replacement title | First run | Cached value and replay |
+| --- | --- | --- |
+| German `Liefertermin` (delivery date) | Exit 0, two calls. DuckDB stored `Liefertermin`. | Cache contained `Liefertermin`. Replay exited 0 with zero calls. |
+| Spanish `Entregables` (deliverables) | Exit 0, two calls. DuckDB stored `Entregables`. | Cache contained `Entregables`. Replay exited 0 with zero calls. |
+
+The probe observed no correction attempt. Both values reached `segment_notes` and the cache through the normal CLI. The targeted run of `test_same_script_language_mismatch`, `test_short_english_title_is_published`, `test_whitespace_edit_reuses_validated_prompt` and `test_replay_cache_from_before_whitespace_normalization` passed all 10 cases in 2.50 seconds. The last two tests exercised ordinary and individually filtered replies, including the legacy prune and replay cases.
+
+## Earlier language probes at `8a8e9b9`
 
 Three independent offline runs used `tests/test_enrich_cli.py::setup_project`, the hash embedder and the fake command. Each supplied the suspect segment reply, the English fixture segment reply, then the meeting reply. Each invoked `main(["enrich"])`, checked the second prompt for the correction request, read `segment_notes` from a fresh DuckDB connection and searched all cache JSON for the rejected title.
 
@@ -34,7 +54,7 @@ Both cases of `test_same_script_language_mismatch` also passed. Each isolated on
 
 ## Scenario and fixture evidence
 
-The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 67 cases passed in 17.50 seconds.
+At `3133936`, `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py` passed all 75 tests in 17.45 seconds.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -65,7 +85,7 @@ The four plan artifact checks passed. The GSD static key-link checker returned �
 
 ### Decision coverage
 
-The GSD gate recognized zero machine-tagged decisions in CONTEXT.md. The following checks covered all three numbered owner decisions.
+The GSD gate recognized zero machine-tagged decisions in CONTEXT.md. The table records the passing cases for the three owner decisions. Decision 1 also has the cache-admission failure reproduced above.
 
 | Decision | Evidence at the reviewed commit |
 | --- | --- |
