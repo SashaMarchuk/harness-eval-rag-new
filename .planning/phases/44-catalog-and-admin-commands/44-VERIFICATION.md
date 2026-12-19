@@ -34,3 +34,5 @@ The six tests exercised the registered `mnv.cli.main` entry point with temporary
 - The GSD decision parser could not read the bullet format in `44-CONTEXT.md`. The results above cover D-01 through D-03 individually.
 - The source scan found no outstanding debt markers in the phase's implementation or tests. The plans declare no shell probes or human checks.
 - The five HTTP scenarios listed in task group 3 are assigned to phase 45. Both phase 44 roadmap acceptance checks have executable evidence above.
+
+The full offline check `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest` passed with 2,125 tests passing and 5 deselected in 164.01 seconds. Lint passed with `UV_OFFLINE=1 uv run ruff check .`.
