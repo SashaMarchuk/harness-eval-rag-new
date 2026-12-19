@@ -64,7 +64,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify the catalog and CLI scenarios of ACC-001, ACC-002, ACC-004, ACC-005 and ACC-006.
   2. Verify the admin command checks in task group 3.
-**Plans:** TBD
+**Plans:** 2
+**Wave 1**
+- [ ] 44-01-PLAN.md — Catalog principals, grants and effective access
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 44-02-PLAN.md — API keys and group 3 regression checks
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
