@@ -34,6 +34,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS grants_user ON grants(collection, user) WHERE 
 CREATE UNIQUE INDEX IF NOT EXISTS grants_team ON grants(collection, team) WHERE team IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS grants_anyone ON grants(collection)
     WHERE team IS NULL AND user IS NULL;
+CREATE TABLE IF NOT EXISTS api_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    digest TEXT NOT NULL UNIQUE,
+    hint TEXT NOT NULL,
+    user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires TEXT,
+    last_used_at TEXT,
+    revoked_at TEXT
+);
 """
 
 

@@ -1,9 +1,11 @@
 """Host-local catalog administration."""
 
 import json
+from datetime import date
 
 from mnv.audit import audit_change
 from mnv.catalog import CatalogError, change_user, open_catalog
+from mnv.catalog_keys import create_key, revoke_key
 
 
 def register_admin_commands(subparsers):
@@ -41,6 +43,25 @@ def register_admin_commands(subparsers):
         target.add_argument("--user")
         target.add_argument("--team")
         target.add_argument("--anyone", action="store_true")
+
+    keys = subparsers.add_parser("keys", help="manage user API keys")
+    keys.set_defaults(admin_handler=_keys)
+    key_commands = keys.add_subparsers(dest="operation", required=True)
+    create = key_commands.add_parser("create")
+    create.add_argument("--user", required=True)
+    create.add_argument("--expires", type=date.fromisoformat, metavar="DATE")
+    key_commands.add_parser("list")
+    key_commands.add_parser("revoke").add_argument("id", metavar="ID")
+
+
+def _keys(db, args):
+    if args.operation == "list":
+        rows = db.execute("SELECT id, hint FROM api_keys ORDER BY id")
+        return json.dumps([dict(row) for row in rows], ensure_ascii=False), None
+    if args.operation == "create":
+        return create_key(db, args.user, args.expires.isoformat() if args.expires else None)
+    revoke_key(db, args.id)
+    return None, args.id
 
 
 def _users(db, args):
