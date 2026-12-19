@@ -129,7 +129,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Requirements**: [STO-002](../openspec/specs/store/spec.md)
 **Depends on:** Nothing
-**Plans:** 1
+**Plans:** 1/1 plans executed
 
 **Wave 1**
-- [ ] 48-01-PLAN.md — Verify both MCP query paths against stored prefix metadata.
+- [x] 48-01-PLAN.md — Verify both MCP query paths against stored prefix metadata.

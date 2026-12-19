@@ -180,7 +180,7 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 
 ### Roadmap Evolution
 
-- Standalone phase 48 for ticket 123 (STO-002) is planned in 48-01, ready for execution outside v8.0.
+- Standalone phase 48 for ticket 123 (STO-002) is executed outside v8.0. Plan 48-01 passed the six regression cases, full offline suite and lint.
 - Added standalone phase 47 for ticket 120 outside v8.0. Plan 47-01 executed and passed the offline suite and lint.
 - Added standalone phase 46 for ticket 82 outside v8.0.
 - Phase 46 plan 01 executed and passed the project gates. Phase verification passed all three plan checks.
@@ -242,7 +242,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | open, no issue yet | 2026-12-15 | v7.0 |
+| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | ticket #123, plan 48-01 executed | 2026-12-15 | v7.0 |
 | tech_debt | #105: a Google Doc renamed to a `.txt` title (phase 39.1 probe P9) | open issue #105 | 2026-12-15 | v7.0 |
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
@@ -315,6 +315,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P05 | 5min | 2 tasks | 3 files |
 | Phase 41 P01 | 3min | 3 tasks | 98 files |
 | Phase 46 P01 | 4min 11s | 2 tasks | 2 files |
+| Phase 48 P01 | 5min 38s | 2 tasks | 5 files |
 
 ## Session
 
@@ -326,4 +327,4 @@ Resume file: .planning/phases/44-catalog-and-admin-commands/44-VERIFICATION.md
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
-- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
+- The phase 36 concurrent first-sync gap has no tracking issue yet. The v7.0 STO-002 MCP prefix gap is tracked by ticket #123.
