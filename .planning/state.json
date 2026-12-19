@@ -6,7 +6,7 @@
     {
       "number": "42",
       "name": "Enrichment",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "43",
@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 1 of 4 · 0% · executing"
+    "label": "Plan phase 43",
+    "reason": "Phase 42 verified. Phase 43 is the next planned work."
   },
-  "updated_at": "2026-12-19T19:06:32.795Z"
+  "updated_at": "2026-12-19T19:46:49.444Z"
 }
