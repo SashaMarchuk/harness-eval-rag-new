@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 1
+  warning: 2
   info: 0
-  total: 1
+  total: 2
 ---
 
 # Phase 42 code review
@@ -18,3 +18,9 @@ Reviewed the four execution plans' changes, including command dispatch, attempt 
 In `src/mnv/enrich.py`, publication caches only accepted items. A subsequent run can reuse this filtered reply after a different segment changes. In the synthetic three-segment meeting, adding the previously unknown commitment owner to segment three should allow the first segment's commitment through validation. The cached first segment has already lost the item and bypasses the provider. The regression test confirmed that the expected first-segment commitment was absent (ENR-004, ENR-005).
 
 **Disposition — fixed.** Filtered replies use a cache key tied to the entire meeting input. Fully accepted replies retain segment-level reuse and are validated against the current meeting on replay. The cache version changes because older entries cannot distinguish filtered replies. The regression now stores the commitment under the first segment after the owner appears elsewhere. All 16 cache tests passed on re-review.
+
+## W2 — Embedding quota exhaustion continues into later meetings
+
+A simulated HTTP 402 during window re-embedding produced six summarize calls across three meetings. Only two calls belonged to the failed meeting. Store publication wrapped the typed error, and the runner treated it as an ordinary meeting failure (ENR-005).
+
+**Disposition — fixed.** The meeting loop now detects provider limit codes from both direct provider failures and their store wrappers. The regression checks the stop message, exit code, two calls and unchanged published store.

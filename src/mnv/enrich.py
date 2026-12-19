@@ -233,8 +233,15 @@ class _ConfiguredLimit(Exception):
     """The run's remaining configured budget cannot cover the next work."""
 
 
-class _UsageLimit(Exception):
-    """The summarize provider has stopped accepting requests."""
+def _usage_limit(error: Exception) -> str | None:
+    # Store publication and segment diagnostics preserve the underlying provider error.
+    provider = error if isinstance(error, ProviderError) else error.__cause__
+    if isinstance(provider, ProviderError):
+        if provider.status_code in (402, 429):
+            return f"HTTP {provider.status_code}"
+        if provider.exit_code == 75:
+            return "command exit code 75"
+    return None
 
 
 @dataclass
@@ -261,15 +268,9 @@ class _Budget:
 
 
 def _summarize(config: Config, budget: _Budget, prompt: dict, schema: dict, check) -> dict:
-    try:
-        return chat_role_json(config, "summarize", [prompt], schema, check=check,
-                              before_attempt=budget.charge)
-    except ProviderError as exc:
-        if exc.status_code in (429, 402):
-            raise _UsageLimit(f"HTTP {exc.status_code}") from exc
-        if exc.exit_code == 75:
-            raise _UsageLimit("command exit code 75") from exc
-        raise
+    return chat_role_json(config, "summarize", [prompt], schema, check=check,
+                          before_attempt=budget.charge)
+
 
 
 def _enrich_locked(
@@ -327,10 +328,11 @@ def _enrich_locked(
             except _ConfiguredLimit as exc:
                 result.lines.append(f"{meeting.meeting_id}: stopped at configured limit {exc}")
                 return budget.report(result)
-            except _UsageLimit as exc:
-                result.errors.append(f"{meeting.meeting_id}: stopped at provider usage limit ({exc})")
-                return budget.report(result)
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
+                limit = _usage_limit(exc)
+                if limit:
+                    result.errors.append(f"{meeting.meeting_id}: stopped at provider usage limit ({limit})")
+                    return budget.report(result)
                 result.errors.append(f"{meeting.meeting_id}: {exc}")
             else:
                 result.lines.append(f"{meeting.meeting_id}: enriched")

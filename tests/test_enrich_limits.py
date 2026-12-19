@@ -9,8 +9,10 @@ from test_enrich_publication import read_notes
 
 from mnv.cli import main
 from mnv.config import ConfigError, load_config
+from mnv.embeddings import HashEmbedder
 from mnv.enrich import segment_prompt
 from mnv.enrich_store import read_meetings
+from mnv.providers import ProviderError
 from mnv.windows import token_count
 
 TOPICS = (FIXTURES.parent / "topics.txt").read_text().split("\n\n")[1:]
@@ -163,4 +165,18 @@ def test_token_cap_checks_actual_correction_input(tmp_path, monkeypatch, capsys,
     assert len(calls(tmp_path)) == 1
     assert token_count(calls(tmp_path)[0]) <= estimate
     assert_attempts(tmp_path, output.out)
+    assert store.read_bytes() == before
+
+
+def test_embedding_limit_stops_before_next_meeting(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, SINGLE, [SEGMENT, SUMMARY] * 3)
+    before = store.read_bytes()
+
+    def exhausted(*_args):
+        raise ProviderError("embedding quota exhausted", status_code=402)
+
+    monkeypatch.setattr(HashEmbedder, "embed", exhausted)
+    assert main(["enrich"]) == 1
+    assert len(calls(tmp_path)) == 2
+    assert "a: stopped at provider usage limit (HTTP 402)" in capsys.readouterr().err
     assert store.read_bytes() == before
