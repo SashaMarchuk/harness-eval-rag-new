@@ -138,7 +138,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Requirements**: [CFG-007](../openspec/specs/providers/spec.md)
 **Depends on:** Nothing
-**Plans:** 1 plan
+**Plans:** 1/1 plans executed
 
 **Wave 1**
-- [ ] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.
+- [x] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.
