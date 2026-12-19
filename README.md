@@ -71,6 +71,8 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `duplicates.threshold` | — | Any | `0.5` |
 | `duplicates.review_threshold` | — | Any | `0.3` |
 | `duplicates.source_priority` | — | Any | `[]` |
+| `enrich.max_calls` | — | Any | Unlimited (`null`) |
+| `enrich.max_tokens` | — | Any | Unlimited (`null`) |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
@@ -213,7 +215,11 @@ If a worker detaches into a separate session, is reparented, and loses the marke
 
 The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
 
-Enrichment caches validated replies under `<data_dir>/enrich-cache/`. For the
+Enrichment caches validated replies under `<data_dir>/enrich-cache/`. Set
+`enrich.max_calls` and/or `enrich.max_tokens` to whole nonnegative numbers to
+limit a run. Use `null` for unlimited. The run reports actual summarize calls
+and input tokens and stops when either limit would be exceeded. Run
+`mnv enrich` again to resume with the validated cache. For the
 command provider, the configured argument list identifies the model, before any
 temporary placeholders are expanded. When changing the model behind a wrapper,
 version the wrapper path in `argv` (for example, replace `summarize-v1` with

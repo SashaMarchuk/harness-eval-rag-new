@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import duckdb
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
-from mnv.config import Config, ConfigError
+from mnv.config import Config, ConfigError, EnrichSettings
 from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.enrich_cache import CacheKey, EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
@@ -221,10 +221,54 @@ def enrich(
         return _enrich_locked(config, collection, meeting_id, embedders)
 
 
+class _ConfiguredLimit(Exception):
+    """The run's remaining configured budget cannot cover the next work."""
+
+
+class _UsageLimit(Exception):
+    """The summarize provider has stopped accepting requests."""
+
+
+@dataclass
+class _Budget:
+    settings: EnrichSettings
+    calls: int = 0
+    tokens: int = 0
+
+    def check(self, calls: int, tokens: int) -> None:
+        if self.settings.max_calls is not None and self.calls + calls > self.settings.max_calls:
+            raise _ConfiguredLimit("enrich.max_calls")
+        if self.settings.max_tokens is not None and self.tokens + tokens > self.settings.max_tokens:
+            raise _ConfiguredLimit("enrich.max_tokens")
+
+    def charge(self, prompt: str) -> None:
+        tokens = token_count(prompt)
+        self.check(1, tokens)
+        self.calls += 1
+        self.tokens += tokens
+
+    def report(self, result: BuildResult) -> BuildResult:
+        result.lines.append(f"Summarize attempts: {self.calls} calls, {self.tokens} input tokens")
+        return result
+
+
+def _summarize(config: Config, budget: _Budget, prompt: dict, schema: dict, check) -> dict:
+    try:
+        return chat_role_json(config, "summarize", [prompt], schema, check=check,
+                              before_attempt=budget.charge)
+    except ProviderError as exc:
+        if exc.status_code in (429, 402):
+            raise _UsageLimit(f"HTTP {exc.status_code}") from exc
+        if exc.exit_code == 75:
+            raise _UsageLimit("command exit code 75") from exc
+        raise
+
+
 def _enrich_locked(
     config: Config, collection: str | None, meeting_id: str | None, embedders: _Embedders,
 ) -> BuildResult:
     result = BuildResult()
+    budget = _Budget(config.enrich)
     cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
     names = [collection] if collection is not None else sorted(config.collections)
     for name in names:
@@ -244,14 +288,14 @@ def _enrich_locked(
                 items: list[Item] = []
                 identities = []
                 work = plan_meeting(cache, meeting)
+                budget.check(work.calls, work.tokens)
                 for segment_work in work.segments:
                     segment = segment_work.segment
                     prompt, key, note = segment_work.prompt, segment_work.key, segment_work.note
                     try:
                         cached = note is not None
                         if not cached:
-                            note = chat_role_json(config, "summarize", [prompt],
-                                                  SEGMENT_SCHEMA, check=segment_check)
+                            note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, segment_check)
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
                     note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
@@ -265,17 +309,24 @@ def _enrich_locked(
                 key = cache.key(meeting_source(meeting), prompt, MEETING_SCHEMA)
                 reply = work.summary if work.summary is not None else cache.read(key, MEETING_SCHEMA, meeting_check)
                 if reply is None:
-                    reply = chat_role_json(config, "summarize", [prompt], MEETING_SCHEMA, check=meeting_check)
+                    reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
                     cache.write(key, reply)
                 publication = digest([identities, key.key, reply])
                 if work.calls == 0 and meeting.published == publication:
                     continue
                 publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
+            except _ConfiguredLimit as exc:
+                result.lines.append(f"{meeting.meeting_id}: stopped at configured limit {exc}")
+                return budget.report(result)
+            except _UsageLimit as exc:
+                result.errors.append(f"{meeting.meeting_id}: stopped at provider usage limit ({exc})")
+                return budget.report(result)
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
                 result.errors.append(f"{meeting.meeting_id}: {exc}")
             else:
                 result.lines.append(f"{meeting.meeting_id}: enriched")
-            if drops:
-                result.lines.append(f"{meeting.meeting_id}: {len(drops)} items dropped")
-                result.lines.extend(drops)
-    return result
+            finally:
+                if drops:
+                    result.lines.append(f"{meeting.meeting_id}: {len(drops)} items dropped")
+                    result.lines.extend(drops)
+    return budget.report(result)

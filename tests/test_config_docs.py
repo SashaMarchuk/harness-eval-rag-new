@@ -9,6 +9,7 @@ from mnv.config import (
     CLASSIFY_THRESHOLD_DEFAULT,
     DATA_DIR_DEFAULT,
     DUPLICATE_KEYS,
+    ENRICH_KEYS,
     INDEX_DIR_DEFAULT,
     LAYER_FIELDS,
     ROLE_DEFAULTS,
@@ -81,6 +82,10 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         expected[f"duplicates.{name}", "Any"] = (
             f"`[{', '.join(value)}]`" if isinstance(value, tuple) else f"`{value}`"
         )
+
+    for name in ENRICH_KEYS:
+        assert getattr(defaults.enrich, name) is None
+        expected[f"enrich.{name}", "Any"] = "Unlimited (`null`)"
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
