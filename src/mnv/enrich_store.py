@@ -1,13 +1,12 @@
 """Read and publish generated notes in a collection store."""
 
-import os
-import shutil
-from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
+
+from mnv.build import staged_store
 
 
 @dataclass(frozen=True)
@@ -24,11 +23,12 @@ class Meeting:
     segments: list[Segment]
 
 
-def read_meetings(store: Path) -> list[Meeting]:
+def read_meetings(store: Path, meeting: str | None = None) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         rows = conn.execute(
             "SELECT meeting_id, date, metadata FROM meetings "
-            "WHERE duplicate_of IS NULL ORDER BY meeting_id"
+            "WHERE duplicate_of IS NULL AND (? IS NULL OR meeting_id = ?) ORDER BY meeting_id",
+            [meeting, meeting],
         ).fetchall()
         meetings = []
         for meeting_id, date, metadata in rows:
@@ -45,25 +45,6 @@ def read_meetings(store: Path) -> list[Meeting]:
                 segments.append(Segment(segment_id, utterances))
             meetings.append(Meeting(meeting_id, date, metadata, segments))
     return meetings
-
-
-@contextmanager
-def staged_store(store: Path) -> Iterator[duckdb.DuckDBPyConnection]:
-    tmp = store.with_name(store.name + ".tmp")
-    wal = tmp.with_name(tmp.name + ".wal")
-    try:
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
-        shutil.copyfile(store, tmp)
-        with closing(duckdb.connect(str(tmp))) as conn:
-            conn.begin()
-            yield conn
-            conn.commit()
-            conn.execute("CHECKPOINT")
-        os.replace(tmp, store)
-    finally:
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
 
 
 def publish_notes(

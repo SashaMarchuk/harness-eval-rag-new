@@ -22,7 +22,8 @@ import fcntl
 import os
 import shutil
 import sqlite3
-from contextlib import ExitStack, closing
+from collections.abc import Iterator
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -172,14 +173,20 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         raise StoreError(str(exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
 
-    config.index_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(config.index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    with build_lock(config.index_dir):
+        return _build_locked(config, collection, alias, backend, remote_role)
+
+
+@contextmanager
+def build_lock(index_dir: Path) -> Iterator[None]:
+    index_dir.mkdir(parents=True, exist_ok=True)
+    fd = os.open(index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise BuildError("a build is running") from None
-        return _build_locked(config, collection, alias, backend, remote_role)
+        yield
     finally:
         # Closing the descriptor releases the lock; the file stays (D-15).
         os.close(fd)
@@ -624,64 +631,20 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
         raise
 
 
-def _write_collection(
-    plan: _Plan,
-    files: dict[str, ManifestFile],
-    embedders: _Embedders,
-    config: Config,
-    remote_role: RoleConfig | None,
-) -> tuple[list[str], int]:
-    """Copy, modify and swap one store (design D2); return its lines and truncated inputs."""
-    store = plan.store
+@contextmanager
+def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
+    """Publish a complete transaction by swapping a private, checkpointed store copy."""
     tmp = store.with_name(STORE_FILE + ".tmp")
     wal = tmp.with_name(tmp.name + ".wal")
-    cuts_before = embedders.cuts()
-    lines = []
     try:
         store.parent.mkdir(parents=True, exist_ok=True)
-        # A stale WAL beside a fresh copy would be replayed into it (Pitfall 2).
         for leftover in (tmp, wal):
             leftover.unlink(missing_ok=True)
-        if plan.exists:
+        if exists:
             shutil.copyfile(store, tmp)
         with closing(duckdb.connect(str(tmp))) as conn:
             conn.begin()
-            if not plan.exists:
-                # A local identity needs no model load, so an empty store loads nothing.
-                identity = embedders.backend if remote_role is None else embedders.get(None)
-                create_store_schema(conn, identity, remote_role)
-            for meeting_id in plan.order:
-                if meeting_id in plan.removals:
-                    delete_meeting(conn, meeting_id)
-                    lines.append(f"{meeting_id}: removed")
-                elif meeting_id in plan.inserts:
-                    if meeting_id in plan.changed:
-                        delete_meeting(conn, meeting_id)
-                    file = files[meeting_id]
-                    lines.append(
-                        insert_meeting(
-                            conn,
-                            meeting_id,
-                            file.transcript,
-                            source_file=file.name,
-                            digest=file.sha256,
-                            embedder=embedders.get(plan.width),
-                            settings=config.layers,
-                            duplicate_of=plan.links.duplicate_of.get(meeting_id),
-                        )
-                    )
-                else:
-                    if not plan.removal_only:
-                        lines.append(f"{meeting_id}: unchanged")
-                    if meeting_id in plan.relinks:
-                        # D-13: link maintenance; text, ids and embeddings stay untouched.
-                        conn.execute(
-                            "UPDATE meetings SET duplicate_of = ? WHERE meeting_id = ?",
-                            (plan.links.duplicate_of[meeting_id], meeting_id),
-                        )
-                link = None if meeting_id in plan.removals else _link_line(plan, meeting_id)
-                if link is not None:
-                    lines.append(link)
+            yield conn
             conn.commit()
             conn.execute("CHECKPOINT")
         os.replace(tmp, store)
@@ -695,4 +658,53 @@ def _write_collection(
         if isinstance(exc, OSError):
             raise StoreError(f"cannot save {store.as_posix()}: {exc.strerror}") from exc
         raise
+
+
+def _write_collection(
+    plan: _Plan,
+    files: dict[str, ManifestFile],
+    embedders: _Embedders,
+    config: Config,
+    remote_role: RoleConfig | None,
+) -> tuple[list[str], int]:
+    """Copy, modify and swap one store (design D2); return its lines and truncated inputs."""
+    cuts_before = embedders.cuts()
+    lines = []
+    with staged_store(plan.store, exists=plan.exists) as conn:
+        if not plan.exists:
+            # A local identity needs no model load, so an empty store loads nothing.
+            identity = embedders.backend if remote_role is None else embedders.get(None)
+            create_store_schema(conn, identity, remote_role)
+        for meeting_id in plan.order:
+            if meeting_id in plan.removals:
+                delete_meeting(conn, meeting_id)
+                lines.append(f"{meeting_id}: removed")
+            elif meeting_id in plan.inserts:
+                if meeting_id in plan.changed:
+                    delete_meeting(conn, meeting_id)
+                file = files[meeting_id]
+                lines.append(
+                    insert_meeting(
+                        conn,
+                        meeting_id,
+                        file.transcript,
+                        source_file=file.name,
+                        digest=file.sha256,
+                        embedder=embedders.get(plan.width),
+                        settings=config.layers,
+                        duplicate_of=plan.links.duplicate_of.get(meeting_id),
+                    )
+                )
+            else:
+                if not plan.removal_only:
+                    lines.append(f"{meeting_id}: unchanged")
+                if meeting_id in plan.relinks:
+                    # D-13: link maintenance; text, ids and embeddings stay untouched.
+                    conn.execute(
+                        "UPDATE meetings SET duplicate_of = ? WHERE meeting_id = ?",
+                        (plan.links.duplicate_of[meeting_id], meeting_id),
+                    )
+            link = None if meeting_id in plan.removals else _link_line(plan, meeting_id)
+            if link is not None:
+                lines.append(link)
     return lines, embedders.cuts() - cuts_before

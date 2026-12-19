@@ -1,0 +1,131 @@
+"""Atomic enrichment publication and CLI failure handling."""
+
+import json
+import subprocess
+import sys
+from contextlib import closing
+from pathlib import Path
+
+import duckdb
+import pytest
+from test_enrich_cli import FIXTURES, REPLIES, calls, setup_project
+
+import mnv.build
+from mnv.cli import main
+
+FILES = {
+    "a.txt": (FIXTURES.parent / "topics.txt").read_text(),
+    "b.txt": (FIXTURES / "meeting.txt").read_text(),
+}
+
+
+def read_notes(store):
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        if "meeting_notes" not in {row[0] for row in conn.execute("SHOW TABLES").fetchall()}:
+            return [], []
+        return (conn.execute("SELECT * FROM segment_notes ORDER BY segment_id").fetchall(),
+                conn.execute("SELECT * FROM meeting_notes ORDER BY meeting_id").fetchall())
+
+
+@pytest.mark.parametrize("previous", [False, True])
+def test_failed_segment_preserves_meeting_and_continues(
+    tmp_path, monkeypatch, capsys, offline_network, previous,
+):
+    initial = [*REPLIES["topics"], REPLIES["segment"], REPLIES["meeting"]]
+    store = setup_project(tmp_path, monkeypatch, capsys, FILES, initial)
+    if previous:
+        assert main(["enrich"]) == 0
+        capsys.readouterr()
+        assert len(calls(tmp_path)) == 6
+        (tmp_path / "calls.json").unlink()
+    before_segments, before_meetings = read_notes(store)
+    long = {"title": " ".join(["word"] * 20), "summary": "Too long."}
+    (tmp_path / "replies.json").write_text(json.dumps([
+        {"title": "Changed title", "summary": "Changed"}, long, long,
+        REPLIES["segment"], {"summary": "Later meeting finished."},
+    ]))
+    assert main(["enrich"]) == 1
+    out, err = capsys.readouterr()
+    assert "a#s02" in err and "invalid structured reply after one correction" in err
+    assert "b: enriched" in out
+    prompts = calls(tmp_path)
+    assert len(prompts) == 5
+    assert "Correct the previous JSON reply" in prompts[2]
+    assert sum("Write a meeting summary" in prompt for prompt in prompts) == 1
+    segments, meetings = read_notes(store)
+    assert [row for row in segments if row[0].startswith("a#")] == [
+        row for row in before_segments if row[0].startswith("a#")]
+    assert [row for row in meetings if row[0] == "a"] == [
+        row for row in before_meetings if row[0] == "a"]
+    assert ("b", "Later meeting finished.") in meetings
+    assert list(store.parent.glob("*.tmp*")) == []
+
+
+def test_selection_is_exact_and_primary(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys,
+        {"a.txt": FILES["b.txt"], "b.txt": FILES["b.txt"], "c.txt": "Dana: Separate text.\n"},
+        [REPLIES["segment"], REPLIES["meeting"]])
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        duplicate = conn.execute("SELECT meeting_id FROM meetings WHERE duplicate_of IS NOT NULL").fetchone()[0]
+    assert main(["enrich", "--meeting", duplicate]) == 0
+    assert main(["enrich", "--meeting", "' OR 1=1 --"]) == 0
+    assert main(["enrich", "--collection", "unknown"]) == 1
+    assert calls(tmp_path) == []
+    capsys.readouterr()
+    assert main(["enrich", "--collection", "eng", "--meeting", "c"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert read_notes(store)[1] == [("c", REPLIES["meeting"]["summary"])]
+
+
+def test_enrich_while_build_is_running(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]}, [])
+    (tmp_path / "meetings" / "eng" / "c.txt").write_text("New meeting.\n")
+    assert main(["sync"]) == 0
+    capsys.readouterr()
+    replace = mnv.build.os.replace
+    attempts = []
+
+    def check_lock(tmp, target):
+        if Path(target).resolve() == store.resolve():
+            before = store.read_bytes()
+            result = subprocess.run([Path(sys.executable).with_name("mnv"), "enrich"],
+                                    check=False, capture_output=True, text=True, timeout=30)
+            attempts.append(result)
+            assert store.read_bytes() == before
+        replace(tmp, target)
+
+    monkeypatch.setattr(mnv.build.os, "replace", check_lock)
+    assert main(["build"]) == 0
+    assert len(attempts) == 1
+    assert attempts[0].returncode == 1
+    assert attempts[0].stdout == ""
+    assert attempts[0].stderr.splitlines() == ["mnv: error: a build is running"]
+    assert calls(tmp_path) == []
+
+
+def test_open_reader_retains_previous_notes(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
+        [REPLIES["segment"], REPLIES["meeting"], REPLIES["segment"], {"summary": "New summary"}])
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    script = """
+import duckdb
+import sys
+conn = duckdb.connect(sys.argv[1], read_only=True)
+print(conn.execute('SELECT summary FROM meeting_notes').fetchone()[0], flush=True)
+sys.stdin.readline()
+print(conn.execute('SELECT summary FROM meeting_notes').fetchone()[0], flush=True)
+conn.close()
+"""
+    with subprocess.Popen([sys.executable, "-c", script, str(store)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True) as proc:
+        try:
+            assert proc.stdout.readline().strip() == REPLIES["meeting"]["summary"]
+            assert main(["enrich"]) == 0
+            assert read_notes(store)[1] == [("b", "New summary")]
+            out, err = proc.communicate("\n", timeout=30)
+            assert (proc.returncode, out.strip(), err) == (0, REPLIES["meeting"]["summary"], "")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
