@@ -25,9 +25,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Next milestone
+## Current Milestone: v8.0 Enrichment, shared access and MCP
 
-Awaiting milestone planning.
+See the [OpenSpec proposal](../openspec/changes/add-enrichment-and-access/proposal.md), [design](../openspec/changes/add-enrichment-and-access/design.md) and [tasks](../openspec/changes/add-enrichment-and-access/tasks.md).
 
 ## Context
 
@@ -38,4 +38,4 @@ Awaiting milestone planning.
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-15 after milestone v7.0*
+*Last updated: 2026-12-20 for milestone v8.0*

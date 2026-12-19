@@ -1,35 +1,35 @@
 ---
 gsd_state_version: "1.0"
-milestone: v7.0
-milestone_name: Collections, turn windows and hybrid search
-current_phase: "41"
-current_phase_name: "Close milestone v7.0 (ticket #111)"
-status: Awaiting next milestone
-stopped_at: Milestone v7.0 completed and archived
-last_updated: "2026-12-14T21:30:13.264Z"
-last_activity: 2026-12-15
-last_activity_desc: Milestone v7.0 completed and archived
-state_head: ee3e6e6148c7fa4996136289e65ba776ead5a1c2
+milestone: v8.0
+milestone_name: Enrichment, shared access and MCP
+current_phase: 42
+current_phase_name: Enrichment
+status: planning
+stopped_at: Milestone v8.0 initialized
+last_updated: "2026-12-19T18:34:15.940Z"
+last_activity: 2026-12-20
+last_activity_desc: Milestone v8.0 initialized
+state_head: e630f3641d0259526c4194fd89c150fe63ae1a18
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 29
-  completed_plans: 29
-  percent: 100
+  total_phases: 4
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is planning the next milestone.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is milestone v8.0.
 
 ## Current Position
 
-Phase: Milestone v7.0 complete
+Phase: 42 of 45 (Enrichment)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-15 — Milestone v7.0 completed and archived
+Status: Ready to plan
+Last activity: 2026-12-20 — Milestone v8.0 initialized
 
 ## Accumulated Context
 
@@ -313,11 +313,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-14T21:28:25.687Z
-Stopped at: Milestone v7.0 completed and archived
+Stopped at: Milestone v8.0 initialized
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with `/gsd-new-milestone`.
+- Plan the four v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
 - The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.

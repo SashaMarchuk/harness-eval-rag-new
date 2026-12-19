@@ -9,3 +9,95 @@
 - ✅ **v5.0 MCP retrieval** — Phases 27–31 (shipped 2026-12-10) — [archive](milestones/v5.0-ROADMAP.md)
 - ✅ **v6.0 Providers and readers** — Phases 32–37 (shipped 2026-12-14) — [archive](milestones/v6.0-ROADMAP.md)
 - ✅ **v7.0 Collections, turn windows and hybrid search** — Phases 38–41 (shipped 2026-12-15) — [archive](milestones/v7.0-ROADMAP.md)
+- 🚧 **v8.0 Enrichment, shared access and MCP** — Phases 42–45 (in progress)
+
+## v8.0 Phases
+
+Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrichment-and-access/tasks.md).
+
+- [ ] Phase 42: Enrichment
+- [ ] Phase 43: MCP tools on stdio
+- [ ] Phase 44: Catalog and admin commands
+- [ ] Phase 45: Shared HTTP server
+
+## Phase Details
+
+### Phase 42: Enrichment
+
+**Goal:** Deliver [OpenSpec task group 1](../openspec/changes/add-enrichment-and-access/tasks.md).
+**Depends on:** None
+**Requirements**: ENR-001, ENR-002, ENR-003, ENR-004, ENR-005
+**Success Criteria**:
+  1. Verify all ENR-001 through ENR-005 scenarios.
+  2. Run the recorded-reply fixture checks defined in task group 1.
+**Plans:** TBD
+
+<canonical_refs>
+- openspec/changes/add-enrichment-and-access/proposal.md
+- openspec/changes/add-enrichment-and-access/design.md
+- openspec/changes/add-enrichment-and-access/tasks.md
+- openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+</canonical_refs>
+
+### Phase 43: MCP tools on stdio
+
+**Goal:** Deliver [OpenSpec task group 2](../openspec/changes/add-enrichment-and-access/tasks.md).
+**Depends on:** Phase 42
+**Requirements**: MCP-001, MCP-002, MCP-005, MCP-006, MCP-007, MCP-008, MCP-009, MCP-011
+**Success Criteria**:
+  1. Verify the stdio scenarios of MCP-001, MCP-007, MCP-008, MCP-009 and MCP-011.
+  2. Verify the removals and migrations in MCP-002, MCP-005 and MCP-006.
+**Plans:** TBD
+
+<canonical_refs>
+- openspec/changes/add-enrichment-and-access/proposal.md
+- openspec/changes/add-enrichment-and-access/design.md
+- openspec/changes/add-enrichment-and-access/tasks.md
+- openspec/changes/add-enrichment-and-access/specs/mcp/spec.md
+</canonical_refs>
+
+### Phase 44: Catalog and admin commands
+
+**Goal:** Deliver [OpenSpec task group 3](../openspec/changes/add-enrichment-and-access/tasks.md).
+**Depends on:** None
+**Requirements**: ACC-001, ACC-002, ACC-004, ACC-005, ACC-006
+**Success Criteria**:
+  1. Verify the catalog and CLI scenarios of ACC-001, ACC-002, ACC-004, ACC-005 and ACC-006.
+  2. Verify the admin command checks in task group 3.
+**Plans:** TBD
+
+<canonical_refs>
+- openspec/changes/add-enrichment-and-access/proposal.md
+- openspec/changes/add-enrichment-and-access/design.md
+- openspec/changes/add-enrichment-and-access/tasks.md
+- openspec/changes/add-enrichment-and-access/specs/access/spec.md
+</canonical_refs>
+
+### Phase 45: Shared HTTP server
+
+**Goal:** Deliver [OpenSpec task group 4](../openspec/changes/add-enrichment-and-access/tasks.md).
+**Depends on:** Phases 43 and 44
+**Requirements**: MCP-010, API-001, ACC-003
+**Success Criteria**:
+  1. Verify all MCP-010, API-001 and ACC-003 scenarios.
+  2. Verify the HTTP scenarios of MCP-007, MCP-009, MCP-011, ACC-002, ACC-004, ACC-005 and ACC-006 left to task group 4.
+  3. Verify the README items in task group 4, including its CFG-001 reference.
+**Plans:** TBD
+
+<canonical_refs>
+- openspec/changes/add-enrichment-and-access/proposal.md
+- openspec/changes/add-enrichment-and-access/design.md
+- openspec/changes/add-enrichment-and-access/tasks.md
+- openspec/changes/add-enrichment-and-access/specs/mcp/spec.md
+- openspec/changes/add-enrichment-and-access/specs/api/spec.md
+- openspec/changes/add-enrichment-and-access/specs/access/spec.md
+</canonical_refs>
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|---|---|---|---|
+| 42. Enrichment | 0/TBD | Not started | — |
+| 43. MCP tools on stdio | 0/TBD | Not started | — |
+| 44. Catalog and admin commands | 0/TBD | Not started | — |
+| 45. Shared HTTP server | 0/TBD | Not started | — |
