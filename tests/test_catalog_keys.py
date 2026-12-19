@@ -46,3 +46,31 @@ def test_key_issuance_storage_and_listing(cli, tmp_path, monkeypatch, capsys):
     assert json.loads(records[-1]) == {
         "actor": "cli", "command": "keys create", "target": str(row["id"]),
     }
+
+
+def test_revoke_by_id_with_matching_hints(cli, tmp_path, monkeypatch, capsys):
+    suffixes = iter(["first-example-same", "second-example-same"])
+    monkeypatch.setattr(catalog_keys.secrets, "token_urlsafe", lambda size: next(suffixes))
+    assert cli("users", "add", "alex") == 0
+    for _ in range(2):
+        assert cli("keys", "create", "--user", "alex") == 0
+        capsys.readouterr()
+    assert cli("keys", "list") == 0
+    first, second = json.loads(capsys.readouterr().out)
+    assert first["id"] != second["id"]
+    assert first["hint"] == second["hint"]
+    target = str(second["id"])
+    assert cli("keys", "revoke", target) == 0
+    assert cli("keys", "revoke", target) == 1
+    assert cli("keys", "list") == 0
+    assert json.loads(capsys.readouterr().out) == [first, second]
+    with open_catalog(tmp_path) as db:
+        first_row, second_row = db.execute("SELECT * FROM api_keys ORDER BY id")
+        assert first_row["revoked_at"] is None and second_row["revoked_at"]
+        assert first_row["expires"] is None and second_row["expires"] is None
+    events = [json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()]
+    assert events[1:] == [
+        {"actor": "cli", "command": "keys create", "target": str(first["id"])},
+        {"actor": "cli", "command": "keys create", "target": target},
+        {"actor": "cli", "command": "keys revoke", "target": target},
+    ]
