@@ -4,17 +4,18 @@ milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
 current_phase: 42
 current_phase_name: Enrichment
+current_plan: 2
 status: executing
-stopped_at: Phase 42 context gathered
-last_updated: "2026-12-19T18:57:53.883Z"
+stopped_at: Completed 42-01-PLAN.md
+last_updated: "2026-12-19T19:06:32.781Z"
 last_activity: 2026-12-20
 last_activity_desc: Milestone v8.0 initialized
-state_head: 1e07995cf5945a18b22ae2f5c1519c5dd2600c03
+state_head: 6b9bb3433f0136a347ea9dafdc8ef45d5b4d4feb
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 4
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -26,9 +27,11 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 42 (Enrichment) — READY TO EXECUTE
-Plan: —
+Phase: 42 (Enrichment) — IN PROGRESS
+Current Plan: 2
+Total Plans in Phase: 4
 Status: Ready to execute
+Progress: [░░░░░░░░░░] 0%
 Last activity: 2026-12-20 — Milestone v8.0 initialized
 
 ## Accumulated Context
@@ -177,6 +180,7 @@ Last activity: 2026-12-20 — Milestone v8.0 initialized
 - [Phase 41]: 41-02: the v7.0 audit lists two tech-debt items (STO-002 MCP prefix check, #105) and maps phase 41 to 'this closeout PR (ticket #111)', no guessed number
 - [Phase 41]: 41-03: MILESTONES v7.0 closeout names two deferred gaps only (STO-002 MCP prefix check, #105), matching the audit
 - [Phase 41]: 41-03: PROJECT.md Next milestone says only Awaiting milestone planning.; the milestone 8 change is not named
+- [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
 - Phase 41 added: Close milestone v7.0 (ticket #111)
@@ -309,12 +313,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 40 P04 | 8 min | 3 tasks | 4 files |
 | Phase 40 P05 | 5min | 2 tasks | 3 files |
 | Phase 41 P01 | 3min | 3 tasks | 98 files |
+| Phase 42 P01 | 6min | 3 tasks | 10 files |
 
 ## Session
 
-Last session: 2026-12-19T18:52:56.903Z
-Stopped at: Phase 42 context gathered
-Resume file: .planning/phases/42-enrichment/42-CONTEXT.md
+Last session: 2026-12-19T19:06:20.590Z
+Stopped at: Completed 42-01-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 

@@ -30,9 +30,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify all ENR-001 through ENR-005 scenarios.
   2. Run the recorded-reply fixture checks defined in task group 1.
-**Plans:** 4 plans
+**Plans:** 1/4 plans executed
 **Wave 1**
-- [ ] 42-01-PLAN.md — Publish meeting and segment notes
+- [x] 42-01-PLAN.md — Publish meeting and segment notes
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 42-02-PLAN.md — Validate and persist extracted items
@@ -108,7 +108,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 | Phase | Plans Complete | Status | Completed |
 |---|---|---|---|
-| 42. Enrichment | 0/TBD | Not started | — |
+| 42. Enrichment | 1/4 | In Progress | — |
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
 | 44. Catalog and admin commands | 0/TBD | Not started | — |
 | 45. Shared HTTP server | 0/TBD | Not started | — |

@@ -2,8 +2,8 @@
 
 Requirement text is in the linked OpenSpec delta specs.
 
-- [ ] **ENR-001**: Enrich command — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
-- [ ] **ENR-002**: Segment and meeting results — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [x] **ENR-001**: Enrich command — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
+- [x] **ENR-002**: Segment and meeting results — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [ ] **ENR-003**: Extracted items — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [ ] **ENR-004**: Item validation — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 - [ ] **ENR-005**: Cache and limits — openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
