@@ -32,9 +32,9 @@ import uvicorn
 from uvicorn.logging import DefaultFormatter
 
 from mnv.admin_cli import register_admin_commands, run_admin
-from mnv.catalog import CatalogError
 from mnv.api import MAX_K, create_app
 from mnv.build import BuildError
+from mnv.catalog import CatalogError
 from mnv.config import (
     Config,
     ConfigError,

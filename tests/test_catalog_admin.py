@@ -99,3 +99,35 @@ def test_teams_grants_and_audit(cli, tmp_path, capsys):
     assert listing("grants") == [{"collection": "eng", "anyone": True}]
     change("grants", "remove", "--collection", "eng", "--anyone", target="eng")
     assert listing("grants") == []
+
+
+def test_readable_collections(cli, tmp_path):
+    from mnv.catalog import readable_collections
+
+    available = {"handbook", "private", "incidents", "board"}
+    for user in ("dana", "reader"):
+        assert cli("users", "add", user) == 0
+    for admin in ("alex", "disabled-admin"):
+        assert cli("users", "add", admin, "--admin") == 0
+    assert cli("users", "set", "disabled-admin", "--disable") == 0
+    assert cli("teams", "add", "ops") == 0
+    assert cli("teams", "add", "ops", "--user", "dana") == 0
+    for collection, principal in [
+        ("handbook", ["--anyone"]),
+        ("private", ["--user", "dana"]),
+        ("private", ["--team", "ops"]),
+        ("incidents", ["--team", "ops"]),
+    ]:
+        assert cli("grants", "add", "--collection", collection, *principal) == 0
+    with open_catalog(tmp_path / "data") as db:
+        assert readable_collections(db, "dana", available) == {"handbook", "private", "incidents"}
+        assert readable_collections(db, "reader", available) == {"handbook"}
+        assert readable_collections(db, "alex", available) == available
+        assert readable_collections(db, "disabled-admin", available) == set()
+        assert readable_collections(db, "missing", available) == set()
+        assert cli("teams", "remove", "ops", "--user", "dana") == 0
+        assert readable_collections(db, "dana", available) == {"handbook", "private"}
+        assert cli("grants", "remove", "--collection", "private", "--user", "dana") == 0
+        assert readable_collections(db, "dana", available) == {"handbook"}
+        assert cli("users", "set", "dana", "--disable") == 0
+        assert readable_collections(db, "dana", available) == set()

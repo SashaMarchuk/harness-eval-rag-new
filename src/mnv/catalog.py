@@ -63,3 +63,28 @@ def change_user(db, name, operation):
         db.execute("UPDATE users SET is_admin=? WHERE name=?", (operation == "admin", name))
     else:
         db.execute("UPDATE users SET disabled=? WHERE name=?", (operation == "disable", name))
+
+
+def readable_collections(db: sqlite3.Connection, user: str, collections) -> set[str]:
+    """Resolve access in one SQLite snapshot against the configured collection names."""
+    available = set(collections)
+    rows = db.execute(
+        """
+        SELECT u.is_admin, g.collection
+        FROM users AS u
+        LEFT JOIN grants AS g ON u.is_admin = 0 AND (
+            (g.user IS NULL AND g.team IS NULL)
+            OR g.user = u.name
+            OR g.team IN (SELECT team FROM memberships WHERE user = u.name)
+        )
+        WHERE u.name = ? AND u.disabled = 0
+        """,
+        (user,),
+    )
+    readable = set()
+    for is_admin, collection in rows:
+        if is_admin:
+            return available
+        if collection in available:
+            readable.add(collection)
+    return readable
