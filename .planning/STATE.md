@@ -180,7 +180,7 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 
 ### Roadmap Evolution
 
-- Added standalone phase 47 for ticket 120 outside v8.0.
+- Added standalone phase 47 for ticket 120 outside v8.0. Plan 47-01 executed and passed the offline suite and lint.
 - Added standalone phase 46 for ticket 82 outside v8.0.
 - Phase 46 plan 01 executed and passed the project gates. Phase verification passed all three plan checks.
 - Phase 41 added: Close milestone v7.0 (ticket #111)

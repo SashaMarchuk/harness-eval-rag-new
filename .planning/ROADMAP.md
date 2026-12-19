@@ -121,6 +121,6 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Requirements**: [CFG-007](../openspec/specs/providers/spec.md)
 **Depends on:** Nothing
-**Plans:** 1
+**Plans:** 1/1 plans executed
 
-- [ ] 47-01-PLAN.md — Reproduce the environment-read failure, repair cleanup and verify provider behavior.
+- [x] 47-01-PLAN.md — Reproduce the environment-read failure, repair cleanup and verify provider behavior.
