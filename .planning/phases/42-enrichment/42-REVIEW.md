@@ -4,9 +4,9 @@ status: clean
 depth: standard
 findings:
   critical: 0
-  warning: 2
+  warning: 3
   info: 0
-  total: 2
+  total: 3
 ---
 
 # Phase 42 code review
@@ -28,3 +28,9 @@ A simulated HTTP 402 during window re-embedding produced six summarize calls acr
 ## Integration re-review
 
 Compared the merged tree at `11401fe` with the reviewed tree at `c4d1be7`. The only phase 42 source file changed in that interval was `src/mnv/cli.py`. The admin parsers set their handler on their own subcommands. The enrichment parser still dispatches to `_run_enrich` with the same selectors and modes. Both previous fixes and their regression tests are intact. No new findings.
+
+## W3 — Replaying a legacy publication calls the embedder
+
+The review of `4a2d194` covered store permissions, language validation, summary cache sharing and pruning. The legacy replay fixture used an old summary cache entry alongside a new store digest. With the digest actually written by the previous release, the CLI estimated zero calls but invoked the embedder and attempted to replace the store (ENR-005).
+
+**Disposition — fixed in `eafd993`.** After validating cached notes and the summary, replay recognizes both publication digest formats. The regression seeds the legacy digest, fails on an embedding call, checks the summarize call count and compares the complete store bytes. It failed before the fix and passed on re-review. All three findings are closed.
