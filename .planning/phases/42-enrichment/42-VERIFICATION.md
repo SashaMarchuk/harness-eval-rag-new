@@ -1,25 +1,16 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T20:48:40Z
-status: gaps_found
-score: 10/11 checks verified
+verified: 2026-12-19T20:58:55Z
+status: passed
+score: 11/11 checks verified
 covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:c7099f8ca1dbe6545d8bb9dabaddfb2cb6cbf4a9660479cd9058a17c4ddb80fa"
+covered_digest: "v4:sha256:efc537c6233f2830d2e67450f13e0ddcbf2a74649512b0b2de133f5199b35cc6"
 re_verification:
-  previous_status: passed
-  previous_score: 10/10
-  gaps_closed: []
+  previous_status: gaps_found
+  previous_score: 10/11
+  gaps_closed: ["ENR-002 same-script segment language validation"]
   gaps_remaining: []
-  regressions: ["ENR-002 same-script segment language validation"]
-gaps:
-  - truth: "ENR-002 and ticket 114 decision 1"
-    status: failed
-    reason: "Two offline CLI runs published and cached wrong-language segment replies."
-    artifacts:
-      - path: src/mnv/enrich.py
-        issue: "MeetingLanguage.accepts returns true on an unknown meeting language or low-confidence output sharing its script."
-    missing:
-      - "Exercise and correct both observed same-script language mismatches before writing cache entries or publishing notes."
+  regressions: []
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -27,22 +18,23 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-At `bae3486`, the two roadmap checks and eight plan truths passed. A further acceptance check against ENR-002 and the first decision in ticket 114 failed. The [canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) and [fixture scope](../../../openspec/changes/add-enrichment-and-access/tasks.md) define the verification inputs.
+At `8a8e9b9`, both roadmap checks, eight plan truths, and the additional ENR-002 language check passed. Scenario numbers below follow the source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
-## Blocking finding
+## Re-verification of the language correction
 
-Two offline probes used `tests/test_enrich_cli.py::setup_project` to build a synthetic DuckDB store with the hash embedder and a local recorded-reply command. Each invoked `main(["enrich"])`, queried `segment_notes` from a fresh read-only connection, and compared the cache JSON to the supplied segment reply.
+Three independent offline runs used `tests/test_enrich_cli.py::setup_project`, the hash embedder and the fake command. Each supplied the suspect segment reply, the English fixture segment reply, then the meeting reply. Each invoked `main(["enrich"])`, checked the second prompt for the correction request, read `segment_notes` from a fresh DuckDB connection and searched all cache JSON for the rejected title.
 
 | Input | Recorded segment reply | Observed result |
 | --- | --- | --- |
-| English `tests/fixtures/enrich/meeting.txt` | Use `replies.json` segment and meeting replies, replacing the segment title with `Entrega el viernes`. | Meeting detected as English. The detector returned Spanish with confidence 0.246 for the title. Exit 0, two provider calls, Spanish title published, full invalid segment reply cached. |
-| `Anna: We ship on Friday.` | Title `Livraison vendredi`, summary `Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe.`, empty items, then meeting reply `{"summary":"We ship on Friday."}`. | Meeting language was undetermined. The detector recognized the summary as French with confidence 0.99981. Exit 0, two provider calls, French title and summary published, full invalid segment reply cached. |
+| English `tests/fixtures/enrich/meeting.txt` | Spanish title `Entrega el viernes` and English fixture summary | Three calls, exit 0, corrected English fields published. Cache excluded the Spanish title. |
+| `Anna: We ship on Friday.` | Title `Livraison vendredi`, summary `Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe.` | Three calls, exit 0, corrected English fields published. Cache excluded the French title. |
+| English `tests/fixtures/enrich/meeting.txt` | Spanish title `Plan de lanzamiento` and English fixture summary | Three calls, exit 0, corrected English fields published. Cache excluded the Spanish title. |
 
-Both probes reached the meeting call without a correction. The acceptance gap concerns ENR-002 and the recorded cache decision. The two existing Ukrainian/English negative cases pass and exercise disjoint scripts.
+Both cases of `test_same_script_language_mismatch` also passed. Each isolated one field, supplied the same invalid reply twice and observed exit 1, two calls, unchanged store bytes and an empty cache. A later corrected run succeeded. `segment_check` tests each field independently. Both `plan_meeting`'s cache-read validator and the live summarize call use it. Short-text language identification remains a statistical judgment.
 
 ## Scenario and fixture evidence
 
-The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 65 cases passed in 16.74 seconds. Scenario numbers follow source order within each ID.
+The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 67 cases passed in 17.50 seconds.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -87,4 +79,8 @@ The passing suite exercised `test_publish_preserves_private_store_mode` (0600 af
 
 ### Test quality and human verification
 
-All six enrichment test modules ran against the corrective commit. No acceptance check needs a human decision. The two independently reproduced failures above share one cause and are additional to the 65 passing test cases.
+All six enrichment test modules ran against the corrective commit. The CLI, stored values, call ordering and failure behavior have automated observations. No acceptance check needs a human decision.
+
+### Advisory
+
+None.
