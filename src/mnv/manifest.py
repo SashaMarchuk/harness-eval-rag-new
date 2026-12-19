@@ -12,6 +12,7 @@ import hashlib
 import re
 import sqlite3
 import tempfile
+import time
 import unicodedata
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -19,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 MANIFEST_FILE = "manifest.sqlite"
+_BUSY_TIMEOUT = 30
 SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
@@ -77,16 +79,31 @@ class ManifestError(Exception):
     """The manifest cannot be used; the command prints the message and exits 1."""
 
 
+def _enable_wal(conn: sqlite3.Connection) -> None:
+    # Concurrent first opens can get SQLITE_BUSY on the journal mode transition
+    # without SQLite invoking its busy handler.
+    deadline = time.monotonic() + _BUSY_TIMEOUT
+    while True:
+        try:
+            mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            break
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+    if mode != "wal":
+        raise ManifestError("manifest needs a local filesystem (WAL mode unavailable)")
+
+
 def open_manifest(data_dir: Path) -> sqlite3.Connection:
     """Open `<data_dir>/manifest.sqlite` in WAL mode, creating it when needed."""
     data_dir.mkdir(parents=True, exist_ok=True)
     # isolation_level=None: transactions are explicit (BEGIN IMMEDIATE per file).
     # The autocommit keyword does not exist on Python 3.11.
-    conn = sqlite3.connect(data_dir / MANIFEST_FILE, timeout=30, isolation_level=None)
+    conn = sqlite3.connect(data_dir / MANIFEST_FILE, timeout=_BUSY_TIMEOUT, isolation_level=None)
     try:
         conn.row_factory = sqlite3.Row
-        if conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
-            raise ManifestError("manifest needs a local filesystem (WAL mode unavailable)")
+        _enable_wal(conn)
         # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
         if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
