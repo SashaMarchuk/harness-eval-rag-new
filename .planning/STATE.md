@@ -324,6 +324,8 @@ Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Plan phase 43, then phase 45, through GSD using the linked OpenSpec task groups.
+These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+
+- Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
-- The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
+- The v7.0 STO-002 MCP prefix gap (Deferred Items) has no tracking issue yet.

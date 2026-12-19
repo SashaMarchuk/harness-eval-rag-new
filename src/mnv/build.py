@@ -17,13 +17,18 @@ unreadable ones included, with the content the store keeps (ticket #104). Review
 replace the collection's `duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
+import ctypes
 import datetime
+import errno
 import fcntl
 import os
 import shutil
 import sqlite3
+import subprocess
+import sys
+import tempfile
 from collections.abc import Iterator
-from contextlib import ExitStack, closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -631,23 +636,106 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
         raise
 
 
+def _copy_darwin_acl(source: Path, target: Path) -> None:
+    # Copy the complete ACL, including inherited entries. copyfile(3)
+    # recomputes inheritance at the destination, inside the private directory.
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.acl_get_fd.argtypes = [ctypes.c_int]
+    libc.acl_get_fd.restype = ctypes.c_void_p
+    libc.acl_set_fd.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    libc.acl_free.argtypes = [ctypes.c_void_p]
+    with source.open("rb") as original, target.open("rb") as staged:
+        acl = libc.acl_get_fd(original.fileno())
+        if not acl:
+            error = ctypes.get_errno()
+            # On Darwin ENOENT on an open fd means it has no extended ACL.
+            # The staged file was created under an ACL-free directory.
+            if error in (errno.ENOENT, errno.ENOTSUP):
+                return
+            raise OSError(error, os.strerror(error))
+        try:
+            if libc.acl_set_fd(staged.fileno(), acl):
+                error = ctypes.get_errno()
+                raise OSError(error, os.strerror(error))
+        finally:
+            libc.acl_free(acl)
+
+
+def _copy_store_access(store: Path, tmp: Path) -> None:
+    """Apply the live store's access policy before the atomic replacement."""
+    source = store.stat()
+    staged = tmp.stat()
+    if (source.st_uid, source.st_gid) != (staged.st_uid, staged.st_gid):
+        os.chown(tmp, source.st_uid, source.st_gid)
+    shutil.copymode(store, tmp)
+    if sys.platform == "darwin":
+        _copy_darwin_acl(store, tmp)
+    elif sys.platform.startswith("linux"):
+        acl = "system.posix_acl_access"
+        try:
+            value = os.getxattr(store, acl)
+        except OSError as exc:
+            if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                raise
+            try:
+                os.removexattr(tmp, acl)
+            except OSError as exc:
+                if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                    raise
+        else:
+            os.setxattr(tmp, acl, value)
+
+
+def _cleanup_marker(staging: Path) -> Path:
+    # Bind the retry marker to this directory even if its name is reused.
+    info = staging.lstat()
+    return staging / f".mnv-cleanup-{info.st_dev}-{info.st_ino}"
+
+
+@contextmanager
+def _private_staging(parent: Path) -> Iterator[Path]:
+    staging = parent / ".layers-staging"
+    # Recover known DuckDB files only in a directory marked by an earlier writer.
+    if staging.is_dir() and not staging.is_symlink():
+        marker = _cleanup_marker(staging)
+        if marker.is_dir() and not marker.is_symlink():
+            with suppress(OSError):
+                for suffix in (".tmp", ".tmp.wal"):
+                    (staging / (STORE_FILE + suffix)).unlink(missing_ok=True)
+                marker.rmdir()
+                staging.rmdir()
+    try:
+        staging.mkdir(mode=0o700)
+    except FileExistsError:
+        staging = Path(tempfile.mkdtemp(prefix=".layers-staging-", dir=parent))
+    try:
+        if sys.platform == "darwin":
+            # Mode 0700 alone does not remove inherited Darwin ACL grants.
+            result = subprocess.run(["/bin/chmod", "-N", staging], check=False, capture_output=True)
+            if result.returncode:
+                raise OSError(errno.EACCES, "cannot secure staging directory")
+        _cleanup_marker(staging).mkdir(mode=0o700)
+        yield staging
+    finally:
+        try:
+            shutil.rmtree(staging)
+        except OSError:
+            # A cleanup failure after replacement must not undo the result.
+            with suppress(OSError):
+                _cleanup_marker(staging).mkdir(mode=0o700)
+
+
 @contextmanager
 def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
-    staging = store.parent / ".layers-staging"
-    tmp = staging / (STORE_FILE + ".tmp")
     try:
         store.parent.mkdir(parents=True, exist_ok=True)
         # The build lock excludes other writers. Discard interrupted transactions,
         # including the adjacent temp files created by older versions.
         for suffix in (".tmp", ".tmp.wal"):
             store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
-        if staging.exists():
-            shutil.rmtree(staging)
-        # DuckDB creates its own WAL and spill files. Protect their directory
-        # before opening the connection, regardless of the process umask.
-        staging.mkdir(mode=0o700)
-        try:
+        with _private_staging(store.parent) as staging:
+            tmp = staging / (STORE_FILE + ".tmp")
             if exists:
                 tmp.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(store, tmp)
@@ -657,12 +745,13 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
                 conn.commit()
                 conn.execute("CHECKPOINT")
             if exists:
-                shutil.copymode(store, tmp)
+                _copy_store_access(store, tmp)
+            elif sys.platform == "darwin":
+                # A first publication inherits the collection's file ACL. The
+                # private staging directory intentionally does not propagate it.
+                with tempfile.NamedTemporaryFile(dir=store.parent) as template:
+                    _copy_darwin_acl(Path(template.name), tmp)
             os.replace(tmp, store)
-        finally:
-            # Preserve the transaction outcome. The next writer retries cleanup
-            # under the lock before it opens a new staging database.
-            shutil.rmtree(staging, ignore_errors=True)
     except BaseException as exc:
         if isinstance(exc, (ProviderError, ModelLoadError)):
             raise StoreError(str(exc)) from exc

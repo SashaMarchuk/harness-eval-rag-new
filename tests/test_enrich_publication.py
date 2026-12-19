@@ -11,6 +11,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pytest
+import yaml
 from test_enrich_cli import FIXTURES, REPLIES, calls, change_model, setup_project
 
 import mnv.build
@@ -314,3 +315,64 @@ def test_cleanup_error_after_swap_preserves_publication_outcome(tmp_path, monkey
     with mnv.build.staged_store(store) as conn:
         assert conn.execute("SELECT value FROM published").fetchall() == [(1,)]
     assert not staging.exists()
+
+
+def test_build_preserves_configured_source_at_staging_path(tmp_path, monkeypatch, capsys):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]}, [])
+    source = store.parent / ".layers-staging"
+    source.mkdir()
+    transcript = source / "2026-11-03-release.txt"
+    transcript.write_text(FILES["b.txt"])
+    cfg = tmp_path / "mnv.yaml"
+    config = yaml.safe_load(cfg.read_text())
+    config["sources"]["team"]["path"] = str(source)
+    config["routing"]["rules"] = [{"name": "release", "collection": "eng"}]
+    cfg.write_text(yaml.safe_dump(config))
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert transcript.read_text() == FILES["b.txt"]
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        assert conn.execute("SELECT meeting_id FROM meetings").fetchall() == [
+            ("2026-11-03-release",)
+        ]
+
+
+if sys.platform == "darwin":
+    def test_enrich_preserves_named_darwin_acl(tmp_path, monkeypatch, capsys):
+        store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
+                              [REPLIES["segment"], REPLIES["meeting"]])
+        subprocess.run(["/bin/chmod", "+a", "user:nobody deny read", store], check=True)
+
+        def entries():
+            return subprocess.check_output(["/bin/ls", "-le", store], text=True).splitlines()[1:]
+
+        original = entries()
+        assert any("user:nobody deny read" in entry for entry in original)
+        assert main(["enrich"]) == 0
+        assert entries() == original
+        assert read_notes(store)[1] == [("b", REPLIES["meeting"]["summary"])]
+
+    def test_first_build_inherits_collection_file_acl(tmp_path):
+        store = tmp_path / "layers.duckdb"
+        subprocess.run(["/bin/chmod", "+a", "user:nobody deny read,file_inherit", tmp_path],
+                       check=True)
+        with mnv.build.staged_store(store, exists=False) as conn:
+            conn.execute("CREATE TABLE notes(title VARCHAR)")
+        entries = subprocess.check_output(["/bin/ls", "-le", store], text=True)
+        assert "user:nobody inherited deny read" in entries
+
+
+def test_access_copy_error_preserves_published_store(tmp_path, monkeypatch, capsys):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
+                          [REPLIES["segment"], REPLIES["meeting"]])
+    before = store.read_bytes()
+    inode = store.stat().st_ino
+
+    def unavailable(source, staged):
+        raise PermissionError(13, "access metadata unavailable")
+
+    monkeypatch.setattr(mnv.build, "_copy_store_access", unavailable)
+    assert main(["enrich"]) == 1
+    assert "access metadata unavailable" in capsys.readouterr().err
+    assert store.stat().st_ino == inode
+    assert store.read_bytes() == before
