@@ -129,6 +129,10 @@ def test_serve_redacts_configured_value_in_access_output(tmp_path):
             with opener.open(f"http://127.0.0.1:{port}/openapi.json", timeout=5) as response:
                 assert response.status == 200
                 assert json.load(response)["info"]["title"] == "mnv API"
+            with opener.open(f"http://127.0.0.1:{port}/", timeout=5) as response:
+                assert response.status == 200
+                assert response.headers.get_content_type() == "text/html"
+                assert response.read()
         finally:
             process.terminate()
             try:
@@ -142,3 +146,7 @@ def test_serve_redacts_configured_value_in_access_output(tmp_path):
     assert "<redacted>" in access_output.splitlines()
     assert synthetic_value not in access_output
     assert synthetic_value not in diagnostic_output
+    assert any(
+        re.search(r'127\.0\.0\.1:\d+\s+-\s+"GET / HTTP/\d+\.\d+"\s+200\b', line)
+        for line in access_output.splitlines()
+    )
