@@ -1,17 +1,22 @@
 """Atomic enrichment publication and CLI failure handling."""
 
 import json
+import select
 import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pytest
 from test_enrich_cli import FIXTURES, REPLIES, calls, setup_project
 
 import mnv.build
 from mnv.cli import main
+from mnv.embeddings import HashEmbedder
+from mnv.providers import ProviderError
+from mnv.terms import term_rows
 
 FILES = {
     "a.txt": (FIXTURES.parent / "topics.txt").read_text(),
@@ -121,6 +126,7 @@ conn.close()
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True) as proc:
         try:
+            assert select.select([proc.stdout], [], [], 30)[0], "reader did not open store"
             assert proc.stdout.readline().strip() == REPLIES["meeting"]["summary"]
             assert main(["enrich"]) == 0
             assert read_notes(store)[1] == [("b", "New summary")]
@@ -129,3 +135,71 @@ conn.close()
         finally:
             if proc.poll() is None:
                 proc.kill()
+
+
+def test_headers_vectors_and_terms(tmp_path, monkeypatch, capsys, offline_network):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
+        [REPLIES["segment"], REPLIES["meeting"]])
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        original = conn.execute("SELECT * FROM windows ORDER BY position").fetchall()
+        extractive = conn.execute("SELECT * FROM meetings").fetchall()
+    assert main(["enrich"]) == 0
+    assert capsys.readouterr().err == ""
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        enriched = conn.execute("SELECT * FROM windows ORDER BY position").fetchall()
+        assert conn.execute("SELECT * FROM meetings").fetchall() == extractive
+        for before, after in zip(original, enriched, strict=True):
+            assert before[:8] == after[:8]
+            assert before[9] == after[9]
+            assert " | Release plan | " in after[8]
+            assert before[10] != after[10]
+            doc = f"{after[8]}\n{after[9]}"
+            assert np.allclose(after[10], HashEmbedder().embed([doc])[0])
+            terms, length = term_rows("window", after[0], doc)
+            assert conn.execute(
+                "SELECT * FROM terms WHERE item_type='window' AND item_id=? ORDER BY term", [after[0]],
+            ).fetchall() == terms
+            assert conn.execute(
+                "SELECT length FROM term_docs WHERE item_type='window' AND item_id=?", [after[0]],
+            ).fetchone() == (length,)
+
+
+@pytest.mark.parametrize("previous", [False, True])
+def test_embedding_failure_discards_private_store(tmp_path, monkeypatch, capsys, offline_network, previous):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
+        [REPLIES["segment"], REPLIES["meeting"]] * 2)
+    if previous:
+        assert main(["enrich"]) == 0
+        capsys.readouterr()
+    before = store.read_bytes()
+
+    def fail(_self, _texts):
+        raise ProviderError("embedding failed")
+
+    monkeypatch.setattr(HashEmbedder, "embed", fail)
+    assert main(["enrich"]) == 1
+    assert "embedding failed" in capsys.readouterr().err
+    assert store.read_bytes() == before
+    assert not list(store.parent.glob("*.tmp*"))
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_build_cleans_enriched_meeting(tmp_path, monkeypatch, capsys, offline_network, remove):
+    store = setup_project(tmp_path, monkeypatch, capsys,
+        {"a.txt": "Anna: Original plan.\n", "a#b.txt": "Omar: Separate meeting.\n"},
+        [REPLIES["segment"], REPLIES["meeting"]] * 2)
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    segments, meetings = read_notes(store)
+    assert len(segments) == len(meetings) == 2
+    target = tmp_path / "meetings" / "eng" / "a.txt"
+    if remove:
+        target.unlink()
+    else:
+        target.write_text("Anna: Changed plan.\n")
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert capsys.readouterr().err == ""
+    remaining_segments, remaining_meetings = read_notes(store)
+    assert remaining_segments == [row for row in segments if not row[0].startswith("a#s")]
+    assert remaining_meetings == [row for row in meetings if row[0] != "a"]

@@ -7,6 +7,11 @@ from pathlib import Path
 import duckdb
 
 from mnv.build import staged_store
+from mnv.config import RoleConfig
+from mnv.layers import _unit_mean
+from mnv.store import Backend, Embedder, StoreError, check_store_identity
+from mnv.terms import term_rows
+from mnv.windows import window_header
 
 
 @dataclass(frozen=True)
@@ -18,20 +23,23 @@ class Segment:
 @dataclass(frozen=True)
 class Meeting:
     meeting_id: str
+    title: str
     date: str | None
     metadata: list[str]
     segments: list[Segment]
 
 
-def read_meetings(store: Path, meeting: str | None = None) -> list[Meeting]:
+def read_meetings(
+    store: Path, meeting: str | None = None,
+) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         rows = conn.execute(
-            "SELECT meeting_id, date, metadata FROM meetings "
+            "SELECT meeting_id, title, date, metadata FROM meetings "
             "WHERE duplicate_of IS NULL AND (? IS NULL OR meeting_id = ?) ORDER BY meeting_id",
             [meeting, meeting],
         ).fetchall()
         meetings = []
-        for meeting_id, date, metadata in rows:
+        for meeting_id, title, date, metadata in rows:
             segments = []
             for (segment_id,) in conn.execute(
                 "SELECT segment_id FROM segments WHERE meeting_id = ? ORDER BY position",
@@ -43,12 +51,51 @@ def read_meetings(store: Path, meeting: str | None = None) -> list[Meeting]:
                     [segment_id, meeting_id],
                 ).fetchall()
                 segments.append(Segment(segment_id, utterances))
-            meetings.append(Meeting(meeting_id, date, metadata, segments))
+            meetings.append(Meeting(meeting_id, title, date, metadata, segments))
     return meetings
 
 
+def store_width(store: Path, backend: Backend, remote_role: RoleConfig | None) -> int | None:
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+    return check_store_identity(metadata, str(store), backend, remote_role, command="mnv build")
+
+
+def refresh_windows(
+    conn: duckdb.DuckDBPyConnection, meeting: Meeting, segment: Segment,
+    title: str, embedder: Embedder,
+) -> None:
+    windows = conn.execute(
+        "SELECT window_id, speakers, text FROM windows "
+        "WHERE meeting_id = ? AND segment_id = ? ORDER BY position",
+        [meeting.meeting_id, segment.segment_id],
+    ).fetchall()
+    headers = [window_header(meeting.title, meeting.date, speakers, segment_title=title)
+               for _, speakers, _ in windows]
+    documents = [f"{header}\n{text}" for header, (_, _, text) in zip(headers, windows, strict=True)]
+    try:
+        vectors = embedder.embed(documents)
+    except (ValueError, RuntimeError) as exc:
+        raise StoreError("cannot embed enriched windows") from exc
+    if vectors.shape != (len(windows), embedder.dimension):
+        raise StoreError("invalid enriched window embedding dimensions")
+    for (window_id, _, _), header, document, vector in zip(
+        windows, headers, documents, vectors, strict=True,
+    ):
+        conn.execute("UPDATE windows SET header = ?, embedding = ? WHERE window_id = ?",
+                     [header, vector.tolist(), window_id])
+        terms, length = term_rows("window", window_id, document)
+        conn.execute("DELETE FROM terms WHERE item_type = 'window' AND item_id = ?", [window_id])
+        if terms:
+            conn.executemany("INSERT INTO terms VALUES (?, ?, ?, ?)", terms)
+        conn.execute("UPDATE term_docs SET length = ? WHERE item_type = 'window' AND item_id = ?",
+                     [length, window_id])
+    conn.execute("UPDATE segments SET embedding = ? WHERE segment_id = ?",
+                 [_unit_mean(vectors).tolist(), segment.segment_id])
+
+
 def publish_notes(
-    store: Path, meeting: Meeting, segment_notes: list[dict], summary: str,
+    store: Path, meeting: Meeting, segment_notes: list[dict], summary: str, embedder: Embedder,
 ) -> None:
     with staged_store(store) as conn:
         conn.execute("""
@@ -64,6 +111,7 @@ def publish_notes(
                 "INSERT OR REPLACE INTO segment_notes VALUES (?, ?, ?)",
                 [segment.segment_id, note["title"], note["summary"]],
             )
+            refresh_windows(conn, meeting, segment, note["title"], embedder)
         conn.execute(
             "INSERT OR REPLACE INTO meeting_notes VALUES (?, ?)",
             [meeting.meeting_id, summary],

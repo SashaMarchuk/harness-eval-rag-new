@@ -268,7 +268,13 @@ def build_windows(
     return windows
 
 
-def window_header(title: str, date: str | None, speakers: Iterable[str | None]) -> str:
-    """Return `<title> | <date or "no date"> | <known speakers joined with ", ">` (LAY-005)."""
+def window_header(
+    title: str, date: str | None, speakers: Iterable[str | None], *, segment_title: str | None = None,
+) -> str:
+    """Render the meeting, optional generated segment title, and known speakers."""
     known = [speaker for speaker in speakers if speaker is not None]
-    return f"{title} | {date or 'no date'} | {', '.join(known)}"
+    fields = [title, date or "no date"]
+    if segment_title is not None:
+        fields.append(segment_title)
+    fields.append(", ".join(known))
+    return " | ".join(fields)
