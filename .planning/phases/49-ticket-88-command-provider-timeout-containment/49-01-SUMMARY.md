@@ -68,11 +68,11 @@ The requirement source is [CFG-007](../../../openspec/specs/providers/spec.md#re
 
 The new case executes the native subprocess and SQLite operations. Its independent child belongs to the test runner, has a separate readiness file and is reaped through its own process handle in fixture teardown. The Windows cleanup cases exercise doubles for the platform-specific subprocess and process-inspection operations. Native Windows execution was not available on this host. Existing inherited-environment, unrelated-process, shared-slot and Windows assertions remain intact.
 
-The orchestrator owns the full command-provider module, repository pytest suite and repository lint gates. Those checks are pending at executor handoff.
+The command-provider module passed all 61 tests. The first full run exposed a README regression in test_command_launcher_readme_documents_timeout_ownership. Commit `9ae4e92` restored the existing example. All nine configuration documentation tests then passed. The final `uv run pytest` passed 2,137 tests with five deselected, and `uv run ruff check .` passed.
 
 ## Deviations from Plan
 
-None in the two implementation tasks. The orchestrator will run the overall gates separately.
+The README correction above preserved the existing documentation test.
 
 ## Self-Check: PASSED
 
