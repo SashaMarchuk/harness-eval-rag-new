@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 42
-current_phase_name: Enrichment
-status: planning
-stopped_at: Milestone v8.0 initialized
-last_updated: "2026-12-19T18:34:15.940Z"
+current_phase: 44
+current_phase_name: Catalog and admin commands
+status: phase_complete
+stopped_at: Verified phase 44 catalog and admin commands
+last_updated: "2026-12-19T19:19:59.203Z"
 last_activity: 2026-12-20
-last_activity_desc: Milestone v8.0 initialized
-state_head: e630f3641d0259526c4194fd89c150fe63ae1a18
+last_activity_desc: Phase 44 passed verification and CLI review
+state_head: efc98b7fc0cbe3b692338c71920e4a4b3a19ceaf
 progress:
   total_phases: 4
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 2
+  completed_plans: 2
+  percent: 25
 ---
 
 # Project State
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 42 of 45 (Enrichment)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-12-20 — Milestone v8.0 initialized
+Phase: 44 (Catalog and admin commands)
+Plan: 2 of 2 complete
+Status: Complete
+Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 
 ## Accumulated Context
 
@@ -312,12 +312,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-14T21:28:25.687Z
-Stopped at: Milestone v8.0 initialized
-Resume file: None
+Last session: 2026-12-19T19:19:59.203Z
+Stopped at: Verified phase 44 catalog and admin commands
+Resume file: .planning/phases/44-catalog-and-admin-commands/44-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Plan the four v8.0 phases through GSD using the linked OpenSpec task groups.
+- Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
 - The phase 36 concurrent first-sync gap and the v7.0 STO-002 MCP prefix gap (Deferred Items) have no tracking issue yet.
