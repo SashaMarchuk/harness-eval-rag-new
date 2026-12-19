@@ -634,27 +634,34 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
 @contextmanager
 def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
-    tmp = store.with_name(STORE_FILE + ".tmp")
-    wal = tmp.with_name(tmp.name + ".wal")
+    staging = store.parent / ".layers-staging"
+    tmp = staging / (STORE_FILE + ".tmp")
     try:
         store.parent.mkdir(parents=True, exist_ok=True)
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
-        if exists:
-            # Restrict access before copying the first byte of transcript data.
-            tmp.touch(mode=0o600, exist_ok=False)
-            shutil.copyfile(store, tmp)
-        with closing(duckdb.connect(str(tmp))) as conn:
-            conn.begin()
-            yield conn
-            conn.commit()
-            conn.execute("CHECKPOINT")
-        if exists:
-            shutil.copymode(store, tmp)
-        os.replace(tmp, store)
+        # The build lock excludes other writers. Discard interrupted transactions,
+        # including the adjacent temp files created by older versions.
+        for suffix in (".tmp", ".tmp.wal"):
+            store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
+        if staging.exists():
+            shutil.rmtree(staging)
+        # DuckDB creates its own WAL and spill files. Protect their directory
+        # before opening the connection, regardless of the process umask.
+        staging.mkdir(mode=0o700)
+        try:
+            if exists:
+                tmp.touch(mode=0o600, exist_ok=False)
+                shutil.copyfile(store, tmp)
+            with closing(duckdb.connect(str(tmp))) as conn:
+                conn.begin()
+                yield conn
+                conn.commit()
+                conn.execute("CHECKPOINT")
+            if exists:
+                shutil.copymode(store, tmp)
+            os.replace(tmp, store)
+        finally:
+            shutil.rmtree(staging)
     except BaseException as exc:
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
         if isinstance(exc, (ProviderError, ModelLoadError)):
             raise StoreError(str(exc)) from exc
         if isinstance(exc, duckdb.Error):

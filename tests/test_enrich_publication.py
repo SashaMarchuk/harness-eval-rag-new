@@ -186,6 +186,7 @@ def test_embedding_failure_discards_private_store(tmp_path, monkeypatch, capsys,
     assert "embedding failed" in capsys.readouterr().err
     assert store.read_bytes() == before
     assert not list(store.parent.glob("*.tmp*"))
+    assert not (store.parent / ".layers-staging").exists()
 
 
 @pytest.mark.parametrize("remove", [False, True])
@@ -214,11 +215,26 @@ def test_publish_preserves_private_store_mode(tmp_path, monkeypatch, capsys, off
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]},
                           [REPLIES["segment"], REPLIES["meeting"]])
     store.chmod(0o600)
+    observed_wals = []
+    commit = duckdb.DuckDBPyConnection.commit
+
+    def check_committed_wal(conn):
+        result = commit(conn)
+        wal, = store.parent.rglob("layers.duckdb.tmp.wal")
+        assert wal.stat().st_size > 0
+        assert wal.parent != store.parent
+        assert wal.parent.stat().st_mode & 0o777 == 0o700
+        observed_wals.append(wal)
+        return result
+
+    monkeypatch.setattr(duckdb.DuckDBPyConnection, "commit", check_committed_wal)
     previous = os.umask(0o022)
     try:
         assert main(["enrich"]) == 0
     finally:
         os.umask(previous)
+    assert len(observed_wals) == 1
+    assert not observed_wals[0].parent.exists()
     assert store.stat().st_mode & 0o777 == 0o600
 
 
