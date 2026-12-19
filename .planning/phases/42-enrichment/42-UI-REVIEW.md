@@ -24,4 +24,4 @@ Copywriting scored 3/4. The preview and completion messages distinguish estimate
 
 The shipping check reran the CLI, limits and publication modules together with
 `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich_publication.py tests/test_enrich_cli.py tests/test_enrich_limits.py`.
-All 41 tests passed in 9.17 seconds.
+All 46 tests passed in 10.41 seconds at `be2d80b`, including the new store access and staging recovery cases.
