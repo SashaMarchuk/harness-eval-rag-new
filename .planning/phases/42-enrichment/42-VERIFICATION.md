@@ -1,16 +1,25 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T20:12:16Z
-status: passed
-score: 10/10 must-haves verified
-covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/test_config_docs.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py"]
-covered_digest: "v4:sha256:b9da4cdb8bef4c91395cd866648fa047bc1abe0b656c4307d4b2d87dcd297600"
+verified: 2026-12-19T20:48:40Z
+status: gaps_found
+score: 10/11 checks verified
+covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
+covered_digest: "v4:sha256:c7099f8ca1dbe6545d8bb9dabaddfb2cb6cbf4a9660479cd9058a17c4ddb80fa"
 re_verification:
   previous_status: passed
   previous_score: 10/10
   gaps_closed: []
   gaps_remaining: []
-  regressions: []
+  regressions: ["ENR-002 same-script segment language validation"]
+gaps:
+  - truth: "ENR-002 and ticket 114 decision 1"
+    status: failed
+    reason: "Two offline CLI runs published and cached wrong-language segment replies."
+    artifacts:
+      - path: src/mnv/enrich.py
+        issue: "MeetingLanguage.accepts returns true on an unknown meeting language or low-confidence output sharing its script."
+    missing:
+      - "Exercise and correct both observed same-script language mismatches before writing cache entries or publishing notes."
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -18,11 +27,22 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
-Verified the two roadmap checks and both truths in each of plans 42-01 through 42-04 against [task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md) and its [canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) at commit `23d80c9`. The merged CLI still dispatches `mnv enrich` to `_run_enrich`. The fixture tests below exercised that entry point after integration.
+At `bae3486`, the two roadmap checks and eight plan truths passed. A further acceptance check against ENR-002 and the first decision in ticket 114 failed. The [canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) and [fixture scope](../../../openspec/changes/add-enrichment-and-access/tasks.md) define the verification inputs.
+
+## Blocking finding
+
+Two offline probes used `tests/test_enrich_cli.py::setup_project` to build a synthetic DuckDB store with the hash embedder and a local recorded-reply command. Each invoked `main(["enrich"])`, queried `segment_notes` from a fresh read-only connection, and compared the cache JSON to the supplied segment reply.
+
+| Input | Recorded segment reply | Observed result |
+| --- | --- | --- |
+| English `tests/fixtures/enrich/meeting.txt` | Use `replies.json` segment and meeting replies, replacing the segment title with `Entrega el viernes`. | Meeting detected as English. The detector returned Spanish with confidence 0.246 for the title. Exit 0, two provider calls, Spanish title published, full invalid segment reply cached. |
+| `Anna: We ship on Friday.` | Title `Livraison vendredi`, summary `Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe.`, empty items, then meeting reply `{"summary":"We ship on Friday."}`. | Meeting language was undetermined. The detector recognized the summary as French with confidence 0.99981. Exit 0, two provider calls, French title and summary published, full invalid segment reply cached. |
+
+Both probes reached the meeting call without a correction. The acceptance gap concerns ENR-002 and the recorded cache decision. The two existing Ukrainian/English negative cases pass and exercise disjoint scripts.
 
 ## Scenario and fixture evidence
 
-The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 60 cases passed in 15.48 seconds. Scenario numbers follow source order within each ID.
+The verifier ran `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 65 cases passed in 16.74 seconds. Scenario numbers follow source order within each ID.
 
 | ID / scenario | Test evidence | Observed result |
 | --- | --- | --- |
@@ -61,10 +81,10 @@ The GSD gate recognized zero machine-tagged decisions in CONTEXT.md. The followi
 | 2 | `test_token_admission_stops_before_later_smaller_meeting` observed zero calls. `test_correction_denied_after_admission` and `test_token_cap_checks_actual_correction_input` checked that the provider never received a refused attempt. `test_http_counts_retries_fallbacks_and_correction` matched five charged prompts to five requests. `test_http_final_status_is_typed` checked final 429 and 402. The same typed statuses reach the stop branch in `_enrich_locked`. `test_prior_failure_takes_precedence_over_configured_cap` returned 1. `test_call_limit_and_resume` returned 0 at the configured cap. |
 | 3 | `model_identity` reads configured argv in `enrich_cache.py`. The command provider expands placeholders at invocation. The README documents changing `summarize-v1` to `summarize-v2`. `test_invalidates_changed_input[model]` changed the wrapper path and observed two fresh calls. |
 
+### Corrective changes
+
+The passing suite exercised `test_publish_preserves_private_store_mode` (0600 after replacement under umask 022), `test_shared_summary_survives_removal_of_first_meeting` (three calls before and after prune/replay), and `test_legacy_summary_is_reused_under_zero_budget` (unchanged store bytes without a provider or embedding call). `test_prune_keeps_shared_inputs_and_obsolete_models` retained entries for an on-disk collection removed from configuration.
+
 ### Test quality and human verification
 
-`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest` completed with 2,185 passed and five real-model tests deselected by the repository default in 181.59 seconds. `UV_OFFLINE=1 uv run ruff check .` reported “All checks passed!”.
-
-An additional offline CLI check called `main(["enrich"])` against two synthetic meetings with `httpx.MockTransport` and one configured transport retry. HTTP 429 produced two requests and HTTP 402 produced one. Each invocation returned 1, identified the first meeting and status in stderr, and preserved the store byte-for-byte.
-
-All six enrichment test modules executed. Expected rows, rejection counts, CLI statuses, provider calls and recorded values came from synthetic inputs or explicit assertions. The scenario tests exercised the application entry point, local subprocesses and persistent store contents. No skipped enrichment cases, unresolved debt markers, separate probe scripts, acceptance gaps or human checks were identified.
+All six enrichment test modules ran against the corrective commit. No acceptance check needs a human decision. The two independently reproduced failures above share one cause and are additional to the 65 passing test cases.
