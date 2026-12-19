@@ -15,7 +15,7 @@ from mnv.config import RoleConfig
 
 # Change these when prompt semantics or validation rules change.
 PROMPT_VERSION = 1
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def digest(value: object) -> str:

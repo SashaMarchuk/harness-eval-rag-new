@@ -127,6 +127,7 @@ class SegmentWork:
     segment: Segment
     prompt: dict[str, str]
     key: CacheKey
+    filtered_key: CacheKey
     note: dict | None
 
 
@@ -141,12 +142,19 @@ class MeetingWork:
 def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     """Estimate uncached work without writing anything or calling a provider."""
     segments = []
+    meeting_input = meeting_source(meeting)
     for segment in meeting.segments:
         prompt = segment_prompt(meeting, segment)
         key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
-        note = cache.read(key, SEGMENT_SCHEMA, lambda reply, s=segment:
-                          _cached_segment_valid(reply, meeting, s))
-        segments.append(SegmentWork(segment, prompt, key, note))
+        filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
+
+        def valid(reply, s=segment):
+            return _cached_segment_valid(reply, meeting, s)
+
+        note = cache.read(filtered_key, SEGMENT_SCHEMA, valid)
+        if note is None:
+            note = cache.read(key, SEGMENT_SCHEMA, valid)
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, note))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
@@ -300,7 +308,8 @@ def _enrich_locked(
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
                     note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
                     if not cached:
-                        cache.write(key, note)
+                        # A dropped item can become valid if another segment changes.
+                        cache.write(segment_work.filtered_key if segment_drops else key, note)
                     items.extend(segment_items)
                     drops.extend(segment_drops)
                     notes.append(note)

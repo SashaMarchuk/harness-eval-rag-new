@@ -62,7 +62,7 @@ def test_invalidates_changed_input(tmp_path, monkeypatch, capsys, offline_networ
     if change == "prompt":
         monkeypatch.setattr(enrich_cache, "PROMPT_VERSION", 2)
     elif change == "schema":
-        monkeypatch.setattr(enrich_cache, "SCHEMA_VERSION", 2)
+        monkeypatch.setattr(enrich_cache, "SCHEMA_VERSION", enrich_cache.SCHEMA_VERSION + 1)
     elif change == "model":
         change_model(tmp_path)
     else:
@@ -249,3 +249,26 @@ def test_prune_keeps_shared_inputs_and_obsolete_models(tmp_path, monkeypatch, ca
     assert all(cache_before[name] == data for name, data in survivors.items())
     assert calls(tmp_path) == calls_before
     assert {p: p.read_bytes() for p in before} == before
+
+
+def test_filtered_segment_rechecks_after_other_segment_names_person(
+    tmp_path, monkeypatch, capsys, offline_network,
+):
+    topics = (FIXTURES.parent / "topics.txt").read_text()
+    first, second, third, summary = REPLIES["topics"]
+    commitment = {"type": "commitment", "who": "Mira", "what": "Water the garden",
+                  "first_utterance": 1, "last_utterance": 1}
+    first = {**first, "items": [commitment]}
+    store = setup_project(tmp_path, monkeypatch, capsys, {"topics.txt": topics},
+                          [first, second, third, summary, first, third, summary])
+    assert main(["enrich"]) == 0
+    assert "1 items dropped" in capsys.readouterr().out
+    path = tmp_path / "meetings" / "eng" / "topics.txt"
+    path.write_text(topics.rstrip() + " Mira attended.\n")
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert main(["enrich"]) == 0
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        assert conn.execute("SELECT segment_id, speaker, text FROM items").fetchall() == [
+            ("topics#s01", "Mira", "Water the garden")]
+    assert len(calls(tmp_path)) == 7
