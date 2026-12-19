@@ -1,0 +1,10 @@
+{
+  "segment": {"title": "Release plan", "summary": "The launch is ready and Omar will prepare notes."},
+  "meeting": {"summary": "The team agreed on the Friday release."},
+  "topics": [
+    {"title": "Garden work", "summary": "Care for plants."},
+    {"title": "Ship operations", "summary": "Maintain the vessel."},
+    {"title": "Music practice", "summary": "Practice the piano."},
+    {"summary": "Three topics were discussed."}
+  ]
+}

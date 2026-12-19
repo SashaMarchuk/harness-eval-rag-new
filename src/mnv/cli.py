@@ -302,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument(
         "--collection", metavar="NAME", help="rebuild only this collection"
     )
+    subparsers.add_parser("enrich", help="summarize stored meetings")
     route_parser = subparsers.add_parser(
         "route", help="route every synced file and print each decision"
     )
@@ -397,6 +398,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_add(args, config, secrets)
     if args.command == "build":
         return _run_build(args, config, secrets)
+    if args.command == "enrich":
+        return _run_enrich(args, config, secrets)
     if args.command == "route":
         return _run_route(args, config, secrets)
     if args.command == "review":
@@ -484,6 +487,16 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
+
+
+def _run_enrich(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.enrich import enrich
+
+    result = enrich(config)
+    _print_output(secrets, *result.lines)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return int(result.failed)
 
 
 def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
