@@ -20,7 +20,9 @@ def main(alias):
             if alias == "openai":
                 setup = json.loads(sys.stdin.readline())
                 role = RoleConfig("openai", setup["options"])
-                backend = load_openai_store_embedder(setup["name"], setup["dimension"], role)
+                backend = load_openai_store_embedder(
+                    setup["name"], setup["dimension"], role, prefixes=setup["prefixes"],
+                )
             else:
                 backend = get_embedder(alias)
             for line in sys.stdin:
