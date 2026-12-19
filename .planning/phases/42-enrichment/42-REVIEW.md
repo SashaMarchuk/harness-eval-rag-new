@@ -24,3 +24,7 @@ In `src/mnv/enrich.py`, publication caches only accepted items. A subsequent run
 A simulated HTTP 402 during window re-embedding produced six summarize calls across three meetings. Only two calls belonged to the failed meeting. Store publication wrapped the typed error, and the runner treated it as an ordinary meeting failure (ENR-005).
 
 **Disposition — fixed.** The meeting loop now detects provider limit codes from both direct provider failures and their store wrappers. The regression checks the stop message, exit code, two calls and unchanged published store.
+
+## Integration re-review
+
+Compared the merged tree at `11401fe` with the reviewed tree at `c4d1be7`. The only phase 42 source file changed in that interval was `src/mnv/cli.py`. The admin parsers set their handler on their own subcommands. The enrichment parser still dispatches to `_run_enrich` with the same selectors and modes. Both previous fixes and their regression tests are intact. No new findings.
