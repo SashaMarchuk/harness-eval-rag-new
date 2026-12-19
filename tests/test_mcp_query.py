@@ -6,6 +6,7 @@ from pathlib import Path
 from time import monotonic
 
 import duckdb
+import httpx
 import mcp
 import pytest
 
@@ -357,6 +358,73 @@ async def _remote_query_error(client, sql, detail):
     message = result.content[0].text
     assert detail in message
     assert os.environ["TEST_MCP_API_KEY"] not in message
+
+
+@pytest.fixture(params=["matching", "document_prefix", "query_prefix"])
+def prefix_case(request, remote_mcp_store):
+    settings = remote_mcp_store
+    key = request.param
+    if key != "matching":
+        old_value = {"document_prefix": "passage: ", "query_prefix": "query: "}[key]
+        text = settings.config.read_text(encoding="utf-8")
+        settings.config.write_text(
+            text.replace(f"{key}: '{old_value}'", f"{key}: 'changed: '"),
+            encoding="utf-8",
+        )
+    return settings, key
+
+
+def test_remote_direct_query_prefix(prefix_case, monkeypatch, openai_transport):
+    settings, key = prefix_case
+    role = load_config(settings.config).models["embed"]
+
+    def response():
+        return httpx.Response(200, json={"data": [
+            {"index": 0, "embedding": [1.0] + [0.0] * 1023},
+        ]})
+
+    fake = openai_transport(response(), response())
+    client = httpx.Client
+
+    def create_client(**kwargs):
+        kwargs["transport"] = fake.transport
+        return client(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", create_client)
+    with duckdb.connect(str(settings.store / STORE_FILE), read_only=True) as conn:
+        dimension, embed = mcp_query.make_query_embedder(conn, role=role)
+        assert dimension == 1024
+        assert fake.requests == []
+        if key == "matching":
+            assert len(embed("billing")) == 1024
+            assert [request["body"]["input"] for request in fake.requests] == [
+                ["dimension probe"], ["query: billing"],
+            ]
+        else:
+            with pytest.raises(StoreError, match=key):
+                embed("billing")
+            assert fake.requests == []
+
+
+@pytest.mark.anyio
+async def test_remote_guarded_query_prefix(anyio_backend, prefix_case):
+    settings, key = prefix_case
+    async with mcp.Client(_remote_stdio(settings)) as client:
+        assert (await _call(client, "run_query", sql="SELECT 1"))["rows"] == [[1]]
+        assert settings.requests() == []
+        sql = "SELECT array_length(embed('billing'))"
+        if key == "matching":
+            assert (await _call(client, "run_query", sql=sql))["rows"] == [[1024]]
+        else:
+            await _remote_query_error(client, sql, key)
+
+    requests = settings.requests()
+    if key == "matching":
+        assert [request["input"] for request in requests] == [
+            ["dimension probe"], ["query: billing"],
+        ]
+    else:
+        assert requests == []
 
 
 @pytest.mark.anyio
