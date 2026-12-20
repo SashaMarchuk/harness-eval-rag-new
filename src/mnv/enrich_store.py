@@ -1,6 +1,7 @@
 """Read and publish generated notes in a collection store."""
 
 import json
+from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,7 +20,9 @@ from mnv.windows import window_header
 @dataclass(frozen=True)
 class Segment:
     segment_id: str
+    # Owned, complete utterances for meeting-wide citation and language checks.
     utterances: list[tuple[int, str | None, str]]
+    prompt_lines: list[tuple[int, str | None, str]]
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,52 @@ class Meeting:
     metadata: list[str]
     segments: list[Segment]
     published: str | None = None
+
+
+def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Segment]:
+    owned = defaultdict(list)
+    members = defaultdict(list)
+    sources = {}
+    for position, speaker, text, owner, window_ids in conn.execute(
+        "SELECT position, speaker, text, segment_id, window_ids FROM utterances "
+        "WHERE meeting_id = ? ORDER BY position", [meeting_id],
+    ).fetchall():
+        owned[owner].append((position, speaker, text))
+        sources[position] = (speaker, " ".join(text.split()))
+        for window_id in window_ids:
+            members[window_id].append(position)
+
+    # Windows render a speaker prefix for every included utterance or fragment.
+    # Walk their known members in order, so colons in speech never act as delimiters.
+    offsets = defaultdict(int)
+    spans = {}
+    for window_id, segment_id, text in conn.execute(
+        "SELECT window_id, segment_id, text FROM windows WHERE meeting_id = ? ORDER BY position",
+        [meeting_id],
+    ).fetchall():
+        bounds = spans.setdefault(segment_id, {})
+        remaining = len(" ".join(text.split()))
+        for position in members[window_id]:
+            speaker, source = sources[position]
+            if speaker is not None:
+                remaining -= len(" ".join(f"{speaker}:".split())) + 1
+            start = offsets[position]
+            if start == len(source):
+                start = 0  # A whole turn repeated by window overlap.
+            elif source[start:start + 1] == " ":
+                start += 1
+            end = min(len(source), start + remaining)
+            offsets[position] = end
+            first = bounds[position][0] if position in bounds else start
+            bounds[position] = (first, end)
+            remaining -= end - start + 1  # Space before the next member.
+
+    segments = []
+    for segment_id, bounds in spans.items():
+        lines = [(pos, sources[pos][0], sources[pos][1][start:end])
+                 for pos, (start, end) in bounds.items()]
+        segments.append(Segment(segment_id, owned[segment_id], lines))
+    return segments
 
 
 def read_meetings(
@@ -46,17 +95,7 @@ def read_meetings(
         ).fetchall()
         meetings = []
         for meeting_id, title, date, metadata in rows:
-            segments = []
-            for (segment_id,) in conn.execute(
-                "SELECT segment_id FROM segments WHERE meeting_id = ? ORDER BY position",
-                [meeting_id],
-            ).fetchall():
-                utterances = conn.execute(
-                    "SELECT position, speaker, text FROM utterances "
-                    "WHERE segment_id = ? AND meeting_id = ? ORDER BY position",
-                    [segment_id, meeting_id],
-                ).fetchall()
-                segments.append(Segment(segment_id, utterances))
+            segments = _read_segments(conn, meeting_id)
             meetings.append(Meeting(meeting_id, title, date, metadata, segments, published.get(meeting_id)))
     return meetings
 

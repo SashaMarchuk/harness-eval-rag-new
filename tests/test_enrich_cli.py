@@ -109,3 +109,31 @@ def test_calls_per_meeting(tmp_path, monkeypatch, capsys, offline_network):
     assert all(word in prompts[3] for word in ("Garden work", "Ship operations", "Music practice"))
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         assert conn.execute("SELECT count(*) FROM segment_notes").fetchone() == (3,)
+
+
+def test_spanning_utterance_prompt_lines(tmp_path, monkeypatch, capsys, offline_network):
+    transcript = " ".join(f"We will prepare the release notes for milestone {n}." for n in range(365))
+    store = setup_project(tmp_path, monkeypatch, capsys,
+        {"release.txt": f"Anna: Opening remarks.\nOmar: {transcript}\n"}, [])
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        windows = conn.execute(
+            "SELECT segment_id, text FROM windows ORDER BY position"
+        ).fetchall()
+
+    expected = {}
+    for segment_id, text in windows:
+        lines = expected.setdefault(segment_id, {})
+        if text == "Anna: Opening remarks.":
+            lines["[1] Anna"] = ["Opening remarks."]
+        else:
+            assert text.startswith("Omar: ")
+            lines.setdefault("[2] Omar", []).append(text.removeprefix("Omar: "))
+    assert sum("[2] Omar" in lines for lines in expected.values()) >= 2
+    replies = [REPLIES["segment"]] * len(expected) + [REPLIES["meeting"]]
+    (tmp_path / "replies.json").write_text(json.dumps(replies))
+    assert main(["enrich"]) == 0
+    prompts = calls(tmp_path)
+    assert len(prompts) == len(expected) + 1
+    for prompt, lines in zip(prompts[:-1], expected.values(), strict=True):
+        data = prompt.split("<<<MNV_DATA_0_BEGIN>>>\n")[1].split("\n<<<MNV_DATA_0_END>>>")[0]
+        assert data.splitlines() == [f"{label}: {' '.join(parts)}" for label, parts in lines.items()]

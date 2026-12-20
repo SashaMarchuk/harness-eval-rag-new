@@ -45,7 +45,7 @@ MEETING_SCHEMA = {
 
 def _prompt_utterances(segment: Segment) -> list[tuple[int, str | None, str]]:
     rows = []
-    for position, speaker, text in segment.utterances:
+    for position, speaker, text in segment.prompt_lines:
         label = " ".join((speaker or "-").split())
         rows.append((position, None if label == "-" else label, " ".join(text.split())))
     return rows
