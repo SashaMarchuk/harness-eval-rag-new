@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -698,18 +699,51 @@ print('{"summary": "ready"}')
         assert chat_role_json(normal, "answer", MESSAGES, SCHEMA) == {"summary": "ready"}
 
 
+@pytest.fixture
+def independent_worker(tmp_path, mode):
+    if mode != "replaced_env":
+        yield None
+        return
+
+    directory = tmp_path / "independent"
+    directory.mkdir()
+    invocation = uuid4().hex
+    worker = subprocess.Popen([
+        sys.executable, "-c",
+        ("import sys, time; from pathlib import Path; "
+         "Path(sys.argv[1]).touch(); time.sleep(30)"),
+        str(directory / "worker.started"),
+    ], env={**os.environ, "MNV_COMMAND_INVOCATION_ID": invocation},
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert _await_started(directory, 1, timeout=5)
+        assert worker.poll() is None
+        yield worker, invocation
+    finally:
+        if worker.poll() is None:
+            worker.terminate()
+        try:
+            worker.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            worker.kill()
+            worker.wait(timeout=2)
+
+
 @pytest.mark.parametrize("mode", [
-    "ordinary", "separate",
+    "ordinary", "separate", "replaced_env",
     pytest.param("reparented-session", marks=pytest.mark.skipif(os.name != "posix",
                                                                 reason="POSIX sessions")),
     pytest.param("reparented-group", marks=pytest.mark.skipif(os.name != "posix",
                                                               reason="POSIX process groups")),
 ])
-def test_timeout_stops_launcher_work_before_queued_command(tmp_path, offline_network, mode):
+def test_timeout_stops_launcher_work_before_queued_command(
+    tmp_path, offline_network, mode, independent_worker,
+):
     script = tmp_path / "launcher.py"
     script.write_text(
         """
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -718,6 +752,9 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 if sys.argv[-1] == "child":
+    if (directory / 'expected-invocation').exists():
+        assert os.environ['MNV_COMMAND_INVOCATION_ID'] == (directory / 'expected-invocation').read_text()
+        assert 'MNV_TEST_LAUNCHER_SENTINEL' not in os.environ
     # The lock is held for the child's lifetime and released by the OS on exit.
     db = sqlite3.connect(directory / 'work.db')
     db.execute('BEGIN EXCLUSIVE')
@@ -739,6 +776,15 @@ elif 'first request' in sys.stdin.read():
     options = {'start_new_session': separate} if sys.platform != 'win32' else {
         'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP if separate else 0,
     }
+    if sys.argv[2] == 'replaced_env':
+        os.environ['MNV_TEST_LAUNCHER_SENTINEL'] = 'launcher only'
+        invocation = os.environ['MNV_COMMAND_INVOCATION_ID']
+        assert invocation
+        (directory / 'expected-invocation').write_text(invocation)
+        env = {'MNV_COMMAND_INVOCATION_ID': invocation}
+        if sys.platform == 'win32':
+            env['SystemRoot'] = os.environ['SystemRoot']
+        options['env'] = env
     subprocess.run([sys.executable, __file__, str(directory), 'child'], check=True, **options)
 else:
     db = sqlite3.connect(directory / 'work.db', timeout=0)
@@ -766,6 +812,10 @@ else:
             with pytest.raises(ProviderError, match="^answer command: timed out$"):
                 first.result(timeout=5)
             assert queued.result(timeout=5) == {"summary": "slot free"}
+            if independent_worker is not None:
+                worker, invocation = independent_worker
+                assert invocation != (tmp_path / "expected-invocation").read_text()
+                assert worker.poll() is None
         finally:
             (tmp_path / "stop").touch()
 
