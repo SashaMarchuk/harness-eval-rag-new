@@ -39,12 +39,19 @@ def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Seg
     owned = defaultdict(list)
     members = defaultdict(list)
     sources = {}
-    for position, speaker, text, owner, window_ids in conn.execute(
-        "SELECT position, speaker, text, segment_id, window_ids FROM utterances "
+    rows = conn.execute(
+        "SELECT position, speaker, text, segment_id, window_ids, start_seconds FROM utterances "
         "WHERE meeting_id = ? ORDER BY position", [meeting_id],
-    ).fetchall():
+    ).fetchall()
+    for position, speaker, text, owner, _, _ in rows:
         owned[owner].append((position, speaker, text))
         sources[position] = (speaker, " ".join(text.split()))
+
+    # Match build_meeting_layers' record order when interpreting window text.
+    # A stable sort preserves source position for equal timestamps.
+    if all(start is not None for _, _, _, _, _, start in rows):
+        rows.sort(key=lambda row: row[-1])
+    for position, _, _, _, window_ids, _ in rows:
         for window_id in window_ids:
             members[window_id].append(position)
 
@@ -76,7 +83,7 @@ def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Seg
     segments = []
     for segment_id, bounds in spans.items():
         lines = [(pos, sources[pos][0], sources[pos][1][start:end])
-                 for pos, (start, end) in bounds.items()]
+                 for pos, (start, end) in sorted(bounds.items())]
         segments.append(Segment(segment_id, owned[segment_id], lines))
     return segments
 

@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 import duckdb
+import pytest
 import yaml
 
 from mnv.cli import main
@@ -137,3 +138,50 @@ def test_spanning_utterance_prompt_lines(tmp_path, monkeypatch, capsys, offline_
     for prompt, lines in zip(prompts[:-1], expected.values(), strict=True):
         data = prompt.split("<<<MNV_DATA_0_BEGIN>>>\n")[1].split("\n<<<MNV_DATA_0_END>>>")[0]
         assert data.splitlines() == [f"{label}: {' '.join(parts)}" for label, parts in lines.items()]
+
+
+@pytest.mark.parametrize(("first_time", "second_time", "record_order"), [
+    ("[00:00:20] ", "[00:00:10] ", (2, 1)),
+    ("[00:00:20] ", "[00:00:20] ", (1, 2)),
+    ("[00:00:20] ", "", (1, 2)),
+    ("", "[00:00:10] ", (1, 2)),
+])
+def test_timed_fragment_prompt_lines(
+    tmp_path, monkeypatch, capsys, offline_network, first_time, second_time, record_order,
+):
+    monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "50")
+    monkeypatch.setenv("MNV_LAYERS__OVERLAP_MAX_TOKENS", "0")
+    monkeypatch.setenv("MNV_LAYERS__SEGMENT_MAX_WINDOWS", "6")
+    late = " ".join(f"We will review milestone {n}" for n in range(10))
+    early = " ".join(f"We will prepare document {n}" for n in range(166))
+    store = setup_project(tmp_path, monkeypatch, capsys, {
+        "release.txt": f"{first_time}Anna: {late}\n{second_time}Anna: {early}\n",
+    }, [])
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        windows = conn.execute("""
+            SELECT w.segment_id, w.text, first.position, last.position
+            FROM windows w
+            JOIN utterances first ON first.utterance_id = w.first_utterance
+            JOIN utterances last ON last.utterance_id = w.last_utterance
+            ORDER BY w.position
+        """).fetchall()
+
+    expected = {}
+    for segment_id, text, first, last in windows:
+        lines = expected.setdefault(segment_id, {})
+        positions = [first] if first == last else [first, last]
+        for position, fragment in zip(positions, text.split("Anna: ")[1:], strict=True):
+            lines.setdefault(position, []).append(fragment.strip())
+    assert [(first, last) for _, _, first, last in windows if first != last] == [record_order]
+    assert sum(2 in lines for lines in expected.values()) >= 2
+    replies = [REPLIES["segment"]] * len(expected) + [REPLIES["meeting"]]
+    (tmp_path / "replies.json").write_text(json.dumps(replies))
+    assert main(["enrich"]) == 0
+    assert capsys.readouterr().err == ""
+    prompts = calls(tmp_path)
+    assert len(prompts) == len(expected) + 1
+    for prompt, lines in zip(prompts[:-1], expected.values(), strict=True):
+        data = prompt.split("<<<MNV_DATA_0_BEGIN>>>\n")[1].split("\n<<<MNV_DATA_0_END>>>")[0]
+        assert data.splitlines() == [
+            f"[{position}] Anna: {' '.join(parts)}" for position, parts in sorted(lines.items())
+        ]
