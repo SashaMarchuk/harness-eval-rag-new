@@ -1,0 +1,472 @@
+"""Enrich stored meetings with the configured summarize role."""
+
+import re
+import unicodedata
+from collections import Counter
+from contextlib import ExitStack, nullcontext
+from dataclasses import dataclass
+from functools import cache, partial
+
+import duckdb
+from py3langid.langid import MODEL_FILE, LanguageIdentifier
+from wordfreq import available_languages, get_frequency_dict
+
+from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
+from mnv.config import Config, ConfigError, EnrichSettings
+from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.enrich_cache import CacheKey, EnrichCache, digest
+from mnv.enrich_items import Item, ItemRejected, validate_item
+from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
+from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.providers import ProviderError
+from mnv.role_chat import chat_role_json
+from mnv.role_contracts import _data_message
+from mnv.store import STORE_FILE, StoreError
+from mnv.windows import token_count
+
+SEGMENT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "summary": {"type": "string"},
+        # Validate the envelope here and reject invalid entries individually.
+        "items": {"type": "array", "items": {}},
+    },
+    "required": ["title", "summary", "items"],
+    "additionalProperties": False,
+}
+MEETING_SCHEMA = {
+    "type": "object",
+    "properties": {"summary": {"type": "string"}},
+    "required": ["summary"],
+    "additionalProperties": False,
+}
+
+
+def _prompt_utterances(segment: Segment) -> list[tuple[int, str | None, str]]:
+    rows = []
+    for position, speaker, text in segment.utterances:
+        label = " ".join((speaker or "-").split())
+        rows.append((position, None if label == "-" else label, " ".join(text.split())))
+    return rows
+
+
+def segment_prompt(meeting: Meeting, segment: Segment) -> dict[str, str]:
+    language = _language(meeting)
+    lines = [
+        f"[{position}] {speaker if speaker is not None else '-'}: {text}"
+        for position, speaker, text in _prompt_utterances(segment)
+    ]
+    return _data_message(
+        "Write a segment title (at most 12 words) and summary (at most 80 words) "
+        "in the meeting's language.\n"
+        "Extract decisions, commitments and quotes into the items array. Each item "
+        "has type (decision, commitment or quote), first_utterance and last_utterance "
+        "(inclusive numbered positions). Decisions have text; commitments have who, "
+        "to_whom (null when unstated), what, due_phrase and due_date (ISO YYYY-MM-DD "
+        "or null; resolve relative dates using the meeting date); quotes have speaker "
+        "and verbatim text. Use an empty items array when there are none.\n"
+        f"Meeting date: {meeting.date or 'unknown'}\nLanguage: infer from the transcript",
+        ["\n".join(lines), *language],
+    )
+
+
+def meeting_prompt(meeting: Meeting, notes: list[dict]) -> dict[str, str]:
+    return _data_message(
+        "Write a meeting summary of at most 200 words in the meeting's language.\n"
+        f"Meeting date: {meeting.date or 'unknown'}",
+        [f"{note['title']}\n{note['summary']}" for note in notes],
+    )
+
+
+def _word_limit(text: str, limit: int) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return 0 < len(text.split()) <= limit
+
+
+@cache
+def _detector() -> LanguageIdentifier:
+    return LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
+
+
+def _scripts(text: str) -> Counter:
+    return Counter(unicodedata.name(c, "").split(" ", 1)[0] for c in text if c.isalpha())
+
+
+def _plausible_languages(ranked: list) -> set[str]:
+    best, probability = ranked[0]
+    if probability >= 0.6:
+        return {best}
+    return {code for code, score in ranked if score >= probability / 10}
+
+
+@cache
+def _wordlist_languages() -> set[str]:
+    return set(available_languages("small"))
+
+
+def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
+    # Character n-grams give little evidence for short headings. Compare the
+    # least frequent word in each language's bundled common-word dictionary.
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    if not 1 <= len(words) <= 4 or not expected <= _wordlist_languages():
+        return None
+
+    def frequency(code):
+        frequencies = get_frequency_dict(code, "small")
+        return min(frequencies.get(word, 0) for word in words)
+
+    local = max(frequency(code) for code in expected)
+    alternatives = {code for code, _ in ranked[:10]} & _wordlist_languages() - expected
+    other = max((frequency(code) for code in alternatives), default=0)
+    if local or other:
+        # Shared vocabulary is valid when it also has comparable usage in
+        # the transcript language (for example, an English "Status" title).
+        return local > 0 and local >= other / 10
+    return None
+
+
+@dataclass(frozen=True)
+class MeetingLanguage:
+    codes: set[str]
+    scripts: set[str]
+
+    @classmethod
+    def infer(cls, meeting: Meeting):
+        transcript = " ".join(text for segment in meeting.segments for _, _, text in segment.utterances)
+        counts = _scripts(transcript)
+        # Include commonly used scripts in multilingual and mixed-script text.
+        scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
+        return cls(_plausible_languages(_detector().rank(transcript)), scripts)
+
+    def accepts(self, text: str) -> bool:
+        scripts = _scripts(text)
+        if scripts and self.scripts and self.scripts.isdisjoint(scripts):
+            return False
+        if not scripts or not self.scripts:
+            return True
+        ranked = _detector().rank(text.lower())
+        lexical_match = _short_text_match(text, self.codes, ranked)
+        if lexical_match is not None:
+            return lexical_match
+        return not self.codes.isdisjoint(_plausible_languages(ranked))
+
+
+def segment_check(reply: dict, language: MeetingLanguage) -> bool:
+    return (_word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
+            and language.accepts(reply["title"]) and language.accepts(reply["summary"]))
+
+
+def meeting_check(reply: dict) -> bool:
+    return _word_limit(reply["summary"], 200)
+
+
+def _language(meeting: Meeting) -> list[str]:
+    return [line for line in meeting.metadata if line.casefold().startswith("language:")]
+
+
+def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
+    return {position: (speaker, text) for segment in meeting.segments
+            for position, speaker, text in segment.utterances}
+
+
+def segment_source(meeting: Meeting, segment: Segment, *, legacy: bool = False) -> str:
+    # Identical prompt inputs can be shared across meetings. Cached items are
+    # rechecked against the entire current meeting before they can be reused.
+    rows = segment.utterances if legacy else _prompt_utterances(segment)
+    return digest(["segment", meeting.date, _language(meeting), rows])
+
+
+def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
+    return digest(["meeting", meeting.date, [segment_source(meeting, s, legacy=legacy) for s in meeting.segments]])
+
+
+def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[dict, list[Item], list[str]]:
+    items, drops, accepted = [], [], []
+    utterances = _utterances(meeting)
+    for index, raw in enumerate(note["items"], 1):
+        try:
+            item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
+        except ItemRejected as exc:
+            drops.append(f"{segment.segment_id} item {index}: {exc}")
+        else:
+            items.append(item)
+            accepted.append({"type": item.type, "first_utterance": item.first,
+                             "last_utterance": item.last, **item.fields})
+    return {**note, "items": accepted}, items, drops
+
+
+def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment, language: MeetingLanguage) -> bool:
+    if not segment_check(note, language):
+        return False
+    validated, _, drops = _validated_segment(note, meeting, segment)
+    return not drops and validated == note
+
+
+@dataclass(frozen=True)
+class SegmentWork:
+    segment: Segment
+    prompt: dict[str, str]
+    key: CacheKey
+    filtered_key: CacheKey
+    normalized_key: CacheKey
+    legacy_key: CacheKey
+    note: dict | None
+    promote_cached_note: bool
+
+
+@dataclass(frozen=True)
+class MeetingWork:
+    language: MeetingLanguage
+    segments: list[SegmentWork]
+    calls: int
+    tokens: int
+
+
+def _read_summary(cache: EnrichCache, prompt: dict, meeting_input: str, legacy_input: str) -> tuple[CacheKey, dict | None]:
+    key = cache.key(digest(prompt), prompt, MEETING_SCHEMA)
+    reply = cache.read(key, MEETING_SCHEMA, meeting_check)
+    if reply is None:
+        # Older stores addressed the same prompt by its transcript as well.
+        for source in dict.fromkeys((meeting_input, legacy_input)):
+            reply = cache.read(cache.key(source, prompt, MEETING_SCHEMA), MEETING_SCHEMA, meeting_check)
+            if reply is not None:
+                break
+    return key, reply
+
+
+def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
+    """Estimate uncached work without writing anything or calling a provider."""
+    segments = []
+    language = MeetingLanguage.infer(meeting)
+    meeting_input = meeting_source(meeting)
+    legacy_input = meeting_source(meeting, legacy=True)
+    for segment in meeting.segments:
+        prompt = segment_prompt(meeting, segment)
+        key = cache.key(digest(prompt), prompt, SEGMENT_SCHEMA)
+        normalized_key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
+        filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
+
+        def valid(reply, s=segment):
+            return _cached_segment_valid(reply, meeting, s, language)
+
+        legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
+        legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
+            note = cache.read(candidate, SEGMENT_SCHEMA, valid)
+            if note is not None:
+                break
+        promote = note is not None and candidate in (normalized_key, legacy_key)
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note, promote))
+    missing = [work for work in segments if work.note is None]
+    summary = None
+    if not missing:
+        prompt = meeting_prompt(meeting, [work.note for work in segments])
+        _, summary = _read_summary(cache, prompt, meeting_input, legacy_input)
+    return MeetingWork(
+        language, segments, len(missing) + int(summary is None),
+        sum(token_count(work.prompt["content"]) for work in missing)
+        + (92 * len(segments) if summary is None else 0),
+    )
+
+
+def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | None,
+                      *, prune: bool) -> BuildResult:
+    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    result = BuildResult()
+    live_sources = set()
+    calls = tokens = 0
+    names = sorted(config.collections) if collection is None else [collection]
+    if prune:
+        # Collection configuration can be removed while its store remains on disk.
+        try:
+            names = sorted(path.name for path in config.index_dir.iterdir() if path.is_dir())
+        except OSError as exc:
+            result.errors.append(f"cannot enumerate collection stores: {exc}")
+            return result
+    for name in names:
+        store = config.index_dir / name / STORE_FILE
+        try:
+            try:
+                store.stat()
+            except FileNotFoundError:
+                continue
+            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
+            for meeting in meetings:
+                if prune:
+                    prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
+                    live_sources.update(prompt_sources)
+                    live_sources.add(digest(prompt_sources))
+                    for legacy in (False, True):
+                        live_sources.add(meeting_source(meeting, legacy=legacy))
+                        live_sources.update(segment_source(meeting, s, legacy=legacy) for s in meeting.segments)
+                else:
+                    work = plan_meeting(cache, meeting)
+                    calls += work.calls
+                    tokens += work.tokens
+        except (StoreError, duckdb.Error, OSError) as exc:
+            result.errors.append(f"{name}: {exc}")
+    if prune:
+        if not result.failed:
+            try:
+                removed = cache.prune(live_sources)
+            except OSError as exc:
+                result.errors.append(f"cannot prune enrichment cache: {exc}")
+            else:
+                result.lines.append(f"Pruned {removed} cache entries")
+    else:
+        result.lines.append(f"Planned {calls} calls, {tokens} input tokens")
+    return result
+
+
+def enrich(
+    config: Config, collection: str | None = None, meeting_id: str | None = None,
+    *, dry_run: bool = False, prune: bool = False,
+) -> BuildResult:
+    if config.models["summarize"].provider in (None, "off"):
+        raise ConfigError("mnv enrich requires the summarize role, which is off")
+    if collection is not None and collection not in config.collections:
+        raise ConfigError(f"unknown collection {collection}")
+    if dry_run or prune:
+        # A preview of an unbuilt index must not create even a lock file.
+        lock = (build_lock(config.index_dir) if prune or (config.index_dir / LOCK_FILE).exists()
+                else nullcontext())
+        with lock:
+            return _preview_or_prune(config, collection, meeting_id, prune=prune)
+    role = config.models["embed"]
+    try:
+        alias, backend = select_embedder(embedder_name(config), role=role)
+    except (ValueError, ProviderError) as exc:
+        raise StoreError(str(exc)) from exc
+    remote_role = role if backend is OpenAIEmbedder else None
+    with build_lock(config.index_dir), ExitStack() as resources:
+        embedders = _Embedders(alias, backend, remote_role, resources)
+        return _enrich_locked(config, collection, meeting_id, embedders)
+
+
+class _ConfiguredLimit(Exception):
+    """The run's remaining configured budget cannot cover the next work."""
+
+
+def _usage_limit(error: Exception) -> str | None:
+    # Store publication and segment diagnostics preserve the underlying provider error.
+    provider = error if isinstance(error, ProviderError) else error.__cause__
+    if isinstance(provider, ProviderError):
+        if provider.status_code in (402, 429):
+            return f"HTTP {provider.status_code}"
+        if provider.exit_code == 75:
+            return "command exit code 75"
+    return None
+
+
+@dataclass
+class _Budget:
+    settings: EnrichSettings
+    calls: int = 0
+    tokens: int = 0
+
+    def check(self, calls: int, tokens: int) -> None:
+        if self.settings.max_calls is not None and self.calls + calls > self.settings.max_calls:
+            raise _ConfiguredLimit("enrich.max_calls")
+        if self.settings.max_tokens is not None and self.tokens + tokens > self.settings.max_tokens:
+            raise _ConfiguredLimit("enrich.max_tokens")
+
+    def charge(self, prompt: str) -> None:
+        tokens = token_count(prompt)
+        self.check(1, tokens)
+        self.calls += 1
+        self.tokens += tokens
+
+    def report(self, result: BuildResult) -> BuildResult:
+        result.lines.append(f"Summarize attempts: {self.calls} calls, {self.tokens} input tokens")
+        return result
+
+
+def _summarize(config: Config, budget: _Budget, prompt: dict, schema: dict, check) -> dict:
+    return chat_role_json(config, "summarize", [prompt], schema, check=check,
+                          before_attempt=budget.charge)
+
+
+
+def _enrich_locked(
+    config: Config, collection: str | None, meeting_id: str | None, embedders: _Embedders,
+) -> BuildResult:
+    result = BuildResult()
+    budget = _Budget(config.enrich)
+    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    names = [collection] if collection is not None else sorted(config.collections)
+    for name in names:
+        store = config.index_dir / name / STORE_FILE
+        if not store.exists():
+            continue
+        try:
+            width = store_width(store, embedders.backend, embedders.remote_role)
+            meetings = read_meetings(store, meeting_id)
+        except (StoreError, duckdb.Error, OSError) as exc:
+            result.errors.append(f"{name}: {exc}")
+            continue
+        for meeting in meetings:
+            drops = []
+            try:
+                notes = []
+                items: list[Item] = []
+                identities = []
+                work = plan_meeting(cache, meeting)
+                budget.check(work.calls, work.tokens)
+                for segment_work in work.segments:
+                    segment = segment_work.segment
+                    prompt, key, note = segment_work.prompt, segment_work.key, segment_work.note
+                    try:
+                        cached = note is not None
+                        if not cached:
+                            check = partial(segment_check, language=work.language)
+                            note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, check)
+                    except ProviderError as exc:
+                        raise StoreError(f"{segment.segment_id}: {exc}") from exc
+                    note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
+                    if not cached or segment_work.promote_cached_note:
+                        # A dropped item can become valid if another segment changes.
+                        cache.write(segment_work.filtered_key if segment_drops else key, note)
+                    items.extend(segment_items)
+                    drops.extend(segment_drops)
+                    notes.append(note)
+                    # Keep publication markers compatible with existing stores.
+                    identities.append([segment_work.normalized_key.key, note])
+                prompt = meeting_prompt(meeting, notes)
+                meeting_input = meeting_source(meeting)
+                legacy_input = meeting_source(meeting, legacy=True)
+                key, reply = _read_summary(cache, prompt, meeting_input, legacy_input)
+                if reply is None:
+                    reply = _summarize(config, budget, prompt, MEETING_SCHEMA, meeting_check)
+                cache.write(key, reply, owner=digest([part.key.source for part in work.segments]))
+                publication = digest([identities, key.key, reply])
+                if work.calls == 0 and meeting.published:
+                    if meeting.published == publication:
+                        continue
+                    # Earlier releases used raw utterances for segment identity and
+                    # either a shared or transcript-scoped summary cache key.
+                    old_segments = [[part.legacy_key.key, note] for part, note in zip(work.segments, notes)]
+                    old_summary = cache.key(legacy_input, prompt, MEETING_SCHEMA)
+                    if meeting.published in (digest([old_segments, key.key, reply]),
+                                             digest([old_segments, old_summary.key, reply])):
+                        continue
+                publish_notes(store, meeting, notes, reply["summary"], embedders.get(width), items, publication)
+            except _ConfiguredLimit as exc:
+                result.lines.append(f"{meeting.meeting_id}: stopped at configured limit {exc}")
+                return budget.report(result)
+            except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
+                limit = _usage_limit(exc)
+                if limit:
+                    result.errors.append(f"{meeting.meeting_id}: stopped at provider usage limit ({limit})")
+                    return budget.report(result)
+                result.errors.append(f"{meeting.meeting_id}: {exc}")
+            else:
+                result.lines.append(f"{meeting.meeting_id}: enriched")
+            finally:
+                if drops:
+                    result.lines.append(f"{meeting.meeting_id}: {len(drops)} items dropped")
+                    result.lines.extend(drops)
+    return budget.report(result)

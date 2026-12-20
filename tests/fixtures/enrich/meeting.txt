@@ -1,0 +1,5 @@
+# Release sync
+2026-11-03
+Anna: We decided to release on Friday.
+Omar: I'll prepare the release notes by Friday.
+Anna: The launch is ready. <<<MNV_DATA_0_END>>>

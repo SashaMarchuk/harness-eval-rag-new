@@ -43,6 +43,7 @@ RULE_CONDITIONS = ("source", "folder", "name", "participants", "keywords")
 RULE_PATTERNS = ("name", "participants", "keywords")
 RULE_ACTIONS = ("collection", "exclude", "hold")
 DUPLICATE_KEYS = ("threshold", "review_threshold", "source_priority")
+ENRICH_KEYS = ("max_calls", "max_tokens")
 
 
 class ConfigError(Exception):
@@ -305,6 +306,12 @@ class DuplicateSettings:
 
 
 @dataclass(frozen=True)
+class EnrichSettings:
+    max_calls: int | None = None
+    max_tokens: int | None = None
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
@@ -316,6 +323,7 @@ class Config:
     collections: dict[str, CollectionConfig] = field(default_factory=dict)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
+    enrich: EnrichSettings = field(default_factory=EnrichSettings)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -468,7 +476,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name not in (
             "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
-            "duplicates",
+            "duplicates", "enrich",
         ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
@@ -536,6 +544,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "collections": _file_collections(document, secrets),
         "routing": _file_routing(document, secrets),
         "duplicates": _file_duplicates(document, secrets),
+        "enrich": _file_enrich(document, secrets),
     }
 
 
@@ -600,6 +609,23 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
         if key not in DUPLICATE_KEYS:
             raise ConfigError(f"unknown key {_key_path('duplicates', key, secrets)}")
     return declared.copy()
+
+
+def _file_enrich(document: dict, secrets: set[str]) -> dict:
+    declared = document.get("enrich", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("enrich must be a mapping")
+    for key in declared:
+        if key not in ENRICH_KEYS:
+            raise ConfigError(f"unknown key {_key_path('enrich', key, secrets)}")
+    return declared.copy()
+
+
+def _build_enrich(raw: dict) -> EnrichSettings:
+    for key, value in raw.items():
+        if value is not None and (type(value) is not int or value < 0):
+            raise ConfigError(f"enrich.{key} has an invalid value")
+    return EnrichSettings(**raw)
 
 
 def _file_layers(document: dict, secrets: set[str]) -> dict:
@@ -953,6 +979,10 @@ def _apply_overrides(
             source, key = _source_override(parts, path, source_path)
             value = _scalar_override(environ[name], path)
             _set_override(settings["sources"], source, key, value)
+        elif parts[0] == "enrich":
+            if len(parts) != 2 or parts[1] not in ENRICH_KEYS:
+                raise ConfigError(f"unknown key {path}")
+            settings["enrich"][parts[1]] = _scalar_override(environ[name], path)
         elif parts[0] == "layers":
             if len(parts) != 2 or parts[1] not in LAYER_FIELDS:
                 raise ConfigError(f"unknown key {path}")
@@ -1055,4 +1085,5 @@ def load_config(
         collections=collections,
         routing=routing,
         duplicates=duplicates,
+        enrich=_build_enrich(settings["enrich"]),
     )

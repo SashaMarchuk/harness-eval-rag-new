@@ -6,7 +6,7 @@
     {
       "number": "42",
       "name": "Enrichment",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "43",
@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 44 verified. One of four milestone phases is complete on this branch."
+    "label": "Plan phase 43",
+    "reason": "Phases 42 and 44 are verified. Phase 43 is the next pending phase."
   },
-  "updated_at": "2026-12-19T19:19:59.203Z"
+  "updated_at": "2026-12-19T19:50:38.270Z"
 }

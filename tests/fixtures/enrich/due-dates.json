@@ -1,0 +1,15 @@
+{
+  "title": "Release plan",
+  "summary": "Omar will prepare notes by Friday.",
+  "items": [
+    {"type": "commitment", "first_utterance": 2, "last_utterance": 2, "who": "Omar", "to_whom": null, "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "2026-11-06"},
+    {"type": "commitment", "first_utterance": 1, "last_utterance": 2, "who": "Omar", "to_whom": "Anna", "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "2026-10-01"},
+    {"type": "commitment", "first_utterance": 2, "last_utterance": 3, "who": "Omar", "to_whom": null, "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "next week"},
+    {"type": "commitment", "first_utterance": 1, "last_utterance": 3, "who": "Omar", "to_whom": null, "what": "Prepare the release notes", "due_phrase": "by Friday", "due_date": "2026-11-31"},
+    {"type": "quote", "first_utterance": 3, "last_utterance": 3, "speaker": "anna", "text": "ＴＨＥ　launch   is READY."},
+    {"type": "quote", "first_utterance": 1, "last_utterance": 1, "speaker": "Anna", "text": "The launch is ready."},
+    {"type": "decision", "last_utterance": 2, "text": "Release on Friday"},
+    {"type": "decision", "first_utterance": 0, "last_utterance": 2, "text": "Release on Friday"},
+    {"type": "decision", "first_utterance": 3, "last_utterance": 1, "text": "Release on Friday"}
+  ]
+}
