@@ -2,20 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 44
-current_phase_name: Catalog and admin commands
-status: phase_complete
-stopped_at: Verified phase 44 catalog and admin commands
-last_updated: "2026-12-19T19:19:59.203Z"
+current_phase: 42
+current_phase_name: Enrichment
+current_plan: 4
+status: verified
+stopped_at: Phase 42 verified and ready for pull request
+last_updated: "2026-12-20T00:16:56.921Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 44 passed verification and CLI review
-state_head: efc98b7fc0cbe3b692338c71920e4a4b3a19ceaf
+last_activity_desc: Completed quick task 261220-bgm for ticket 131
+state_head: ae9c3c0a645dade818c6d92e8a8f5a4e796c4225
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 2
-  completed_plans: 2
-  percent: 25
+  completed_phases: 2
+  total_plans: 6
+  completed_plans: 6
+  percent: 50
 ---
 
 # Project State
@@ -26,10 +27,14 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 44 (Catalog and admin commands)
-Plan: 2 of 2 complete
-Status: Complete
-Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
+Phase: 42 (Enrichment) — COMPLETE
+Current Plan: 4
+Total Plans in Phase: 4
+Status: Verified and ready for pull request
+Progress: [█████░░░░░] 50%
+Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
+Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
+Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ## Accumulated Context
 
@@ -177,6 +182,7 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 - [Phase 41]: 41-02: the v7.0 audit lists two tech-debt items (STO-002 MCP prefix check, #105) and maps phase 41 to 'this closeout PR (ticket #111)', no guessed number
 - [Phase 41]: 41-03: MILESTONES v7.0 closeout names two deferred gaps only (STO-002 MCP prefix check, #105), matching the audit
 - [Phase 41]: 41-03: PROJECT.md Next milestone says only Awaiting milestone planning.; the milestone 8 change is not named
+- [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
 
@@ -238,6 +244,7 @@ Last activity: 2026-12-20 — Phase 44 passed verification and CLI review
 | 261214-c7m | Close milestone v6.0 and start milestone v7.0 (ticket #95) | 2026-12-14 | 65f5643 | Executed (EMB-001 strict warning accepted, #96) | [261214-c7m](./quick/261214-c7m-close-v6-0-and-start-v7-0/) |
 | 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
 | 261220-8qg | Concurrent first syncs (ticket #124) | 2026-12-20 | 33f12fc | Tested | [261220-8qg](./quick/261220-8qg-serialize-first-sync-manifest-initializa/) |
+| 261220-bgm | Correct ticket 131 enrichment prompt lines | 2026-12-20 | ae9c3c0 | complete | [261220-bgm-correct-ticket-131-enrichment-prompt-lin](./quick/261220-bgm-correct-ticket-131-enrichment-prompt-lin/) |
 
 ## Deferred Items
 
@@ -323,9 +330,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-19T19:19:59.203Z
-Stopped at: Verified phase 44 catalog and admin commands
-Resume file: .planning/phases/44-catalog-and-admin-commands/44-VERIFICATION.md
+Last session: 2026-12-19T19:50:38.270Z
+Stopped at: Phase 42 verified and ready for pull request
+Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
 
 ## Operator Next Steps
 

@@ -305,6 +305,12 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument(
         "--collection", metavar="NAME", help="rebuild only this collection"
     )
+    enrich_parser = subparsers.add_parser("enrich", help="summarize stored meetings")
+    enrich_parser.add_argument("--collection", metavar="NAME")
+    enrich_parser.add_argument("--meeting", metavar="ID")
+    enrich_mode = enrich_parser.add_mutually_exclusive_group()
+    enrich_mode.add_argument("--dry-run", action="store_true", help="preview calls and input tokens")
+    enrich_mode.add_argument("--prune", action="store_true", help="remove orphaned cache entries")
     route_parser = subparsers.add_parser(
         "route", help="route every synced file and print each decision"
     )
@@ -402,6 +408,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_add(args, config, secrets)
     if args.command == "build":
         return _run_build(args, config, secrets)
+    if args.command == "enrich":
+        return _run_enrich(args, config, secrets)
     if args.command == "route":
         return _run_route(args, config, secrets)
     if args.command == "review":
@@ -489,6 +497,17 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     for message in result.errors:
         _command_error(message, secrets)
     return 1 if result.failed else 0
+
+
+def _run_enrich(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.enrich import enrich
+
+    result = enrich(config, args.collection, args.meeting, dry_run=args.dry_run, prune=args.prune)
+    if result.lines:
+        _print_output(secrets, *result.lines)
+    for message in result.errors:
+        _command_error(message, secrets)
+    return int(result.failed)
 
 
 def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:

@@ -17,12 +17,18 @@ unreadable ones included, with the content the store keeps (ticket #104). Review
 replace the collection's `duplicate_pairs` rows in the manifest once the collection is handled.
 """
 
+import ctypes
 import datetime
+import errno
 import fcntl
 import os
 import shutil
 import sqlite3
-from contextlib import ExitStack, closing
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -172,14 +178,20 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         raise StoreError(str(exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
 
-    config.index_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(config.index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    with build_lock(config.index_dir):
+        return _build_locked(config, collection, alias, backend, remote_role)
+
+
+@contextmanager
+def build_lock(index_dir: Path) -> Iterator[None]:
+    index_dir.mkdir(parents=True, exist_ok=True)
+    fd = os.open(index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise BuildError("a build is running") from None
-        return _build_locked(config, collection, alias, backend, remote_role)
+        yield
     finally:
         # Closing the descriptor releases the lock; the file stays (D-15).
         os.close(fd)
@@ -624,6 +636,143 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
         raise
 
 
+def _copy_darwin_acl(source: Path, target: Path) -> None:
+    # Copy the complete ACL, including inherited entries. copyfile(3)
+    # recomputes inheritance at the destination, inside the private directory.
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.acl_get_fd.argtypes = [ctypes.c_int]
+    libc.acl_get_fd.restype = ctypes.c_void_p
+    libc.acl_set_fd.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    libc.acl_free.argtypes = [ctypes.c_void_p]
+    with source.open("rb") as original, target.open("rb") as staged:
+        acl = libc.acl_get_fd(original.fileno())
+        if not acl:
+            error = ctypes.get_errno()
+            # On Darwin ENOENT on an open fd means it has no extended ACL.
+            # The staged file was created under an ACL-free directory.
+            if error in (errno.ENOENT, errno.ENOTSUP):
+                return
+            raise OSError(error, os.strerror(error))
+        try:
+            if libc.acl_set_fd(staged.fileno(), acl):
+                error = ctypes.get_errno()
+                raise OSError(error, os.strerror(error))
+        finally:
+            libc.acl_free(acl)
+
+
+def _copy_store_access(store: Path, tmp: Path) -> None:
+    """Apply the live store's access policy before the atomic replacement."""
+    source = store.stat()
+    staged = tmp.stat()
+    if (source.st_uid, source.st_gid) != (staged.st_uid, staged.st_gid):
+        os.chown(tmp, source.st_uid, source.st_gid)
+    shutil.copymode(store, tmp)
+    if sys.platform == "darwin":
+        _copy_darwin_acl(store, tmp)
+    elif sys.platform.startswith("linux"):
+        acl = "system.posix_acl_access"
+        try:
+            value = os.getxattr(store, acl)
+        except OSError as exc:
+            if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                raise
+            try:
+                os.removexattr(tmp, acl)
+            except OSError as exc:
+                if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                    raise
+        else:
+            os.setxattr(tmp, acl, value)
+
+
+def _cleanup_marker(staging: Path) -> Path:
+    # Bind the retry marker to this directory even if its name is reused.
+    info = staging.lstat()
+    return staging / f".mnv-cleanup-{info.st_dev}-{info.st_ino}"
+
+
+def _recover_staging(staging: Path) -> None:
+    # Only recover marked directories and the files a writer put there.
+    with suppress(OSError):
+        if staging.is_symlink() or not staging.is_dir():
+            return
+        marker = _cleanup_marker(staging)
+        if marker.is_symlink() or not marker.is_dir():
+            return
+        for suffix in (".tmp", ".tmp.wal"):
+            (staging / (STORE_FILE + suffix)).unlink(missing_ok=True)
+        marker.rmdir()
+        try:
+            staging.rmdir()
+        except OSError:
+            marker.mkdir(mode=0o700)
+
+
+@contextmanager
+def _private_staging(parent: Path) -> Iterator[Path]:
+    staging = parent / ".layers-staging"
+    _recover_staging(staging)
+    for fallback in parent.glob(".layers-staging-*"):
+        _recover_staging(fallback)
+    try:
+        staging.mkdir(mode=0o700)
+    except FileExistsError:
+        staging = Path(tempfile.mkdtemp(prefix=".layers-staging-", dir=parent))
+    try:
+        if sys.platform == "darwin":
+            # Mode 0700 alone does not remove inherited Darwin ACL grants.
+            result = subprocess.run(["/bin/chmod", "-N", staging], check=False, capture_output=True)
+            if result.returncode:
+                raise OSError(errno.EACCES, "cannot secure staging directory")
+        _cleanup_marker(staging).mkdir(mode=0o700)
+        yield staging
+    finally:
+        try:
+            shutil.rmtree(staging)
+        except OSError:
+            # A cleanup failure after replacement must not undo the result.
+            with suppress(OSError):
+                _cleanup_marker(staging).mkdir(mode=0o700)
+
+
+@contextmanager
+def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
+    """Publish a complete transaction by swapping a private, checkpointed store copy."""
+    try:
+        store.parent.mkdir(parents=True, exist_ok=True)
+        # The build lock excludes other writers. Discard interrupted transactions,
+        # including the adjacent temp files created by older versions.
+        for suffix in (".tmp", ".tmp.wal"):
+            store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
+        with _private_staging(store.parent) as staging:
+            tmp = staging / (STORE_FILE + ".tmp")
+            if exists:
+                tmp.touch(mode=0o600, exist_ok=False)
+                shutil.copyfile(store, tmp)
+            with closing(duckdb.connect(str(tmp))) as conn:
+                conn.begin()
+                yield conn
+                conn.commit()
+                conn.execute("CHECKPOINT")
+            if exists:
+                _copy_store_access(store, tmp)
+            elif sys.platform == "darwin":
+                # A first publication inherits the collection's file ACL. The
+                # private staging directory intentionally does not propagate it.
+                with tempfile.NamedTemporaryFile(dir=store.parent) as template:
+                    _copy_darwin_acl(Path(template.name), tmp)
+            os.replace(tmp, store)
+    except BaseException as exc:
+        if isinstance(exc, (ProviderError, ModelLoadError)):
+            raise StoreError(str(exc)) from exc
+        if isinstance(exc, duckdb.Error):
+            raise StoreError(f"cannot write layer store {store.as_posix()}") from exc
+        if isinstance(exc, OSError):
+            raise StoreError(f"cannot save {store.as_posix()}: {exc.strerror}") from exc
+        raise
+
+
 def _write_collection(
     plan: _Plan,
     files: dict[str, ManifestFile],
@@ -632,67 +781,43 @@ def _write_collection(
     remote_role: RoleConfig | None,
 ) -> tuple[list[str], int]:
     """Copy, modify and swap one store (design D2); return its lines and truncated inputs."""
-    store = plan.store
-    tmp = store.with_name(STORE_FILE + ".tmp")
-    wal = tmp.with_name(tmp.name + ".wal")
     cuts_before = embedders.cuts()
     lines = []
-    try:
-        store.parent.mkdir(parents=True, exist_ok=True)
-        # A stale WAL beside a fresh copy would be replayed into it (Pitfall 2).
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
-        if plan.exists:
-            shutil.copyfile(store, tmp)
-        with closing(duckdb.connect(str(tmp))) as conn:
-            conn.begin()
-            if not plan.exists:
-                # A local identity needs no model load, so an empty store loads nothing.
-                identity = embedders.backend if remote_role is None else embedders.get(None)
-                create_store_schema(conn, identity, remote_role)
-            for meeting_id in plan.order:
-                if meeting_id in plan.removals:
+    with staged_store(plan.store, exists=plan.exists) as conn:
+        if not plan.exists:
+            # A local identity needs no model load, so an empty store loads nothing.
+            identity = embedders.backend if remote_role is None else embedders.get(None)
+            create_store_schema(conn, identity, remote_role)
+        for meeting_id in plan.order:
+            if meeting_id in plan.removals:
+                delete_meeting(conn, meeting_id)
+                lines.append(f"{meeting_id}: removed")
+            elif meeting_id in plan.inserts:
+                if meeting_id in plan.changed:
                     delete_meeting(conn, meeting_id)
-                    lines.append(f"{meeting_id}: removed")
-                elif meeting_id in plan.inserts:
-                    if meeting_id in plan.changed:
-                        delete_meeting(conn, meeting_id)
-                    file = files[meeting_id]
-                    lines.append(
-                        insert_meeting(
-                            conn,
-                            meeting_id,
-                            file.transcript,
-                            source_file=file.name,
-                            digest=file.sha256,
-                            embedder=embedders.get(plan.width),
-                            settings=config.layers,
-                            duplicate_of=plan.links.duplicate_of.get(meeting_id),
-                        )
+                file = files[meeting_id]
+                lines.append(
+                    insert_meeting(
+                        conn,
+                        meeting_id,
+                        file.transcript,
+                        source_file=file.name,
+                        digest=file.sha256,
+                        embedder=embedders.get(plan.width),
+                        settings=config.layers,
+                        duplicate_of=plan.links.duplicate_of.get(meeting_id),
                     )
-                else:
-                    if not plan.removal_only:
-                        lines.append(f"{meeting_id}: unchanged")
-                    if meeting_id in plan.relinks:
-                        # D-13: link maintenance; text, ids and embeddings stay untouched.
-                        conn.execute(
-                            "UPDATE meetings SET duplicate_of = ? WHERE meeting_id = ?",
-                            (plan.links.duplicate_of[meeting_id], meeting_id),
-                        )
-                link = None if meeting_id in plan.removals else _link_line(plan, meeting_id)
-                if link is not None:
-                    lines.append(link)
-            conn.commit()
-            conn.execute("CHECKPOINT")
-        os.replace(tmp, store)
-    except BaseException as exc:
-        for leftover in (tmp, wal):
-            leftover.unlink(missing_ok=True)
-        if isinstance(exc, (ProviderError, ModelLoadError)):
-            raise StoreError(str(exc)) from exc
-        if isinstance(exc, duckdb.Error):
-            raise StoreError(f"cannot write layer store {store.as_posix()}") from exc
-        if isinstance(exc, OSError):
-            raise StoreError(f"cannot save {store.as_posix()}: {exc.strerror}") from exc
-        raise
+                )
+            else:
+                if not plan.removal_only:
+                    lines.append(f"{meeting_id}: unchanged")
+                if meeting_id in plan.relinks:
+                    # D-13: link maintenance; text, ids and embeddings stay untouched.
+                    conn.execute(
+                        "UPDATE meetings SET duplicate_of = ? WHERE meeting_id = ?",
+                        (plan.links.duplicate_of[meeting_id], meeting_id),
+                    )
+            link = None if meeting_id in plan.removals else _link_line(plan, meeting_id)
+            if link is not None:
+                lines.append(link)
     return lines, embedders.cuts() - cuts_before

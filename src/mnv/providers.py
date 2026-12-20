@@ -61,9 +61,11 @@ for _logger_name in (
 class ProviderError(Exception):
     """A provider failure safe to report to the caller."""
 
-    def __init__(self, message: str, *, status_code: int | None = None):
+    def __init__(self, message: str, *, status_code: int | None = None,
+                 exit_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
+        self.exit_code = exit_code
 
 
 def _parse_url(value: str) -> httpx.URL | None:
@@ -107,8 +109,10 @@ class OpenAIProvider:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         wall_time: Callable[[], float] = time.time,
+        before_attempt: Callable[[str], None] | None = None,
     ):
         self.role = role
+        self._before_attempt = before_attempt
         self._key_name = config.options.get("api_key_env")
         if config.provider != "openai":
             raise self.error("configuration", "expected an openai role")
@@ -197,6 +201,8 @@ class OpenAIProvider:
         token = _provider_request.set(True)
         try:
             with self._slots:
+                if self._before_attempt is not None and operation == "chat/completions":
+                    self._before_attempt("\n\n".join(message["content"] for message in body["messages"]))
                 return self._client.post(operation, json=body, headers=headers), False
         except httpx.TimeoutException:
             return None, True

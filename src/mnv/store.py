@@ -254,6 +254,18 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         "(SELECT item_type, item_id FROM term_docs WHERE meeting_id = ?)",
         [meeting_id],
     )
+    tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
+    if "segment_notes" in tables:
+        conn.execute(
+            "DELETE FROM segment_notes WHERE segment_id IN "
+            "(SELECT segment_id FROM segments WHERE meeting_id = ?)", [meeting_id],
+        )
+    if "meeting_notes" in tables:
+        conn.execute("DELETE FROM meeting_notes WHERE meeting_id = ?", [meeting_id])
+    if "items" in tables:
+        conn.execute("DELETE FROM items WHERE meeting_id = ?", [meeting_id])
+    if "enrichment_state" in tables:
+        conn.execute("DELETE FROM enrichment_state WHERE meeting_id = ?", [meeting_id])
     for table in ("term_docs", "windows", "utterances", "segments", "meetings"):
         conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
 
