@@ -37,3 +37,11 @@ The builder checks the HTTP deadline before each role call. The regression test 
 ## Verification
 
 The checks ran in the assigned ticket worktree. Python syntax checks, Ruff and Git diff checks passed for each fix. All 30 focused tests passed with `uv run pytest -q tests/test*answer*.py`.
+
+## Command deadline correction
+
+Review finding 5056201423 (command work after an HTTP timeout) on PR 146 (answer mode) covered the shared command provider. The worker used its own timeout for both slot acquisition and execution after the HTTP handler stopped waiting.
+
+`src/mnv/command_provider.py` now limits each wait to the remaining request time and checks the budget before launch. An expired budget raises `TimeoutError` for the existing HTTP 504 handler. The provider retains its own timeout for calls outside HTTP and for shorter provider limits. The existing cleanup path stops the command and quarantines the slot if termination remains unconfirmed.
+
+`tests/test_command_provider.py` covers both roles waiting for a slot, expiration before acquisition, cancellation during the attempt callback, child termination, slot reuse and the shorter provider timeout. `tests/test_http_answer.py` checks HTTP 504 and worker completion with a local Python child. See the [verification run](54-VERIFICATION.md#verification-run).

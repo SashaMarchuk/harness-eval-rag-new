@@ -24,6 +24,20 @@ def test_shared_listener(monkeypatch, tmp_path, options, host, port):
     assert run["access_log"] is False
 
 
+@pytest.mark.parametrize("options, allowed", [([], False), (["--allow-isolated-commands"], True)])
+def test_server_command_opt_in(monkeypatch, tmp_path, options, allowed):
+    monkeypatch.chdir(tmp_path)
+    flags = []
+
+    def capture(config, *, allow_isolated_commands=False):
+        flags.append(allow_isolated_commands)
+
+    monkeypatch.setattr("mnv.http_server.create_app", capture)
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
+    assert main(["server", *options]) == 0
+    assert flags == [allowed]
+
+
 def test_host_origin_and_route_boundary(tmp_path):
     from mnv.catalog import open_catalog
     from mnv.catalog_keys import create_key

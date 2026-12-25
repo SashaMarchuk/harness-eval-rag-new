@@ -92,7 +92,7 @@ def change_catalog(path, *args):
 @pytest.fixture
 def sessions(matrix, monkeypatch):
     config, _, keys = matrix
-    with TestClient(http_server.create_app(config), base_url="http://localhost:8765") as client:
+    with TestClient(http_server.create_app(config, allow_isolated_commands=True), base_url="http://localhost:8765") as client:
         headers = {user: initialize(client, key) for user, (key, _) in keys.items()}
         scopes = []
         opened = []

@@ -14,6 +14,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.requests import ClientDisconnect
 
 from mnv.answer import build_answer
 from mnv.audit import audit_request
@@ -29,36 +30,57 @@ from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
 from mnv.store import StoreError
 
+MAX_ASK_BYTES = 64 * 1024
+
 
 class AskBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    question: str
-    collections: list[str] = Field(default_factory=list)
+    question: str = Field(max_length=4000)
+    collections: list[str] = Field(default_factory=list, max_length=50)
 
 
-async def _ask(request: Request, config: Config) -> Response:
-    # Validate here so errors cannot echo a rejected question or credential.
-    try:
-        body = AskBody.model_validate_json(await request.body())
-    except ValidationError:
-        return Response(status_code=400)
-    if not body.question.strip() or any(not name.strip() for name in body.collections):
-        return Response(status_code=400)
+def _uses_command(config: Config) -> bool:
+    uses_classify = config.answer.rerank == "classify" or config.answer.support_check
+    return config.models["answer"].provider == "command" or (
+        uses_classify and config.models["classify"].provider == "command"
+    )
 
-    state = request.state
-    state.query = body.question
-    stores = state.stores
-    if "collections" in body.model_fields_set:
-        state.requested_collections = body.collections
-        selected = set(body.collections)
-        stores = tuple(ref for ref in stores if ref.collection in selected)
-    state.effective_collections = [ref.collection for ref in stores]
+
+async def _ask(request: Request, config: Config, *, allow_isolated_commands: bool) -> Response:
     try:
         with read_budget(config.limits.timeout_s) as budget:
+            # Count actual bytes before copying each chunk, regardless of framing.
+            data = bytearray()
+            async with timeout(budget.remaining()):
+                async for chunk in request.stream():
+                    if len(chunk) > MAX_ASK_BYTES - len(data):
+                        return Response(status_code=413)
+                    data.extend(chunk)
+
+            # Keep rejected input out of validation responses and the audit query.
+            try:
+                body = AskBody.model_validate_json(data)
+            except ValidationError:
+                return Response(status_code=400)
+            if not body.question.strip() or any(not name.strip() for name in body.collections):
+                return Response(status_code=400)
+
+            state = request.state
+            state.query = body.question
+            stores = state.stores
+            if "collections" in body.model_fields_set:
+                state.requested_collections = body.collections
+                selected = set(body.collections)
+                stores = tuple(ref for ref in stores if ref.collection in selected)
+            state.effective_collections = [ref.collection for ref in stores]
+            if not allow_isolated_commands and _uses_command(config):
+                return Response(status_code=503)
             async with timeout(budget.remaining()):
                 result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()
         response = JSONResponse(result)
+    except ClientDisconnect:
+        return Response(status_code=400)
     except TimeoutError:
         return Response(status_code=504)
     except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
@@ -139,7 +161,7 @@ def _allowed(request: Request, settings: ServerSettings) -> bool:
     return False
 
 
-def create_app(config: Config) -> FastAPI:
+def create_app(config: Config, *, allow_isolated_commands: bool = False) -> FastAPI:
     server = SharedServer(config)
     window = RateWindow(config.limits.requests_per_minute)
     register_describe(server, request_stores, config, single_store=False)
@@ -204,7 +226,7 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/api/ask")
     async def ask(request: Request) -> Response:
-        return await _ask(request, config)
+        return await _ask(request, config, allow_isolated_commands=allow_isolated_commands)
 
     app.mount("/", transport)
     return app
