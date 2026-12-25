@@ -18,6 +18,7 @@ openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 
 import argparse
 import ipaddress
+import json
 import os
 import re
 import sqlite3
@@ -33,6 +34,7 @@ import uvicorn
 from uvicorn.logging import AccessFormatter, DefaultFormatter
 
 from mnv.admin_cli import register_admin_commands, run_admin
+from mnv.answer import build_answer
 from mnv.api import MAX_K, create_app
 from mnv.build import BuildError
 from mnv.catalog import CatalogError
@@ -61,6 +63,7 @@ from mnv.find import (
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
+from mnv.providers import ProviderError
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import (
     MAX_RESULTS,
@@ -215,6 +218,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
+    ask_parser = subparsers.add_parser("ask", help="answer a question with meeting citations")
+    ask_parser.add_argument("question")
+    ask_stores = ask_parser.add_mutually_exclusive_group()
+    ask_stores.add_argument("--store", type=Path, metavar="DIR")
+    ask_stores.add_argument("--collection", dest="collections", action="append", metavar="NAME")
+    ask_parser.add_argument("--json", action="store_true")
     find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
     find_parser.add_argument("query")
     # D-05: one store or chosen collections, never both; with neither, every collection.
@@ -347,6 +356,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.parse_args(arguments, namespace=args)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
+        if args.command == "ask" and not args.question.strip():
+            ask_parser.error("question must not be blank")
         if args.command == "find" and not args.query.strip():
             find_parser.error("query must not be blank")
         if args.command == "find" and args.speaker is not None and not args.speaker.strip():
@@ -383,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         return _dispatch(args, config, secrets)
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
-        ManifestError, BuildError, ReviewError, duckdb.Error, sqlite3.Error, OSError,
+        ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
         return _command_error(str(exc), secrets)
 
@@ -395,6 +406,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_config_check(config, secrets)
     if args.command == "semantic":
         return _run_semantic(args, config, secrets)
+    if args.command == "ask":
+        return _run_ask(args, config, secrets)
     if args.command == "find":
         return _run_find(args, config, secrets)
     if args.command == "show":
@@ -612,6 +625,34 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
         summaries.append("\t".join(fields))
     if summaries:
         _print_output(secrets, *summaries)
+    return 0
+
+
+def _citation_line(citation: dict) -> str:
+    speakers = ", ".join(display_speaker(name) for name in citation["speakers"])
+    return _field(
+        f"  {citation['title']} | {citation['date'] or 'no date'} | {speakers} | "
+        f"{citation['time']} | {citation['collection']} | {citation['id']}"
+    )
+
+
+def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    stores = resolve_stores(config, store=args.store, collections=args.collections)
+    result = build_answer(config, stores, args.question)
+    if args.json:
+        _print_output(secrets, json.dumps(result, ensure_ascii=False))
+        return 0
+    lines = []
+    if result["abstained"]:
+        lines.append("The available meetings do not contain this information.")
+    for claim in result["claims"]:
+        label = " [uncited]" if claim["uncited"] else ""
+        lines.append(_field(claim["text"]) + label)
+        lines.extend(_citation_line(citation) for citation in claim["citations"])
+    if result["closest_hits"]:
+        lines.append("Closest hits")
+        lines.extend(_citation_line(hit) for hit in result["closest_hits"])
+    _print_output(secrets, *lines)
     return 0
 
 
