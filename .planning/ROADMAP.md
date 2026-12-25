@@ -10,7 +10,9 @@
 - ✅ **v6.0 Providers and readers** — Phases 32–37 (shipped 2026-12-14) — [archive](milestones/v6.0-ROADMAP.md)
 - ✅ **v7.0 Collections, turn windows and hybrid search** — Phases 38–41 (shipped 2026-12-15) — [archive](milestones/v7.0-ROADMAP.md)
 - ✅ **v8.0 Enrichment, shared access and MCP** — Phases 42–53 (shipped 2026-12-25) — [archive](milestones/v8.0-ROADMAP.md)
-- **v9.0 Answers with citations and per-stage evals** — Phases 54–56 — [change](../openspec/changes/add-answers-and-evals/proposal.md)
+- 🚧 **v9.0 Answers with citations and per-stage evals** — Phases 54–56 — [change](../openspec/changes/add-answers-and-evals/proposal.md)
+
+## v9.0 Answers with citations and per-stage evals
 
 ### Phase 54: Ticket 143 - Answer mode and cited responses
 
