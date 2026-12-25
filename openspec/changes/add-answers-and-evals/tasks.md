@@ -11,6 +11,6 @@ Built through GSD; see `.planning/`. Needs `add-enrichment-and-access` (mileston
 - [x] README: writing gold files with `mnv show`, comparing two configurations
 
 ## 3. Judged evals and replay
-- [ ] EVAL-004, EVAL-005, EVAL-006; EVAL-007 `--replay`, `--record`, "A replay miss" and the replay part of "CI gates"
-- [ ] Synthetic gold files for each stage under `tests/eval/`, and committed replay files for CI
-- [ ] README: this milestone's keys in the configuration table (CFG-001)
+- [x] EVAL-004, EVAL-005, EVAL-006; EVAL-007 `--replay`, `--record`, "A replay miss" and the replay part of "CI gates"
+- [x] Synthetic gold files for each stage under `tests/eval/`, and committed replay files for CI
+- [x] README: this milestone's keys in the configuration table (CFG-001)
