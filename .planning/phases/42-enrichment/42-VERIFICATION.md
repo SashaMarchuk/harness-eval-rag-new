@@ -1,20 +1,17 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T23:50:06Z
+verified: 2026-12-25T12:23:53Z
 status: passed
-score: 15/15 ticket scenarios verified
-covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/formats/teams.vtt","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:f3fc829a8208a619cc186550f717ef53ec1b226ac993631448db505a569645d3"
+score: 18/18 checks verified
+covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md",".planning/phases/42-enrichment/42-05-PLAN.md",".planning/phases/42-enrichment/42-05-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/provider_json.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/formats/teams.vtt","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
+covered_digest: "v4:sha256:f668c02b3084f9cd8359de311a0dcff43d92d37d1bcaeed9b9c74036bd40c6ae"
 re_verification:
   previous_status: passed
   previous_score: 15/15
-  gaps_closed: []
+  gaps_closed: [ENR-002]
   gaps_remaining: []
   regressions: []
 deferred:
-  - truth: "ENR-002 language validation on live and cached replies"
-    addressed_in: "Ticket #121"
-    evidence: "Owner decision on #114, comment 31. The German and Spanish counterexamples remain open, with evidence at 396ca5b."
   - truth: "ENR-005 supplemental replay after an identical-prompt edit"
     addressed_in: "Ticket #127"
     evidence: "Independent validator failed at 5279940. Owner decision on #114, comment 55."
@@ -25,13 +22,40 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 
 # Phase 42 enrichment verification
 
+## Ticket 121 re-verification at `e0fd97d`
+
+Plan 05 passed all three checks. The CLI used the synthetic release meeting and recorded replies in `tests/fixtures/enrich/`, a local command provider and the hash embedder. Each test checked the provider log, a fresh DuckDB read and the cache JSON.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| ENR-002, individual fields | Verified | `tests/test_enrich_publication.py:294–336` changed only the title to `Liefertermin` or `Entregables`, or only the summary to French. Each run made three calls in order: segment, correction, meeting. DuckDB stored `Release plan` and the English fixture summary. The cache contained exactly the corrected segment and meeting replies. Replay added zero calls. |
+| ENR-002 and ENR-005, cached fields and short title | Verified | `tests/test_enrich_cache.py:151–201` seeded each invalid field under current and legacy keys. Each repair repeated only the original segment prompt, kept the meeting summary and stored the valid `Status` reply in the current cache. A second replay added zero calls. Valid seeds needed zero calls on both replays. `tests/test_enrich_publication.py:377–406` also published `Status` in two calls and checked the stored summary, both cached replies and zero further calls. |
+| CFG-006 and ENR-005, failure and recovery | Verified | `tests/test_enrich_publication.py:338–373` published a baseline, changed the model, then returned `Liefertermin` followed by another invalid title or summary. The CLI exited 1 after two segment attempts. Both note tables and the complete cache matched the baseline. Recovery made two fresh calls, published `Status` and added only the new valid segment and meeting replies. Replay kept the total at six calls. |
+
+GSD's artifact check passed all three plan 05 files. Its link checker missed both Python imports. The actual imports at `src/mnv/enrich.py:17,22` and these calls confirm both links.
+
+- `segment_check` at lines 245–247 checks the title and summary separately. Lines 512–519 pass the check to the provider before cache admission. `_summarize` at lines 475–477 forwards the attempt charge through `role_chat.py:33–42`. `provider_json.py:124–125,158–175` validates the result and allows one correction. Publication follows at line 543.
+- `enrich.py:289–290,331–347` applies the same predicate to each candidate key. `enrich_cache.py:48–55` checks the schema and predicate before returning a reply.
+- The diff from the classification commit `947a998` retained the existing assertions and both short-title cases. The changed Python files had no unresolved debt markers. No human checks or new advisory findings surfaced.
+
+### Fresh offline checks
+
+- `uv run --offline pytest -q tests/test_enrich_{publication,cache}.py -k 'language or short or title'` passed 73 cases. The filter deselected 43.
+- `uv run --offline pytest -q 'tests/test_enrich_publication.py::test_invalid_language_correction_preserves_publication[title-Entregables]'` passed one case.
+- `uv run --offline pytest -q tests/test_enrich_limits.py::test_correction_denied_after_admission tests/test_enrich_limits.py::test_token_cap_checks_actual_correction_input` passed both cases. The first checked the call cap and the second checked the actual correction prompt against the token cap. Both preserved the store.
+- `uv run --offline pytest -q tests/test_enrich_*.py` passed 155 cases, including all 15 named scenarios below.
+- `uv run --offline ruff check .` passed.
+- `uv run --offline pytest -q` passed 2,292 tests in 301.75 seconds. The default selection deselected five model tests.
+
+## Earlier phase evidence
+
 All 15 named scenarios passed at `9985cf4`. The GSD verifier reran all six enrichment modules with `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 85 cases passed in 20.99 seconds. The scenario table below identifies their assertions. The diff from `3e23d0a` contains only planning documents. The implementation, tests, fixtures, and pytest configuration match the previously verified revision, and GSD reproduced the covered digest above. Scenario numbers refer to source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 
 ## Subsequent validator finding on #127
 
 The independent validator returned `failed` at `5279940`. A segment reply contained one valid decision and one item missing its first utterance. After a speaker/text edit preserved the prompt byte for byte, the dry run planned two calls (256 input tokens). A zero-call cap blocked publication. Uncapped replay made a third provider call overall (`assert 3 == 2`). Owner comment 55 on #114 assigns this supplemental ENR-005 case to #127. The validator confirmed all 15 named scenarios on #114.
 
-## Open finding on #121, recorded at `396ca5b`
+## Original finding on #121, recorded at `396ca5b`
 
 Each reproduction created a fresh project with `tests/test_enrich_cli.py::setup_project`, synthetic `tests/fixtures/enrich/meeting.txt`, the hash embedder and a local command provider. The provider sent the fixture segment reply with only its title changed, followed by the fixture meeting reply. After `main(["enrich"])`, a fresh DuckDB reader checked the title and the verifier inspected the cache JSON. A second invocation measured replay.
 
