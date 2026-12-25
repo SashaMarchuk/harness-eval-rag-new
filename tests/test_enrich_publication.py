@@ -366,6 +366,7 @@ def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch
     ("Summary", "The launch is ready"),
     ("Finalisation", "The launch is ready"),
     ("WireGuard is ready", "WireGuard is ready"),
+    ("WireGuard is ready", "The WireGuard deployment is ready"),
     ("Proxmox is ready", "Proxmox is ready"),
     ("Vuex is ready", "Vuex is ready"),
     ("WireGuard update", "WireGuard update"),
