@@ -24,6 +24,7 @@ def register_describe(
         collections = []
         result = {
             "collections": collections,
+            "limits": {"max_results": config.limits.max_results if config else 50},
             "search": {
                 "types": list(FIND_TYPES),
                 "filters": ["collections", "types", "speaker", "date_from", "date_to"],

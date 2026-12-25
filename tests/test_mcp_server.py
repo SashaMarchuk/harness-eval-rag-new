@@ -363,6 +363,19 @@ def test_describe_empty_scope(tmp_path):
     assert "schema" not in payload
 
 
+def test_describe_limit_matches_search(populated_store, tmp_path):
+    from mnv.config import load_config
+
+    path = tmp_path / "mnv.yaml"
+    path.write_text("limits: {max_results: 2}")
+    server = create_server(populated_store, config=load_config(path, environ={}))
+    payload = _read_object(asyncio.run(_call_tool(server, "describe", {})))
+    assert payload["limits"]["max_results"] == 2
+    result = _read_object(asyncio.run(_call_tool(server, "search", {"query": "status page"})))
+    assert len(result["results"]) == 2
+    assert result["next_cursor"]
+
+
 def test_describe_search_examples(populated_store):
     async def check():
         async with mcp.Client(create_server(populated_store)) as client:
