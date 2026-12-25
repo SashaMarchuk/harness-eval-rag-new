@@ -704,6 +704,35 @@ def test_identical_prompts_retain_each_meetings_language(tmp_path, monkeypatch, 
     assert read_notes(store) == notes
 
 
+def test_standalone_language_correction_preserves_shared_reply(tmp_path, monkeypatch, capsys, offline_network):
+    english = REPLIES["segment"]
+    ukrainian = {"title": "Планування спринту", "summary": "Команда обговорила план тестування.", "items": []}
+    shared = (english["summary"] + " " + "1. " * 165 + "\n\n") * 3
+    tail = ((ukrainian["summary"] + " ") * 32 + "\n\n") * 4
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": shared + tail, "b.txt": shared}, [
+        ukrainian, ukrainian, {"summary": ukrainian["summary"]}, english, REPLIES["meeting"],
+    ])
+    first, second = read_meetings(store)
+    assert len(first.segments) == 2 and len(second.segments) == 1
+    assert segment_prompt(first, first.segments[0]) == segment_prompt(second, second.segments[0])
+    assert main(["enrich"]) == 0
+    initial_calls = calls(tmp_path)
+    assert len(initial_calls) == 5
+    notes = read_notes(store)
+    assert [row[1] for row in notes[0]] == [ukrainian["title"]] * 2 + [english["title"]]
+
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    capsys.readouterr()
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == initial_calls
+    assert read_notes(store) == notes
+
+
 @pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])
 def test_replay_structured_segment_cache_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network,
                                                            legacy):

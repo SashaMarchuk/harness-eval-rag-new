@@ -382,7 +382,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         # Prefer the exact transcript, then the original prompt reply. An alternate
         # may still validate after a revert while describing different items.
         for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, collision_key, normalized_key, legacy_key)):
-            reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
+            reply, multi_segment = cache.read_with_context(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
             if reply is None:
                 continue
             validated = _validated_segment(reply, meeting, segment)
@@ -394,7 +394,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             # Other segments can change the meeting language or supply missing
             # evidence. For a standalone segment, replace a rejected language
             # reply at the prompt key once a valid replacement is available.
-            if candidate == key and (validated.drops or len(meeting.segments) > 1):
+            if candidate == key and (validated.drops or multi_segment or len(meeting.segments) > 1):
                 preserve_shared = True
         promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
@@ -575,7 +575,7 @@ def _enrich_locked(
                             cache.write(segment_work.filtered_key, note)
                             cache.write(segment_work.collision_key, note)
                         else:
-                            cache.write(key, note)
+                            cache.write(key, note, multi_segment=len(meeting.segments) > 1)
                     items.extend(validated.items)
                     drops.extend(validated.drops)
                     notes.append(note)
