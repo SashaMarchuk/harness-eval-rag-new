@@ -1,7 +1,7 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T11:07:42Z
-status: clean
+reviewed: 2026-12-25T11:41:35Z
+status: issues_found
 depth: standard
 files_reviewed: 3
 files_reviewed_list:
@@ -9,10 +9,10 @@ files_reviewed_list:
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 0
+  critical: 2
   warning: 0
   info: 0
-  total: 0
+  total: 2
   necessity: 0
 ---
 
@@ -20,11 +20,31 @@ findings:
 
 ## Summary
 
-All four ticket findings are closed. The final review covered the three scoped files. All 102 offline publication, cache and limit tests passed, including the original language cases and the two latest regressions.
+Two blockers remain at commit `4dfeade` (the whole-word and compound scoring change). Offline CLI runs reproduced both with the release fixture. The four earlier findings retain their historical dispositions below.
 
 ## Narrative Findings (AI reviewer)
 
-No open findings. The entries below preserve the failures and their dispositions.
+### CR-05: A quoted German compound and month can publish in an English meeting
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:187-190`
+
+**Issue:** The validator skips all compound evidence when one unfamiliar word occurs in the transcript. With the English fixture sentence `The German slide says Lieferstatus November.`, the CLI published the segment title `Lieferstatus November` in two calls. The next run reused the German title with zero calls. The same predicate checks the segment summary.
+
+**Fix:** Compare compound evidence even when a word occurs in the transcript. Require the other words to distinguish the meeting language from the competing language before granting the name exception. Cover both fields and cache replay.
+
+### CR-06: Two product names prevent publication of an English title
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:165-182`
+
+**Issue:** The context check requires exactly one unfamiliar word. The English fixture sentence `The Vuex and Proxmox update is ready.` supplies both names for the title `Vuex and Proxmox`. The base revision accepted it. The revised CLI rejected both identical replies, exited 1 and left both note tables empty.
+
+**Fix:** Evaluate the remaining English context when multiple product names appear in the transcript. Add a publication and cache replay case for the two-name title alongside the quoted German compound case.
+
+## Historical dispositions
 
 ### CR-03: A product name prevents publication of an English note
 
