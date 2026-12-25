@@ -123,7 +123,8 @@ def _large_frequency(code: str, words: tuple[str, ...]) -> float:
 def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
     # Character n-grams give little evidence for short headings. Compare the
     # least frequent word in each language's bundled dictionary.
-    words = tuple(re.findall(r"[^\W\d_]+", text.lower()))
+    tokens = re.findall(r"[^\W\d_]+", text)
+    words = tuple(token.lower() for token in tokens)
     if not 1 <= len(words) <= 4 or not expected <= _wordlists("small").keys():
         return None
 
@@ -146,6 +147,14 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
         if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
             return True
         if size == "large" and not local:
+            # A mixed-case product name can occur in unrelated dictionaries.
+            # Require the detector and at least two familiar words to agree.
+            best = ranked[0][0]
+            if best in expected and len(words) >= 3:
+                common = get_frequency_dict(best, "small")
+                unknown = [token for token in tokens if token.lower() not in common]
+                if len(unknown) == 1 and re.search(r"[a-z][A-Z]", unknown[0]):
+                    return True
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
             alternatives.extend(sorted(supported - expected - set(alternatives)))
