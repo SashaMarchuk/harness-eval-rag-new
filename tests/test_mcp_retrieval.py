@@ -424,7 +424,7 @@ def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
         async with mcp.Client(create_server(retrieval_store)) as client:
             for options in ({}, {"expand": "parent"}, {"expand": "children"}):
                 detail = await _error(client, "get", "invalid", id=INCIDENT_UTTERANCE, **options)
-                assert "ambiguous" in detail
+                assert detail == "ambiguous id matches multiple items"
 
     asyncio.run(check())
 
