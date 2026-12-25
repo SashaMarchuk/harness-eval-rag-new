@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 42",
-    "label": "Execute the segment language validation plan",
-    "reason": "Phase 42 plan 05 is ready"
+    "command": "$gsd-code-review 42",
+    "label": "Review segment language validation",
+    "reason": "All five enrichment plans have execution summaries"
   },
-  "updated_at": "2026-12-25T10:05:39.070Z"
+  "updated_at": "2026-12-25T10:14:08.517822+00:00"
 }
