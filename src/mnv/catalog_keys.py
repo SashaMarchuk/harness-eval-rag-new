@@ -15,7 +15,7 @@ class Identity:
     key_id: int
 
 
-def authenticate(data_dir: Path, key: str, collections) -> tuple[Identity, set[str]] | None:
+def authenticate(data_dir: Path, key: str, collections) -> tuple[Identity, set[str] | None] | None:
     """Validate the key and snapshot current grants in the same short transaction."""
     digest = hashlib.sha256(key.encode("ascii")).hexdigest()
     with open_catalog(data_dir) as db:
@@ -31,7 +31,11 @@ def authenticate(data_dir: Path, key: str, collections) -> tuple[Identity, set[s
             (digest,),
         ).fetchone()
         if row is None:
-            return None
+            # Preserve known key metadata for the denial audit without granting access.
+            denied = db.execute(
+                "SELECT user, hint, id FROM api_keys WHERE digest = ?", (digest,)
+            ).fetchone()
+            return (Identity(*denied), None) if denied else None
         identity = Identity(*row)
         readable = readable_collections(db, identity.user, collections)
         db.commit()

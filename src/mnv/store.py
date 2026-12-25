@@ -20,6 +20,7 @@ from mnv.ingest import EmptyTranscriptError, Transcript, parse_transcript_bytes
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
+from mnv.read_budget import current_budget
 from mnv.sources import accepted
 from mnv.windows import LayerSettings
 
@@ -72,11 +73,22 @@ def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | 
 
 def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConnection:
     """Open compatible read-only connections for overlapping store queries."""
-    return duckdb.connect(
+    budget = current_budget.get()
+    if budget is not None:
+        budget.remaining()
+    reader = duckdb.connect(
         str(store_dir / STORE_FILE),
         read_only=True,
         config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
     )
+    if budget is not None:
+        budget.readers.append(reader)
+        try:
+            budget.remaining()
+        except TimeoutError:
+            reader.close()
+            raise
+    return reader
 
 
 def _create_schema(

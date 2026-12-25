@@ -163,6 +163,8 @@ def register_search(
         filters = Filters(kinds, speaker, date_from, date_to)
         scope = repr((query, selected, filters))
         offset = _offset(cursor, scope, len(selected))
+        if callable(stores):
+            ctx.request_context.request.state.cursor_for = lambda size: _cursor(scope, offset + size)
         size = min(limit, config.limits.max_results if config else 50)
         end = offset + size
         try:

@@ -100,6 +100,8 @@ def test_denials_are_logged_once(key):
     assert [event["outcome"] for event in events] == ["denied"] * 5
     assert all(event["result_count"] == 0 for event in events)
     assert key not in json.dumps(events)
+    assert events[-1]["key_hint"] == "mnv_…" + key[-4:]
+    assert events[-1]["user"] == "alex"
     assert "private revoked request" not in json.dumps(events)
     assert events[0]["user"] is None and events[0]["key_hint"] is None
 

@@ -1,7 +1,8 @@
 """Shared MCP service with a fresh catalog snapshot for every HTTP request."""
 
-from asyncio import to_thread
+from asyncio import timeout, to_thread
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from re import fullmatch
 
 from fastapi import FastAPI, Request, Response
@@ -12,25 +13,59 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import ValidationError
 
+from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
 from mnv.config import Config, ServerSettings
 from mnv.find import StoreRef, resolve_stores
+from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
 from mnv.mcp_search import register_search
+from mnv.read_budget import read_budget
 
 
 class SharedServer(MCPServer):
+    def __init__(self, config):
+        super().__init__("mnv")
+        self.config = config
+
     async def call_tool(self, name, arguments, context=None):
-        if name not in {"describe", "search", "get"}:
-            raise ToolError("unknown tool: choose a tool returned by tools/list")
+        state = context.request_context.request.state
+        request_id = context.request_context.request_id
+        limits = self.config.limits
+        state.tool_error = True
+        state.tool = name if name in {"describe", "search", "get"} else "unknown"
+        selected = arguments.get("collections")
+        if isinstance(selected, list) and all(isinstance(x, str) for x in selected):
+            state.requested_collections = selected
+        if self.config.audit.log_queries and name == "search":
+            state.query = arguments.get("query")
+        if state.tool == "unknown":
+            return bounded_error("unknown tool: choose a tool returned by tools/list",
+                                 request_id, limits.max_response_chars)
         try:
-            return await super().call_tool(name, arguments, context)
+            with read_budget(limits.timeout_s) as budget:
+                async with timeout(budget.remaining()):
+                    result = await super().call_tool(name, arguments, context)
+                data = result.structured_content
+                if name == "describe":
+                    data["limits"] = asdict(limits)
+                result = bounded_result(data, limits, request_id, state)
+                data = result.structured_content or {}
+                state.result_count = len(data.get("results", data.get("collections", [])))
+                if "item" in data:
+                    state.result_count = 1
+                budget.remaining()
+                state.tool_error = False
+                return result
+        except TimeoutError:
+            message = "timeout: narrow the request and retry"
         except ToolError as exc:
             # SDK validation messages include the rejected input, even for nested values.
+            message = str(exc)
             if isinstance(exc.__cause__, ValidationError):
-                raise ToolError("invalid: check the argument types in tools/list") from None
-            raise
+                message = "invalid: check the argument types in tools/list"
+        return bounded_error(message, request_id, limits.max_response_chars)
 
 
 def request_stores(ctx: Context) -> tuple[StoreRef, ...]:
@@ -63,7 +98,8 @@ def _allowed(request: Request, settings: ServerSettings) -> bool:
 
 
 def create_app(config: Config) -> FastAPI:
-    server = SharedServer("mnv")
+    server = SharedServer(config)
+    window = RateWindow(config.limits.requests_per_minute)
     register_describe(server, request_stores, config, single_store=False)
     register_search(server, request_stores, config)
     register_get(server, request_stores, config)
@@ -93,14 +129,31 @@ def create_app(config: Config) -> FastAPI:
             return _unauthorized()
         identity, names = access
         request.state.identity = identity
+        if names is None:
+            return _unauthorized()
         if not _allowed(request, config.server):
             return Response(status_code=403)
+        if not window.admit(identity.key_id):
+            return Response(status_code=429)
         request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
         # The SDK binds sessions to the principal and releases ownership on termination.
         request.scope["user"] = AuthenticatedUser(
             AccessToken(token="", client_id="mnv", subject=identity.user, scopes=[])
         )
-        return await call_next(request)
+        response = await call_next(request)
+        # The SDK serializes tool exceptions separately from successful results.
+        # A very small cap or a long JSON-RPC id can exhaust even the envelope.
+        if hasattr(request.state, "tool"):
+            length = int(response.headers.get("content-length", 0))
+            if length > config.limits.max_response_chars:
+                request.state.tool_error = True
+                request.state.result_count = 0
+                return Response(status_code=413)
+        return response
+
+    @app.middleware("http")
+    async def audit(request: Request, call_next):
+        return await audit_request(request, call_next, config)
 
     app.mount("/", transport)
     return app

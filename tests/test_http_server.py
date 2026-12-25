@@ -125,6 +125,7 @@ def test_session_ownership_and_live_revocation(service, capsys):
     assert call(client, bea, "describe")["collections"] == []
     assert client.delete("/mcp", headers=bea).status_code == 200
     assert rpc(client, bea, "tools/list").status_code == 404
+    capsys.readouterr()
     assert main(["keys", "list"]) == 0
     key_id = json.loads(capsys.readouterr().out)[0]["id"]
     assert main(["keys", "revoke", str(key_id)]) == 0
