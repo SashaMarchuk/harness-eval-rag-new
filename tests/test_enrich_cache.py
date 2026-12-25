@@ -431,6 +431,51 @@ def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch
     assert read_notes(store) == published
 
 
+def test_boundary_replay_after_permanent_item_rejection(tmp_path, monkeypatch, capsys, offline_network):
+    transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
+    original = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R")
+    edited = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R")
+    decision = {"type": "decision", "text": "Proceed with the release.",
+                "first_utterance": 1, "last_utterance": 1}
+    malformed = {"type": "decision", "text": "Delay the release.", "last_utterance": 1}
+    reply = {**REPLIES["segment"], "items": [decision, malformed]}
+    store = setup_project(tmp_path, monkeypatch, capsys, {"teams.vtt": original},
+                          [reply, REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    query = "SELECT item_id, type, text FROM items"
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        published, = conn.execute(query).fetchall()
+    assert published[0] and published[1:] == ("decision", decision["text"])
+    initial_calls = calls(tmp_path)
+    assert len(initial_calls) == 2
+    meeting, = read_meetings(store)
+    segment, = meeting.segments
+
+    (tmp_path / "meetings" / "eng" / "teams.vtt").write_text(edited)
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    updated, = read_meetings(store)
+    changed, = updated.segments
+    assert changed.utterances != segment.utterances
+    assert segment_prompt(updated, changed) == segment_prompt(meeting, segment)
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        if ("items",) in conn.execute("SHOW TABLES").fetchall():
+            assert conn.execute(query).fetchall() == []
+
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    capsys.readouterr()
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert calls(tmp_path) == initial_calls
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == initial_calls
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        assert conn.execute(query).fetchall() == [published]
+
+
 @pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])
 def test_replay_structured_segment_cache_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network,
                                                            legacy):
