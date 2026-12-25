@@ -51,6 +51,7 @@ from mnv.routing import (
     save_decisions,
 )
 from mnv.store import (
+    DOC_DATE_PREFIX,
     STORE_FILE,
     Backend,
     Embedder,
@@ -88,6 +89,9 @@ class _FileRow(NamedTuple):
     cache_path: str | None
     created_time: str | None
     name: str
+    is_doc_export: bool | None = None
+    legacy_sha256: str | None = None
+    legacy_created_time: str | None = None
 
 
 @dataclass
@@ -253,9 +257,14 @@ def _build_locked(
                 row["cache_path"],
                 row["created_time"],
                 row["name"],
+                row["is_doc_export"],
+                row["legacy_sha256"],
+                row["legacy_created_time"],
             )
             for row in conn.execute(
-                "SELECT meeting_id, source, first_sync, cache_path, created_time, name FROM files"
+                "SELECT meeting_id, files.source, first_sync, cache_path, created_time, name,"
+                " is_doc_export, legacy_sha256, legacy_created_time FROM files"
+                " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
             )
         }
         plans = []
@@ -342,6 +351,17 @@ def _build_locked(
         embedders = _Embedders(alias, backend, remote_role, resources)
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
+            # Retire a reused digest before publication so a retry sees the new reader.
+            # An insert replaces a different digest or has no old row in this collection.
+            for meeting_id in plan.inserts:
+                digest = file_rows[meeting_id].legacy_sha256
+                if digest is not None and digest == run.files[meeting_id].sha256:
+                    manifest.execute(
+                        "UPDATE drive_file_provenance SET legacy_sha256 = NULL"
+                        " WHERE legacy_sha256 = ? AND (source, source_file_id) ="
+                        " (SELECT source, source_file_id FROM files WHERE meeting_id = ?)",
+                        (digest, meeting_id),
+                    )
             try:
                 _apply_plan(plan, result, run.files, embedders, config, remote_role)
             except StoreError as exc:
@@ -507,10 +527,11 @@ def _stored_dates(
     """The date the reader found for the content the store keeps (SRC-008, D-11).
 
     `meetings.date` is the reader's date, or the meeting id prefix when the reader found
-    none (layers.py). That fallback must not open the Jaccard path, so a stored date equal
-    to the id prefix counts only when the SRC-008 rule finds a date again: in the stored
+    none (layers.py). Known Doc exports record the reader's date when the display day
+    matches the id prefix. Older rows need the SRC-008 rule to find a date again: in the stored
     header, the stored file name (not for a Google Doc export, which is read without its
-    name) or the Drive created time.
+    name) or the Drive created time. For known Doc exports the day must match, since
+    a later sync can supply a creation time for a different day.
     """
     if not meeting_ids:
         return {}
@@ -520,15 +541,19 @@ def _stored_dates(
         # Read-only and closed before any write in this process (Pitfall 1, D-16).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
             rows = conn.execute(
-                "SELECT meeting_id, date, metadata, source_file FROM meetings"
+                "SELECT meeting_id, date, metadata, source_file, source_sha256, value FROM meetings"
+                " LEFT JOIN store_info ON key = ? || meeting_id"
                 f" WHERE meeting_id IN ({marks})",
-                ids,
+                [DOC_DATE_PREFIX, *ids],
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
     dates = {}
-    for meeting_id, value, header, source_file in rows:
+    for meeting_id, value, header, source_file, digest, recorded in rows:
         try:
+            if recorded is not None:
+                dates[meeting_id] = datetime.date.fromisoformat(recorded) if recorded else None
+                continue
             day = None if value is None else datetime.date.fromisoformat(value)
         except ValueError:
             raise StoreError(
@@ -536,27 +561,31 @@ def _stored_dates(
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
-            # Sync caches a Google Doc as `.txt` and any other file under the suffix of
-            # its name. So the current row tells a Doc (routing reads it the same way), and
-            # a Drive file stays a Doc or not. A rename with the same bytes changes the name
-            # and the cache suffix together, never the stored name. The stored content was
-            # read as an export when the Doc's stored name had no `.txt` suffix.
-            doc_export = (
-                row.cache_path is not None
-                and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
-                and name_suffix(source_file) != ".txt"
-            )
+            # The old reader used a stored .txt name before sync learned the MIME type.
+            legacy_filename = digest == row.legacy_sha256 and name_suffix(source_file) == ".txt"
+            known_export = row.is_doc_export and not legacy_filename
+            doc_export = known_export
+            if doc_export is None:
+                # A legacy row can have a different name from the stored transcript.
+                doc_export = (
+                    row.cache_path is not None
+                    and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
+                    and name_suffix(source_file) != ".txt"
+                )
             found = reader_date(header, None if doc_export else source_file, None)
-            if found is None and row.created_time is not None:
+            # The first upgraded sync can add or remove the listing's creation time.
+            legacy_doc = row.is_doc_export and digest == row.legacy_sha256
+            created_time = row.legacy_created_time if legacy_doc else row.created_time
+            if found is None and created_time is not None:
                 try:
-                    created = datetime.datetime.fromisoformat(row.created_time)
+                    created = datetime.datetime.fromisoformat(created_time)
                 except ValueError:
                     raise ManifestError(
                         f"manifest has an invalid created time for {meeting_id}: "
-                        f"{row.created_time!r}"
+                        f"{created_time!r}"
                     ) from None
                 found = reader_date((), None, created)
-            if found is None:
+            if found is None or (known_export and found != day):
                 day = None
         dates[meeting_id] = day
     return dates
@@ -808,6 +837,14 @@ def _write_collection(
                         duplicate_of=plan.links.duplicate_of.get(meeting_id),
                     )
                 )
+                # An empty value records a missing reader date. Older stores lack the key.
+                if file.is_doc_export and (prefix := meeting_id_date(meeting_id)):
+                    day = file.transcript.date.isoformat() if file.transcript.date else ""
+                    if not day or day == prefix:
+                        conn.execute(
+                            "INSERT INTO store_info VALUES (?, ?)",
+                            [DOC_DATE_PREFIX + meeting_id, day],
+                        )
             else:
                 if not plan.removal_only:
                     lines.append(f"{meeting_id}: unchanged")

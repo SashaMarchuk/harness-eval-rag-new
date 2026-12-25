@@ -182,6 +182,7 @@ def record_entry(
     created_time: str | None = None,
     strip_suffix: bool = True,
     source_path: str | None = None,
+    is_doc_export: bool | None = None,
 ) -> tuple[str, str]:
     """Copy one file into the cache and record it; return (status, meeting id).
 
@@ -253,6 +254,26 @@ def record_entry(
                         target, created_time, source_path, source, key,
                     ),
                 )
+        if is_doc_export is None:
+            # A non-Drive source can reuse a previously synced file identity.
+            conn.execute(
+                "DELETE FROM drive_file_provenance WHERE source = ? AND source_file_id = ?",
+                (source, key),
+            )
+        else:
+            # Only the first observation can identify content from before provenance
+            # tracking. Later syncs must not mark newer content as legacy.
+            conn.execute(
+                "INSERT INTO drive_file_provenance"
+                " (source, source_file_id, is_doc_export, legacy_sha256, legacy_created_time)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (source, source_file_id)"
+                " DO UPDATE SET is_doc_export = excluded.is_doc_export",
+                (
+                    source, key, is_doc_export,
+                    row["sha256"] if row is not None else None,
+                    row["created_time"] if row is not None else None,
+                ),
+            )
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -455,9 +476,10 @@ def _sync_drive(
     # Accepted Drive ids still listed, including files that failed to download.
     present: set[str] = set()
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
+        is_doc_export = item.mime_type == gdrive.DOC_MIME
         if item.name.startswith("."):
             accept = False
-        elif item.mime_type == gdrive.DOC_MIME:
+        elif is_doc_export:
             # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
             accept, cache_suffix, strip_suffix = True, ".txt", False
         elif item.mime_type.startswith(gdrive.APPS_PREFIX):
@@ -482,7 +504,7 @@ def _sync_drive(
             # end in `.docx`) must not choose the reader. Other files pass their name.
             summary = parse_summary(
                 content,
-                filename=None if item.mime_type == gdrive.DOC_MIME else item.name,
+                filename=None if is_doc_export else item.name,
                 format=source.format,
             )
         except ValueError as exc:
@@ -508,6 +530,7 @@ def _sync_drive(
             cache_suffix=cache_suffix,
             strip_suffix=strip_suffix,
             source_path=item.label,
+            is_doc_export=is_doc_export,
         )
 
     if not listing.complete:

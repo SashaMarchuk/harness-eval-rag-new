@@ -24,6 +24,7 @@ from mnv.sources import accepted
 from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
+DOC_DATE_PREFIX = "doc_date:"
 FORMAT_VERSION = "2"
 
 
@@ -247,6 +248,7 @@ def load_embedder(
 
 def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
     """Delete every row of one meeting from a format 2 store."""
+    conn.execute("DELETE FROM store_info WHERE key = ?", [DOC_DATE_PREFIX + meeting_id])
     # terms has no meeting id, so its rows go through term_docs. Never match by
     # id prefix: meeting `a` would take the rows of meeting `a#b`.
     conn.execute(
