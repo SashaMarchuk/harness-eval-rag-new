@@ -75,4 +75,3 @@ The diff from the merged baseline contains only planning records, routing config
 No gaps or human checks remain.
 
 _Verifier: gsd-verifier_
-
