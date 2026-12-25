@@ -1,40 +1,35 @@
 ---
 phase: 52-ticket-137-short-segment-phrase-validation-and-replay
-reviewed: 2026-12-25T13:09:30Z
+reviewed: 2026-12-25T13:12:33Z
 depth: standard
-files_reviewed: 3
+files_reviewed: 4
 files_reviewed_list:
   - src/mnv/enrich.py
+  - src/mnv/enrich_cache.py
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 1
+  critical: 0
   warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 52 Code Review
 
 ## Summary
 
-I reviewed the integration diff and the changes since the phase plan. The live and cached checks share the same language decision. One cache collision can discard a valid reply.
+I reviewed the four files in the three-dot integration diff. All reviewed files meet quality standards. No issues found.
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
+### Resolved cache collision
 
-### CR-01: A standalone meeting can overwrite another meeting’s valid reply
+The earlier finding concerned a standalone meeting overwriting a shared reply. The cache now distinguishes a known standalone writer from an unknown writer. An unmarked entry returns `None` for the writer context at `src/mnv/enrich_cache.py:62`. The condition at `src/mnv/enrich.py:396` preserves that entry. The standalone replacement uses the filtered and collision keys.
 
-**Classification:** BLOCKER
-
-**File:** `src/mnv/enrich.py:394-398`
-
-**Issue:** The new condition checks only the meeting reading the cache. Consider a multi-segment meeting with an English first segment and enough Ukrainian speech later to make Ukrainian the meeting language. Its valid Ukrainian reply with no items goes to the shared prompt key at line 578. A standalone English meeting with the same first prompt rejects that reply. With no item drops, line 397 leaves `preserve_shared` false. The English replacement overwrites the only copy at line 578. A later run for the unchanged Ukrainian meeting now needs another provider call. The previous condition preserved the shared reply in this case.
-
-**Fix:** Preserve the shared entry when another meeting can use it. Use the existing filtered and collision keys for the replacement in that case. Test the multi-segment writer followed by a standalone reader, then replay both under a zero-call budget. The existing shared-prompt test at `tests/test_enrich_cache.py:679` covers two multi-segment meetings.
+The regression at `tests/test_enrich_cache.py:707` checks both marked and unmarked entries. It removes the marker before the standalone run in the legacy case. Both variants check the planned calls, provider log and published notes during replay under a zero-call budget.
 
 ---
 
