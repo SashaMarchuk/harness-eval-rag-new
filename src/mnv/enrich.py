@@ -391,10 +391,9 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             if not validated.drops and _segment_language_valid(reply, language):
                 note = reply
                 break
-            # Other segments can change the meeting language or supply missing
-            # evidence. For a standalone segment, replace a rejected language
-            # reply at the prompt key once a valid replacement is available.
-            if candidate == key and (validated.drops or multi_segment or len(meeting.segments) > 1):
+            # Older entries lack writer context. Only replace the shared reply
+            # when both meetings are known to contain a single segment.
+            if candidate == key and (validated.drops or multi_segment is not False or len(meeting.segments) > 1):
                 preserve_shared = True
         promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,

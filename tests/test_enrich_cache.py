@@ -704,7 +704,8 @@ def test_identical_prompts_retain_each_meetings_language(tmp_path, monkeypatch, 
     assert read_notes(store) == notes
 
 
-def test_standalone_language_correction_preserves_shared_reply(tmp_path, monkeypatch, capsys, offline_network):
+@pytest.mark.parametrize("legacy", [False, True], ids=["marked", "unmarked"])
+def test_standalone_language_correction_preserves_shared_reply(tmp_path, monkeypatch, capsys, offline_network, legacy):
     english = REPLIES["segment"]
     ukrainian = {"title": "Планування спринту", "summary": "Команда обговорила план тестування.", "items": []}
     shared = (english["summary"] + " " + "1. " * 165 + "\n\n") * 3
@@ -715,6 +716,12 @@ def test_standalone_language_correction_preserves_shared_reply(tmp_path, monkeyp
     first, second = read_meetings(store)
     assert len(first.segments) == 2 and len(second.segments) == 1
     assert segment_prompt(first, first.segments[0]) == segment_prompt(second, second.segments[0])
+    assert main(["enrich", "--meeting", first.meeting_id]) == 0
+    if legacy:
+        for path in cache_entries(tmp_path):
+            entry = json.loads(path.read_text())
+            if entry.pop("multi_segment", None):
+                path.write_text(json.dumps(entry))
     assert main(["enrich"]) == 0
     initial_calls = calls(tmp_path)
     assert len(initial_calls) == 5
