@@ -11,7 +11,7 @@
     {
       "number": "43",
       "name": "MCP tools on stdio",
-      "status": "executed"
+      "status": "complete"
     },
     {
       "number": "44",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-code-review 43",
-    "label": "Review phase 43",
-    "reason": "All four plans have execution summaries. The offline tests and lint passed."
+    "command": "$gsd-progress --next",
+    "label": "Plan phase 45",
+    "reason": "Phases 43 and 44 are verified. Phase 45 covers the shared HTTP server."
   },
-  "updated_at": "2026-12-25T10:23:55+00:00"
+  "updated_at": "2026-12-25T10:41:47Z"
 }
