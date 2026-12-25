@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 42
-current_phase_name: Enrichment
+current_phase: 43
+current_phase_name: MCP tools on stdio
 current_plan: 4
 status: verified
-stopped_at: Phase 42 verified and ready for pull request
-last_updated: "2026-12-20T00:16:56.921Z"
-last_activity: 2026-12-20
-last_activity_desc: Completed quick task 261220-bgm for ticket 131
-state_head: ae9c3c0a645dade818c6d92e8a8f5a4e796c4225
+stopped_at: Phase 43 verified and ready for pull request
+last_updated: "2026-12-25T10:43:28Z"
+last_activity: 2026-12-25
+last_activity_desc: Verified phase 43 MCP tools on stdio
+state_head: 4a4b76d7cb65ee2e56694c3731b74638dd398619
 progress:
   total_phases: 4
-  completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
-  percent: 50
+  completed_phases: 3
+  total_plans: 11
+  completed_plans: 11
+  percent: 75
 ---
 
 # Project State
@@ -27,13 +27,14 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 42 (Enrichment) — COMPLETE
+Phase: 43 (MCP tools on stdio) — COMPLETE
 Current Plan: 4
 Total Plans in Phase: 4
 Status: Verified and ready for pull request
-Progress: [█████░░░░░] 50%
-Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
+Progress: [████████░░] 75%
+Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
+Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
+Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ## Accumulated Context
@@ -247,6 +248,7 @@ Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 | 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
 | 261220-8qg | Concurrent first syncs (ticket #124) | 2026-12-20 | 33f12fc | Tested | [261220-8qg](./quick/261220-8qg-serialize-first-sync-manifest-initializa/) |
 | 261220-bgm | Correct ticket 131 enrichment prompt lines | 2026-12-20 | ae9c3c0 | complete | [261220-bgm-correct-ticket-131-enrichment-prompt-lin](./quick/261220-bgm-correct-ticket-131-enrichment-prompt-lin/) |
+| 261225-p44 | Shorten OpenSpec bodies for ticket 96 | 2026-12-25 | f6cdcc2 | Tested | [261225-p44](./quick/261225-p44-shorten-current-openspec-requirement-bod/) |
 
 ## Deferred Items
 
@@ -332,13 +334,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-19T19:50:38.270Z
-Stopped at: Phase 42 verified and ready for pull request
-Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
+Last session: 2026-12-25T10:41:47Z
+Stopped at: Phase 43 verified and ready for pull request
+Resume file: .planning/phases/43-mcp-tools-on-stdio/43-VERIFICATION.md
 
 ## Operator Next Steps
 
-These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+See [Deferred Items](#deferred-items) for current ticket status.
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.

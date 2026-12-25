@@ -6,7 +6,12 @@ Keep locally generated transcript layers available for search and repeatable imp
 ## Requirements
 
 ### Requirement: STO-001 Layer store and mnv ingest
-The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<path>` is one transcript file of an accepted type (SRC-002), or a folder whose top-level files of accepted types are all read. The command SHALL build the layers and save them in the DuckDB file `<DIR>/layers.duckdb` (default `DIR` is `index`) in one transaction, so a failure leaves the store as it was, and SHALL update the keyword table (SEM-002) in the same run. It SHALL NOT change any other file. A store with `format_version` other than `2` SHALL be refused with one error line that says to rebuild it.
+The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<path>` is one transcript file of an accepted type (SRC-002), or a folder whose top-level files of accepted types are all read. The command SHALL build the layers and save them in the DuckDB file `<DIR>/layers.duckdb` (default `DIR` is `index`) in one transaction, so a failure leaves the store as it was, and SHALL update the keyword table (SEM-002) in the same run. It SHALL NOT change any other file.
+
+#### Scenario: Unsupported store format
+- **GIVEN** a store with `format_version` other than `2`
+- **WHEN** the system opens the store
+- **THEN** the system SHALL refuse the store with one error line that says to rebuild it
 
 #### Scenario: Store tables
 - **GIVEN** a store made by `mnv ingest`, with `D` the embedder dimension
@@ -38,7 +43,23 @@ The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<
 - **THEN** one error line says to delete and rebuild the store, the exit code is 1 and the store is unchanged
 
 ### Requirement: STO-002 Re-ingest is idempotent
-`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched. When the configured embedder differs from the store's `store_info` (for `openai`: `openai:<model>` and the prefixes, before any provider call), the command SHALL change nothing and exit with code 1, before it loads any model. A query on a store built with `hash` or `model2vec` SHALL use that embedder whatever the configuration says; a query on an `openai` store SHALL refuse when the configured `embed` role's model or prefixes differ from the store's.
+`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched.
+
+#### Scenario: Embedder mismatch on ingest or build
+- **GIVEN** a configured embedder that differs from the store's `store_info`
+- **WHEN** the user runs `mnv ingest` or `mnv build`
+- **THEN** the command SHALL change nothing and exit with code 1 before loading any model
+- **AND** for `openai`, the command SHALL compare `openai:<model>` and the prefixes before any provider call
+
+#### Scenario: Query embedder selection
+- **GIVEN** a store built with `hash` or `model2vec`
+- **WHEN** a query runs
+- **THEN** it SHALL use that embedder whatever the configuration says
+
+#### Scenario: Query on an incompatible openai store
+- **GIVEN** an `openai` store where the configured `embed` role's model or prefixes differ from the store's
+- **WHEN** a query runs
+- **THEN** the system SHALL refuse the query
 
 #### Scenario: Ingesting twice
 - **GIVEN** the `hash` embedder and a store built by `mnv ingest data`

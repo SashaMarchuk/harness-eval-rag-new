@@ -16,7 +16,7 @@
 Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrichment-and-access/tasks.md).
 
 - [x] Phase 42: Enrichment
-- [ ] Phase 43: MCP tools on stdio
+- [x] Phase 43: MCP tools on stdio
 - [x] Phase 44: Catalog and admin commands
 - [ ] Phase 45: Shared HTTP server
 
@@ -30,7 +30,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify the ENR-001 through ENR-005 scenarios assigned to #114. The remaining ENR-002 language check is tracked in #121.
   2. Run the recorded-reply fixture checks defined in task group 1.
-**Plans:** 4/4 plans executed
+**Plans:** 5/5 plans executed
 **Wave 1**
 - [x] 42-01-PLAN.md — Publish meeting and segment notes
 
@@ -42,6 +42,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 42-04-PLAN.md — Enforce run budgets and verify resume
+
+**Wave 5**
+- [x] 42-06-PLAN.md — Link enrichment decisions to canonical provisions (ticket 130)
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
@@ -58,7 +61,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify the stdio scenarios of MCP-001, MCP-007, MCP-008, MCP-009 and MCP-011.
   2. Verify the removals and migrations in MCP-002, MCP-005 and MCP-006.
-**Plans:** TBD
+**Plans:** 4/4 plans executed
+
+- [x] 43-01-PLAN.md — Stdio modes, collection discovery and local SQL eligibility
+- [x] 43-02-PLAN.md — Hybrid search, paging and enriched hits
+- [x] 43-03-PLAN.md — Item lookup, citations and expansion
+- [x] 43-04-PLAN.md — Client migration, subprocess tests and stdio documentation
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
@@ -113,8 +121,8 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 | Phase | Plans Complete | Status | Completed |
 |---|---|---|---|
-| 42. Enrichment | 4/4 | Complete | 2026-12-20 |
-| 43. MCP tools on stdio | 0/TBD | Not started | — |
+| 42. Enrichment | 5/5 | Complete | 2026-12-25 |
+| 43. MCP tools on stdio | 4/4 | Complete | 2026-12-25 |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |

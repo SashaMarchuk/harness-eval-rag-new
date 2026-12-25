@@ -48,6 +48,7 @@ def execute_query(
     embed_text: Callable[[str], Sequence[float]] | None = None,
     deadline: float | None = None,
     role: RoleConfig | None = None,
+    local_only: bool = False,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
     if deadline is None:
@@ -75,6 +76,8 @@ def execute_query(
             timer.start()
             try:
                 with ExitStack() as resources:
+                    if local_only and read_stored_embedder(connection)[1] not in ("hash", "model2vec"):
+                        raise QueryError("rejected", "SQL requires a local embedder")
                     return _run_query(
                         connection, sql, embed_text, format_cell, check_deadline, deadline, resources,
                         role=role,

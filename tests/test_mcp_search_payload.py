@@ -1,12 +1,18 @@
+import asyncio
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import duckdb
+import mcp
 import numpy as np
 import pytest
+from mcp.server.mcpserver import MCPServer
 
+from mnv.config import load_config
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+from mnv.find import Filters, StoreRef, find, store_ref
 from mnv.mcp_search import search_payload
 from mnv.semantic import semantic_search
 from mnv.store import STORE_FILE, StoreError, ingest
@@ -163,3 +169,130 @@ def test_search_payload_preserves_store_errors(tmp_path):
         pass
     with pytest.raises(duckdb.Error):
         search_payload(tmp_path, "billing")
+
+
+def _search(stores, config=None, **arguments):
+    from mnv.mcp_search import register_search
+
+    server = MCPServer("mnv")
+    register_search(server, stores, config)
+
+    async def call():
+        async with mcp.Client(server) as client:
+            (tool,) = (await client.list_tools()).tools
+            assert tool.name == "search"
+            assert tool.annotations.read_only_hint
+            assert "untrusted" in tool.description
+            return await client.call_tool("search", arguments)
+
+    result = asyncio.run(call())
+    if result.is_error:
+        raise ValueError(result.content[0].text)
+    return json.loads(result.content[0].text)
+
+
+@pytest.fixture
+def windows(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    store = tmp_path / "eng"
+    for number in range(1, 26):
+        speaker = "Ada" if number == 25 else "Bob"
+        text = "status page " + "🙂" * 230
+        (source / f"2026-01-{number:02d}-sync.txt").write_text(
+            f"[00:00:13] {speaker}: {text}\n", encoding="utf-8"
+        )
+    ingest(source, store, "hash")
+    return store_ref(store)
+
+
+def test_search_paging_and_cli(windows, tmp_path):
+    args = {"query": "status page"}
+    first = _search([windows], **args)
+    second = _search([windows], **args, cursor=first["next_cursor"])
+    last = _search([windows], **args, cursor=second["next_cursor"])
+    assert not last.get("next_cursor")
+    assert [len(page["results"]) for page in (first, second, last)] == [10, 10, 5]
+    hits = first["results"] + second["results"] + last["results"]
+    cli = subprocess.run(
+        [MNV, "find", args["query"], "--store", windows.store_dir, "--limit", "25"],
+        cwd=tmp_path, check=True, capture_output=True, text=True,
+    )
+    assert [hit["id"] for hit in hits] == [line.split("\t")[2] for line in cli.stdout.splitlines()]
+    assert len({hit["id"] for hit in hits}) == 25
+    detailed = _search([windows], **args, response_format="detailed")["results"][0]
+    assert len(detailed["untrusted_text"]) > 200
+    assert hits[0]["untrusted_text"] == detailed["untrusted_text"][:200]
+    assert detailed["collection"] == "eng"
+    assert detailed["type"] == "window"
+    assert detailed["title"] and detailed["date"]
+    assert detailed["start_time"] == "00:00:13"
+    assert detailed["speakers"] == ["Bob"]
+    assert detailed["score"] == find([windows], args["query"], Filters(), 1, role=None)[0].fused
+    for change in ({"query": "other"}, {"speaker": "Bob"}, {"types": ["meeting"]}):
+        with pytest.raises(ValueError, match="cursor"):
+            _search([windows], **(args | change), cursor=first["next_cursor"])
+
+
+def test_search_scope_filters_and_cap(windows, tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("limits:\n  max_results: 2\nmodels:\n  embed:\n    type: hash\n")
+    config = load_config(path, environ={})
+    args = {"query": "status page"}
+    stores = [windows, StoreRef("alpha", windows.store_dir)]
+    page = _search(stores, config, **args, limit=100)
+    assert [hit["collection"] for hit in page["results"]] == ["alpha", "eng"]
+    assert page["next_cursor"]
+    assert _search([], config, **args)["results"] == []
+    assert _search(stores, config, **args, collections=[])["results"] == []
+    (hit,) = _search(
+        stores, config, **args, collections=["eng"], speaker="ada",
+        date_from="2026-01-25", date_to="2026-01-25", limit=1,
+    )["results"]
+    assert hit["speakers"] == ["Ada"]
+    assert hit["date"] == "2026-01-25"
+    assert hit["score"] == 2 / 61
+    with pytest.raises(ValueError, match="collection"):
+        _search(stores, config, **args, collections=["../secret"])
+
+
+@pytest.mark.parametrize("change", [
+    {"query": " "}, {"limit": True}, {"limit": 1.0}, {"limit": "2"}, {"limit": 0},
+    {"types": ["paragraph"]}, {"types": []}, {"response_format": "full"},
+    {"date_from": "2026-02-30"}, {"date_to": "20260101"},
+    {"date_from": "2026-01-02", "date_to": "2026-01-01"},
+    {"cursor": "invalid"}, {"cursor": "a" * 4096},
+])
+def test_search_invalid(change):
+    with pytest.raises(ValueError) as error:
+        _search([], **({"query": "status"} | change))
+    if change.get("types"):
+        for kind in ("window", "meeting", "segment", "utterance", "decision", "commitment", "quote"):
+            assert kind in str(error.value)
+
+
+def test_search_store_error_hides_path(tmp_path):
+    with pytest.raises(ValueError, match="ingest") as error:
+        _search([store_ref(tmp_path / "secret")], query="status")
+    assert "secret" not in str(error.value)
+
+
+def test_search_commitment_cites_its_own_meeting(windows):
+    from mnv.enrich_items import Item
+    from mnv.enrich_store import publish_items
+
+    meeting = "2026-01-25-sync"
+    fields = {"who": "Ada", "what": "Update status page", "to_whom": "Bob"}
+    item = Item("task", meeting + "#s01", "commitment", 1, 1, "Ada", fields, fields["what"])
+    with duckdb.connect(str(windows.store_dir / STORE_FILE)) as conn:
+        conn.execute("UPDATE utterances SET start_seconds = 78 WHERE meeting_id = ?", [meeting])
+        publish_items(conn, meeting, [item], HashEmbedder())
+    args = {"query": "status", "types": ["commitment"]}
+    (hit,) = _search([windows], **args, speaker="Ada")["results"]
+    assert hit["type"] == "commitment"
+    assert hit["who"] == "Ada"
+    assert hit["what"] == hit["untrusted_text"] == "Update status page"
+    assert hit["start_time"] == "00:01:18"
+    assert hit["meeting_id"] == meeting
+    assert _search([windows], **args, speaker="Bob")["results"] == []
+    assert _search([windows], **args, date_to="2026-01-24")["results"] == []

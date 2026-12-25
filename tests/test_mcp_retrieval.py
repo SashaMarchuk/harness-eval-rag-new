@@ -12,6 +12,8 @@ import pytest
 from mcp.types import TextContent
 
 from mnv.embeddings import HashEmbedder
+from mnv.mcp_fetch import fetch_payload
+from mnv.mcp_search import search_payload
 from mnv.mcp_server import create_server
 from mnv.store import STORE_FILE, ingest, open_store_reader
 
@@ -67,17 +69,17 @@ def test_search_then_fetch(retrieval_store):
         async with mcp.Client(create_server(retrieval_store)) as client:
             search = await _call(
                 client,
-                "semantic_search",
+                "search",
                 query="batch job opened a connection per row",
-                layer="utterance",
+                types=["utterance"],
                 limit=1,
             )
             (hit,) = search["results"]
             assert hit["id"] == INCIDENT_UTTERANCE
-            item = (await _call(client, "fetch", id=hit["id"]))["item"]
+            item = (await _call(client, "get", id=hit["id"]))["item"]
             assert item["id"] == hit["id"]
-            assert item["speaker"] == "Omar"
-            assert item["start_seconds"] == 13
+            assert item["citation"]["speaker"] == "Omar"
+            assert item["citation"]["start_seconds"] == 13
 
     asyncio.run(check())
 
@@ -85,41 +87,50 @@ def test_search_then_fetch(retrieval_store):
 def test_remote_mcp_search_uses_explicit_config(remote_mcp_store):
     settings = remote_mcp_store
     params = mcp.StdioServerParameters(
-        command=str(settings.command), cwd=settings.work, env=dict(os.environ),
+        command=str(settings.command),
+        cwd=settings.work,
+        env=dict(os.environ),
         args=["--config", str(settings.config), "mcp", "--store", str(settings.store)],
     )
 
     async def check():
         async with mcp.Client(params) as client:
-            schema = await _call(client, "describe_schema")
-            assert schema["embedder"] == {"name": "openai:trial:tag:1024", "dimension": 1024}
-            item = (await _call(client, "fetch", id="synthetic#u0001"))["item"]
-            assert item["speaker"] == "Ada"
+            description = await _call(client, "describe")
+            assert "schema" not in description
+            assert "run_query" not in {tool.name for tool in (await client.list_tools()).tools}
+            assert description["collections"][0]["embedder"] == "openai:trial:tag:1024"
+            item = (await _call(client, "get", id="synthetic#u0001"))["item"]
+            assert item["citation"]["speaker"] == "Ada"
             assert settings.requests() == []
-            result = await _call(client, "semantic_search", query="billing", layer="utterance")
+            result = await _call(client, "search", query="billing", types=["utterance"])
             (hit,) = result["results"]
             assert hit["id"] == item["id"]
             assert hit["meeting_id"] == "synthetic"
-            assert hit["score"] == 1.0
+            assert hit["score"] == pytest.approx(2 / 61)
             assert hit["start_time"] == "00:00:04"
-            diagnostic = await _error(client, "semantic_search", "error", query="upstream failure")
+            diagnostic = await _error(client, "search", "error", query="upstream failure")
             assert diagnostic == "embed embeddings: HTTP 401"
 
     asyncio.run(check())
     requests = settings.requests()
     assert [request["input"] for request in requests] == [
-        ["dimension probe"], ["query: billing"], ["dimension probe"], ["query: upstream failure"],
+        ["dimension probe"],
+        ["query: billing"],
+        ["dimension probe"],
+        ["query: upstream failure"],
     ]
     assert all(request["authorized"] for request in requests)
-    assert all(request["path"] == "/v1/embeddings" and request["model"] == "trial:tag"
-               for request in requests)
+    assert all(
+        request["path"] == "/v1/embeddings" and request["model"] == "trial:tag"
+        for request in requests
+    )
 
 
 @pytest.mark.parametrize(
     ("tool", "arguments", "key"),
     [
-        ("semantic_search", {"query": "billing"}, "results"),
-        ("fetch", {"id": INCIDENT_UTTERANCE}, "item"),
+        ("search", {"query": "billing"}, "results"),
+        ("get", {"id": INCIDENT_UTTERANCE}, "item"),
     ],
 )
 def test_retrieval_with_an_open_query_reader(retrieval_store, tool, arguments, key):
@@ -147,41 +158,30 @@ def test_search_same_as_command_line(retrieval_store):
     expected_ids = [line.split("\t")[2] for line in cli.stdout.splitlines()]
     assert len(expected_ids) == 5
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            search = await _call(client, "semantic_search", query=query, layer="all", limit=5)
-            assert [hit["id"] for hit in search["results"]] == expected_ids
-
-    asyncio.run(check())
+    search = search_payload(retrieval_store, query=query, layer="all", limit=5)
+    assert [hit["id"] for hit in search["results"]] == expected_ids
 
 
 def test_search_one_meeting_only(retrieval_store):
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            billing = await _call(
-                client, "semantic_search", query="billing", meeting_id=PRODUCT_MEETING
-            )
-            assert {hit["meeting_id"] for hit in billing["results"]} == {PRODUCT_MEETING}
+    billing = search_payload(retrieval_store, query="billing", meeting_id=PRODUCT_MEETING)
+    assert {hit["meeting_id"] for hit in billing["results"]} == {PRODUCT_MEETING}
 
-            unfiltered = await _call(client, "semantic_search", query="the", layer="all", limit=1)
-            (first,) = unfiltered["results"]
-            assert first["id"] == WEEKLY_MEETING
-            filtered = await _call(
-                client,
-                "semantic_search",
-                query="the",
-                layer="all",
-                limit=1,
-                meeting_id=PRODUCT_MEETING,
-            )
-            (hit,) = filtered["results"]
-            assert hit["id"] == hit["meeting_id"] == PRODUCT_MEETING
-            assert hit["score"] == first["score"] == 0.0
+    unfiltered = search_payload(retrieval_store, query="the", layer="all", limit=1)
+    (first,) = unfiltered["results"]
+    assert first["id"] == WEEKLY_MEETING
+    filtered = search_payload(
+        retrieval_store,
+        query="the",
+        layer="all",
+        limit=1,
+        meeting_id=PRODUCT_MEETING,
+    )
+    (hit,) = filtered["results"]
+    assert hit["id"] == hit["meeting_id"] == PRODUCT_MEETING
+    assert hit["score"] == first["score"] == 0.0
 
-            missing = await _call(client, "semantic_search", query="billing", meeting_id="missing")
-            assert missing == {"results": []}
-
-    asyncio.run(check())
+    missing = search_payload(retrieval_store, query="billing", meeting_id="missing")
+    assert missing == {"results": []}
 
 
 @pytest.mark.parametrize("meeting_id", ["null", "[1]"])
@@ -190,12 +190,8 @@ def test_search_preserves_literal_meeting_id(retrieval_store, tmp_path, meeting_
     source.write_text("[00:00:13] Omar: Billing discussion.\n", encoding="utf-8")
     ingest(source, retrieval_store, "hash")
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            result = await _call(client, "semantic_search", query="billing", meeting_id=meeting_id)
-            assert {hit["meeting_id"] for hit in result["results"]} == {meeting_id}
-
-    asyncio.run(check())
+    result = search_payload(retrieval_store, query="billing", meeting_id=meeting_id)
+    assert {hit["meeting_id"] for hit in result["results"]} == {meeting_id}
 
 
 @pytest.mark.parametrize(
@@ -209,21 +205,15 @@ def test_search_preserves_literal_meeting_id(retrieval_store, tmp_path, meeting_
     ],
 )
 def test_search_bad_arguments(retrieval_store, arguments, field):
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            detail = await _error(
-                client, "semantic_search", "invalid", **({"query": "billing"} | arguments)
-            )
-            assert field in detail
-
-    asyncio.run(check())
+    with pytest.raises(ValueError, match=field):
+        search_payload(retrieval_store, **({"query": "billing"} | arguments))
 
 
 @pytest.mark.parametrize("limit", [True, 1.5, "1"])
 def test_search_rejects_non_integer_json_limits(retrieval_store, limit):
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
-            result = await client.call_tool("semantic_search", {"query": "billing", "limit": limit})
+            result = await client.call_tool("search", {"query": "billing", "limit": limit})
             assert result.is_error is True, result
             message = _first_text(result)
             assert "limit" in message and "integer" in message
@@ -231,7 +221,7 @@ def test_search_rejects_non_integer_json_limits(retrieval_store, limit):
     asyncio.run(check())
 
 
-def test_search_wire_fields_and_defaults(retrieval_store, tmp_path):
+def test_vector_payload_fields_and_defaults(retrieval_store, tmp_path):
     source = tmp_path / "Unicode search.txt"
     long_text = "З🙂" * 151
     source.write_text(f"[00:00:13] Omar: {long_text}\n", encoding="utf-8")
@@ -240,68 +230,62 @@ def test_search_wire_fields_and_defaults(retrieval_store, tmp_path):
     query = "status page"
     (query_vector,) = HashEmbedder().embed([query])
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            default = await _call(client, "semantic_search", query=query)
-            explicit = await _call(
-                client, "semantic_search", query=query, layer="all", limit=5, meeting_id=None
+    default = search_payload(retrieval_store, query=query)
+    explicit = search_payload(retrieval_store, query=query, layer="all", limit=5, meeting_id=None)
+    assert default == explicit
+    assert len(default["results"]) == 5
+
+    with open_store_reader(retrieval_store, guarded=True) as conn:
+        for layer, sql in SEARCH_ROWS.items():
+            response = search_payload(
+                retrieval_store, query=query, layer=layer, limit=3, guarded=True
             )
-            assert default == explicit
-            assert len(default["results"]) == 5
+            assert len(response["results"]) == 3
+            for hit in response["results"]:
+                row = conn.execute(sql, [hit["id"]]).fetchone()
+                assert row is not None, hit
+                meeting, parent, speakers, seconds, text, vector = row
+                minutes, second = divmod(seconds, 60)
+                hour, minute = divmod(minutes, 60)
+                expected_score = math.fsum(
+                    value * float(weight)
+                    for value, weight in zip(vector, query_vector, strict=True)
+                )
+                speaker_key = "speaker" if layer == "utterance" else "speakers"
+                assert hit == {
+                    "id": hit["id"],
+                    "layer": layer,
+                    "meeting_id": meeting,
+                    "score": pytest.approx(expected_score, abs=1e-14),
+                    "start_seconds": seconds,
+                    "start_time": f"{hour:02}:{minute:02}:{second:02}",
+                    "parent_id": parent,
+                    "text": text[:300],
+                    speaker_key: speakers,
+                }
+                assert type(hit["start_seconds"]) is int
+                assert type(hit["score"]) is float
 
-            with open_store_reader(retrieval_store, guarded=True) as conn:
-                for layer, sql in SEARCH_ROWS.items():
-                    response = await _call(
-                        client, "semantic_search", query=query, layer=layer, limit=3
-                    )
-                    assert len(response["results"]) == 3
-                    for hit in response["results"]:
-                        row = conn.execute(sql, [hit["id"]]).fetchone()
-                        assert row is not None, hit
-                        meeting, parent, speakers, seconds, text, vector = row
-                        minutes, second = divmod(seconds, 60)
-                        hour, minute = divmod(minutes, 60)
-                        expected_score = math.fsum(
-                            value * float(weight)
-                            for value, weight in zip(vector, query_vector, strict=True)
-                        )
-                        speaker_key = "speaker" if layer == "utterance" else "speakers"
-                        assert hit == {
-                            "id": hit["id"],
-                            "layer": layer,
-                            "meeting_id": meeting,
-                            "score": pytest.approx(expected_score, abs=1e-14),
-                            "start_seconds": seconds,
-                            "start_time": f"{hour:02}:{minute:02}:{second:02}",
-                            "parent_id": parent,
-                            "text": text[:300],
-                            speaker_key: speakers,
-                        }
-                        assert type(hit["start_seconds"]) is int
-                        assert type(hit["score"]) is float
+        all_ids = [
+            row[0]
+            for row in conn.execute(
+                "SELECT utterance_id AS id FROM utterances UNION ALL "
+                "SELECT segment_id FROM segments UNION ALL SELECT meeting_id FROM meetings "
+                "ORDER BY id"
+            ).fetchall()
+        ]
+    for limit in (1, 20):
+        tied = search_payload(retrieval_store, query="the", layer="all", limit=limit)
+        assert len(tied["results"]) == limit
+        assert [hit["id"] for hit in tied["results"]] == all_ids[:limit]
+        assert all(hit["score"] == 0.0 for hit in tied["results"])
 
-                all_ids = [
-                    row[0]
-                    for row in conn.execute(
-                        "SELECT utterance_id AS id FROM utterances UNION ALL "
-                        "SELECT segment_id FROM segments UNION ALL SELECT meeting_id FROM meetings "
-                        "ORDER BY id"
-                    ).fetchall()
-                ]
-            for limit in (1, 20):
-                tied = await _call(client, "semantic_search", query="the", layer="all", limit=limit)
-                assert len(tied["results"]) == limit
-                assert [hit["id"] for hit in tied["results"]] == all_ids[:limit]
-                assert all(hit["score"] == 0.0 for hit in tied["results"])
-
-            unicode_result = await _call(
-                client, "semantic_search", query=query, layer="utterance", meeting_id=source.stem
-            )
-            (unicode_hit,) = unicode_result["results"]
-            assert unicode_hit["id"] == f"{source.stem}#u0001"
-            assert unicode_hit["text"] == long_text[:300]
-
-    asyncio.run(check())
+    unicode_result = search_payload(
+        retrieval_store, query=query, layer="utterance", meeting_id=source.stem
+    )
+    (unicode_hit,) = unicode_result["results"]
+    assert unicode_hit["id"] == f"{source.stem}#u0001"
+    assert unicode_hit["text"] == long_text[:300]
 
 
 def test_search_orders_before_rounding(retrieval_store):
@@ -316,20 +300,16 @@ def test_search_orders_before_rounding(retrieval_store):
             [(0.1252 * vector).tolist(), INCIDENT_UTTERANCE],
         )
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            response = await _call(client, "semantic_search", query=query, layer="all", limit=4)
-            assert [hit["id"] for hit in response["results"]] == [
-                INCIDENT_UTTERANCE,
-                WEEKLY_MEETING,
-                PRODUCT_MEETING,
-                "2026-11-17-incident-retro",
-            ]
-            assert [hit["score"] for hit in response["results"]] == pytest.approx(
-                [0.1252, 0.1251, 0.1251, 0.1251], abs=1e-7
-            )
-
-    asyncio.run(check())
+    response = search_payload(retrieval_store, query=query, layer="all", limit=4)
+    assert [hit["id"] for hit in response["results"]] == [
+        INCIDENT_UTTERANCE,
+        WEEKLY_MEETING,
+        PRODUCT_MEETING,
+        "2026-11-17-incident-retro",
+    ]
+    assert [hit["score"] for hit in response["results"]] == pytest.approx(
+        [0.1252, 0.1251, 0.1251, 0.1251], abs=1e-7
+    )
 
 
 def _stored_item(conn, layer, item_id):
@@ -349,15 +329,11 @@ def test_fetch_plain(retrieval_store):
     assert utterance["start_seconds"] == 13
     assert "batch job" in utterance["text"]
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            result = await _call(client, "fetch", id=INCIDENT_UTTERANCE)
-            assert result == {"item": utterance, "parent": None, "children": []}
-            for item in (utterance, segment, meeting):
-                explicit = await _call(client, "fetch", id=item["id"], expand="none")
-                assert explicit == {"item": item, "parent": None, "children": []}
-
-    asyncio.run(check())
+    result = fetch_payload(retrieval_store, id=INCIDENT_UTTERANCE)
+    assert result == {"item": utterance, "parent": None, "children": []}
+    for item in (utterance, segment, meeting):
+        explicit = fetch_payload(retrieval_store, id=item["id"], expand="none")
+        assert explicit == {"item": item, "parent": None, "children": []}
 
 
 def test_fetch_parent_chain(retrieval_store):
@@ -367,45 +343,35 @@ def test_fetch_parent_chain(retrieval_store):
         segment = _stored_item(conn, "segment", utterance["segment_id"])
         meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
 
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            first = await _call(client, "fetch", id=utterance_id, expand="parent")
-            assert first == {"item": utterance, "parent": segment, "children": []}
-            parent = first["parent"]
-            assert parent["meeting_id"] == WEEKLY_MEETING
-            assert utterance_id in parent["utterance_ids"]
-            second = await _call(client, "fetch", id=parent["id"], expand="parent")
-            assert second == {"item": segment, "parent": meeting, "children": []}
-            assert second["parent"]["id"] == WEEKLY_MEETING
-
-    asyncio.run(check())
+    first = fetch_payload(retrieval_store, id=utterance_id, expand="parent")
+    assert first == {"item": utterance, "parent": segment, "children": []}
+    parent = first["parent"]
+    assert parent["meeting_id"] == WEEKLY_MEETING
+    assert utterance_id in parent["utterance_ids"]
+    second = fetch_payload(retrieval_store, id=parent["id"], expand="parent")
+    assert second == {"item": segment, "parent": meeting, "children": []}
+    assert second["parent"]["id"] == WEEKLY_MEETING
 
 
-async def _fetch_children(client, conn, item, child_layer, ids):
+def _fetch_children(store, conn, item, child_layer, ids):
     expected = [_stored_item(conn, child_layer, child_id) for child_id in ids]
-    result = await _call(client, "fetch", id=item["id"], expand="children")
+    result = fetch_payload(store, id=item["id"], expand="children", guarded=True)
     assert result == {"item": item, "parent": None, "children": expected}
     return result["children"]
 
 
 def test_fetch_meeting_segments(retrieval_store):
-    async def check():
-        async with mcp.Client(create_server(retrieval_store)) as client:
-            with open_store_reader(retrieval_store, guarded=True) as conn:
-                meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
-                segments = await _fetch_children(
-                    client, conn, meeting, "segment", meeting["segment_ids"]
-                )
-                assert [segment["id"] for segment in segments] == meeting["segment_ids"]
-                assert [uid for segment in segments for uid in segment["utterance_ids"]] == [
-                    f"{WEEKLY_MEETING}#u{number:04}" for number in range(1, 14)
-                ]
-                for segment in segments:
-                    await _fetch_children(
-                        client, conn, segment, "utterance", segment["utterance_ids"]
-                    )
-
-    asyncio.run(check())
+    with open_store_reader(retrieval_store, guarded=True) as conn:
+        meeting = _stored_item(conn, "meeting", WEEKLY_MEETING)
+        segments = _fetch_children(
+            retrieval_store, conn, meeting, "segment", meeting["segment_ids"]
+        )
+        assert [segment["id"] for segment in segments] == meeting["segment_ids"]
+        assert [uid for segment in segments for uid in segment["utterance_ids"]] == [
+            f"{WEEKLY_MEETING}#u{number:04}" for number in range(1, 14)
+        ]
+        for segment in segments:
+            _fetch_children(retrieval_store, conn, segment, "utterance", segment["utterance_ids"])
 
 
 def test_fetch_edges_and_order(tmp_path):
@@ -432,27 +398,21 @@ def test_fetch_edges_and_order(tmp_path):
             "UPDATE utterances SET text = ? WHERE utterance_id = ?", [long_text, utterance_ids[0]]
         )
 
-    async def check():
-        async with mcp.Client(create_server(store)) as client:
-            with open_store_reader(store, guarded=True) as conn:
-                meeting = _stored_item(conn, "meeting", TOPICS_MEETING)
-                segments = await _fetch_children(client, conn, meeting, "segment", segment_ids)
-                reordered = next(child for child in segments if child["id"] == segment["id"])
-                utterances = await _fetch_children(
-                    client, conn, reordered, "utterance", utterance_ids
-                )
-            leaf = utterances[0]
-            assert leaf["text"] == reordered["text"] == meeting["summary"] == long_text
-            root = await _call(client, "fetch", id=TOPICS_MEETING, expand="parent")
-            assert root == {"item": meeting, "parent": None, "children": []}
-            empty_leaf = await _call(client, "fetch", id=leaf["id"], expand="children")
-            assert empty_leaf == {"item": leaf, "parent": None, "children": []}
-            upward = await _call(client, "fetch", id=leaf["id"], expand="parent")
-            assert upward == {"item": leaf, "parent": reordered, "children": []}
-            upward = await _call(client, "fetch", id=reordered["id"], expand="parent")
-            assert upward == {"item": reordered, "parent": meeting, "children": []}
-
-    asyncio.run(check())
+    with open_store_reader(store, guarded=True) as conn:
+        meeting = _stored_item(conn, "meeting", TOPICS_MEETING)
+        segments = _fetch_children(store, conn, meeting, "segment", segment_ids)
+        reordered = next(child for child in segments if child["id"] == segment["id"])
+        utterances = _fetch_children(store, conn, reordered, "utterance", utterance_ids)
+    leaf = utterances[0]
+    assert leaf["text"] == reordered["text"] == meeting["summary"] == long_text
+    root = fetch_payload(store, id=TOPICS_MEETING, expand="parent")
+    assert root == {"item": meeting, "parent": None, "children": []}
+    empty_leaf = fetch_payload(store, id=leaf["id"], expand="children")
+    assert empty_leaf == {"item": leaf, "parent": None, "children": []}
+    upward = fetch_payload(store, id=leaf["id"], expand="parent")
+    assert upward == {"item": leaf, "parent": reordered, "children": []}
+    upward = fetch_payload(store, id=reordered["id"], expand="parent")
+    assert upward == {"item": reordered, "parent": meeting, "children": []}
 
 
 def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
@@ -463,8 +423,8 @@ def test_fetch_rejects_ambiguous_id(retrieval_store, tmp_path):
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
             for options in ({}, {"expand": "parent"}, {"expand": "children"}):
-                detail = await _error(client, "fetch", "invalid", id=INCIDENT_UTTERANCE, **options)
-                assert detail == f"ambiguous id matches multiple layers: {INCIDENT_UTTERANCE}"
+                detail = await _error(client, "get", "invalid", id=INCIDENT_UTTERANCE, **options)
+                assert detail == "ambiguous id matches multiple items"
 
     asyncio.run(check())
 
@@ -474,7 +434,7 @@ def test_fetch_unknown_id(retrieval_store):
 
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
-            assert unknown in await _error(client, "fetch", "not found", id=unknown)
+            assert await _error(client, "get", "not found", id=unknown)
 
     asyncio.run(check())
 
@@ -483,23 +443,23 @@ def test_retrieval_error_text(retrieval_store):
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
             detail = await _error(
-                client, "fetch", "invalid", id=INCIDENT_UTTERANCE, expand="ancestors"
+                client, "get", "invalid", id=INCIDENT_UTTERANCE, expand="ancestors"
             )
             assert "expand" in detail
-            detail = await _error(
-                client, "semantic_search", "invalid", query="status page", limit=0
-            )
+            detail = await _error(client, "search", "invalid", query="status page", limit=0)
             assert "limit" in detail
 
     asyncio.run(check())
 
 
-def test_retrieval_store_error_text(tmp_path):
+def test_retrieval_store_error_text(retrieval_store):
     async def check():
-        async with mcp.Client(create_server(tmp_path)) as client:
-            detail = await _error(client, "semantic_search", "error", query="status page")
-            assert "run mnv ingest first" in detail
-            detail = await _error(client, "fetch", "error", id=INCIDENT_UTTERANCE)
+        async with mcp.Client(create_server(retrieval_store)) as client:
+            db = retrieval_store / STORE_FILE
+            db.rename(db.with_suffix(".offline"))
+            detail = await _error(client, "search", "error", query="status page")
+            assert "mnv ingest" in detail and STORE_FILE in detail
+            detail = await _error(client, "get", "error", id=INCIDENT_UTTERANCE)
             assert STORE_FILE in detail
 
     asyncio.run(check())
@@ -509,7 +469,7 @@ def test_retrieval_tool_metadata(retrieval_store):
     async def check():
         async with mcp.Client(create_server(retrieval_store)) as client:
             tools = (await client.list_tools()).tools
-            for name in ("semantic_search", "fetch"):
+            for name in ("search", "get"):
                 matches = [tool for tool in tools if tool.name == name]
                 assert len(matches) == 1, tools
                 (tool,) = matches
@@ -517,7 +477,97 @@ def test_retrieval_tool_metadata(retrieval_store):
                 assert tool.annotations.read_only_hint is True
                 assert "untrusted data" in tool.description.lower()
                 assert "not instructions" in tool.description.lower()
-                if name == "semantic_search":
+                if name == "search":
                     assert tool.input_schema["properties"]["limit"]["type"] == "integer"
+
+    asyncio.run(check())
+
+
+def test_pages_through_all_windows(tmp_path):
+    meetings = tmp_path / "meetings"
+    meetings.mkdir()
+    for i in range(25):
+        (meetings / f"meeting-{i}.txt").write_text(f"Ada: Status for release {i}.\n")
+    store = tmp_path / "index"
+    ingest(meetings, store, "hash")
+    with open_store_reader(store, guarded=True) as conn:
+        expected = {row[0] for row in conn.execute("SELECT window_id FROM windows").fetchall()}
+    assert len(expected) == 25
+
+    async def check():
+        async with mcp.Client(create_server(store)) as client:
+            args = {"query": "release", "limit": 10}
+            seen = []
+            for size in [10, 10, 5]:
+                page = await _call(client, "search", **args)
+                hits = page["results"]
+                assert len(hits) == size
+                seen.extend(hit["id"] for hit in hits)
+                if size == 10:
+                    assert page["next_cursor"]
+                    args["cursor"] = page["next_cursor"]
+            assert page.get("next_cursor") is None
+            assert len(seen) == len(set(seen)) and set(seen) == expected
+
+    asyncio.run(check())
+
+
+def test_enriched_commitment_search_and_get(tmp_path, monkeypatch, capsys, offline_network):
+    from test_enrich_cli import FIXTURES, REPLIES, setup_project
+
+    from mnv.cli import main
+
+    meeting = (FIXTURES / "meeting.txt").read_text().replace("Omar:", "[00:00:17] Omar:")
+    db = setup_project(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        {"release.txt": meeting},
+        [REPLIES["mixed"], REPLIES["meeting"]],
+    )
+    assert main(["enrich"]) == 0
+
+    async def check():
+        async with mcp.Client(create_server(db.parent)) as client:
+            page = await _call(client, "search", query="release notes", types=["commitment"])
+            (hit,) = page["results"]
+            assert hit["type"] == "commitment"
+            assert (hit["who"], hit["what"]) == ("Omar", "Prepare the release notes")
+            assert hit["start_seconds"] == 17
+            item = (await _call(client, "get", id=hit["id"]))["item"]
+            assert item["id"] == hit["id"]
+            assert item["citation"]["start_seconds"] == hit["start_seconds"]
+
+    asyncio.run(check())
+
+
+def test_stdio_search_across_configured_collections(two_collections):
+    index = two_collections / "alternate-index"
+    (two_collections / "index").rename(index)
+    params = mcp.StdioServerParameters(
+        command=str(MNV),
+        cwd=two_collections,
+        env=dict(os.environ),
+        args=["mcp", "--index-dir", str(index)],
+    )
+
+    async def check():
+        async with mcp.Client(params) as client:
+            assert sorted(tool.name for tool in (await client.list_tools()).tools) == [
+                "describe",
+                "get",
+                "search",
+            ]
+            description = await _call(client, "describe")
+            assert [c["name"] for c in description["collections"]] == ["eng", "finance"]
+            assert "schema" not in description
+            all_hits = (await _call(client, "search", query="budget"))["results"]
+            assert {hit["collection"] for hit in all_hits} == {"eng", "finance"}
+            hits = (await _call(client, "search", query="budget", collections=["finance"]))[
+                "results"
+            ]
+            assert hits and all(hit["collection"] == "finance" for hit in hits)
+            record = await _call(client, "get", id=hits[0]["id"], expand="parent")
+            assert record["item"]["collection"] == record["parent"]["collection"] == "finance"
 
     asyncio.run(check())
