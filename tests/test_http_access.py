@@ -9,6 +9,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from test_http_server import call, initialize, rpc
 
@@ -31,9 +32,22 @@ VISIBLE = {
 @pytest.fixture
 def matrix(tmp_path):
     path = tmp_path / "mnv.yaml"
+    # Record the exact input at the provider boundary, including the window IDs.
+    script = tmp_path / "record_answer.py"
+    script.write_text(
+        "import pathlib, sys\n"
+        "pathlib.Path(sys.argv[1]).write_text(sys.stdin.read())\n"
+        "print(sys.argv[2])\n"
+    )
+    reply = {"claims": [{"text": "An update.", "citations": ["eng-0#w0001"]}]}
+    command = [sys.executable, str(script), str(tmp_path / "prompt"), json.dumps(reply)]
     path.write_text(
         f"data_dir: {tmp_path}/data\nindex_dir: {tmp_path}/index\n"
         "collections: {eng: {}, finance: {}, handbook: {}, board: {}}\n"
+        + yaml.safe_dump({
+            "models": {"answer": {"type": "command", "argv": command}},
+            "answer": {"context_k": 20},
+        })
     )
     config = load_config(path, environ={"MNV_EMBEDDER": "hash"})
     for name, count in COUNTS.items():
@@ -105,7 +119,10 @@ def sessions(matrix, monkeypatch):
             expected = VISIBLE[user] if visible is None else visible
             scopes.clear()
             opened.clear()
-            response = rpc(client, headers[user], "tools/call", {"name": tool, "arguments": arguments})
+            if tool == "ask":
+                response = client.post("/api/ask", headers=headers[user], json=arguments)
+            else:
+                response = rpc(client, headers[user], "tools/call", {"name": tool, "arguments": arguments})
             assert response.status_code == 200
             assert scopes == [expected]
             selected = set(arguments.get("collections", expected))
@@ -116,6 +133,8 @@ def sessions(matrix, monkeypatch):
                 for marker in (f'"{hidden}"', f"{hidden}-", f"Title{hidden}", f"Topic{hidden}"):
                     assert marker not in response.text
             assert all(key not in response.text for key, _ in keys.values())
+            if tool == "ask":
+                return response.json()
             result = response.json()["result"]
             assert result["isError"] is error
             if error:
@@ -132,7 +151,9 @@ def test_discovery_and_interleaved_readers(sessions):
     client, headers, invoke = sessions
     for user, visible in VISIBLE.items():
         tools = rpc(client, headers[user], "tools/list").json()["result"]["tools"]
-        assert {tool["name"] for tool in tools} == {"describe", "get", "search"}
+        names = {tool["name"] for tool in tools}
+        assert "run_query" not in names
+        assert names == {"describe", "get", "search"}
         assert all(tool["annotations"]["readOnlyHint"] for tool in tools)
         description = invoke(user, "describe")
         assert "schema" not in description
@@ -189,11 +210,49 @@ def test_matrix_retrieval(sessions, user):
     if "eng" in visible:
         assert invoke(user, "get", id="eng-1")["item"]["id"] == "eng-1"
 
+    answer = invoke(user, "ask", question="update")
+    assert answer["abstained"] == ("eng" not in visible)
+    for claim in answer["claims"]:
+        assert all(citation["collection"] in visible for citation in claim["citations"])
+    assert all(hit["collection"] in visible for hit in answer["closest_hits"])
+
     missing = invoke(user, "get", id="missing-0", error=True)
     bad_filter = invoke(user, "search", query="update", collections=["missing"], error=True)
     for hidden in COUNTS.keys() - visible:
         assert invoke(user, "get", id=f"{hidden}-0", error=True) == missing
         assert invoke(user, "search", query="update", collections=[hidden], error=True) == bad_filter
+
+
+def test_answers_respect_access(matrix, sessions):
+    _, path, _ = matrix
+    _, _, invoke = sessions
+    prompt = path.with_name("prompt")
+    for user, visible in VISIBLE.items():
+        filters = [None, ["eng", "finance", "missing"], [], *([name] for name in COUNTS)]
+        for names in filters:
+            args = {} if names is None else {"collections": names}
+            expected = visible if names is None else visible.intersection(names)
+            result = invoke(user, "ask", question="update", **args)
+            assert result["abstained"] == ("eng" not in expected)
+            if not expected:
+                assert not prompt.exists()
+                assert result["claims"] == result["closest_hits"] == []
+                continue
+            text = prompt.read_text()
+            prompt.unlink()
+            output = json.dumps(result)
+            for name in COUNTS:
+                assert (f"Topic{name}" in text) == (name in expected)
+                assert (f"ID: {name}-0#" in text) == (name in expected)
+                if name not in expected:
+                    assert f"Title{name}" not in text and f"{name}-" not in text
+                    assert f"{name}-" not in output and f"Title{name}" not in output
+                    assert f"Topic{name}" not in output
+            claim, = result["claims"]
+            assert claim["uncited"] == ("eng" not in expected)
+            assert {c["collection"] for c in claim["citations"]} == expected & {"eng"}
+            if result["abstained"]:
+                assert {hit["collection"] for hit in result["closest_hits"]} == expected
 
 
 def test_live_revocations_and_empty_scope(matrix, sessions):
@@ -208,6 +267,8 @@ def test_live_revocations_and_empty_scope(matrix, sessions):
     assert first["next_cursor"]
     invoke("bea", "get", visible=only_eng, id="finance-0", error=True)
     invoke("bea", "search", visible=only_eng, query="update", collections=["eng", "finance"], error=True)
+    answer = invoke("bea", "ask", visible=only_eng, question="update")
+    assert answer["claims"][0]["citations"][0]["collection"] == "eng"
 
     change_catalog(path, "grants", "remove", "--collection", "eng", "--user", "bea")
     empty = set()
@@ -216,6 +277,8 @@ def test_live_revocations_and_empty_scope(matrix, sessions):
     invoke("bea", "search", visible=empty, query="update", cursor=first["next_cursor"], error=True)
     denied = invoke("bea", "get", visible=empty, id="eng-0", error=True)
     assert denied == invoke("bea", "get", visible=empty, id="missing-0", error=True)
+    answer = invoke("bea", "ask", visible=empty, question="update")
+    assert answer["abstained"] and not answer["claims"] and not answer["closest_hits"]
 
     change_catalog(path, "keys", "revoke", keys["bea"][1])
     response = rpc(client, headers["bea"], "tools/call", {"name": "search", "arguments": {"query": "update"}})
@@ -247,8 +310,11 @@ def test_server_connection_refuses_write(matrix, sessions, monkeypatch):
 
 def test_errors_hide_diagnostics(matrix, sessions, caplog):
     config, _, _ = matrix
-    _, _, invoke = sessions
+    client, headers, invoke = sessions
     (config.index_dir / "eng" / STORE_FILE).unlink()
+    response = client.post("/api/ask", headers=headers["bea"], json={"question": "Topicfinance"})
+    assert response.status_code == 503
+    assert "Topicfinance" not in response.text and str(config.index_dir) not in response.text
     for tool, arguments in [
         ("describe", {}),
         ("search", {"query": "update"}),
