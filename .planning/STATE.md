@@ -186,7 +186,7 @@ Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ### Roadmap Evolution
 
-- Added phase 50 for ticket 127 (enrichment cache replay after partial rejection).
+- Executed phase 50 for ticket 127 (enrichment cache replay after partial rejection). The offline regression, enrichment suite, full default suite and Ruff passed.
 
 - Standalone phase 49 for ticket 88 (CFG-007) is executed outside v8.0. Plan 49-01 passed its focused regression checks; the orchestrator owns repository gates.
 
