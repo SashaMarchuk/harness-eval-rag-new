@@ -2,36 +2,33 @@
 gsd_state_version: "1.0"
 milestone: v9.0
 milestone_name: Answers with citations and per-stage evals
-current_phase: 56
-current_plan: Not started
-status: completed
-stopped_at: Phase 56 complete — all phases complete
-last_updated: "2026-12-25T21:21:47.430Z"
+status: Awaiting next milestone
+stopped_at: Milestone v9.0 complete
+last_updated: "2026-12-25T22:45:19.636Z"
 last_activity: 2026-12-26
-last_activity_desc: Phase 56 complete
-state_head: fadc72a93c4e166767dfaaf089f917e5bbaad5af
+last_activity_desc: Milestone v9.0 completed and archived
+state_head: 6134b5ac4f746a9114a0162ff23559b08fe7a742
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 12
-  completed_plans: 12
+  total_phases: 4
+  completed_phases: 4
+  total_plans: 14
+  completed_plans: 14
   percent: 100
+current_phase: 57
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](milestones/v9.0-REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 56
-Current Plan: Not started
-Total Plans in Phase: 5
-Status: All phases complete
-Progress: [██████████] 100%
-Last activity: 2026-12-26 — Phase 56 complete
+Phase: Milestone v9.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-26 — Milestone v9.0 completed and archived
 
 ## Segment language follow-up
 
@@ -186,6 +183,8 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+
+- Phase 57 added: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
 
 - Phase 54 added: Ticket 143 - Answer mode and cited responses
 
@@ -342,10 +341,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T21:07:51.147Z
-Stopped at: Phase 56 complete — all phases complete
-Resume file: .planning/phases/56-judged-evals-and-replay/56-VERIFICATION.md
+Last session: 2026-12-26
+Stopped at: Milestone v9.0 complete
+Resume file: [Milestone audit](milestones/v9.0-MILESTONE-AUDIT.md)
 
 ## Operator Next Steps
 
-Phase 56 execution is complete.
+OpenSpec maintenance is complete. See the [archive checks](milestones/v9.0-MILESTONE-AUDIT.md#openspec-maintenance).

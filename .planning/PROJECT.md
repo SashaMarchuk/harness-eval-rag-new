@@ -12,7 +12,7 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
-**v9.0 Answers with citations and per-stage evals** in progress. See [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) and [change](../openspec/changes/add-answers-and-evals/proposal.md).
+**v9.0 Answers with citations and per-stage evals** completed 2026-12-26. See the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md).
 
 **v8.0 Enrichment, shared access and MCP** shipped 2026-12-25. See the [milestone archive](milestones/v8.0-ROADMAP.md), [requirement index](milestones/v8.0-REQUIREMENTS.md) and [archived OpenSpec change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md).
 
@@ -29,11 +29,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Current Milestone: v9.0 Answers with citations and per-stage evals
+## Milestone closeout
 
-**Goal:** Complete the [active OpenSpec change](../openspec/changes/add-answers-and-evals/proposal.md).
-
-**Target features:** See the three groups in the [roadmap](ROADMAP.md) and the [requirements index](REQUIREMENTS.md).
+The [OpenSpec change](../openspec/changes/archive/2026-12-26-add-answers-and-evals/proposal.md) was archived separately after the three implementation merges.
 
 ## Context
 
@@ -44,4 +42,4 @@ v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with sp
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-25 for milestone v9.0*
+*Last updated: 2026-12-26 for milestone v9.0*
