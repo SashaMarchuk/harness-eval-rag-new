@@ -16,6 +16,7 @@ from weakref import WeakValueDictionary
 import httpx
 
 from mnv.config import RoleConfig, provider_fields, redact_diagnostic
+from mnv.read_budget import current_budget
 
 _provider_request = ContextVar("provider_request", default=False)
 
@@ -192,7 +193,12 @@ class OpenAIProvider:
                 raise self.error(operation, detail, status_code=status)
 
             retry_after = response.headers.get("Retry-After", "") if response is not None else ""
-            self._sleep(_retry_delay(retry_after, 2 ** retries, self._wall_time))
+            delay = _retry_delay(retry_after, 2 ** retries, self._wall_time)
+            budget = current_budget.get()
+            if budget is None:
+                self._sleep(delay)
+            elif budget.cancelled.wait(min(delay, budget.remaining())):
+                raise TimeoutError
             retries += 1
 
     def _send(
@@ -200,10 +206,19 @@ class OpenAIProvider:
     ) -> tuple[httpx.Response | None, bool]:
         token = _provider_request.set(True)
         try:
-            with self._slots:
+            budget = current_budget.get()
+            if not self._slots.acquire(timeout=budget.remaining() if budget else None):
+                raise TimeoutError
+            try:
                 if self._before_attempt is not None and operation == "chat/completions":
                     self._before_attempt("\n\n".join(message["content"] for message in body["messages"]))
+                if budget is not None:
+                    remaining = budget.remaining()
+                    timeout = min(remaining, self._client.timeout.read)
+                    return self._client.post(operation, json=body, headers=headers, timeout=timeout), False
                 return self._client.post(operation, json=body, headers=headers), False
+            finally:
+                self._slots.release()
         except httpx.TimeoutException:
             return None, True
         except (httpx.HTTPError, UnicodeError):

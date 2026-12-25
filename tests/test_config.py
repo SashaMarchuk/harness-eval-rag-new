@@ -4,6 +4,79 @@ from mnv.config import ConfigError, load_config
 from mnv.windows import LayerSettings
 
 
+def test_shared_server_settings(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("{}")
+    defaults = load_config(path, environ={})
+    assert defaults.server.allowed_hosts == ("127.0.0.1:*", "localhost:*")
+    assert defaults.server.allowed_origins == ()
+    assert defaults.audit.log_queries is False
+    assert defaults.limits.max_response_chars == 20000
+    assert defaults.limits.timeout_s == 10
+    assert defaults.limits.requests_per_minute is None
+
+    path.write_text("""
+server:
+  allowed_hosts: ["example.org:443", "[::1]:*"]
+  allowed_origins: ["https://example.org"]
+audit: {log_queries: true}
+limits: {max_response_chars: 700, timeout_s: 1.5, requests_per_minute: 12}
+""")
+    config = load_config(path, environ={})
+    assert config.server.allowed_hosts == ("example.org:443", "[::1]:*")
+    assert config.server.allowed_origins == ("https://example.org",)
+    assert config.audit.log_queries is True
+    assert config.limits.max_response_chars == 700
+    assert config.limits.timeout_s == 1.5
+    assert config.limits.requests_per_minute == 12
+    config = load_config(path, environ={
+        "MNV_AUDIT__LOG_QUERIES": "false",
+        "MNV_LIMITS__MAX_RESPONSE_CHARS": "500",
+        "MNV_LIMITS__TIMEOUT_S": "3",
+        "MNV_LIMITS__REQUESTS_PER_MINUTE": "null",
+    })
+    assert config.audit.log_queries is False
+    assert config.limits.max_response_chars == 500
+    assert config.limits.timeout_s == 3
+    assert config.limits.requests_per_minute is None
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("server.allowed_hosts", "localhost"),
+    ("server.allowed_hosts", "[false]"),
+    ("server.allowed_hosts", '["localhost:0"]'),
+    ("server.allowed_hosts", '["localhost:65536"]'),
+    ("server.allowed_hosts", '["localhost:abc"]'),
+    ("server.allowed_hosts", '["*:443"]'),
+    ("server.allowed_origins", '[" "]'),
+    ("server.allowed_origins", "[42]"),
+    ("server.api_key", "test"),
+    ("audit.log_queries", "1"),
+    ("limits.max_response_chars", "0"),
+    ("limits.timeout_s", ".inf"),
+    ("limits.timeout_s", "false"),
+    ("limits.requests_per_minute", "-1"),
+    ("limits.unknown", "1"),
+])
+def test_invalid_shared_server_setting(tmp_path, key, value):
+    path = tmp_path / "mnv.yaml"
+    section, name = key.split(".")
+    path.write_text(f"{section}:\n  {name}: {value}")
+    with pytest.raises(ConfigError, match=key):
+        load_config(path, environ={})
+
+
+@pytest.mark.parametrize("name", [
+    "SERVER__ALLOWED_HOSTS", "SERVER__ALLOWED_ORIGINS", "AUDIT__LOG_QUERIES",
+    "LIMITS__TIMEOUT_S", "LIMITS__REQUESTS_PER_MINUTE", "LIMITS__UNKNOWN",
+])
+def test_invalid_shared_server_override(tmp_path, name):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("{}")
+    with pytest.raises(ConfigError, match=name.lower().replace("__", ".")):
+        load_config(path, environ={"MNV_" + name: "0"})
+
+
 def test_search_result_limit(tmp_path):
     path = tmp_path / "mnv.yaml"
     path.write_text("{}")
