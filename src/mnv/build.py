@@ -514,7 +514,8 @@ def _stored_dates(
     none (layers.py). That fallback must not open the Jaccard path, so a stored date equal
     to the id prefix counts only when the SRC-008 rule finds a date again: in the stored
     header, the stored file name (not for a Google Doc export, which is read without its
-    name) or the Drive created time.
+    name) or the Drive created time. For known Doc exports the day must match, since
+    a later sync can supply a creation time for a different day.
     """
     if not meeting_ids:
         return {}
@@ -558,7 +559,7 @@ def _stored_dates(
                         f"{row.created_time!r}"
                     ) from None
                 found = reader_date((), None, created)
-            if found is None:
+            if found is None or (row.is_doc_export and found != day):
                 day = None
         dates[meeting_id] = day
     return dates

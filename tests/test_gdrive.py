@@ -847,12 +847,17 @@ def _p9_results(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("unreadable", "legacy"),
-    [(False, False), (True, False), (False, True)],
-    ids=["unchanged", "unreadable", "legacy"],
+    ("unreadable", "legacy", "created_time"),
+    [
+        (False, False, None),
+        (True, False, None),
+        (False, True, None),
+        (False, False, "2026-11-30T09:00:00Z"),
+    ],
+    ids=["unchanged", "unreadable", "legacy", "new-creation-time"],
 )
 def test_p9_undated_doc_retitled_as_txt(
-    fake_drive, tmp_path, capsys, monkeypatch, unreadable, legacy
+    fake_drive, tmp_path, capsys, monkeypatch, unreadable, legacy, created_time
 ):
     doc, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda", DOC)
     _sync_ok(capsys)
@@ -876,6 +881,8 @@ def test_p9_undated_doc_retitled_as_txt(
             assert conn.execute("SELECT * FROM drive_file_provenance").fetchall() == []
 
     doc["name"] = "2026-11-03 agenda.txt"
+    if created_time:
+        doc["createdTime"] = created_time
     fake_drive.tree["root1"][0]["files"].pop()
     _sync_ok(capsys)
     row = _rows(tmp_path)[0]
@@ -901,7 +908,7 @@ def test_p9_undated_doc_retitled_as_txt(
     assert dict(_stored(tmp_path, display_dates))[agenda] == "2026-11-03"
     assert _stored(tmp_path, query) == [item for item in utterances if item[0] != other]
     assert (dates, _p9_results(tmp_path)) == (expected, ({agenda: None, peer: None}, []))
-    assert routed is None
+    assert routed == (date(2026, 11, 30) if created_time else None)
 
 
 @pytest.mark.parametrize(
