@@ -652,7 +652,7 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
                 label = " [unsupported]"
             label += f" [support: {claim['support_score']:.2f}]"
         # Keep claim layout while filtering terminal control sequences.
-        text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", " ", claim["text"])
+        text = re.sub(r"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", " ", claim["text"])
         lines.append(text + label)
         lines.extend(_citation_line(citation) for citation in claim["citations"])
     if result["closest_hits"]:

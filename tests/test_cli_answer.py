@@ -163,7 +163,7 @@ def _reply(claims):
 
 
 def test_claim_layout_and_terminal_safety(recorded_answer, capsys):
-    text = "Outage:\n\t47 minutes"
+    text = "Outage:\r\nFirst line\n\t47 minutes"
     _reply([{"text": text, "citations": [WINDOW]}, {"text": "\x1b[2J", "citations": []}])
     args = ["ask", QUESTION, "--store", "index"]
     assert main(args) == 0

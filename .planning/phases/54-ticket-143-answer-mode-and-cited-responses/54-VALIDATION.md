@@ -13,7 +13,7 @@ Group 1 of `openspec/changes/add-answers-and-evals/tasks.md` covers all 13 scena
 |---|---|---|---|
 | 54-01-1 | ANS-001 #1 | test_cited_answer | Passed |
 | 54-01-2 | ANS-001 boundaries | test_collection_selection, test_invalid_selection, test_context_budget, test_answer_settings, test_bad_answer_settings | Passed |
-| 54-01-3 | ANS-002 #1 | test_invented_citation, test_answer_delimiters, test_malformed_answer | Passed |
+| 54-01-3 | ANS-002 #1 | test_invented_citation, test_answer_delimiters, test_malformed_answer, test_claim_layout_and_terminal_safety | Passed |
 | 54-02-1 | ANS-003 #1, ANS-005 #1 | test_rerank_by_classify, test_nothing_relevant, test_ranking_boundaries | Passed |
 | 54-02-2 | ANS-004 #1, ANS-005 #2 | test_two_claims, test_nothing_cited, test_support_boundaries | Passed |
 | 54-02-3 | ANS-004 | test_readme_answer_workflow, test_readme_configuration_table_matches_loader | Passed |

@@ -24,7 +24,7 @@ Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [valida
 | Plan | Scenario | Status | Evidence |
 |---|---|---|---|
 | 54-01 | ANS-001 #1 | VERIFIED | test_cited_answer inspected the recorded prompt and CLI output. The sample returned 47 minutes, Priya and 00:00:04. |
-| 54-01 | ANS-002 #1 | VERIFIED | test_invented_citation preserved the claim strings. Only the valid claim triggered classify when scoring was enabled. |
+| 54-01 | ANS-002 #1 | VERIFIED | test_invented_citation preserved the claim strings. Only the valid claim triggered classify when scoring was enabled. test_claim_layout_and_terminal_safety checks CRLF, LF and tabs in both CLI formats and escape filtering in plain text. |
 | 54-01 | ANS-001 | VERIFIED | test_collection_selection, test_invalid_selection and test_context_budget exercised both selectors, JSON, duplicate IDs and token limits. |
 | 54-02 | ANS-003 #1 | VERIFIED | test_rerank_by_classify observed prompt order 2, 3, 1. test_ranking_boundaries covered ties and thresholds. |
 | 54-02 | ANS-004 #1 | VERIFIED | test_two_claims observed 0.20 and 0.90. Only the first carried the unsupported label. README.md line 272 and test_readme_answer_workflow cover the language guidance. |
