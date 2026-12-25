@@ -73,6 +73,13 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `duplicates.source_priority` | — | Any | `[]` |
 | `enrich.max_calls` | — | Any | Unlimited (`null`) |
 | `enrich.max_tokens` | — | Any | Unlimited (`null`) |
+| `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
+| `server.allowed_origins` | — | Any | `[]` |
+| `audit.log_queries` | — | Any | `false` |
+| `limits.max_results` | — | Any | `50` |
+| `limits.max_response_chars` | — | Any | `20000` |
+| `limits.timeout_s` | — | Any | `10` |
+| `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 

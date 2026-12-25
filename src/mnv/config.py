@@ -5,6 +5,7 @@ COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar key
 openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 """
 
+import ipaddress
 import math
 import os
 import re
@@ -312,8 +313,57 @@ class EnrichSettings:
 
 
 @dataclass(frozen=True)
+class ServerSettings:
+    allowed_hosts: tuple[str, ...] = ("127.0.0.1:*", "localhost:*")
+    allowed_origins: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AuditSettings:
+    log_queries: bool = False
+
+
+@dataclass(frozen=True)
 class Limits:
     max_results: int = 50
+    max_response_chars: int = 20000
+    timeout_s: float = 10
+    requests_per_minute: int | None = None
+
+
+def _host_pattern(value: str) -> bool:
+    match = re.fullmatch(r"(\[[^\]]+\]|[a-zA-Z0-9._-]+)(?::(\*|[0-9]{1,5}))?", value)
+    if not match:
+        return False
+    host, port = match.groups()
+    if host.startswith("["):
+        try:
+            ipaddress.IPv6Address(host[1:-1])
+        except ValueError:
+            return False
+    return port in (None, "*") or 1 <= int(port) <= 65535
+
+
+HTTP_FIELDS = {
+    "server": {
+        "allowed_hosts": Field(
+            lambda value: isinstance(value, list)
+            and all(isinstance(item, str) and _host_pattern(item) for item in value),
+            scalar=False,
+        ),
+        "allowed_origins": Field(
+            lambda value: isinstance(value, list) and all(map(_nonempty, value)),
+            scalar=False,
+        ),
+    },
+    "audit": {"log_queries": Field(lambda value: type(value) is bool)},
+    "limits": {
+        "max_results": Field(_positive_int),
+        "max_response_chars": Field(_positive_int),
+        "timeout_s": Field(_positive_number),
+        "requests_per_minute": Field(lambda value: value is None or _positive_int(value)),
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -330,6 +380,8 @@ class Config:
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
     limits: Limits = field(default_factory=Limits)
     enrich: EnrichSettings = field(default_factory=EnrichSettings)
+    server: ServerSettings = field(default_factory=ServerSettings)
+    audit: AuditSettings = field(default_factory=AuditSettings)
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -482,7 +534,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name not in (
             "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
-            "duplicates", "enrich", "limits",
+            "duplicates", "enrich", *HTTP_FIELDS,
         ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
@@ -550,7 +602,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "collections": _file_collections(document, secrets),
         "routing": _file_routing(document, secrets),
         "duplicates": _file_duplicates(document, secrets),
-        "limits": _file_limits(document, secrets),
+        **{section: _file_http_settings(document, section, secrets) for section in HTTP_FIELDS},
         "enrich": _file_enrich(document, secrets),
     }
 
@@ -618,14 +670,24 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
     return declared.copy()
 
 
-def _file_limits(document: dict, secrets: set[str]) -> dict:
-    declared = document.get("limits", {})
+def _file_http_settings(document: dict, section: str, secrets: set[str]) -> dict:
+    declared = document.get(section, {})
     if not isinstance(declared, dict):
-        raise ConfigError("limits must be a mapping")
+        raise ConfigError(f"{section} must be a mapping")
     for key in declared:
-        if key != "max_results":
-            raise ConfigError(f"unknown key {_key_path('limits', key, secrets)}")
+        if key not in HTTP_FIELDS[section]:
+            raise ConfigError(f"unknown key {_key_path(section, key, secrets)}")
     return declared.copy()
+
+
+def _build_http_settings(settings: dict) -> None:
+    for section, fields in HTTP_FIELDS.items():
+        for key, value in settings[section].items():
+            description = fields[key]
+            if not description.accepts(value):
+                raise ConfigError(f"{section}.{key} has an invalid value")
+            if not description.scalar:
+                settings[section][key] = tuple(value)
 
 
 def _file_enrich(document: dict, secrets: set[str]) -> dict:
@@ -1006,7 +1068,14 @@ def _apply_overrides(
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
         elif parts == ["index_dir"]:
             settings["index_dir"] = _scalar_override(environ[name], path)
-        elif parts in (["limits", "max_results"], ["routing", "classify_threshold"], ["duplicates", "threshold"],
+        elif parts[0] in HTTP_FIELDS:
+            fields = HTTP_FIELDS[parts[0]]
+            if len(parts) != 2 or parts[1] not in fields:
+                raise ConfigError(f"unknown key {path}")
+            if not fields[parts[1]].scalar:
+                raise ConfigError(f"{path} does not accept a scalar override")
+            settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
+        elif parts in (["routing", "classify_threshold"], ["duplicates", "threshold"],
                        ["duplicates", "review_threshold"]):
             settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
         elif parts in (["routing"], ["routing", "rules"], ["duplicates"],
@@ -1091,9 +1160,7 @@ def load_config(
     collections = _build_collections(settings["collections"], secrets)
     routing = _build_routing(settings["routing"], collections, secrets)
     duplicates = _build_duplicates(settings["duplicates"])
-    limits = Limits(**settings["limits"])
-    if not _positive_int(limits.max_results):
-        raise ConfigError("limits.max_results has an invalid value")
+    _build_http_settings(settings)
     return Config(
         roles,
         credentials,
@@ -1105,6 +1172,8 @@ def load_config(
         collections=collections,
         routing=routing,
         duplicates=duplicates,
-        limits=limits,
+        limits=Limits(**settings["limits"]),
+        server=ServerSettings(**settings["server"]),
+        audit=AuditSettings(**settings["audit"]),
         enrich=_build_enrich(settings["enrich"]),
     )

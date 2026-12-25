@@ -87,6 +87,14 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         assert getattr(defaults.enrich, name) is None
         expected[f"enrich.{name}", "Any"] = "Unlimited (`null`)"
 
+    for name in ("allowed_hosts", "allowed_origins"):
+        values = getattr(defaults.server, name)
+        expected[f"server.{name}", "Any"] = f"`[{', '.join(values)}]`"
+    expected["audit.log_queries", "Any"] = f"`{str(defaults.audit.log_queries).lower()}`"
+    for name in ("max_results", "max_response_chars", "timeout_s", "requests_per_minute"):
+        value = getattr(defaults.limits, name)
+        expected[f"limits.{name}", "Any"] = "Unlimited (`null`)" if value is None else f"`{value}`"
+
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
     rows = [line for line in section.splitlines() if line.startswith("|")][2:]
