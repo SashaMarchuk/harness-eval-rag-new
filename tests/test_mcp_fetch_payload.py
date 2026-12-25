@@ -8,6 +8,9 @@ import pytest
 from mcp.server.mcpserver import MCPServer
 
 from mnv import mcp_fetch
+from mnv.embeddings import HashEmbedder
+from mnv.enrich_items import Item
+from mnv.enrich_store import publish_items
 from mnv.find import StoreRef
 from mnv.mcp_fetch import fetch_payload
 from mnv.store import STORE_FILE, StoreError, ingest
@@ -57,6 +60,109 @@ def test_get_window_parent(retrieval_store):
     asyncio.run(check())
     with duckdb.connect(str(retrieval_store / STORE_FILE)):
         pass
+
+
+def test_get_neighbours(quoted_transcript_store):
+    retrieval_store, meeting_id = quoted_transcript_store
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        conn.execute("UPDATE windows SET start_seconds = 7")
+        conn.execute("UPDATE utterances SET start_seconds = 7")
+        groups = [
+            [row[0] for row in conn.execute(
+                f"SELECT {kind}_id FROM {kind}s WHERE meeting_id = ? ORDER BY position",
+                [meeting_id],
+            ).fetchall()]
+            for kind in ("window", "utterance")
+        ]
+
+    async def check():
+        async with mcp.Client(_server(StoreRef("team", retrieval_store))) as client:
+            for ids in groups:
+                assert len(ids) >= 3
+                for index in (0, 1, len(ids) - 1):
+                    result = await _get(client, ids[index], expand="neighbours")
+                    expected = ids[max(0, index - 1):index] + ids[index + 1:index + 2]
+                    assert [row["id"] for row in result["neighbours"]] == expected
+                    assert "embedding" not in json.dumps(result)
+    asyncio.run(check())
+
+
+def test_get_hierarchy_and_formats(reordered_transcript_store, quoted_transcript_store):
+    async def check():
+        store, meeting_id = reordered_transcript_store
+        async with mcp.Client(_server(StoreRef("team", store))) as client:
+            root = await _get(client, meeting_id, expand="children")
+            assert root["item"]["citation"]["date"] is None
+            assert [row["id"] for row in root["children"]] == root["item"]["segment_ids"]
+            for segment in root["children"]:
+                result = await _get(client, segment["id"], expand="children")
+                assert [row["id"] for row in result["children"]] == segment["utterance_ids"]
+                for utterance in result["children"]:
+                    parent = await _get(client, utterance["id"], expand="parent")
+                    assert parent["parent"]["id"] == segment["id"]
+            assert "embedding" not in json.dumps(root)
+        store, meeting_id = quoted_transcript_store
+        async with mcp.Client(_server(StoreRef("team", store))) as client:
+            utterance_id = meeting_id + "#u0001"
+            concise = await _get(client, utterance_id)
+            detailed = await _get(client, utterance_id, response_format="detailed")
+            assert len(concise["item"]["untrusted_text"]) == 200
+            assert detailed["item"]["untrusted_text"].endswith("\nSecond line.")
+            assert concise["item"]["untrusted_text"] == detailed["item"]["untrusted_text"][:200]
+    asyncio.run(check())
+
+
+def test_get_enriched_items(retrieval_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        first, last = conn.execute(
+            "SELECT utterance_id, position, start_seconds, segment_id FROM utterances "
+            "WHERE meeting_id = ? ORDER BY position LIMIT 2", [WEEKLY_MEETING]
+        ).fetchall()
+        items = [
+            Item(kind, first[3], kind, first[1], last[1], "Omar", fields, "Example")
+            for kind, fields in (
+                ("decision", {"text": "Example"}),
+                ("commitment", {"who": "Omar", "what": "Example"}),
+                ("quote", {"text": "Example"}),
+            )
+        ]
+        publish_items(conn, WEEKLY_MEETING, items, HashEmbedder())
+
+    async def check():
+        async with mcp.Client(_server(StoreRef("team", retrieval_store))) as client:
+            for item in items:
+                result = await _get(client, item.item_id, expand="parent")
+                row = result["item"]
+                assert row["type"] == item.type
+                assert row["fields"] == item.fields
+                assert row["citation"]["first_utterance"] == first[0]
+                assert row["citation"]["last_utterance"] == last[0]
+                assert row["citation"]["start_seconds"] == first[2]
+                assert row["citation"]["speaker"] == "Omar"
+                assert result["parent"]["id"] == first[3]
+                assert "embedding" not in json.dumps(result)
+    asyncio.run(check())
+
+
+def test_get_nulls_and_cross_meeting_links(tmp_path, retrieval_store):
+    source = tmp_path / "notes.txt"
+    source.write_text("Budget planning for the quarter.\n", encoding="utf-8")
+    store = tmp_path / "store"
+    ingest(source, store, embedder_name="hash")
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        conn.execute("UPDATE utterances SET segment_id = ? WHERE utterance_id = ?",
+                     [WEEKLY_MEETING + "#s01", INCIDENT_UTTERANCE])
+
+    async def check():
+        async with mcp.Client(_server(StoreRef("plain", store))) as client:
+            result = await _get(client, "notes#u0001")
+            assert result["item"]["citation"]["speaker"] is None
+            assert result["item"]["citation"]["start_seconds"] is None
+        async with mcp.Client(_server(StoreRef("team", retrieval_store))) as client:
+            error = await client.call_tool("get", {"id": INCIDENT_UTTERANCE, "expand": "parent"})
+            assert error.is_error
+            assert "missing segment" in error.content[0].text
+    asyncio.run(check())
 
 
 def test_get_scope_and_ambiguity(retrieval_store):
