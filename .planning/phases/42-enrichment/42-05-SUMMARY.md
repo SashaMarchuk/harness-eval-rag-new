@@ -40,3 +40,9 @@ All ten new CLI cases failed before the fix. The offline dictionary scan now rec
 With the English fixture, `Lieferstatus` in either field triggered correction. A valid correction took three calls through publication. An invalid second attempt left both note tables and the cache unchanged. Current and legacy cache repairs each took one segment call. `Vuex update` and `Proxmox update` published in two calls. Replay added no calls.
 
 With `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`, the focused CLI selection passed 45 cases. `uv run pytest -q tests/test_enrich*.py` passed 133 tests. `uv run pytest` passed 2,270 tests with five model tests deselected. `uv run ruff check .` and `git diff --check` passed.
+
+## Third corrective execution
+
+All six new CLI cases reproduced the quoted phrase failure from CR-07 before the fix. Commit `3c681a8` checks compound roots before treating quoted words as names. Both fields triggered correction for `Projektplan in Papierform`. Publication took three calls. Repairing either cache format took one segment call. Replay added no calls. The two-product titles still published in two calls.
+
+With `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`, 67 focused cases passed. `uv run pytest -q tests/test_enrich*.py` passed 155 tests. `uv run pytest` passed 2,292 tests with five model tests deselected. `uv run ruff check .` and `git diff --check` passed.
