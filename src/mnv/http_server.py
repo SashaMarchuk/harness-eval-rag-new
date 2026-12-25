@@ -5,23 +5,66 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from re import fullmatch
 
+import duckdb
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from mnv.answer import build_answer
 from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
 from mnv.config import Config, ServerSettings
+from mnv.embeddings import ModelLoadError
 from mnv.find import StoreRef, resolve_stores
 from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
 from mnv.mcp_search import register_search
+from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
+from mnv.store import StoreError
+
+
+class AskBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    question: str
+    collections: list[str] = Field(default_factory=list)
+
+
+async def _ask(request: Request, config: Config) -> Response:
+    # Validate here so errors cannot echo a rejected question or credential.
+    try:
+        body = AskBody.model_validate_json(await request.body())
+    except ValidationError:
+        return Response(status_code=400)
+    if not body.question.strip() or any(not name.strip() for name in body.collections):
+        return Response(status_code=400)
+
+    state = request.state
+    state.query = body.question
+    stores = state.stores
+    if "collections" in body.model_fields_set:
+        state.requested_collections = body.collections
+        selected = set(body.collections)
+        stores = tuple(ref for ref in stores if ref.collection in selected)
+    state.effective_collections = [ref.collection for ref in stores]
+    try:
+        with read_budget(config.limits.timeout_s) as budget:
+            async with timeout(budget.remaining()):
+                result = await to_thread(build_answer, config, stores, body.question)
+            budget.remaining()
+        response = JSONResponse(result)
+    except TimeoutError:
+        return Response(status_code=504)
+    except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
+        return Response(status_code=503)
+    state.result_count = len(result["claims"])
+    return response
 
 
 class SharedServer(MCPServer):
@@ -158,6 +201,10 @@ def create_app(config: Config) -> FastAPI:
     @app.middleware("http")
     async def audit(request: Request, call_next):
         return await audit_request(request, call_next, config)
+
+    @app.post("/api/ask")
+    async def ask(request: Request) -> Response:
+        return await _ask(request, config)
 
     app.mount("/", transport)
     return app

@@ -58,7 +58,7 @@ async def audit_request(request: "Request", call_next, config: "Config") -> "Res
             "request_id": uuid4().hex,
             "key_hint": identity.hint if identity else None,
             "user": _safe(identity.user) if identity else None,
-            "endpoint": "/mcp" if request.scope["path"] == "/mcp" else "unknown",
+            "endpoint": request.scope["path"] if request.scope["path"] in {"/mcp", "/api/ask"} else "unknown",
             "tool": _safe(getattr(state, "tool", "") or "") or None,
             "requested_collections": [_safe(name) for name in requested or []],
             "effective_collections": [_safe(name) for name in effective],
