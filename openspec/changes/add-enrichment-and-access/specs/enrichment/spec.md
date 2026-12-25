@@ -28,7 +28,7 @@
 - **THEN** it prints the call count and token count, no provider is called and the store is unchanged; planned tokens are the token count (LAY-004) of each segment prompt plus 92 per segment for the meeting call
 
 #### Scenario: A segment fails validation twice
-- **WHEN** a segment still fails the checks in ENR-002 after the CFG-006 retry
+- **WHEN** a segment reply still fails JSON parsing, schema validation, or the ENR-002 result checks after the CFG-006 retry
 - **THEN** the run reports the failure and skips that meeting's summary
 - **AND** publication is atomic per meeting under COL-006: readers retain the previous published meeting, or the unenriched meeting on its first run
 - **AND** the run continues with later meetings and exits 1; ENR-005 governs reuse of replies from the unpublished meeting
