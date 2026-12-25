@@ -158,4 +158,5 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Requirements**: [SRC-008](../openspec/specs/sources/spec.md), [COL-004, COL-005, COL-006](../openspec/specs/collections/spec.md), [STO-001](../openspec/specs/store/spec.md)
 **Depends on:** Nothing
-**Plans:** TBD
+**Plans:** 1 plan
+- [ ] 51-01-PLAN.md — Track Drive export status and test retained duplicate links after renames.
