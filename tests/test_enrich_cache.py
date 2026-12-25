@@ -488,12 +488,16 @@ def test_boundary_replay_after_permanent_item_rejection(
         assert conn.execute(query).fetchall() == [published]
 
 
-@pytest.mark.parametrize("clean_first", [False, True], ids=["two-commitments", "clean-first"])
+@pytest.mark.parametrize(("clean_first", "edit"), [
+    pytest.param(False, False, id="two-commitments"),
+    pytest.param(True, False, id="clean-first"),
+    pytest.param(True, True, id="clean-first-edited"),
+])
 def test_identical_prompts_retain_each_meetings_valid_commitment(
-    tmp_path, monkeypatch, capsys, offline_network, clean_first,
+    tmp_path, monkeypatch, capsys, offline_network, clean_first, edit,
 ):
     transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
-    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul>See")
+    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul: Chair>See" if edit else "<v Paul>See")
     files = {
         "a.vtt": transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R"),
         "b.vtt": transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R"),
@@ -528,6 +532,18 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
     settings = yaml.safe_load(path.read_text())
     settings["enrich"] = {"max_calls": 0}
     path.write_text(yaml.safe_dump(settings))
+    if edit:
+        original, = read_meetings(store, "b")
+        edited = files["b.vtt"].replace("<v Paul: Chair>See", "<v Paul>Chair: See")
+        (tmp_path / "meetings" / "eng" / "b.vtt").write_text(edited)
+        assert main(["sync"]) == 0
+        assert main(["build"]) == 0
+        updated, = read_meetings(store, "b")
+        assert updated.segments[0].utterances != original.segments[0].utterances
+        assert segment_prompt(updated, updated.segments[0]) == segment_prompt(original, original.segments[0])
+        with closing(duckdb.connect(str(store), read_only=True)) as conn:
+            assert conn.execute(query).fetchall() == published[:1]
+        assert main(["enrich", "--prune"]) == 0
     capsys.readouterr()
     assert main(["enrich", "--dry-run"]) == 0
     assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"

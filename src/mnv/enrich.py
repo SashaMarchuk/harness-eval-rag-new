@@ -191,6 +191,10 @@ def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
     return digest(["meeting", meeting.date, [segment_source(meeting, s, legacy=legacy) for s in meeting.segments]])
 
 
+def _collision_source(meeting: Meeting, prompt_source: str) -> str:
+    return digest(["collision", meeting.meeting_id, prompt_source])
+
+
 @dataclass
 class ValidatedSegment:
     note: dict
@@ -228,6 +232,7 @@ class SegmentWork:
     prompt: dict[str, str]
     key: CacheKey
     filtered_key: CacheKey
+    collision_key: CacheKey
     normalized_key: CacheKey
     legacy_key: CacheKey
     note: dict | None
@@ -266,12 +271,13 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         key = cache.key(digest(prompt), prompt, SEGMENT_SCHEMA)
         normalized_key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
         filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
+        collision_key = cache.key(_collision_source(meeting, key.source), prompt, SEGMENT_SCHEMA)
 
         legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
         preserve_shared = False
         note = None
-        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, collision_key, key, normalized_key, legacy_key)):
             reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
             if reply is None:
                 continue
@@ -285,7 +291,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             if candidate == key:
                 preserve_shared = True
         promote = note is not None and candidate in (normalized_key, legacy_key)
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key,
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
                                     note, promote, preserve_shared))
     missing = [work for work in segments if work.note is None]
     summary = None
@@ -325,6 +331,7 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                 if prune:
                     prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
                     live_sources.update(prompt_sources)
+                    live_sources.update(_collision_source(meeting, source) for source in prompt_sources)
                     live_sources.add(digest(prompt_sources))
                     for legacy in (False, True):
                         live_sources.add(meeting_source(meeting, legacy=legacy))
@@ -455,9 +462,12 @@ def _enrich_locked(
                     validated = _validated_segment(note, meeting, segment)
                     note = validated.note
                     if not cached or segment_work.promote_cached_note:
-                        if validated.drops or segment_work.preserve_shared:
+                        if validated.has_transcript_dependent_drop:
                             cache.write(segment_work.filtered_key, note)
-                        if not validated.has_transcript_dependent_drop and not segment_work.preserve_shared:
+                        elif segment_work.preserve_shared:
+                            # Keep this meeting's result across edits that render the same prompt.
+                            cache.write(segment_work.collision_key, note)
+                        else:
                             cache.write(key, note)
                     items.extend(validated.items)
                     drops.extend(validated.drops)
