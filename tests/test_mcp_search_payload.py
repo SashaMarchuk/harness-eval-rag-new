@@ -165,6 +165,10 @@ def test_search_payload_rejects_invalid_input_before_store(tmp_path, arguments):
 def test_search_payload_preserves_store_errors(tmp_path):
     with pytest.raises(StoreError, match="run mnv ingest first"):
         search_payload(tmp_path, "billing")
+    with duckdb.connect(str(tmp_path / STORE_FILE)):
+        pass
+    with pytest.raises(duckdb.Error):
+        search_payload(tmp_path, "billing")
 
 
 def _search(stores, config=None, **arguments):
@@ -292,7 +296,3 @@ def test_search_commitment_cites_its_own_meeting(windows):
     assert hit["meeting_id"] == meeting
     assert _search([windows], **args, speaker="Bob")["results"] == []
     assert _search([windows], **args, date_to="2026-01-24")["results"] == []
-    with duckdb.connect(str(tmp_path / STORE_FILE)):
-        pass
-    with pytest.raises(duckdb.Error):
-        search_payload(tmp_path, "billing")

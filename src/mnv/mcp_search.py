@@ -11,7 +11,7 @@ import duckdb
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import PlainValidator, TypeAdapter
+from pydantic import PlainValidator, StrictInt, TypeAdapter
 
 from mnv.config import Config, RoleConfig, credential_values, redact_diagnostic
 from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef, find
@@ -92,14 +92,8 @@ def _date_bound(value: str | None) -> None:
         raise ToolError("invalid: use YYYY-MM-DD for date_from and date_to")
 
 
-def _limit(value: object) -> int:
-    if type(value) is not int or value < 1:
-        raise ToolError("invalid: use a positive integer limit")
-    return value
-
-
 def _result(hit: FindHit, concise: bool) -> dict[str, object]:
-    return {
+    result: dict[str, object] = {
         "id": hit.item_id,
         "type": hit.item_type,
         "collection": hit.collection,
@@ -112,6 +106,13 @@ def _result(hit: FindHit, concise: bool) -> dict[str, object]:
         "score": hit.fused,
         "untrusted_text": hit.text[:200] if concise else hit.text,
     }
+    if hit.item_type == "commitment":
+        result["who"] = hit.fields["who"]
+        what = hit.fields["what"]
+        if not isinstance(what, str):
+            raise ToolError("error: check commitment fields and rerun mnv enrich")
+        result["what"] = what[:200] if concise else what
+    return result
 
 
 def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Config | None) -> None:
@@ -129,7 +130,7 @@ def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Confi
         speaker: _OptionalText = None,
         date_from: _OptionalText = None,
         date_to: _OptionalText = None,
-        limit: Annotated[int, PlainValidator(_limit, json_schema_input_type=int)] = 10,
+        limit: StrictInt = 10,
         cursor: _OptionalText = None,
         response_format: str = "concise",
     ) -> dict[str, object]:
@@ -139,6 +140,8 @@ def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Confi
         """
         if not query.strip():
             raise ToolError("invalid: supply a nonblank query")
+        if limit < 1:
+            raise ToolError("invalid: use a positive integer limit")
         if response_format not in ("concise", "detailed"):
             raise ToolError("invalid: use concise or detailed response_format")
         kinds = ("window",) if types is None else tuple(sorted(set(types)))

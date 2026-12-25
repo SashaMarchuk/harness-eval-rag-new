@@ -330,16 +330,16 @@ def test_enriched_ranking_uses_stored_text_and_vectors(tmp_path, kind):
     assert first.item_id == "a"
     assert first.keyword_matched and second.keyword_matched
     with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
-        conn.execute("UPDATE items SET text = 'release' WHERE item_id = 'a'")
+        conn.execute("UPDATE items SET text = 'release'")
         conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'b'", [(-vector).tolist()])
     first, second = ranked()
     assert first.item_id == "a"
     assert first.vector_score > second.vector_score
-    assert first.fused == second.fused
+    assert first.fused > second.fused
     with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
         conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'a'", [(-vector).tolist()])
         conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'b'", [vector.tolist()])
     first, second = ranked()
     assert first.item_id == "b"
     assert first.vector_score > second.vector_score
-    assert first.fused == pytest.approx(2 / 61)
+    assert first.fused == pytest.approx(1 / 61)
