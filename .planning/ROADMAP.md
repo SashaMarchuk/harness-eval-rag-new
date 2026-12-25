@@ -191,7 +191,7 @@ Plans:
 **Goal:** Resolve ticket 137.
 **Requirements**: [ENR-002](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
 **Depends on:** Phase 42, Phase 50
-**Plans:** 0 plans
+**Plans:** 0/1 plans executed
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 52 to break down)
+- [ ] [52-01-PLAN.md](phases/52-ticket-137-short-segment-phrase-validation-and-replay/52-01-PLAN.md) — Ticket 137 CLI regressions and shared language validation.

@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 43
-current_phase_name: MCP tools on stdio
-current_plan: 4
-status: verified
-stopped_at: Phase 43 verified and ready for pull request
-last_updated: "2026-12-25T10:43:28Z"
+current_phase: 52
+current_phase_name: Ticket 137 - Short segment phrase validation and replay
+current_plan: 0
+status: ready_to_execute
+stopped_at: Phase 52 planned
+last_updated: "2026-12-25T12:57:13.646Z"
 last_activity: 2026-12-25
-last_activity_desc: Verified phase 43 MCP tools on stdio
-state_head: 4a4b76d7cb65ee2e56694c3731b74638dd398619
+last_activity_desc: Planned phase 52 for ticket 137
+state_head: b03d1bf8f1d5da298a87c734056b2c6a0f36e19a
 progress:
-  total_phases: 4
-  completed_phases: 3
-  total_plans: 11
-  completed_plans: 11
-  percent: 75
+  total_phases: 11
+  completed_phases: 4
+  total_plans: 19
+  completed_plans: 18
+  percent: 36
 ---
 
 # Project State
@@ -27,13 +27,13 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 43 (MCP tools on stdio) — COMPLETE
-Current Plan: 4
-Total Plans in Phase: 4
-Status: Verified and ready for pull request
-Progress: [████████░░] 75%
+Phase: 52 (Ticket 137 - Short segment phrase validation and replay) — READY TO EXECUTE
+Current Plan: 0
+Total Plans in Phase: 1
+Status: Ready to execute
+Progress: [████░░░░░░] 36%
 Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
+Last activity: 2026-12-25 — Planned phase 52 for ticket 137
 Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
