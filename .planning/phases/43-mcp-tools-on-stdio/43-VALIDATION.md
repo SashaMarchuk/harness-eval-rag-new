@@ -13,14 +13,14 @@ Use the pytest configuration in `pyproject.toml`, the hash embedder and recorded
 
 | Task | Verification command | Result |
 |---|---|---|
-| 43-01 task 1 | `uv run pytest tests/test_mcp_server.py -k 'initializes or default_store or missing_store or live_ingest'` | Pending |
-| 43-01 task 2 | `uv run pytest tests/test_mcp_query.py tests/test_mcp_server.py -k 'schema or catalogue or example or remote or read_only'` | Pending |
-| 43-01 task 3 | `uv run pytest tests/test_config.py tests/test_mcp_server.py -k 'limit or describe'` | Pending |
-| 43-02 task 1 | `uv run pytest tests/test_mcp_search_payload.py` | Pending |
-| 43-02 task 2 | `uv run pytest tests/test_find.py tests/test_mcp_search_payload.py` | Pending |
-| 43-03 task 1 | `uv run pytest tests/test_mcp_fetch_payload.py` | Pending |
-| 43-03 task 2 | `uv run pytest tests/test_mcp_fetch_payload.py` | Pending |
-| 43-04 task 1 | `uv run pytest tests/test_mcp_server.py tests/test_mcp_retrieval.py tests/test_mcp_query.py` | Pending |
-| 43-04 task 2 | `uv run pytest && uv run ruff check .` | Pending |
+| 43-01 task 1 | `uv run pytest tests/test_mcp_server.py -k 'initializes or default_store or missing_store or live_ingest'` | Passed |
+| 43-01 task 2 | `uv run pytest tests/test_mcp_query.py tests/test_mcp_server.py -k 'schema or catalogue or example or remote or read_only'` | Passed |
+| 43-01 task 3 | `uv run pytest tests/test_config.py tests/test_mcp_server.py -k 'limit or describe'` | Passed |
+| 43-02 task 1 | `uv run pytest tests/test_mcp_search_payload.py` | Passed |
+| 43-02 task 2 | `uv run pytest tests/test_find.py tests/test_mcp_search_payload.py` | Passed |
+| 43-03 task 1 | `uv run pytest tests/test_mcp_fetch_payload.py` | Passed |
+| 43-03 task 2 | `uv run pytest tests/test_mcp_fetch_payload.py` | Passed |
+| 43-04 task 1 | `uv run pytest tests/test_mcp_server.py tests/test_mcp_retrieval.py tests/test_mcp_query.py` | Passed |
+| 43-04 task 2 | `uv run pytest && uv run ruff check .` | Passed |
 
 Existing test modules provide the harness. Add the scenario assertions in their assigned tasks. All checks can run locally without live providers.
