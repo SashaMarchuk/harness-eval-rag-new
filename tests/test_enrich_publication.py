@@ -293,6 +293,7 @@ def cached_replies(tmp_path):
 @pytest.mark.parametrize(("field", "foreign_text"), [
     ("title", "Liefertermin"),
     ("title", "Liefertermin November"),
+    ("title", "Releasetermin November"),
     ("title", "Projektplan"),
     ("title", "Projektstatus"),
     ("title", "Releasetermin"),
@@ -303,7 +304,10 @@ def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_netw
     good = REPLIES["segment"]
     meeting = REPLIES["meeting"]
     bad = {**good, field: foreign_text}
-    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]}, [bad, good, meeting])
+    transcript = FILES["b.txt"]
+    if foreign_text == "Releasetermin November":
+        transcript = transcript.replace("The launch is ready.", f"The German slide says {foreign_text}.")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [bad, good, meeting])
 
     assert main(["enrich"]) == 0
     first, correction, final = calls(tmp_path)

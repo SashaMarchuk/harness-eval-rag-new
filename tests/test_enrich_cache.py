@@ -152,6 +152,7 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
 @pytest.mark.parametrize(("field", "value", "valid"), [
     ("title", "Liefertermin", False),
     ("title", "Liefertermin November", False),
+    ("title", "Releasetermin November", False),
     ("title", "Projektplan", False),
     ("summary", "Projektplan", False),
     ("title", "Entregables", False),
@@ -161,7 +162,10 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
 def test_segment_language_cache_replay(tmp_path, monkeypatch, capsys, offline_network, legacy,
                                        field, value, valid):
     good = {**REPLIES["segment"], "title": "Status"}
-    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT},
+    transcript = TRANSCRIPT
+    if value == "Releasetermin November":
+        transcript = transcript.replace("The launch is ready.", f"The German slide says {value}.")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript},
                           [good, REPLIES["meeting"], good])
     assert main(["enrich"]) == 0
     original_calls = calls(tmp_path)

@@ -145,14 +145,16 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript: s
         # Keep them when both the dictionary and detector support them.
         if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
             return True
+        context = ()
         if size == "large" and not local:
-            # A name copied from the transcript can occur in unrelated dictionaries.
-            # Require the detector and the surrounding vocabulary to agree.
+            # A name in the transcript can occur in unrelated dictionaries.
+            # Compare the remaining words before dismissing each foreign match.
             best = ranked[0][0]
             if best in expected and len(words) >= 2 and f" {' '.join(words)} " in transcript:
                 common = get_frequency_dict(best, "small")
-                if sum(word not in common for word in words) == 1:
-                    return True
+                familiar = tuple(word for word in words if word in common)
+                if len(familiar) == len(words) - 1:
+                    context = familiar
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
             alternatives.extend(sorted(supported - expected - set(alternatives)))
@@ -162,6 +164,8 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript: s
         # the first decisive mismatch to avoid loading more dictionaries.
         for code in alternatives:
             if frequency(code, size) > 10 * local:
+                if context and _large_frequency(best, context) > 10 * _large_frequency(code, context):
+                    continue
                 return False
         if local:
             return True
