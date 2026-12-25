@@ -17,6 +17,7 @@ openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 """
 
 import argparse
+import ipaddress
 import os
 import re
 import sqlite3
@@ -703,6 +704,14 @@ class _ServerAccessFormatter(AccessFormatter):
 
 
 def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
+    if args.host != "localhost":
+        try:
+            loopback = ipaddress.ip_address(args.host).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
+
     options = {}
     if secrets:
         # Uvicorn reports bind and startup failures to stderr itself.

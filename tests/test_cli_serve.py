@@ -24,7 +24,13 @@ from mnv.cli import main
     ("argv", "expected"),
     [
         (["serve"], ("127.0.0.1", 8000)),
-        (["serve", "--host", "0.0.0.0", "--port", "9001"], ("0.0.0.0", 9001)),
+        (["serve", "--host", "localhost", "--port", "9001"], ("localhost", 9001)),
+        (["serve", "--host", "127.0.0.2"], ("127.0.0.2", 8000)),
+        (["serve", "--host", "::1"], ("::1", 8000)),
+        (["serve", "--host", "0.0.0.0"], None),
+        (["serve", "--host", "::"], None),
+        (["serve", "--host", "192.0.2.1"], None),
+        (["serve", "--host", "example.org"], None),
         (["serve", "--port", "0"], ("127.0.0.1", 0)),
         (["serve", "--host", ""], "--host must not be empty"),
         (["serve", "--port", "-1"], "--port must be between 0 and 65535"),
@@ -54,6 +60,15 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
             main(argv)
         assert exc.value.code == 2
         assert expected in capsys.readouterr().err
+        assert built == runs == []
+        return
+
+    if expected is None:
+        assert main(argv) == 1
+        output = capsys.readouterr()
+        assert output.out == ""
+        line, = output.err.splitlines()
+        assert "mnv serve" in line and "local only" in line and "mnv server" in line
         assert built == runs == []
         return
 
