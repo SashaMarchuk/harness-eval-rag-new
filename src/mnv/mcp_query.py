@@ -82,6 +82,31 @@ _COLUMN_DESCRIPTIONS = {
         "key": "Setting name: format_version, embedder, dimension, query_prefix, document_prefix.",
         "value": "Persisted value of the setting as text.",
     },
+    "segment_notes": {
+        "segment_id": "Segment covered by the notes.",
+        "title": "Generated segment title.",
+        "summary": "Generated summary of the segment.",
+    },
+    "meeting_notes": {
+        "meeting_id": "Meeting covered by the notes.",
+        "summary": "Generated summary of the meeting.",
+    },
+    "enrichment_state": {
+        "meeting_id": "Meeting with published enrichment.",
+        "cache_digest": "Digest of the cached enrichment inputs.",
+    },
+    "items": {
+        "item_id": "Unique enriched item ID.",
+        "meeting_id": "Meeting containing the cited passage.",
+        "segment_id": "Segment containing the cited passage.",
+        "type": "Decision, commitment or quote.",
+        "first_utterance": "First cited utterance number.",
+        "last_utterance": "Last cited utterance number, inclusive.",
+        "speaker": "Speaker named in the item, if known.",
+        "fields": "Structured details for the item type.",
+        "text": "Text indexed for retrieval.",
+        "embedding": "Vector representation of the indexed text.",
+    },
 }
 
 _EXAMPLES = (
@@ -96,8 +121,9 @@ _EXAMPLES = (
     (
         "How many times did Priya speak in each meeting where she spoke?",
         (
-            "SELECT m.title, count(*) AS n FROM utterances u JOIN meetings m USING (meeting_id) "
-            "WHERE u.speaker = 'Priya' GROUP BY m.title ORDER BY m.title"
+            "SELECT m.meeting_id, m.title, count(*) AS n FROM utterances u "
+            "JOIN meetings m USING (meeting_id) "
+            "WHERE u.speaker = 'Priya' GROUP BY m.meeting_id, m.title ORDER BY m.title, m.meeting_id"
         ),
     ),
     ("How many meetings are in the store?", "SELECT count(*) AS n FROM meetings"),

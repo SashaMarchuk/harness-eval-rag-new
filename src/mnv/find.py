@@ -8,10 +8,13 @@ type's own statistics, the vector score is the SEM-001 dot product with the quer
 the store's own embedder, and the two top-50 lists are fused by reciprocal rank fusion.
 """
 
+import json
+import math
 import os
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack, closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import duckdb
@@ -176,6 +179,7 @@ class Candidate:
     start_seconds: int | None
     speakers: tuple[str | None, ...]
     text: str
+    fields: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -192,6 +196,7 @@ class FindHit:
     start_seconds: int | None
     speakers: tuple[str | None, ...]
     text: str
+    fields: dict[str, str | None] = field(default_factory=dict)
 
 
 def fuse(*ranked: Sequence[str]) -> dict[str, float]:
@@ -234,6 +239,7 @@ def hits_for_store(
                 start_seconds=item.start_seconds,
                 speakers=item.speakers,
                 text=item.text,
+                fields=item.fields,
             )
         )
     return hits
@@ -253,6 +259,47 @@ def _meeting_parameters(filters: Filters) -> dict[str, object]:
     }
 
 
+def _has_items(conn: duckdb.DuckDBPyConnection, filters: Filters) -> bool:
+    return bool(set(filters.types).intersection(UNBUILT_TYPES)) and bool(
+        conn.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_schema = 'main' "
+            "AND table_name = 'items'"
+        ).fetchone()
+    )
+
+
+def _item_scores(
+    conn: duckdb.DuckDBPyConnection, terms: Sequence[str], filters: Filters
+) -> dict[str, float]:
+    """Use whole-store per-type statistics when the publisher omitted keyword rows."""
+    rows = conn.execute(
+        "SELECT type, item_id, text FROM items WHERE type IN (SELECT unnest(?)) "
+        "AND type NOT IN (SELECT item_type FROM term_docs) ORDER BY item_id",
+        [list(filters.types)],
+    ).fetchall()
+    groups = defaultdict(dict)
+    for kind, item_id, text in rows:
+        groups[kind][item_id] = Counter(keyword_tokens(text))
+    scores = {}
+    query = set(terms)
+    for docs in groups.values():
+        n = len(docs)
+        avgdl = sum(sum(counts.values()) for counts in docs.values()) / n
+        df = Counter(term for counts in docs.values() for term in counts if term in query)
+        for item_id, counts in docs.items():
+            matches = query.intersection(counts)
+            if not matches:
+                continue
+            length = sum(counts.values())
+            norm = K1 * (1 - B + B * length / avgdl)
+            scores[item_id] = math.fsum(
+                math.log(1 + (n - df[term] + 0.5) / (df[term] + 0.5))
+                * counts[term] * (K1 + 1) / (counts[term] + norm)
+                for term in matches
+            )
+    return scores
+
+
 def bm25_scores(
     conn: duckdb.DuckDBPyConnection, terms: Sequence[str], filters: Filters
 ) -> dict[str, float]:
@@ -269,7 +316,10 @@ def bm25_scores(
             **_meeting_parameters(filters),
         },
     ).fetchall()
-    return {item_id: float(score) for item_id, score in rows}
+    scores = {item_id: float(score) for item_id, score in rows}
+    if _has_items(conn, filters):
+        scores.update(_item_scores(conn, terms, filters))
+    return scores
 
 
 def speaker_matches(speakers: Iterable[str | None], name: str) -> bool:
@@ -297,6 +347,26 @@ def load_candidates(
             candidates[item_id] = (
                 Candidate(
                     item_type, item_id, meeting_id, title, date, start, tuple(speakers), text
+                ),
+                embedding,
+            )
+    if _has_items(conn, filters):
+        rows = conn.execute(
+            f"""SELECT i.type, i.item_id, i.meeting_id, m.title, m.date, u.start_seconds,
+                       i.speaker, i.text, i.embedding, i.fields
+                FROM items i JOIN meetings m USING (meeting_id)
+                JOIN utterances u ON u.meeting_id = i.meeting_id
+                    AND u.position = i.first_utterance
+                WHERE list_contains($types::VARCHAR[], i.type) AND {_MEETING_PREDICATES}
+                ORDER BY i.item_id""",
+            {"types": list(filters.types), **_meeting_parameters(filters)},
+        ).fetchall()
+        for kind, item_id, meeting_id, title, date, start, speaker, text, embedding, fields in rows:
+            if filters.speaker is not None and not speaker_matches([speaker], filters.speaker):
+                continue
+            candidates[item_id] = (
+                Candidate(
+                    kind, item_id, meeting_id, title, date, start, (speaker,), text, json.loads(fields)
                 ),
                 embedding,
             )

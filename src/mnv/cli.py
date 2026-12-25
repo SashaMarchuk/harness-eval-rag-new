@@ -283,7 +283,9 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
-    mcp_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    scope = mcp_parser.add_mutually_exclusive_group()
+    scope.add_argument("--store", type=Path)
+    scope.add_argument("--index-dir", type=Path)
     sync_parser = subparsers.add_parser(
         "sync", help="copy source files into the cache and record them"
     )
@@ -460,14 +462,9 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
 
 
 def _run_mcp(args: argparse.Namespace, config: Config) -> int:
-    from mnv.store import STORE_FILE
-
-    if not (args.store / STORE_FILE).is_file():
-        raise StoreError("layer store is missing. Please run mnv ingest first.")
-
     from mnv.mcp_server import create_server
 
-    create_server(args.store, config=config).run(transport="stdio")
+    create_server(args.store, config=config, index_dir=args.index_dir).run(transport="stdio")
     return 0
 
 

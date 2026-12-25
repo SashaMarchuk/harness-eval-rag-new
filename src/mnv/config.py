@@ -312,6 +312,11 @@ class EnrichSettings:
 
 
 @dataclass(frozen=True)
+class Limits:
+    max_results: int = 50
+
+
+@dataclass(frozen=True)
 class Config:
     models: dict[str, RoleConfig]
     credential_names: frozenset[str]
@@ -323,6 +328,7 @@ class Config:
     collections: dict[str, CollectionConfig] = field(default_factory=dict)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
+    limits: Limits = field(default_factory=Limits)
     enrich: EnrichSettings = field(default_factory=EnrichSettings)
 
     @property
@@ -476,7 +482,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name not in (
             "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
-            "duplicates", "enrich",
+            "duplicates", "enrich", "limits",
         ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
@@ -544,6 +550,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "collections": _file_collections(document, secrets),
         "routing": _file_routing(document, secrets),
         "duplicates": _file_duplicates(document, secrets),
+        "limits": _file_limits(document, secrets),
         "enrich": _file_enrich(document, secrets),
     }
 
@@ -608,6 +615,16 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
     for key in declared:
         if key not in DUPLICATE_KEYS:
             raise ConfigError(f"unknown key {_key_path('duplicates', key, secrets)}")
+    return declared.copy()
+
+
+def _file_limits(document: dict, secrets: set[str]) -> dict:
+    declared = document.get("limits", {})
+    if not isinstance(declared, dict):
+        raise ConfigError("limits must be a mapping")
+    for key in declared:
+        if key != "max_results":
+            raise ConfigError(f"unknown key {_key_path('limits', key, secrets)}")
     return declared.copy()
 
 
@@ -989,7 +1006,7 @@ def _apply_overrides(
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
         elif parts == ["index_dir"]:
             settings["index_dir"] = _scalar_override(environ[name], path)
-        elif parts in (["routing", "classify_threshold"], ["duplicates", "threshold"],
+        elif parts in (["limits", "max_results"], ["routing", "classify_threshold"], ["duplicates", "threshold"],
                        ["duplicates", "review_threshold"]):
             settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
         elif parts in (["routing"], ["routing", "rules"], ["duplicates"],
@@ -1074,6 +1091,9 @@ def load_config(
     collections = _build_collections(settings["collections"], secrets)
     routing = _build_routing(settings["routing"], collections, secrets)
     duplicates = _build_duplicates(settings["duplicates"])
+    limits = Limits(**settings["limits"])
+    if not _positive_int(limits.max_results):
+        raise ConfigError("limits.max_results has an invalid value")
     return Config(
         roles,
         credentials,
@@ -1085,5 +1105,6 @@ def load_config(
         collections=collections,
         routing=routing,
         duplicates=duplicates,
+        limits=limits,
         enrich=_build_enrich(settings["enrich"]),
     )
