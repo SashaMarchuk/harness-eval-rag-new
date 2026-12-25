@@ -144,6 +144,32 @@ def test_eval_usage_error_hides_configured_credentials(tmp_path, monkeypatch, ca
     assert "mnv eval: error:" in output.err
 
 
+@pytest.mark.parametrize(("gold", "first", "second", "expected"), [
+    ("synthetic-private-value.jsonl", "cred.yaml", "other.yaml", "<redacted>"),
+    ("synthetic-private-value.jsonl", "other.yaml", "cred.yaml", "<redacted>"),
+    ("gold.jsonl", "synthetic-private-value.yaml", "cred.yaml", "A ("),
+    ("gold.jsonl", "synthetic-private-value.yaml", "other.yaml", "A ("),
+])
+def test_compare_redacts_early_file_errors(tmp_path, monkeypatch, capsys, gold, first, second, expected):
+    monkeypatch.chdir(tmp_path)
+    value = "synthetic-private-value"
+    monkeypatch.setenv("TEST_KEY", value)
+    models = (
+        "models:\n  answer:\n    type: openai\n    model: test\n"
+        "    base_url: https://example.test/v1\n    api_key_env: TEST_KEY\n"
+    )
+    Path("cred.yaml").write_text("index_dir: a\n" + models)
+    if second == "other.yaml" and first == f"{value}.yaml":
+        Path(first).write_text(models)
+    Path("other.yaml").write_text("index_dir: b\n")
+    assert main(["eval", "retrieval", "--gold", gold, "--compare", first, second]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    (line,) = err.splitlines()
+    assert value not in line
+    assert expected in line
+
+
 @pytest.mark.parametrize("owner", ["a", "b"])
 def test_compare_redacts_both_configs(stores, monkeypatch, capsys, owner):
     monkeypatch.setenv("TEST_KEY", "synthetic-private-value")

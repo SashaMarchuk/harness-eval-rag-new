@@ -3,7 +3,6 @@
 import hashlib
 import json
 import math
-import os
 import re
 from contextlib import closing
 from dataclasses import asdict, replace
@@ -13,7 +12,7 @@ from sys import float_info
 
 import duckdb
 
-from mnv.config import Config, ConfigError, credential_values, load_config, redact_diagnostic
+from mnv.config import Config, ConfigError, load_config, redact_diagnostic
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
 from mnv.openai_embeddings import input_limit, prepare_input
@@ -212,18 +211,25 @@ def _text(report):
     return "\n".join(lines)
 
 
-def _compare(args, gold, filters, secrets):
-    if args.store or args.config:
-        raise EvalError("--compare uses each configuration's own index_dir")
+def _compare_configs(paths, secrets):
     configs = []
-    for path in args.compare:
+    errors = []
+    # Either configuration can protect values in the other path or the gold path.
+    for side, path in zip(("A", "B"), paths, strict=True):
         try:
-            config = load_config(path, require_index_dir=True)
+            config = load_config(path, require_index_dir=True, diagnostic_secrets=secrets)
         except ConfigError as exc:
-            raise EvalError(f"{path}: {exc}") from exc
-        secrets.update(credential_values(config.diagnostic_credential_names, os.environ))
+            errors.append((side, path, exc))
+            continue
         configs.append(config)
+    if errors:
+        side, path, error = errors[0]
+        label = redact_diagnostic(str(path), secrets)
+        raise EvalError(f"{side} ({label}): {error}") from error
+    return configs
 
+
+def _compare(args, configs, gold, filters, secrets):
     prepared = []
     for path, config in zip(args.compare, configs, strict=True):
         try:
@@ -261,10 +267,14 @@ def run(args, config, secrets):
         raise EvalError("--limit must be positive")
     if args.store and args.collection:
         raise EvalError("choose --store or --collection")
+    if args.compare:
+        if args.store or args.config:
+            raise EvalError("--compare uses each configuration's own index_dir")
+        configs = _compare_configs(args.compare, secrets)
     gold = read_gold(args.gold)[:args.limit]
     filters = Filters(types=tuple(args.type or [DEFAULT_TYPE]))
     if args.compare:
-        return _compare(args, gold, filters, secrets)
+        return _compare(args, configs, gold, filters, secrets)
     assert config is not None
     prepared = _prepare(config, args, filters)
     report = _evaluate(config, prepared, gold, filters, args, secrets)

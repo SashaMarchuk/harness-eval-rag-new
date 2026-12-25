@@ -1,11 +1,12 @@
 ---
 phase: 55-retrieval-evals-and-comparison
-reviewed: 2026-12-25T19:37:36Z
+reviewed: 2026-12-25T20:09:59Z
 depth: standard
-files_reviewed: 10
+files_reviewed: 11
 files_reviewed_list:
   - README.md
   - openspec/changes/add-answers-and-evals/specs/eval/spec.md
+  - openspec/changes/add-answers-and-evals/tasks.md
   - src/mnv/cli.py
   - src/mnv/config.py
   - src/mnv/openai_embeddings.py
@@ -27,11 +28,21 @@ status: clean
 
 ## Summary
 
-I reviewed the retrieval command, scoring, comparison, fixture and offline gate against EVAL-002, EVAL-003 and EVAL-007. The existing CI job runs the gate through pytest. The earlier grade, local backend and report redaction findings are resolved.
+I reviewed the retrieval command, scoring, comparison, fixture and offline gate against EVAL-002, EVAL-003 and EVAL-007. The phase resolver used the commit range because task commit rows were absent. The latest argument handling protects parser errors. The comparison fix passed all four new regression cases. No findings remain open.
 
 ## Narrative Findings (AI reviewer)
 
-The follow-up review found no open issues. Segment spans now use window endpoints, including windows that contain only pieces of a long turn. The new CLI test covers the 3,200-word case. The live backend and dry run share the same input limit and truncation logic. The new dry-run cases check one call for a dropped word and two for a retained word.
+## Resolved critical issue
+
+### CR-02: Comparison exposes credentials before loading both configurations
+
+**Severity:** BLOCKER (fixed)
+
+**File:** `src/mnv/retrieval_eval.py:218-225,264-267`, `src/mnv/cli.py:408-419`
+
+**Issue:** The CLI starts comparison with an empty redaction set. A missing gold file raises an error containing its path before either configuration loads. A failed first configuration also prints its path before reading the second. I reproduced both cases with a synthetic environment value in the failing path. Both returned 1 and exposed the value on stderr. This violates the provider secret rule.
+
+**Fix:** Load both configurations and collect diagnostic credentials before opening gold. Defer configuration errors until both loads finish. Label the failed configuration by side and redact its filename. Test missing gold with either credential owner and a failing first configuration with the second owner.
 
 ## Resolved findings from the first pass
 
@@ -43,7 +54,7 @@ The follow-up review found no open issues. Segment spans now use window endpoint
 
 **Fix:** Derive the span for these segments from their windows. Add a CLI regression using the long-turn fixture and `--type segment`.
 
-## Warnings
+## Resolved warnings
 
 ### WR-01: Dry runs overcount remote calls for long words
 
