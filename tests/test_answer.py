@@ -57,7 +57,8 @@ def test_invented_citation(tmp_path, monkeypatch):
 
 
 def test_ranking_boundaries(tmp_path, monkeypatch):
-    config = load_config(tmp_path / "mnv.yaml", environ={})
+    monkeypatch.chdir(tmp_path)
+    config = load_config(environ={})
     hits = [
         replace(_hit(key, key), keyword_matched=False, vector_score=score)
         for key, score in zip(("a", "b", "c"), (0.1, 0.4, 0.2), strict=True)

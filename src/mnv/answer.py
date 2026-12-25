@@ -9,6 +9,26 @@ from mnv.search import format_time
 from mnv.windows import token_count
 
 
+def _rank(config: Config, question: str, hits: list[FindHit]) -> tuple[list[FindHit], bool]:
+    """Return the ordered hits and whether to ask the answer role."""
+    settings = config.answer
+    if not hits:
+        return hits, False
+    if (
+        settings.min_similarity is not None
+        and not any(hit.keyword_matched for hit in hits)
+        and max(hit.vector_score for hit in hits) < settings.min_similarity
+    ):
+        return hits, False
+    if settings.rerank == "off":
+        return hits, True
+
+    prompt = f"Does this passage help answer: {question}?"
+    scores = [role_contracts.classify(prompt, hit.text, config=config) for hit in hits]
+    order = sorted(range(len(hits)), key=scores.__getitem__, reverse=True)
+    return [hits[i] for i in order], scores[order[0]] >= settings.min_relevance
+
+
 def _context(hits: list[FindHit], settings: AnswerSettings) -> dict[str, FindHit]:
     remaining = settings.max_context_tokens
     selected = []
@@ -42,7 +62,8 @@ def _citation(hit: FindHit) -> dict:
 def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> dict:
     """Resolve citations only against windows sent to the answer role."""
     hits = find(stores, question, Filters(), config.answer.retrieve_k, role=config.models["embed"])
-    context = _context(hits, config.answer)
+    hits, relevant = _rank(config, question, hits)
+    context = _context(hits, config.answer) if relevant else {}
     claims = []
     if context:
         passages = {key: hit.text for key, hit in context.items()}
