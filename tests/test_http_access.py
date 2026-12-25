@@ -3,13 +3,14 @@
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
 import duckdb
 import pytest
 from fastapi.testclient import TestClient
-from test_http_server import initialize, rpc
+from test_http_server import call, initialize, rpc
 
 from mnv import catalog_keys, http_server
 from mnv.catalog import open_catalog
@@ -258,3 +259,15 @@ def test_errors_hide_diagnostics(matrix, sessions, caplog):
         assert str(config.index_dir) not in str(result)
     assert "Topicfinance" not in caplog.text
     assert str(config.index_dir) not in caplog.text
+
+
+def test_concurrent_sessions_keep_separate_scopes(sessions):
+    client, headers, _ = sessions
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = {
+            user: pool.submit(call, client, headers[user], "search", query="update", limit=50)
+            for user in ("bea", "dana")
+        }
+        for user, future in pending.items():
+            hits = future.result(timeout=15)["results"]
+            assert {hit["collection"] for hit in hits} == VISIBLE[user]
