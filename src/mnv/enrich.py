@@ -147,8 +147,8 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         return min(frequencies.get(word, 0) for word in words)
 
     def favors_meeting(code, contexts):
-        return any(_large_scores(language, context)[0] > _large_scores(code, context)[0]
-                   for language, context in contexts.items())
+        return any(_large_scores(language, context)[0] > threshold * _large_scores(code, context)[0]
+                   for language, (context, threshold) in contexts.items())
 
     # Rare words can be absent from every small list. Only load larger
     # dictionaries when the common words give no evidence either way.
@@ -171,7 +171,10 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
                 unknown = set(words).difference(common)
                 context = tuple(word for word in words if word in common)
                 if context and unknown and unknown <= transcript_words:
-                    contexts[language] = context
+                    # Several unfamiliar words can form a quoted foreign phrase.
+                    # Require a clear language signal from the remaining words.
+                    threshold = 10 if len(unknown) > 1 else 1
+                    contexts[language] = context, threshold
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
             alternatives.extend(sorted(supported - expected - set(alternatives)))
