@@ -15,8 +15,7 @@ from mnv.store import STORE_FILE, StoreError, ingest
 
 def _server(*stores):
     server = MCPServer("mnv")
-    if hasattr(mcp_fetch, "register_get"):
-        mcp_fetch.register_get(server, stores, None)
+    mcp_fetch.register_get(server, stores, None)
     return server
 
 
@@ -62,16 +61,18 @@ def test_get_window_parent(retrieval_store):
 
 def test_get_scope_and_ambiguity(retrieval_store):
     ref = StoreRef("team", retrieval_store)
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        window = conn.execute("SELECT window_id FROM windows LIMIT 1").fetchone()[0]
 
     async def check():
         async with mcp.Client(_server()) as client:
-            hidden = await client.call_tool("get", {"id": INCIDENT_UTTERANCE})
+            hidden = await client.call_tool("get", {"id": window})
             absent = await client.call_tool("get", {"id": "unknown"})
             assert hidden.is_error and absent.is_error
             assert hidden.content == absent.content
             assert "not found:" in absent.content[0].text
         async with mcp.Client(_server(ref, StoreRef("other", retrieval_store))) as client:
-            duplicate = await client.call_tool("get", {"id": INCIDENT_UTTERANCE})
+            duplicate = await client.call_tool("get", {"id": window})
             assert duplicate.is_error
             assert "ambiguous" in duplicate.content[0].text
     asyncio.run(check())
