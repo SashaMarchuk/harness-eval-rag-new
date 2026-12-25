@@ -277,7 +277,9 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
         preserve_shared = False
         note = None
-        for candidate in dict.fromkeys((filtered_key, legacy_filtered, collision_key, key, normalized_key, legacy_key)):
+        # Prefer the exact transcript, then the original prompt reply. An alternate
+        # may still validate after a revert while describing different items.
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, collision_key, normalized_key, legacy_key)):
             reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
             if reply is None:
                 continue
@@ -465,7 +467,8 @@ def _enrich_locked(
                         if validated.has_transcript_dependent_drop:
                             cache.write(segment_work.filtered_key, note)
                         elif segment_work.preserve_shared:
-                            # Keep this meeting's result across edits that render the same prompt.
+                            # Keep each revision even when a later edit replaces the fallback.
+                            cache.write(segment_work.filtered_key, note)
                             cache.write(segment_work.collision_key, note)
                         else:
                             cache.write(key, note)
