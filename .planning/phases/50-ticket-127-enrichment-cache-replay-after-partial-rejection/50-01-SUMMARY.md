@@ -46,3 +46,11 @@ None.
 ## Self-Check: PASSED
 
 Both commits are present on the ticket branch. The focused regression checks every published item row before and after replay.
+
+## Corrective execution for ENR-005 (cache and limits)
+
+The two-meeting regression reproduced the collision before the fix. Preview planned two calls and 255 input tokens. The shared write had replaced the first meeting's commitment. Enrichment now keeps the filtered note under the meeting key as well when all drops are permanent. Lookup and validation remain unchanged.
+
+- The collision, boundary edit and cross-segment person tests passed all six cases. The collision fixture kept three initial calls and both speakers under a zero-call budget.
+- `uv sync --locked` passed. `uv run pytest tests/test_enrich_*.py` passed 95 tests.
+- `uv run pytest` passed 2,232 tests with five model tests deselected. `uv run ruff check .` passed.

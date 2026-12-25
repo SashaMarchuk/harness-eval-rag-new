@@ -488,6 +488,45 @@ def test_boundary_replay_after_permanent_item_rejection(
         assert conn.execute(query).fetchall() == [published]
 
 
+def test_identical_prompts_retain_each_meetings_valid_commitment(
+    tmp_path, monkeypatch, capsys, offline_network,
+):
+    transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
+    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul>See")
+    files = {
+        "a.vtt": transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R"),
+        "b.vtt": transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R"),
+    }
+
+    def reply(speaker):
+        commitment = {"type": "commitment", "who": speaker, "what": "Check release",
+                      "first_utterance": 3, "last_utterance": 3}
+        malformed = {"type": "decision", "text": "Delay the release.", "last_utterance": 3}
+        return {**REPLIES["segment"], "items": [commitment, malformed]}
+
+    store = setup_project(tmp_path, monkeypatch, capsys, files,
+                          [reply("Tomas Berg: Release"), REPLIES["meeting"], reply("Tomas Berg")])
+    assert main(["enrich"]) == 0
+    initial_calls = calls(tmp_path)
+    assert len(initial_calls) == 3
+    assert initial_calls[0] == initial_calls[2]
+
+    path = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    path.write_text(yaml.safe_dump(settings))
+    capsys.readouterr()
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == initial_calls
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        assert conn.execute("SELECT segment_id, speaker, text FROM items ORDER BY segment_id").fetchall() == [
+            ("a#s01", "Tomas Berg: Release", "Check release"),
+            ("b#s01", "Tomas Berg", "Check release"),
+        ]
+
+
 @pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])
 def test_replay_structured_segment_cache_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network,
                                                            legacy):

@@ -440,7 +440,12 @@ def _enrich_locked(
                     validated = _validated_segment(note, meeting, segment)
                     note = validated.note
                     if not cached or segment_work.promote_cached_note:
-                        cache.write(segment_work.filtered_key if validated.has_transcript_dependent_drop else key, note)
+                        # Identical prompts can split speaker and text differently.
+                        # Preserve each filtered result if another meeting replaces the shared note.
+                        if validated.drops:
+                            cache.write(segment_work.filtered_key, note)
+                        if not validated.has_transcript_dependent_drop:
+                            cache.write(key, note)
                     items.extend(validated.items)
                     drops.extend(validated.drops)
                     notes.append(note)
