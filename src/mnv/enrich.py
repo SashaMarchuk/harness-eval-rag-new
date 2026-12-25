@@ -5,11 +5,11 @@ import unicodedata
 from collections import Counter
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
-from functools import cache, partial
+from functools import cache, lru_cache, partial
 
 import duckdb
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
-from wordfreq import available_languages, get_frequency_dict
+from wordfreq import available_languages, cB_to_freq, get_frequency_dict, read_cBpack
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError, EnrichSettings
@@ -104,28 +104,50 @@ def _plausible_languages(ranked: list) -> set[str]:
 
 
 @cache
-def _wordlist_languages() -> set[str]:
-    return set(available_languages("small"))
+def _wordlists(size: str) -> dict[str, str]:
+    return available_languages(size)
+
+
+@lru_cache(maxsize=1024)
+def _large_frequency(code: str, words: tuple[str, ...]) -> float:
+    # wordfreq caches whole dictionaries indefinitely. Keep only the score
+    # for each recent lookup. The last matching bucket has the rarest word.
+    remaining = set(words)
+    for index, bucket in enumerate(read_cBpack(_wordlists("large")[code])):
+        remaining.difference_update(bucket)
+        if not remaining:
+            return cB_to_freq(-index)
+    return 0.0
 
 
 def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
     # Character n-grams give little evidence for short headings. Compare the
-    # least frequent word in each language's bundled common-word dictionary.
-    words = re.findall(r"[^\W\d_]+", text.lower())
-    if not 1 <= len(words) <= 4 or not expected <= _wordlist_languages():
+    # least frequent word in each language's bundled dictionary.
+    words = tuple(re.findall(r"[^\W\d_]+", text.lower()))
+    if not 1 <= len(words) <= 4 or not expected <= _wordlists("small").keys():
         return None
 
-    def frequency(code):
-        frequencies = get_frequency_dict(code, "small")
+    def frequency(code, size):
+        if size == "large":
+            return _large_frequency(code, words)
+        frequencies = get_frequency_dict(code, size)
         return min(frequencies.get(word, 0) for word in words)
 
-    local = max(frequency(code) for code in expected)
-    alternatives = {code for code, _ in ranked[:10]} & _wordlist_languages() - expected
-    other = max((frequency(code) for code in alternatives), default=0)
-    if local or other:
-        # Shared vocabulary is valid when it also has comparable usage in
-        # the transcript language (for example, an English "Status" title).
-        return local > 0 and local >= other / 10
+    # Rare words can be absent from every small list. Only load larger
+    # dictionaries when the common words give no evidence either way.
+    for size in ("small", "large"):
+        supported = _wordlists(size).keys()
+        alternatives = [code for code, _ in ranked[:10] if code in supported and code not in expected]
+        if not alternatives or not expected <= supported:
+            continue
+        local = max(frequency(code, size) for code in expected)
+        # Shared vocabulary is valid when usage is comparable. Stop at
+        # the first decisive mismatch to avoid loading more dictionaries.
+        for code in alternatives:
+            if frequency(code, size) > 10 * local:
+                return False
+        if local:
+            return True
     return None
 
 
