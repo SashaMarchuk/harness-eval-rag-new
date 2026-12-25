@@ -1,5 +1,18 @@
 # Milestones
 
+## v9.0 Answers with citations and per-stage evals (Shipped: 2026-12-26)
+
+**Phases completed:** 4 phases (54–57), 14 plans, 7 OpenSpec tasks
+
+**Key accomplishments:**
+- PR #146 covered answers and command isolation.
+- PR #148 covered retrieval and comparison.
+- PR #149 covered judged evaluations and replay.
+
+**Closeout:** Ticket #150 completed the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md). OpenSpec maintenance follows the merge.
+
+---
+
 ## v8.0 Enrichment, shared access and MCP (Shipped: 2026-12-25)
 
 **Delivered:** Meeting enrichment, local MCP tools, a shared HTTP server and collection access controls.

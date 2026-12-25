@@ -2,36 +2,33 @@
 gsd_state_version: "1.0"
 milestone: v9.0
 milestone_name: Answers with citations and per-stage evals
-current_phase: 57
-current_plan: Not started
-status: planned
-stopped_at: Phase 57 planned
-last_updated: "2026-12-25T22:41:00.341Z"
+status: Awaiting next milestone
+stopped_at: Milestone v9.0 complete
+last_updated: "2026-12-25T22:45:19.636Z"
 last_activity: 2026-12-26
-state_head: 9fc1c94e78a2c6c87cb06b4b72b9ef01c71e1795
+last_activity_desc: Milestone v9.0 completed and archived
+state_head: 6134b5ac4f746a9114a0162ff23559b08fe7a742
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 14
-  completed_plans: 12
-  percent: 86
-last_activity_desc: Phase 57 planned
+  completed_plans: 14
+  percent: 100
+current_phase: 57
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](milestones/v9.0-REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 57
-Current Plan: Not started
-Total Plans in Phase: 2
-Status: Phase 57 planned
-Progress: [█████████░] 86%
-Last activity: 2026-12-26 — Phase 57 planned
+Phase: Milestone v9.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-26 — Milestone v9.0 completed and archived
 
 ## Segment language follow-up
 
@@ -344,10 +341,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T21:07:51.147Z
-Stopped at: Phase 56 complete — all phases complete
-Resume file: .planning/phases/56-judged-evals-and-replay/56-VERIFICATION.md
+Last session: 2026-12-26
+Stopped at: Milestone v9.0 complete
+Resume file: [Milestone audit](milestones/v9.0-MILESTONE-AUDIT.md)
 
 ## Operator Next Steps
 
-Phase 56 execution is complete.
+Confirm the closeout merge before separate OpenSpec maintenance.

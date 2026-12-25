@@ -1,8 +1,8 @@
 ---
 phase: 57
 slug: ticket-150-close-milestone-v9-0-and-archive-add-answers-and
-status: draft
-nyquist_compliant: false
+status: complete
+nyquist_compliant: true
 wave_0_complete: true
 ---
 
@@ -28,3 +28,5 @@ uv run --offline ruff check .
 uv run --offline pytest -q tests/test_no_local_paths.py
 git diff --cached --check
 ```
+
+See [merge audit](57-01-SUMMARY.md) and [closeout checks](57-02-SUMMARY.md).
