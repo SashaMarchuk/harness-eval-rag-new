@@ -1,18 +1,18 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T12:01:03Z
-status: issues_found
+reviewed: 2026-12-25T12:10:44Z
+status: clean
 depth: standard
-files_reviewed: 2026-12-25T12:01:03Z
+files_reviewed: 3
 files_reviewed_list:
   - src/mnv/enrich.py
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 1
+  critical: 0
   warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
 ---
 
@@ -20,7 +20,7 @@ findings:
 
 ## Summary
 
-One blocker remains after three review cycles. The English release fixture still admits a quoted German phrase in either field. All 61 focused CLI cases and 149 enrichment tests passed. The full offline suite passed 2,286 tests with five model tests deselected. Ruff passed.
+All seven findings are closed. The review covered the language check, live correction, and cache replay against ENR-002. Both live and cached notes pass through `segment_check`. No new defect was found in the three changed Python files.
 
 ## Narrative Findings (AI reviewer)
 
@@ -34,9 +34,11 @@ One blocker remains after three review cycles. The English release fixture still
 
 **Fix:** Require stronger context before treating several unfamiliar words as names. Keep the two-product title as a positive control.
 
-**Disposition — open.** Commit `e104391` blocked `Projektplan in Arbeit` but rejected valid two-product titles. Commit `09c3d26` restored those titles and retained the check for common foreign words. Both words in `Projektplan in Papierform` are missing from the small German list. The validator treats them as names and accepts the weak evidence from `in`.
+**Earlier disposition.** Commit `e104391` blocked `Projektplan in Arbeit` but rejected valid two-product titles. Commit `09c3d26` restored those titles and retained the check for common foreign words. Both words in `Projektplan in Papierform` are missing from the small German list. The validator treated them as names and accepted the weak evidence from `in`.
 
-Replace `The launch is ready.` in the recorded fixture with `The German slide says Projektplan in Papierform.` Run the fake CLI twice with the quoted phrase as the title, then repeat in a fresh project with the phrase as the summary. Keep the other field unchanged. Both runs published and cached the German text in two calls without correction. Both replays returned success with zero calls. A future fix should check the foreign compounds themselves before a shared preposition overrides them.
+The earlier reproduction replaced `The launch is ready.` with `The German slide says Projektplan in Papierform.` Both fields published and cached the German text in two calls without correction. Both replays returned success with zero calls.
+
+**Final disposition — fixed.** Commit `3c681a8` checks compound roots before applying the name exception. An offline probe with the words present in the English transcript vocabulary rejected both quoted German phrases, `Liefertermin`, and `Entregables`. It accepted `Status`, `WireGuard on Proxmox`, and `Vuex and Proxmox`. The CLI regressions cover both fields for both phrases, including current and legacy cache entries.
 
 ### CR-05: A quoted German compound and month can publish in an English meeting
 
