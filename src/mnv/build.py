@@ -89,6 +89,7 @@ class _FileRow(NamedTuple):
     created_time: str | None
     name: str
     is_doc_export: bool | None = None
+    legacy_sha256: str | None = None
 
 
 @dataclass
@@ -255,10 +256,11 @@ def _build_locked(
                 row["created_time"],
                 row["name"],
                 row["is_doc_export"],
+                row["legacy_sha256"],
             )
             for row in conn.execute(
                 "SELECT meeting_id, files.source, first_sync, cache_path, created_time, name,"
-                " is_doc_export FROM files"
+                " is_doc_export, legacy_sha256 FROM files"
                 " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
             )
         }
@@ -525,14 +527,14 @@ def _stored_dates(
         # Read-only and closed before any write in this process (Pitfall 1, D-16).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
             rows = conn.execute(
-                "SELECT meeting_id, date, metadata, source_file FROM meetings"
+                "SELECT meeting_id, date, metadata, source_file, source_sha256 FROM meetings"
                 f" WHERE meeting_id IN ({marks})",
                 ids,
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
     dates = {}
-    for meeting_id, value, header, source_file in rows:
+    for meeting_id, value, header, source_file, digest in rows:
         try:
             day = None if value is None else datetime.date.fromisoformat(value)
         except ValueError:
@@ -541,7 +543,10 @@ def _stored_dates(
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
-            doc_export = row.is_doc_export
+            # The old reader used a stored .txt name before sync learned the MIME type.
+            legacy_filename = digest == row.legacy_sha256 and name_suffix(source_file) == ".txt"
+            known_export = row.is_doc_export and not legacy_filename
+            doc_export = known_export
             if doc_export is None:
                 # A legacy row can have a different name from the stored transcript.
                 doc_export = (
@@ -559,7 +564,7 @@ def _stored_dates(
                         f"{row.created_time!r}"
                     ) from None
                 found = reader_date((), None, created)
-            if found is None or (row.is_doc_export and found != day):
+            if found is None or (known_export and found != day):
                 day = None
         dates[meeting_id] = day
     return dates

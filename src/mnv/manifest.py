@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS drive_file_provenance (
     source          TEXT NOT NULL,
     source_file_id  TEXT NOT NULL,
     is_doc_export   INTEGER NOT NULL CHECK (is_doc_export IN (0, 1)),
+    legacy_sha256   TEXT,
     PRIMARY KEY (source, source_file_id)
 );
 CREATE TABLE IF NOT EXISTS routing (
@@ -112,7 +113,8 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         _enable_wal(conn)
         # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
-        if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < SCHEMA_VERSION or not _has_legacy_digest(conn):
             _migrate(conn)
     except BaseException:
         conn.close()
@@ -144,15 +146,23 @@ def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
             yield conn
 
 
+def _has_legacy_digest(conn: sqlite3.Connection) -> bool:
+    columns = conn.execute("PRAGMA table_info(drive_file_provenance)")
+    return any(row[1] == "legacy_sha256" for row in columns)
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    """Bring a version 1 manifest to version 2 (D-14); an up-to-date one is never written."""
+    """Upgrade older manifests, including those already tracking Drive exports."""
     # BEGIN IMMEDIATE serializes two processes opening an old manifest at once.
     conn.execute("BEGIN IMMEDIATE")
     try:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
         if "source_path" not in columns:
             conn.execute("ALTER TABLE files ADD COLUMN source_path TEXT")
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if not _has_legacy_digest(conn):
+            conn.execute("ALTER TABLE drive_file_provenance ADD COLUMN legacy_sha256 TEXT")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:

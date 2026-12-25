@@ -261,11 +261,14 @@ def record_entry(
                 (source, key),
             )
         else:
+            # Only the first observation can identify content from before provenance
+            # tracking. Later syncs must not mark newer content as legacy.
             conn.execute(
-                "INSERT INTO drive_file_provenance (source, source_file_id, is_doc_export)"
-                " VALUES (?, ?, ?) ON CONFLICT (source, source_file_id)"
+                "INSERT INTO drive_file_provenance"
+                " (source, source_file_id, is_doc_export, legacy_sha256)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT (source, source_file_id)"
                 " DO UPDATE SET is_doc_export = excluded.is_doc_export",
-                (source, key, is_doc_export),
+                (source, key, is_doc_export, row["sha256"] if row is not None else None),
             )
         conn.execute("COMMIT")
     except BaseException:

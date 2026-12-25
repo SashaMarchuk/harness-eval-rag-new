@@ -45,3 +45,11 @@ The DuckDB layout and manifest version are unchanged. Older rows use the previou
 ## Self-Check: PASSED
 
 All four task commits and the five planned code and test files are present.
+
+## Corrective execution for the legacy upgrade
+
+The linked legacy fixture reproduced the lost date on the first unchanged sync. The first Drive observation now records the previous content digest. The build checks that digest against the stored transcript before using a legacy .txt name. The regression also checks a changed revision across two builds.
+
+A second fixture reproduced a build error with the earlier export table. Opening that layout now adds the nullable digest column while keeping existing classifications.
+
+All eight P9 rename and upgrade cases passed. The focused selection passed 398 tests. The full offline suite passed 2,235 tests with five model tests deselected. Ruff and the whitespace check passed.

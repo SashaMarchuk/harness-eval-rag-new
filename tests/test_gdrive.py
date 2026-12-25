@@ -939,6 +939,47 @@ def test_p9_dated_pair_keeps_link(fake_drive, tmp_path, capsys, monkeypatch, tit
     assert _p9_results(tmp_path) == (links, [])
 
 
+def test_p9_upgrade_preserves_known_doc_export(fake_drive, tmp_path, capsys, monkeypatch):
+    _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
+    _sync_ok(capsys)
+    assert _build(capsys)[0] == 0
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    assert dates[agenda] is None
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        conn.execute("ALTER TABLE drive_file_provenance DROP COLUMN legacy_sha256")
+
+    assert _build(capsys)[0] == 0
+    assert dates[agenda] is None
+    assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+
+
+def test_p9_unchanged_sync_preserves_legacy_doc_link(fake_drive, tmp_path, capsys, monkeypatch):
+    _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
+    _sync_ok(capsys)
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        conn.execute("DROP TABLE drive_file_provenance")
+    assert _build(capsys)[0] == 0
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    expected = {agenda: date(2026, 11, 3), peer: date(2026, 11, 3), other: date(2026, 11, 30)}
+    links = {agenda: None, peer: agenda, other: None}
+    assert dates == expected
+    assert _p9_results(tmp_path) == (links, [])
+
+    _sync_ok(capsys)
+    assert all(row["status"] == "unchanged" for row in _rows(tmp_path))
+    assert _build(capsys)[0] == 0
+    assert (dates, _p9_results(tmp_path)) == (expected, (links, []))
+
+    # A new revision is read as a Doc, even when retained by a subsequent build.
+    fake_drive.blobs["a"] += b" more words"
+    _sync_ok(capsys)
+    assert _rows(tmp_path)[0]["status"] == "changed"
+    for _ in range(2):
+        assert _build(capsys)[0] == 0
+        assert dates[agenda] is None
+        assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+
+
 def test_drive_path_is_stored_on_every_sync(fake_drive, tmp_path, capsys):
     """D-07: sync stores the path inside the source, and it follows a Drive move."""
     _meeting_tree(fake_drive)
