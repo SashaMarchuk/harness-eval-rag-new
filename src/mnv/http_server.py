@@ -35,9 +35,6 @@ class SharedServer(MCPServer):
         limits = self.config.limits
         state.tool_error = True
         state.tool = name if name in {"describe", "search", "get"} else "unknown"
-        selected = arguments.get("collections")
-        if isinstance(selected, list) and all(isinstance(x, str) for x in selected):
-            state.requested_collections = selected
         if self.config.audit.log_queries and name == "search":
             state.query = arguments.get("query")
         if state.tool == "unknown":
@@ -63,7 +60,9 @@ class SharedServer(MCPServer):
         except ToolError as exc:
             # SDK validation messages include the rejected input, even for nested values.
             message = str(exc)
-            if isinstance(exc.__cause__, ValidationError):
+            if isinstance(exc.__cause__, TimeoutError):
+                message = "timeout: narrow the request and retry"
+            elif isinstance(exc.__cause__, ValidationError):
                 message = "invalid: check the argument types in tools/list"
         return bounded_error(message, request_id, limits.max_response_chars)
 
@@ -145,7 +144,12 @@ def create_app(config: Config) -> FastAPI:
         # A very small cap or a long JSON-RPC id can exhaust even the envelope.
         if hasattr(request.state, "tool"):
             length = int(response.headers.get("content-length", 0))
-            if length > config.limits.max_response_chars:
+            limit = config.limits.max_response_chars
+            if length > limit:
+                # Content-Length counts bytes. Only decode responses that might exceed the cap.
+                body = b"".join([chunk async for chunk in response.body_iterator])
+                if len(body.decode("utf-8")) <= limit:
+                    return Response(body, status_code=response.status_code, headers=response.headers)
                 request.state.tool_error = True
                 request.state.result_count = 0
                 return Response(status_code=413)

@@ -71,6 +71,74 @@ def test_tool_counts_and_timeout_recovery(two_collections, monkeypatch):
         assert call(client, headers, "search", query="budget")["results"]
 
 
+def test_long_title_keeps_search_continuation(two_collections, monkeypatch):
+    from mnv import mcp_search
+
+    find = mcp_search.find
+
+    def long_titles(*args, **kwargs):
+        return [replace(hit, title="L" * 5000) for hit in find(*args, **kwargs)]
+
+    monkeypatch.setattr(mcp_search, "find", long_titles)
+    config = load_config()
+    config = replace(config, limits=replace(config.limits, max_response_chars=2000))
+    key, _ = admin_keys(config)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        headers = initialize(client, key)
+        args = {"query": "budget", "types": ["utterance"]}
+        first = call(client, headers, "search", **args)
+        assert first["truncated"] and first["next_cursor"]
+        assert first["results"][0]["title"].startswith("L")
+        second = call(client, headers, "search", cursor=first["next_cursor"], **args)
+        assert first["results"][0]["id"] != second["results"][0]["id"]
+
+
+def test_character_limit_counts_unicode_once(two_collections, monkeypatch):
+    from mnv import mcp_search
+
+    find = mcp_search.find
+
+    def multilingual(*args, **kwargs):
+        return [replace(hit, text="界" * 500) for hit in find(*args, **kwargs)]
+
+    monkeypatch.setattr(mcp_search, "find", multilingual)
+    config = load_config()
+    config = replace(config, limits=replace(config.limits, max_response_chars=2000))
+    key, _ = admin_keys(config)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        headers = initialize(client, key)
+        message = {
+            "jsonrpc": "2.0", "method": "tools/call",
+            "params": {"name": "search", "arguments": {
+                "query": "budget", "limit": 1, "response_format": "detailed",
+            }},
+            "id": 1,
+        }
+        response = client.post("/mcp", headers=headers, json=message)
+        assert response.status_code == 200
+        assert len(response.text) <= 2000 < len(response.content)
+        result = response.json()["result"]["structuredContent"]
+        assert result["results"][0]["untrusted_text"] == "界" * 500
+        message["id"] = "界" * 2000
+        assert client.post("/mcp", headers=headers, json=message).status_code == 413
+
+
+def test_worker_timeout_is_reported_as_timeout(two_collections, monkeypatch):
+    def expired(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr("mnv.mcp_search.find", expired)
+    config = load_config()
+    key, _ = admin_keys(config)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        headers = initialize(client, key)
+        response = rpc(client, headers, "tools/call", {
+            "name": "search", "arguments": {"query": "budget"},
+        })
+        assert response.json()["result"]["isError"]
+        assert "timeout" in response.text
+
+
 def test_rate_window_is_per_key(two_collections, monkeypatch):
     from mnv import http_limits
 

@@ -79,6 +79,15 @@ def test_audit_metadata_and_text_policy(key, caplog, log_queries):
         assert "private argument" not in audit_text
 
 
+def test_encoded_collection_filter_is_audited_after_validation(key):
+    config = load_config()
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        headers = initialize(client, key)
+        call(client, headers, "search", query="budget", collections='["finance"]')
+    event = _records(config)[-1]
+    assert event["requested_collections"] == event["effective_collections"] == ["finance"]
+
+
 def test_denials_are_logged_once(key):
     config = load_config()
     config = replace(config, audit=replace(config.audit, log_queries=True))

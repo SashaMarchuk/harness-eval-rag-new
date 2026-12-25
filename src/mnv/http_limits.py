@@ -94,8 +94,8 @@ def bounded_result(data, limits, request_id, state):
         data["parent"] = None
     item = data["results"][0] if data.get("results") else data.get("item")
     if item:
-        for field in ("untrusted_text", "what"):
-            if field in item:
+        for field in ("untrusted_text", "what", "title"):
+            if isinstance(item.get(field), str):
                 while item[field]:
                     item[field] = item[field][:len(item[field]) // 2]
                     result = encode()
