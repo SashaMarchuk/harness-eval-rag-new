@@ -1,59 +1,54 @@
 ---
 phase: 55-retrieval-evals-and-comparison
-reviewed: 2026-12-25T18:38:16Z
+reviewed: 2026-12-25T19:37:36Z
 depth: standard
-files_reviewed: 9
+files_reviewed: 10
 files_reviewed_list:
   - README.md
   - openspec/changes/add-answers-and-evals/specs/eval/spec.md
   - src/mnv/cli.py
   - src/mnv/config.py
+  - src/mnv/openai_embeddings.py
   - src/mnv/retrieval_eval.py
   - tests/eval/retrieval-gold.jsonl
   - tests/test_retrieval_eval.py
   - tests/test_retrieval_compare.py
   - tests/test_retrieval_gate.py
 findings:
-  critical: 1
-  warning: 2
+  critical: 0
+  warning: 0
   info: 0
-  total: 3
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 55 retrieval evaluation review
 
 ## Summary
 
-I traced ranking, store selection, output handling and the offline gate against EVAL-002, EVAL-003 and EVAL-007. Three edge cases affect scoring, dry-run counts and JSON output.
+I reviewed the retrieval command, scoring, comparison, fixture and offline gate against EVAL-002, EVAL-003 and EVAL-007. The existing CI job runs the gate through pytest. The earlier grade, local backend and report redaction findings are resolved.
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
+The follow-up review found no open issues. Segment spans now use window endpoints, including windows that contain only pieces of a long turn. The new CLI test covers the 3,200-word case. The live backend and dry run share the same input limit and truncation logic. The new dry-run cases check one call for a dropped word and two for a retained word.
 
-### CR-01: Large grades crash scoring
+## Resolved findings from the first pass
 
-**File:** `src/mnv/retrieval_eval.py:26-33,55-56`
+### CR-01: A long turn can crash segment evaluation
 
-**Issue:** A JSON integer with 321 digits passes the grade check. Calling `score` with that grade and no hits raised `OverflowError` during ideal ranking. Two grades of 1e308 can also produce an infinite sum and a NaN ratio.
+**File:** `src/mnv/retrieval_eval.py:134-139,180-183`
 
-**Fix:** Reject unrepresentable grades during line validation and scale both gain lists by their shared maximum before discounting. Test both cases.
+**Issue:** The segment lookup groups utterances by owner. A segment can contain windows without owning any utterance. The 3,200-word case in `tests/test_segments.py:77-121` produces such segments. The search projection in `src/mnv/find.py:68-72` ranks all segments. With this single meeting and the default cutoff, the evaluator looks up a missing segment key and raises `KeyError`.
+
+**Fix:** Derive the span for these segments from their windows. Add a CLI regression using the long-turn fixture and `--type segment`.
 
 ## Warnings
 
-### WR-01: Dry runs count probes for local stores
+### WR-01: Dry runs overcount remote calls for long words
 
-**File:** `src/mnv/retrieval_eval.py:147-149`
+**File:** `src/mnv/retrieval_eval.py:163,176-177`
 
-**Issue:** A hash store with an OpenAI embed role reports two calls per row. The live search uses the local backend in `src/mnv/semantic.py:132-150` and makes only one embedding call.
+**Issue:** With an OpenAI store, an empty query prefix and `max_input_chars: 4`, the query `abcdef` produces only the dimension probe. The backend drops the entire word in `src/mnv/openai_embeddings.py:57-72`. The evaluator counts two calls.
 
-**Fix:** Read stored embedder metadata when available. Keep a configuration fallback for an absent store during a standalone dry run.
-
-### WR-02: Redaction replaces the entire JSON report
-
-**File:** `src/mnv/cli.py:169-178,749-751`
-
-**Issue:** A row ID that matches a configured credential value causes the output helper to replace the entire serialized object with a plain marker. Consumers cannot parse it.
-
-**Fix:** Redact affected string fields before serialization and retain the final safety check. Exercise this path with a synthetic credential.
+**Fix:** Share the backend's input preparation with the dry run. Count the probe and add a query call only when the prepared input is nonempty. Test both cases offline.

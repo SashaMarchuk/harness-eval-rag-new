@@ -53,6 +53,17 @@ def test_retrieval_cli(gold, capsys):
     assert report["metrics"]["ndcg@10"] == pytest.approx(1 / math.log2(rank + 1))
 
 
+def test_long_turn_segments(gold, capsys):
+    source = Path("long.txt")
+    source.write_text(" ".join(f"w{n:04}" for n in range(1, 3201)) + "\n")
+    assert main(["ingest", str(source), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    target = {"meeting_id": "long", "first": 1, "last": 1}
+    gold.write_text(json.dumps(ROW | {"query": "w3200", "relevant": [target]}) + "\n")
+    report = run(capsys, "--type", "segment", "--json")
+    assert report["metrics"]["recall@5"] == 1
+
+
 def test_eval_help(capsys):
     with pytest.raises(SystemExit) as exit_info:
         main(["eval", "--help"])
@@ -139,6 +150,17 @@ def test_dry_run_uses_stored_backend(gold, capsys):
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     assert run(capsys, *options)["calls"] == {"embed": 1}
+
+
+@pytest.mark.parametrize(("query", "calls"), [("abcdef", 1), ("abc def", 2)])
+def test_dry_run_counts_only_submitted_queries(gold, capsys, query, calls):
+    Path("settings.yaml").write_text(
+        "models: {embed: {type: openai, base_url: local, model: example, "
+        "api_key_env: KEY, max_input_chars: 4}}\n"
+    )
+    gold.write_text(json.dumps(ROW | {"query": query}) + "\n")
+    report = run(capsys, "--dry-run", "--config", "settings.yaml", "--json")
+    assert report["calls"] == {"embed": calls}
 
 
 def test_store_override_changes_hash(gold, capsys):

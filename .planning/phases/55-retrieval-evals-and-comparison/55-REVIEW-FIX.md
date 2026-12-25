@@ -1,17 +1,29 @@
 ---
 phase: 55-retrieval-evals-and-comparison
-fixed_at: 2026-12-25 18:41:58 UTC
+fixed_at: 2026-12-25T19:37:04Z
 review_path: .planning/phases/55-retrieval-evals-and-comparison/55-REVIEW.md
 iteration: 1
-findings_in_scope: 3
-fixed: 3
+findings_in_scope: 2
+fixed: 2
 skipped: 0
 status: all_fixed
 ---
 
 # Retrieval evaluation fixes
 
-All three fixes touch `src/mnv/retrieval_eval.py` and `tests/test_retrieval_eval.py`.
+Both fixes touch `src/mnv/retrieval_eval.py` and `tests/test_retrieval_eval.py`.
+
+### CR-01: A long turn can crash segment evaluation
+
+Segment spans now use the first and last utterance positions across their windows. A CLI test ranks segments from one 3,200-word turn.
+
+### WR-01: Dry runs overcount remote calls for long words
+
+The evaluator shares input preparation with `src/mnv/openai_embeddings.py`. Tests check a dropped word and a query that retains one word.
+
+The ticket worktree passed all 78 retrieval evaluation and OpenAI embedding tests.
+
+## Earlier review fixes
 
 ### CR-01: Large grades crash scoring
 

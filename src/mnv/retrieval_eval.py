@@ -16,6 +16,7 @@ import duckdb
 from mnv.config import Config, ConfigError, credential_values, load_config, redact_diagnostic
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
+from mnv.openai_embeddings import input_limit, prepare_input
 from mnv.semantic import check_store_embedder, read_stored_embedder
 from mnv.store import STORE_FILE, StoreError
 
@@ -124,14 +125,18 @@ def config_hash(config: Config):
 
 def _positions(conn, types):
     positions = {}
-    if "window" in types:
-        for item, first, last in conn.execute("""
-            SELECT w.window_id, a.position, b.position FROM windows w
+    # A segment can contain pieces of a long turn owned by an earlier segment.
+    for kind, key in (("window", "window_id"), ("segment", "segment_id")):
+        if kind not in types:
+            continue
+        for item, first, last in conn.execute(f"""
+            SELECT w.{key}, min(a.position), max(b.position) FROM windows w
             JOIN utterances a ON a.meeting_id = w.meeting_id AND a.utterance_id = w.first_utterance
             JOIN utterances b ON b.meeting_id = w.meeting_id AND b.utterance_id = w.last_utterance
+            GROUP BY w.{key}
         """).fetchall():
-            positions["window", item] = (first, last)
-    for kind, key in (("utterance", "utterance_id"), ("segment", "segment_id"), ("meeting", "meeting_id")):
+            positions[kind, item] = (first, last)
+    for kind, key in (("utterance", "utterance_id"), ("meeting", "meeting_id")):
         if kind in types:
             for item, first, last in conn.execute(
                 f"SELECT {key}, min(position), max(position) FROM utterances GROUP BY {key}"
@@ -174,7 +179,13 @@ def _evaluate(config, prepared, gold, filters, args, secrets):
         config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
     report = {"stage": "retrieval", "config_hash": config_hash(config), "n": len(gold)}
     if args.dry_run:
-        return {**report, "calls": {"embed": len(gold) * (len(stores) + probes)}}
+        calls = len(gold) * len(stores)
+        if probes:
+            role = config.models["embed"]
+            prefix = role.options.get("query_prefix", "")
+            limit = input_limit(role)
+            calls += probes * sum(bool(prepare_input(prefix + row["query"], limit)) for row in gold)
+        return {**report, "calls": {"embed": calls}}
     rows = []
     for row in gold:
         ranked = find(stores, row["query"], filters, max(10, *args.k), role=config.models["embed"])
