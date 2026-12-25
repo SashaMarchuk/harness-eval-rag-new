@@ -1,17 +1,23 @@
 ---
 phase: 54-ticket-143-answer-mode-and-cited-responses
-verified: 2026-12-25T15:39:42Z
+verified: 2026-12-25T15:59:39Z
 status: passed
 score: 9/9 must-haves verified
 covered_files: [".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-01-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-01-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-02-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-02-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-03-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-03-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-VALIDATION.md","README.md","openspec/changes/add-answers-and-evals/specs/access/spec.md","openspec/changes/add-answers-and-evals/specs/answer/spec.md","openspec/changes/add-answers-and-evals/specs/mcp/spec.md","src/mnv/answer.py","src/mnv/audit.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/role_chat.py","src/mnv/role_contracts.py","tests/test_answer.py","tests/test_cli_answer.py","tests/test_config.py","tests/test_config_docs.py","tests/test_http_access.py","tests/test_http_answer.py","tests/test_http_audit.py","tests/test_http_policy.py","tests/test_http_server.py"]
-covered_digest: "v4:sha256:2e85bfe6edd16a8ad4d320b28f3edbdabb24356494288c1400ccde3b5e2ed5ae"
+covered_digest: "v4:sha256:dde4f87ab04def41ac554fbe138b08d982e22e1efd7ce11a22452ad785efb0a8"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 9/9
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 54 — Answer mode verification
 
-Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [validation record](54-VALIDATION.md) maps all nine tasks to 13 scenarios and five gates. The seven phase IDs match the milestone index. Phases 55 and 56 cover the remaining groups.
+Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [validation record](54-VALIDATION.md) maps all nine tasks to 13 scenarios and five gates. The 13 delta IDs and titles match the milestone index. All seven group 1 IDs appear in the plans. Phases 55 and 56 cover the remaining groups. Only group 1 is checked in the task list.
 
 ## Observable truths and requirements coverage
 
@@ -31,24 +37,45 @@ Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [valida
 
 GSD artifact checks passed for all ten plan entries. The six distinct artifacts are `answer.py`, `http_server.py`, `test_cli_answer.py`, `test_answer.py`, `test_http_answer.py` and `54-VALIDATION.md`. The tests invoke the command, builder and in-process route. The validation record links their results to the plans.
 
-The path-based GSD link check missed Python dotted imports. A Python syntax tree check confirmed each import, target definition and call site. The check included asynchronous definitions and functions passed to a worker thread.
+The GSD path check returned “Target not referenced in source” for all seven links. The plans use file paths and the Python code uses dotted imports. A Python syntax tree check confirmed each import, target definition and call site. The check included asynchronous definitions and functions passed to a worker thread.
 
 | From | Target | Call site | Status |
 |---|---|---|---|
 | cli.py | answer.build_answer | 641 | Wired |
-| answer.py | find.find | 88 | Wired |
-| answer.py | role_contracts.answer | 68 | Wired |
-| answer.py | role_contracts.classify | 27, 79 | Wired |
+| answer.py | find.find | 101 | Wired |
+| answer.py | role_contracts.answer | 80 | Wired |
+| answer.py | role_contracts.classify | 38, 92 | Wired |
 | http_server.py | answer.build_answer | 59 | Wired |
 | http_server.py | audit.audit_request | 203 | Wired |
 
-The guard authenticates once and supplies store references. The route intersects these with the request filter. The builder reads ranked windows through `find.py` and sends selected passages through `role_chat.py`. The reply supplies claim text. The selected windows supply citation metadata. Both renderers use the same result.
+The guard at `http_server.py:162` authenticates once and supplies store references. The route intersects these with the request filter. The builder reads ranked windows through `find.py` and sends selected passages through `role_chat.py`. The reply supplies claim text. The selected windows supply citation metadata. Both renderers use the same result.
 
 ## Behavioral spot checks
 
-- `uv run pytest -q tests/test_cli_answer.py::test_cited_answer` passed.
-- `uv run pytest -q tests/test_cli_answer.py::test_rerank_by_classify` passed.
-- `uv run pytest -q tests/test_cli_answer.py::test_two_claims` passed.
-- `uv run pytest -q tests/test_http_access.py::test_answers_respect_access` passed.
+Each named test passed independently with `uv run --offline pytest -q`.
 
-Each check finished in under three seconds. No shell probes were declared. The changed implementation and tests contained no unresolved debt markers or stubs. No gaps or manual checks remain.
+- `uv run --offline pytest -q tests/test_cli_answer.py::test_cited_answer` passed.
+- `uv run --offline pytest -q tests/test_answer.py::test_cancelled_rerank_stops_provider_calls` passed.
+- `uv run --offline pytest -q tests/test_cli_answer.py::test_nothing_cited` passed.
+- `uv run --offline pytest -q tests/test_http_access.py::test_answers_respect_access` passed.
+
+Each check finished in under four seconds. No shell probes were declared. The changed implementation and tests contained no unresolved debt markers or stubs. No gaps or manual checks remain.
+
+## Test quality and decision coverage
+
+The CLI fixture indexed transcripts with the hash embedder and replayed a fixed reply. The HTTP matrix used the same embedder and recorded the exact provider input. For each of three users, it exercised seven filters and checked the visible set, opened stores, prompt and response. A duplicate link crossed collection boundaries in the fixture. The tests compared denied and missing items against each other and checked counts against fixed fixture values. The parity test supplements independent assertions on the CLI and HTTP results.
+
+No disabled requirement tests, circular proofs or missing assertions surfaced. GSD found no trackable decisions in `54-CONTEXT.md`. No new advisories surfaced.
+
+## Verification run
+
+| Command | Exit | Result |
+|---|---|---|
+| `uv run --offline pytest -q tests/test*answer.py tests/test_http*.py` | 0 | 61 passed |
+| `uv run --offline pytest -q` | 0 | 2,480 passed and five model tests deselected by the project default |
+| `uv run --offline ruff check .` | 0 | All checks passed |
+| `openspec validate add-answers-and-evals --strict` | 0 | Change valid |
+
+These totals reflect the reviewed code. The validation record retains the execution run totals.
+
+_Verifier: gsd-verifier_
