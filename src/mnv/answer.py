@@ -5,8 +5,16 @@ from collections.abc import Sequence
 from mnv import role_contracts
 from mnv.config import AnswerSettings, Config
 from mnv.find import Filters, FindHit, StoreRef, find
+from mnv.read_budget import current_budget
 from mnv.search import format_time
 from mnv.windows import token_count
+
+
+def _check_deadline() -> None:
+    # The HTTP worker can still be running after its caller times out.
+    budget = current_budget.get()
+    if budget is not None:
+        budget.remaining()
 
 
 def _rank(config: Config, question: str, hits: list[FindHit]) -> tuple[list[FindHit], bool]:
@@ -24,7 +32,10 @@ def _rank(config: Config, question: str, hits: list[FindHit]) -> tuple[list[Find
         return hits, True
 
     prompt = f"Does this passage help answer: {question}?"
-    scores = [role_contracts.classify(prompt, hit.text, config=config) for hit in hits]
+    scores = []
+    for hit in hits:
+        _check_deadline()
+        scores.append(role_contracts.classify(prompt, hit.text, config=config))
     order = sorted(range(len(hits)), key=scores.__getitem__, reverse=True)
     return [hits[i] for i in order], scores[order[0]] >= settings.min_relevance
 
@@ -65,6 +76,7 @@ def _claims(config: Config, question: str, context: dict[str, FindHit]) -> list[
     check_support = config.answer.support_check and config.models["classify"].provider != "off"
     passages = {key: hit.text for key, hit in context.items()}
     claims = []
+    _check_deadline()
     for claim in role_contracts.answer(question, passages, config=config):
         ids = dict.fromkeys(claim["citations"])
         cited = bool(ids) and all(key in context for key in ids)
@@ -76,6 +88,7 @@ def _claims(config: Config, question: str, context: dict[str, FindHit]) -> list[
         if cited and check_support:
             prompt = f"Is this claim fully supported by the passage? Claim: {claim['text']}"
             evidence = "\n".join(passages[key] for key in ids)
+            _check_deadline()
             score = role_contracts.classify(prompt, evidence, config=config)
             result["support_score"] = score
             result["unsupported"] = score < config.answer.support_threshold

@@ -11,6 +11,7 @@ from mnv.answer import build_answer
 from mnv.config import load_config
 from mnv.find import FindHit
 from mnv.providers import ProviderError
+from mnv.read_budget import read_budget
 
 
 def _hit(key, text):
@@ -61,6 +62,24 @@ def test_invented_citation(tmp_path, monkeypatch, support):
     assert [claim["text"] for claim in result["claims"]] == [
         claim["text"] for claim in reply["claims"]
     ]
+
+
+def test_cancelled_rerank_stops_provider_calls(tmp_path, monkeypatch):
+    config = _command_config(tmp_path, json.dumps({"claims": []}))
+    config = replace(config, answer=replace(config.answer, rerank="classify"))
+    hits = [_hit("first", "one"), _hit("second", "two")]
+    monkeypatch.setattr("mnv.answer.find", lambda *a, **kw: hits)
+    calls = []
+
+    def classify(question, text, *, config):
+        calls.append(text)
+        budget.cancelled.set()
+        return 0.9
+
+    monkeypatch.setattr(role_contracts, "classify", classify)
+    with read_budget(10) as budget, pytest.raises(TimeoutError):
+        build_answer(config, [], "Q")
+    assert calls == ["one"]
 
 
 def test_ranking_boundaries(tmp_path, monkeypatch):
