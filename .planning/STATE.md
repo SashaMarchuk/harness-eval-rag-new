@@ -187,6 +187,8 @@ Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ### Roadmap Evolution
 
+- Executed phase 50 for ticket 127 (enrichment cache replay after partial rejection). The offline regression, enrichment suite, full default suite and Ruff passed.
+
 - Standalone phase 51 for ticket 105 (Google Doc renames and duplicate links) is executed outside v8.0. All 15 rename cases passed after review. The earlier full offline suite and Ruff passed.
 
 - Standalone phase 49 for ticket 88 (CFG-007) is executed outside v8.0. Plan 49-01 passed its focused regression checks; the orchestrator owns repository gates.
