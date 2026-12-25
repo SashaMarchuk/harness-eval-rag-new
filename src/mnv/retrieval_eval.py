@@ -16,6 +16,7 @@ from mnv.config import Config, ConfigError, load_config, redact_diagnostic
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
 from mnv.openai_embeddings import input_limit, prepare_input
+from mnv.role_chat import replay
 from mnv.semantic import check_store_embedder, read_stored_embedder
 from mnv.store import STORE_FILE, StoreError
 
@@ -24,7 +25,7 @@ def _nonempty(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def _valid_range(item):
+def valid_range(item):
     if not isinstance(item, dict) or not _nonempty(item.get("meeting_id")):
         return False
     first, last = item.get("first"), item.get("last")
@@ -39,19 +40,25 @@ def _reject_constant(value):
     raise ValueError("nonstandard JSON number")
 
 
-def read_gold(path):
+def valid_query_row(row):
+    return (
+        _nonempty(row.get("qid")) and _nonempty(row.get("query"))
+        and isinstance(row.get("relevant"), list)
+        and all(valid_range(item) for item in row["relevant"])
+    )
+
+
+def read_gold(path, validator=valid_query_row):
     rows = []
     with path.open("rb") as stream:
         for number, line in enumerate(stream, 1):
             try:
                 row = json.loads(line.decode("utf-8"), parse_constant=_reject_constant)
+                # JSON escapes can introduce unpaired surrogates into valid UTF-8.
+                json.dumps(row, ensure_ascii=False).encode("utf-8")
             except (ValueError, RecursionError):
                 raise EvalError(f"invalid gold line {number}") from None
-            if not (
-                isinstance(row, dict) and _nonempty(row.get("qid"))
-                and _nonempty(row.get("query")) and isinstance(row.get("relevant"), list)
-                and all(_valid_range(item) for item in row["relevant"])
-            ):
+            if not isinstance(row, dict) or not validator(row):
                 raise EvalError(f"invalid gold line {number}")
             rows.append(row)
     return rows
@@ -94,8 +101,9 @@ def score(relevant, hits, cutoffs):
 
 def aggregate(rows, cutoffs=(5, 10)):
     metrics, excluded = {}, {}
-    for name in rows[0] if rows else score([], [], cutoffs):
-        values = [row[name] for row in rows if row[name] is not None]
+    names = dict.fromkeys(name for row in rows for name in row)
+    for name in names if rows else score([], [], cutoffs):
+        values = [row[name] for row in rows if row.get(name) is not None]
         metrics[name] = mean(values) if values else None
         excluded[name] = len(rows) - len(values)
     return metrics, excluded
@@ -165,35 +173,50 @@ def _prepare(config, args, filters):
         with closing(open_find_store(ref)) as conn:
             check_store_embedder(conn, role=config.models["embed"])
             probes += read_stored_embedder(conn)[1] == "openai"
-            if not args.dry_run:
+            if not args.dry_run and args.stage in ("retrieval", "answer"):
                 positions[ref.collection] = _positions(conn, filters.types)
     return stores, positions, probes
 
 
-def _evaluate(config, prepared, gold, filters, args, secrets):
+def submitted_queries(role, queries):
+    prefix = role.options.get("query_prefix", "")
+    limit = input_limit(role)
+    return sum(bool(prepare_input(prefix + query, limit)) for query in queries)
+
+
+def _evaluate(config, prepared, gold, filters, args, secrets, stage):
     stores, positions, probes = prepared
     if args.store is not None:
         config = replace(config, index_dir=stores[0].store_dir, collections={})
     elif args.collection:
         config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
-    report = {"stage": "retrieval", "config_hash": config_hash(config), "n": len(gold)}
+    report = {"stage": args.stage, "config_hash": config_hash(config), "n": len(gold)}
     if args.dry_run:
+        counts = stage.calls(gold, config, stores) if stage is not None else {}
+        if args.stage not in ("retrieval", "answer"):
+            return {**report, "calls": counts}
+        if args.stage == "answer":
+            counts["judge_correctness"] = sum("reference_answer" in row for row in gold)
         calls = len(gold) * len(stores)
         if probes:
-            role = config.models["embed"]
-            prefix = role.options.get("query_prefix", "")
-            limit = input_limit(role)
-            calls += probes * sum(bool(prepare_input(prefix + row["query"], limit)) for row in gold)
-        return {**report, "calls": {"embed": calls}}
+            calls += probes * submitted_queries(config.models["embed"], (row["query"] for row in gold))
+        return {**report, "calls": {**counts, "embed": calls}}
     rows = []
+    label = "qid" if args.stage in ("retrieval", "answer") else "meeting_id"
     for row in gold:
-        ranked = find(stores, row["query"], filters, max(10, *args.k), role=config.models["embed"])
-        hits = [
-            (hit.meeting_id, *positions[hit.collection][hit.item_type, hit.item_id])
-            for hit in ranked
-        ]
-        rows.append({"qid": redact_diagnostic(row["qid"], secrets), "metrics": score(row["relevant"], hits, args.k)})
+        if stage is None:
+            ranked = find(stores, row["query"], filters, max(10, *args.k), role=config.models["embed"])
+            hits = [
+                (hit.meeting_id, *positions[hit.collection][hit.item_type, hit.item_id])
+                for hit in ranked
+            ]
+            metrics = score(row["relevant"], hits, args.k)
+        else:
+            metrics = stage.score_row(row, config, stores, positions)
+        rows.append({label: redact_diagnostic(row[label], secrets), "metrics": metrics})
     metrics, excluded = aggregate([row["metrics"] for row in rows], args.k)
+    if stage is not None and not rows:
+        metrics, excluded = {}, {}
     return {**report, "metrics": metrics, "excluded": excluded, "rows": rows}
 
 
@@ -202,9 +225,11 @@ def _display(value):
 
 
 def _text(report):
-    lines = [f"retrieval: {report['n']} rows", f"config_hash: {report['config_hash']}"]
+    lines = [f"{report['stage']}: {report['n']} rows", f"config_hash: {report['config_hash']}"]
     if "calls" in report:
-        lines.append(f"embed: {report['calls']['embed']} calls")
+        for role, count in report["calls"].items():
+            suffix = " calls" if isinstance(count, int) else ""
+            lines.append(f"{role}: {count}{suffix}")
     else:
         for name, value in report["metrics"].items():
             lines.append(f"{name}: {_display(value)} (excluded: {report['excluded'][name]})")
@@ -229,7 +254,7 @@ def _compare_configs(paths, secrets):
     return configs
 
 
-def _compare(args, configs, gold, filters, secrets):
+def _compare(args, configs, gold, filters, secrets, stage):
     prepared = []
     for path, config in zip(args.compare, configs, strict=True):
         try:
@@ -237,7 +262,7 @@ def _compare(args, configs, gold, filters, secrets):
         except (ConfigError, StoreError, duckdb.Error, OSError) as exc:
             raise EvalError(f"{path}: {exc}") from exc
     a, b = (
-        _evaluate(config, stores, gold, filters, args, secrets)
+        _evaluate(config, stores, gold, filters, args, secrets, stage)
         for config, stores in zip(configs, prepared, strict=True)
     )
     result = {"a": a, "b": b}
@@ -247,22 +272,23 @@ def _compare(args, configs, gold, filters, secrets):
             f"{path}\n{_text(report)}" for path, report in zip(labels, (a, b), strict=True)
         )
     difference = {}
-    for name, left in a["metrics"].items():
-        right = b["metrics"][name]
+    for name in dict.fromkeys([*a["metrics"], *b["metrics"]]):
+        left = a["metrics"].get(name)
+        right = b["metrics"].get(name)
         difference[name] = right - left if left is not None and right is not None else None
     if args.json:
         return json.dumps({**result, "difference": difference})
-    lines = [f"retrieval: {len(gold)} rows", f"metric | {labels[0]} | {labels[1]} | B minus A"]
+    lines = [f"{args.stage}: {len(gold)} rows", f"metric | {labels[0]} | {labels[1]} | B minus A"]
     for name, delta in difference.items():
-        values = [_display(report["metrics"][name]) for report in (a, b)]
-        excluded = [str(report["excluded"][name]) for report in (a, b)]
+        values = [_display(report["metrics"].get(name)) for report in (a, b)]
+        excluded = [str(report["excluded"].get(name, len(gold))) for report in (a, b)]
         lines.append(f"{name} | {' | '.join(values)} | {_display(delta)} (excluded: {' / '.join(excluded)})")
     return "\n".join(lines)
 
 
 def run(args, config, secrets):
     if not args.gold:
-        raise EvalError("retrieval needs --gold FILE")
+        raise EvalError(f"{args.stage} needs --gold FILE")
     if args.limit is not None and args.limit < 1:
         raise EvalError("--limit must be positive")
     if args.store and args.collection:
@@ -271,11 +297,20 @@ def run(args, config, secrets):
         if args.store or args.config:
             raise EvalError("--compare uses each configuration's own index_dir")
         configs = _compare_configs(args.compare, secrets)
-    gold = read_gold(args.gold)[:args.limit]
-    filters = Filters(types=tuple(args.type or [DEFAULT_TYPE]))
-    if args.compare:
-        return _compare(args, configs, gold, filters, secrets)
-    assert config is not None
-    prepared = _prepare(config, args, filters)
-    report = _evaluate(config, prepared, gold, filters, args, secrets)
+    stage = None
+    if args.stage == "answer":
+        from mnv import answer_eval as stage
+    elif args.stage == "extraction":
+        from mnv import extraction_eval as stage
+    elif args.stage == "summary":
+        from mnv import summary_eval as stage
+    gold = read_gold(args.gold, stage.valid_row if stage else valid_query_row)[:args.limit]
+    types = args.type if args.stage == "retrieval" else None
+    filters = Filters(types=tuple(types or [DEFAULT_TYPE]))
+    with replay(args.replay, args.record):
+        if args.compare:
+            return _compare(args, configs, gold, filters, secrets, stage)
+        assert config is not None
+        prepared = _prepare(config, args, filters)
+        report = _evaluate(config, prepared, gold, filters, args, secrets, stage)
     return json.dumps(report) if args.json else _text(report)
