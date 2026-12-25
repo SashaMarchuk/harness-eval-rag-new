@@ -33,4 +33,3 @@ All checks used UV_OFFLINE=1 and HF_HUB_OFFLINE=1. The recorded CLI provider and
 ## Coordination
 
 The execution used the assigned harness branch. Later sessions must follow the planning slot procedure in 52-01-PLAN.md and relay it to their successors. Keep implementation and tests outside the slot.
-
