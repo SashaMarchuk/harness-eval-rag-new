@@ -12,7 +12,8 @@ key-files:
     - openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
     - .planning/phases/42-enrichment/42-CONTEXT.md
 plan_head_before: db875ea44d9d050b73ac7126cf11d76e21fc41c3
-requirements-completed: [ENR-001, ENR-002, ENR-004, ENR-005]
+requirements-completed: []
+requirements-reviewed: [ENR-001, ENR-002, ENR-004, ENR-005]
 ---
 
 # Phase 42 plan 06 execution summary
