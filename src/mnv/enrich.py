@@ -109,15 +109,28 @@ def _wordlists(size: str) -> dict[str, str]:
 
 
 @lru_cache(maxsize=1024)
-def _large_frequency(code: str, words: tuple[str, ...]) -> float:
+def _large_scores(code: str, words: tuple[str, ...]) -> tuple[float, float]:
+    """Return whole-word and compound scores in one dictionary scan."""
     # wordfreq caches whole dictionaries indefinitely. Keep only the score
     # for each recent lookup. The last matching bucket has the rarest word.
     remaining = set(words)
+    # A productive compound may be missing even when both roots are
+    # attested. Ignore short fragments that match by chance.
+    splits = {word: [(word[:i], word[i:]) for i in range(4, len(word) - 3)]
+              for word in remaining if 8 <= len(word) <= 64}
+    roots = {root for pairs in splits.values() for pair in pairs for root in pair}
+    seen = set()
+    compound = 0.0
     for index, bucket in enumerate(read_cBpack(_wordlists("large")[code])):
         remaining.difference_update(bucket)
         if not remaining:
-            return cB_to_freq(-index)
-    return 0.0
+            return cB_to_freq(-index), compound
+        if roots and not compound:
+            seen.update(roots.intersection(bucket))
+            if all(any(left in seen and right in seen for left, right in splits.get(word, ()))
+                   for word in remaining):
+                compound = cB_to_freq(-index)
+    return 0.0, compound
 
 
 def _short_text_match(text: str, expected: set[str], ranked: list, transcript_words: set[str]) -> bool | None:
@@ -129,7 +142,7 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
 
     def frequency(code, size):
         if size == "large":
-            return _large_frequency(code, words)
+            return _large_scores(code, words)[0]
         frequencies = get_frequency_dict(code, size)
         return min(frequencies.get(word, 0) for word in words)
 
@@ -145,16 +158,15 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         # Keep them when both the dictionary and detector support them.
         if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
             return True
-        context = ()
+        contexts = {}
         if size == "large" and not local:
             # A name in the transcript can occur in unrelated dictionaries.
             # Compare the remaining words before dismissing each foreign match.
-            best = ranked[0][0]
-            if best in expected and len(words) >= 2:
-                common = get_frequency_dict(best, "small")
+            for language in expected:
+                common = get_frequency_dict(language, "small")
                 unknown = [word for word in words if word not in common]
-                if len(unknown) == 1 and unknown[0] in transcript_words:
-                    context = tuple(word for word in words if word in common)
+                if len(words) >= 2 and len(unknown) == 1 and unknown[0] in transcript_words:
+                    contexts[language] = tuple(word for word in words if word in common)
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
             alternatives.extend(sorted(supported - expected - set(alternatives)))
@@ -164,11 +176,18 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         # the first decisive mismatch to avoid loading more dictionaries.
         for code in alternatives:
             if frequency(code, size) > 10 * local:
-                if context and _large_frequency(best, context) > 10 * _large_frequency(code, context):
+                if any(_large_scores(language, context)[0] > _large_scores(code, context)[0]
+                       for language, context in contexts.items()):
                     continue
                 return False
         if local:
             return True
+        # Whole words take precedence. A rare borrowed root can otherwise
+        # make a known foreign word look like a local compound.
+        if size == "large" and not contexts:
+            local = max(_large_scores(code, words)[1] for code in expected)
+            if any(_large_scores(code, words)[1] > 10 * local for code in alternatives):
+                return False
     return None
 
 

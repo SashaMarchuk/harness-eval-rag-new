@@ -32,3 +32,11 @@ The detector omitted German from its first ten guesses for three compounds. When
 All nine added CLI cases failed before the change. Afterward, each of the three titles triggered a correction and publication took three calls. A correction containing `Projektplan` in either field failed after two attempts. Notes and cache stayed unchanged. Recovery took two fresh calls. Repairing a current or legacy cache entry took one segment call. Replay added no calls.
 
 With `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`, the focused CLI selection passed 27 cases. `uv run pytest -q tests/test_enrich*.py` passed 115 tests. `uv run pytest` passed 2,252 tests with five model tests deselected. `uv run ruff check .` passed.
+
+## Second corrective execution
+
+All ten new CLI cases failed before the fix. The offline dictionary scan now records separate scores for whole words and compounds. Whole words take precedence. For a transcript name, the validator compares the surrounding words in the meeting language and the competing language.
+
+With the English fixture, `Lieferstatus` in either field triggered correction. A valid correction took three calls through publication. An invalid second attempt left both note tables and the cache unchanged. Current and legacy cache repairs each took one segment call. `Vuex update` and `Proxmox update` published in two calls. Replay added no calls.
+
+With `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`, the focused CLI selection passed 45 cases. `uv run pytest -q tests/test_enrich*.py` passed 133 tests. `uv run pytest` passed 2,270 tests with five model tests deselected. `uv run ruff check .` and `git diff --check` passed.
