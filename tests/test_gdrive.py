@@ -13,13 +13,18 @@ import subprocess
 import sys
 import types
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 import duckdb
 import pytest
 
+import mnv.build
 import mnv.sources
 from mnv.cli import main
+from mnv.config import load_config
+from mnv.manifest import open_manifest
+from mnv.routing import route_manifest
 
 SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
@@ -805,6 +810,76 @@ def _sync_ok(capsys) -> None:
 
 def _paths(tmp_path: Path) -> dict[str, tuple]:
     return {row["source_file_id"]: (row["status"], row["source_path"]) for row in _rows(tmp_path)}
+
+
+def _p9_pair(drive, tmp_path, monkeypatch, title, mime, header=""):
+    _build_config(tmp_path, "{source: drive, collection: eng}")
+    subject = _file("a", title, mime)
+    del subject["createdTime"]
+    peer = _file("b", "2026-11-03 peer.txt", "text/plain")
+    drive.tree["root1"] = [{"files": [subject, peer, _file("c", "other.txt", "text/plain")]}]
+    words = [f"word{i}" for i in range(600)]
+    copy = [f"changed{i}" if i % 10 == 0 else word for i, word in enumerate(words, 1)]
+    for file_id, tokens in (("a", words), ("b", copy)):
+        first = " ".join(tokens[:300])
+        last = " ".join(tokens[300:])
+        text = f"[00:00:00] Ada: {first}\n[00:05:00] Bo: {last}\n"
+        drive.blobs[file_id] = (header + text if file_id == "a" else text).encode()
+    drive.blobs["c"] = b"Ada: unrelated"
+
+    dates = {}
+    original = mnv.build.find_links
+
+    def record(members, settings):
+        dates.clear()
+        dates.update({member.meeting_id: member.transcript.date for member in members})
+        return original(members, settings)
+
+    monkeypatch.setattr(mnv.build, "find_links", record)
+    return subject, dates
+
+
+def _p9_results(tmp_path):
+    links = dict(_stored(tmp_path, "SELECT meeting_id, duplicate_of FROM meetings"))
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        pairs = conn.execute("SELECT * FROM duplicate_pairs").fetchall()
+    return links, pairs
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatch, unreadable):
+    doc, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda", DOC)
+    _sync_ok(capsys)
+    assert _build(capsys)[0] == 0
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    expected = {agenda: None, peer: date(2026, 11, 3)}
+    assert dates == {**expected, other: date(2026, 11, 30)}
+    assert _stored(tmp_path, f"SELECT date FROM meetings WHERE meeting_id = '{agenda}'") == [
+        ("2026-11-03",)
+    ]
+    assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+    query = "SELECT meeting_id, text FROM utterances ORDER BY meeting_id, position"
+    utterances = _stored(tmp_path, query)
+
+    doc["name"] = "2026-11-03 agenda.txt"
+    fake_drive.tree["root1"][0]["files"].pop()
+    _sync_ok(capsys)
+    row = _rows(tmp_path)[0]
+    assert row["status"] == "unchanged"
+    with closing(open_manifest(tmp_path / ".mnv")) as conn:
+        routed = route_manifest(conn, load_config()).files[agenda].transcript.date
+    if unreadable:
+        _cache(tmp_path, row).write_bytes(b"\xff")
+    code, out, err = _build(capsys)
+    if unreadable:
+        assert code != 0
+        assert err[0].startswith(f"mnv: error: cannot read {agenda}")
+    else:
+        assert (code, err) == (0, [])
+    assert f"{other}: removed" in out
+    assert _stored(tmp_path, query) == [item for item in utterances if item[0] != other]
+    assert (dates, _p9_results(tmp_path)) == (expected, ({agenda: None, peer: None}, []))
+    assert routed is None
 
 
 def test_drive_path_is_stored_on_every_sync(fake_drive, tmp_path, capsys):
