@@ -67,3 +67,63 @@ def test_meeting_resolution(store):
         summary_eval.score_row(row, load_config(), [store, store], {})
     with pytest.raises(EvalError, match="unknown"):
         summary_eval.score_row({**row, "meeting_id": "unknown"}, load_config(), [store], {})
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("One. Two! Three? Four", ["One.", "Two!", "Three?", "Four"]),
+    ("3.14 is fine.\tOK!Now?", ["3.14 is fine.", "OK!Now?"]),
+    ("\n  First\r\n\n Second\n  Third  ", ["First", "Second", "Third"]),
+    ("   \n ", []),
+])
+def test_sentences(text, expected):
+    assert summary_eval.sentences(text) == expected
+
+
+def test_sentence_evidence(store, monkeypatch):
+    embedder = HashEmbedder()
+    with duckdb.connect(str(store.store_dir / STORE_FILE)) as conn:
+        conn.execute("UPDATE meeting_notes SET summary = 'Apple. Pear?'")
+        conn.execute("INSERT INTO meeting_notes VALUES ('other', 'Apple.')")
+        for number, text in enumerate(["Apple", "Apple tree", "Apple tree leaves",
+                                       "Pear", "Pear tree", "Pear tree leaves", "Apple"]):
+            meeting = "other" if number == 6 else "launch"
+            conn.execute(
+                "INSERT INTO segments VALUES (?, ?, ?, 0, 1, [], [], [], ?, ?)",
+                [str(number), meeting, number, text, embedder.embed_query(text).tolist()],
+            )
+    seen = []
+
+    def judge(rubric, statement, texts, *, config):
+        seen.append((rubric, statement, texts))
+        return {"verdict": int(statement == "Apple.")}
+
+    monkeypatch.setattr(role_contracts, "judge", judge)
+    rows = [{"meeting_id": "launch", "key_points": []},
+            {"meeting_id": "other", "key_points": []}]
+    assert summary_eval.score_row(rows[0], load_config(), [store], {}) == {
+        "coverage": None, "faithfulness": 0.5,
+    }
+    assert summary_eval.score_row(rows[1], load_config(), [store], {})["faithfulness"] == 1
+    assert seen == [
+        ("supported", "Apple.", ["Apple", "Apple tree", "Apple tree leaves"]),
+        ("supported", "Pear?", ["Pear", "Pear tree", "Pear tree leaves"]),
+        ("supported", "Apple.", ["Apple"]),
+    ]
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("dry run loaded a model")
+
+    monkeypatch.setattr(summary_eval, "open_store_embedder", unexpected)
+    monkeypatch.setattr(role_contracts, "judge", unexpected)
+    rows[0]["key_points"] = ["Apple", "Pear"]
+    assert summary_eval.calls(rows, load_config(), [store]) == {"judge": 5, "embed": 3}
+
+
+def test_exclusions(store):
+    from mnv.retrieval_eval import aggregate
+
+    rows = [{"meeting_id": meeting, "key_points": []} for meeting in ("launch", "other")]
+    scores = [summary_eval.score_row(row, load_config(), [store], {}) for row in rows]
+    assert aggregate(scores) == (
+        {"coverage": None, "faithfulness": None}, {"coverage": 2, "faithfulness": 2}
+    )

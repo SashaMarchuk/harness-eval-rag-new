@@ -1,11 +1,13 @@
 """Evaluate enriched meeting summaries against gold points and transcript segments."""
 
+import re
 from contextlib import closing
 
 from mnv import role_contracts
 from mnv.eval import EvalError
 from mnv.find import open_find_store
 from mnv.retrieval_eval import _nonempty
+from mnv.semantic import open_store_embedder, rank_vector
 
 
 def valid_row(row):
@@ -43,6 +45,33 @@ def _summary(conn, meeting_id):
     return row[0] if row else None
 
 
+def sentences(summary):
+    parts = re.split(r"(?<=[.!?])\s+|[\r\n]+", summary)
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _evidence_queries(conn, meeting_id, summary):
+    if not summary or not conn.execute(
+        "SELECT 1 FROM segments WHERE meeting_id = ? LIMIT 1", [meeting_id]
+    ).fetchone():
+        return []
+    return sentences(summary)
+
+
+def _faithfulness(conn, config, meeting_id, queries):
+    if not queries:
+        return None
+    supported = 0
+    with open_store_embedder(conn, role=config.models["embed"]) as embedder:
+        for sentence in queries:
+            hits = rank_vector(conn, embedder.embed_query(sentence), "segment", 3, meeting_id)
+            verdict = role_contracts.judge(
+                "supported", sentence, [hit.text for hit in hits], config=config
+            )
+            supported += verdict["verdict"] == 1
+    return supported / len(queries)
+
+
 def score_row(row, config, stores, positions):
     meeting_id = row["meeting_id"]
     with closing(open_find_store(meeting_store(stores, meeting_id))) as conn:
@@ -55,4 +84,21 @@ def score_row(row, config, stores, positions):
                 for point in points
             )
             coverage = expressed / len(points)
-        return {"coverage": coverage}
+        queries = _evidence_queries(conn, meeting_id, summary)
+        return {
+            "coverage": coverage,
+            "faithfulness": _faithfulness(conn, config, meeting_id, queries),
+        }
+
+
+def calls(gold, config, stores):
+    judge = embed = 0
+    for row in gold:
+        meeting_id = row["meeting_id"]
+        with closing(open_find_store(meeting_store(stores, meeting_id))) as conn:
+            summary = _summary(conn, meeting_id)
+            if summary is not None:
+                count = len(_evidence_queries(conn, meeting_id, summary))
+                embed += count
+                judge += len(row["key_points"]) + count
+    return {"judge": judge, "embed": embed}
