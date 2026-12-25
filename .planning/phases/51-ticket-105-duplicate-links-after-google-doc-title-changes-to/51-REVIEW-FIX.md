@@ -1,8 +1,8 @@
 ---
 phase: 51-ticket-105-duplicate-links-after-google-doc-title-changes-to
-fixed_at: 2026-12-25T11:57:14Z
+fixed_at: 2026-12-25T11:59:34Z
 review_path: .planning/phases/51-ticket-105-duplicate-links-after-google-doc-title-changes-to/51-REVIEW.md
-iteration: 1
+iteration: 2
 findings_in_scope: 1
 fixed: 1
 skipped: 0
@@ -11,9 +11,19 @@ status: all_fixed
 
 # Phase 51 code review fixes
 
-Iteration 1 fixed the sole finding. No findings were skipped.
+Iteration 2 fixed the sole finding. No findings were skipped.
 
 ## Fixed Issues
+
+### CR-01 — Retrying an interrupted build can create a false duplicate link
+
+**Status** — fixed: requires human verification.
+
+Commit `0d2a6aa` moved digest cleanup before publishing the collection in `src/mnv/build.py`. Only inserts that reuse the legacy digest clear it. The update checks the digest and both file identity columns. An insert replaces a different digest or starts with no stored row.
+
+The new offline test in `tests/test_gdrive.py` interrupts the build after publication. Before the fix, retrying inferred a date from the title. After the fix, the Doc stayed undated and the peer stayed unlinked. All 42 Drive tests passed in the assigned ticket worktree. Ruff, Python parsing and staged diff checks passed. The staged changes contained no credentials.
+
+## Previous iteration — 2026-12-25T11:57:14Z
 
 ### CR-01 — Reused content bytes can create a false duplicate link
 

@@ -1,6 +1,6 @@
 ---
 phase: 51-ticket-105-duplicate-links-after-google-doc-title-changes-to
-reviewed: 2026-12-25T11:57:57Z
+reviewed: 2026-12-25T12:00:20Z
 depth: standard
 files_reviewed: 5
 files_reviewed_list:
@@ -22,14 +22,14 @@ status: issues_found
 
 ## Summary
 
-Both new offline tests pass for successful builds. One retry path still creates a false duplicate link after an upgrade.
+All 11 checked-in rename and upgrade regressions passed, including the retry after publication. A separate offline probe found a false duplicate link when a later listing supplied a creation timestamp matching the stored display day.
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01 (BLOCKER) — Retrying an interrupted build can create a false duplicate link
+### CR-02 (BLOCKER) — Later creation metadata can change a retained meeting's date
 
-**File:** `src/mnv/build.py:642`, `src/mnv/build.py:780`, `src/mnv/build.py:547`
+**File:** `src/mnv/build.py:569-579`, `tests/test_gdrive.py:855`
 
-**Issue:** The build publishes the new DuckDB file before clearing the legacy digest in SQLite. A crash or failed manifest write between these operations leaves the newly written meeting marked as legacy. On retry the bytes match, so the build skips insertion, uses the dated Doc title and links its peer. An offline test forced the SQLite update to fail once. The published store initially contained two unlinked meetings. The retry succeeded and linked the peer with identical input.
+**Issue:** The build compares the stored display date with the current Drive creation date. Matching days cannot establish which date the reader had when it wrote the meeting. The offline probe changed only the later creation timestamp in the existing retitle test to November 3, the meeting ID's date. The retained Doc gained a detection date of November 3 and its peer linked to it. Before the rename, the detection date was null and the peer was unlinked.
 
-**Fix:** Store the nullable detection date alongside each meeting in the same DuckDB write. Distinguish a recorded null from an older meeting missing that evidence. Add a retry test that interrupts the build after store publication and verifies that its links stay unchanged.
+**Fix:** Preserve the nullable reader date at insertion and read it for retained meetings. Distinguish a recorded null from missing evidence in older stores. Extend the creation-time regression with a later timestamp on the display day.
