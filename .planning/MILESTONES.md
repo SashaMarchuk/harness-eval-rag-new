@@ -1,5 +1,21 @@
 # Milestones
 
+## v8.0 Enrichment, shared access and MCP (Shipped: 2026-12-25)
+
+**Delivered:** Meeting enrichment, local MCP tools, a shared HTTP server and collection access controls.
+
+**Phases completed:** 12 phases (42–53), 26 plans
+
+**Key accomplishments:**
+
+- Added enrichment and replay checks in phases 42, 50 and 52.
+- Delivered stdio tools, catalog administration and shared HTTP access in phases 43–45.
+- Completed credential redaction, provider cleanup, prefix checks, timeout handling and duplicate link fixes in phases 46–49 and 51.
+
+**Closeout:** Ticket #141 archived the [change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md), [roadmap](milestones/v8.0-ROADMAP.md) and [requirement index](milestones/v8.0-REQUIREMENTS.md). The [audit](milestones/v8.0-MILESTONE-AUDIT.md) records the merges and the outstanding strict validation warning.
+
+---
+
 ## v7.0 Collections, turn windows and hybrid search (Shipped: 2026-12-15)
 
 **Delivered:** Collections with routing and linked duplicate recordings, a store with turn windows and topic segments, and keyword and hybrid search through `mnv find` and `mnv show`.

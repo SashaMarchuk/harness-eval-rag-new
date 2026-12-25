@@ -21,11 +21,36 @@
     {
       "number": "45",
       "name": "Shared HTTP server",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "46",
+      "name": "Ticket 82 - Uvicorn access-log credential redaction",
+      "status": "complete"
+    },
+    {
+      "number": "47",
+      "name": "Ticket 120 - Command-provider cleanup on proc_environ failure",
+      "status": "complete"
+    },
+    {
+      "number": "48",
+      "name": "Ticket 123 - MCP query embedding prefix checks",
+      "status": "complete"
+    },
+    {
+      "number": "49",
+      "name": "Ticket 88 - Command-provider timeout containment",
+      "status": "complete"
     },
     {
       "number": "50",
       "name": "Ticket 127 - Enrichment cache replay after partial rejection",
+      "status": "complete"
+    },
+    {
+      "number": "51",
+      "name": "Ticket 105 - Duplicate links after Google Doc title changes to .txt",
       "status": "complete"
     },
     {
@@ -36,13 +61,13 @@
     {
       "number": "53",
       "name": "Ticket 141 - Close milestone v8.0",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
     "command": "$gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "label": "Review closeout",
+    "reason": "Strict validation flagged MCP-001."
   },
-  "updated_at": "2026-12-25T14:00:30.578Z"
+  "updated_at": "2026-12-25T14:10:44.189121+00:00"
 }
