@@ -22,9 +22,14 @@ RANKING_SQL = (
     "SELECT utterance_id FROM utterances ORDER BY "
     "array_cosine_similarity(embedding, embed('batch job opened a connection per row')) DESC LIMIT 1"
 )
+SPEAKER_ROWS = [
+    ["2026-11-17-incident-retro", "2026-11-17-incident-retro", 3],
+    ["2026-11-03-weekly-sync", "Weekly sync — 2026-11-03", 4],
+]
 SPEAKER_SQL = (
-    "SELECT m.title, count(*) AS n FROM utterances u JOIN meetings m USING (meeting_id) "
-    "WHERE u.speaker = 'Priya' GROUP BY m.title ORDER BY m.title"
+    "SELECT m.meeting_id, m.title, count(*) AS n FROM utterances u "
+    "JOIN meetings m USING (meeting_id) "
+    "WHERE u.speaker = 'Priya' GROUP BY m.meeting_id, m.title ORDER BY m.title, m.meeting_id"
 )
 
 
@@ -278,8 +283,19 @@ def test_built_in_examples_produce_expected_sample_rows(store):
 
     assert all(rows.values())
     assert rows[RANKING_SQL] == [("2026-11-17-incident-retro#u0002",)]
-    assert rows[SPEAKER_SQL] == [("2026-11-17-incident-retro", 3), ("Weekly sync — 2026-11-03", 4)]
+    assert rows[SPEAKER_SQL] == [tuple(row) for row in SPEAKER_ROWS]
     assert rows["SELECT count(*) AS n FROM meetings"] == [(3,)]
+
+
+def test_speaker_example_distinguishes_meetings_with_same_title(store):
+    with duckdb.connect(str(store)) as conn:
+        conn.execute("UPDATE meetings SET title = 'Team sync'")
+        examples = mcp_query.schema_catalogue(conn)["examples"]
+        sql = next(example["sql"] for example in examples if "Priya" in example["question"])
+        assert conn.execute(sql).fetchall() == [
+            ("2026-11-03-weekly-sync", "Team sync", 4),
+            ("2026-11-17-incident-retro", "Team sync", 3),
+        ]
 
 
 def test_query_embedding_loads_the_stored_backend_lazily(store, monkeypatch):
@@ -653,7 +669,7 @@ async def test_schema_on_format_1_store_lists_its_tables(store, anyio_backend):
             sql = example["sql"]
             rows[sql] = (await _call(client, "run_query", sql=sql))["rows"]
         assert rows[RANKING_SQL] == [["2026-11-17-incident-retro#u0002"]]
-        assert rows[SPEAKER_SQL] == [["2026-11-17-incident-retro", 3], ["Weekly sync — 2026-11-03", 4]]
+        assert rows[SPEAKER_SQL] == SPEAKER_ROWS
         assert rows["SELECT count(*) AS n FROM meetings"] == [[3]]
 
 
@@ -670,8 +686,8 @@ async def test_all_examples_return_rows(client):
 @pytest.mark.anyio
 async def test_filter_and_join(client):
     assert await _call(client, "run_query", sql=SPEAKER_SQL) == {
-        "columns": ["title", "n"],
-        "rows": [["2026-11-17-incident-retro", 3], ["Weekly sync — 2026-11-03", 4]],
+        "columns": ["meeting_id", "title", "n"],
+        "rows": SPEAKER_ROWS,
         "row_count": 2,
         "truncated": False,
     }

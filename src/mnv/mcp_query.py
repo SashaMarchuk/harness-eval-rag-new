@@ -121,8 +121,9 @@ _EXAMPLES = (
     (
         "How many times did Priya speak in each meeting where she spoke?",
         (
-            "SELECT m.title, count(*) AS n FROM utterances u JOIN meetings m USING (meeting_id) "
-            "WHERE u.speaker = 'Priya' GROUP BY m.title ORDER BY m.title"
+            "SELECT m.meeting_id, m.title, count(*) AS n FROM utterances u "
+            "JOIN meetings m USING (meeting_id) "
+            "WHERE u.speaker = 'Priya' GROUP BY m.meeting_id, m.title ORDER BY m.title, m.meeting_id"
         ),
     ),
     ("How many meetings are in the store?", "SELECT count(*) AS n FROM meetings"),
