@@ -1,10 +1,16 @@
 ---
 phase: 55-retrieval-evals-and-comparison
-verified: 2026-12-25T19:13:25Z
+verified: 2026-12-25T19:49:01Z
 status: passed
 score: 3/3 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 3/3
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 "covered_files": [
     ".github/workflows/ci.yml",
     ".planning/phases/55-retrieval-evals-and-comparison/55-01-PLAN.md",
@@ -22,6 +28,7 @@ overrides_applied: 0
     "src/mnv/cli.py",
     "src/mnv/config.py",
     "src/mnv/find.py",
+    "src/mnv/openai_embeddings.py",
     "src/mnv/retrieval_eval.py",
     "tests/eval/retrieval-gold.jsonl",
     "tests/eval/retrieval.json",
@@ -31,12 +38,12 @@ overrides_applied: 0
     "tests/test_retrieval_eval.py",
     "tests/test_retrieval_gate.py"
   ]
-"covered_digest": "v4:sha256:59d01477a2989629ea1b3257d03ac704f52acca70c18213773d0ff826734111d"
+"covered_digest": "v4:sha256:3fda6abc105dc0e9ab3a48fd83e1c9df9d9eaf4ffb4505c00e459eb3f86beacf"
 ---
 
 # Phase 55 retrieval evaluation and comparison
 
-Initial verification of group 2 in `openspec/changes/add-answers-and-evals/tasks.md`. The active eval delta and `openspec/specs/retrieval-eval/spec.md` supplied the scenarios. The roadmap assigns judged stages and replay to phase 56.
+Reverified group 2 in `openspec/changes/add-answers-and-evals/tasks.md` after the fixes in `c56f7f0` and `8601d1e`. The active eval delta and `openspec/specs/retrieval-eval/spec.md` supplied the scenarios. The roadmap assigns judged stages and replay to phase 56.
 
 ## Observable results
 
@@ -58,13 +65,20 @@ Initial verification of group 2 in `openspec/changes/add-answers-and-evals/tasks
 | EVAL-007 comparison | 55-02 | VERIFIED | `test_compare_matches_separate_runs` built hash and scripted model2vec stores. Both reports matched standalone runs. Text and JSON showed every B minus A delta, including +1.00 for recall at 1. `test_compare_redacts_both_configs` checked both error paths. |
 | EVAL-007 retrieval gate | 55-03 | VERIFIED | The default CI pytest step ran all five cases in `tests/test_retrieval_gate.py`. `test_pytest_step_runs_pytest` and `test_failures_are_not_swallowed` checked the workflow. |
 
+### Regression evidence
+
+- `test_invalid_third_line` rejected NaN and both infinities. `test_short_credential_preserves_report` and `test_json_redacts_only_sensitive_id` parsed intact JSON. `test_store_override_changes_hash` returned distinct hashes for distinct stores.
+- `test_dry_run_counts_only_submitted_queries` checked one and two calls for an oversized word and a query retaining one word. The dry run and embedding backend both use `prepare_input` from `src/mnv/openai_embeddings.py`.
+- `test_retrieval_cli` matched the rank from explicit window search and stored positions. `test_long_turn_segments` scored a 3,200-word turn at recall 1.0. The segment query groups window endpoints by segment ID.
+- `test_large_grades` checked two grades of 1e308. `test_graded_overlap` credited two ranges at rank 1, then held recall at 0.5 through rank 3. The fourth hit raised it to 0.75.
+
 ## Artifacts, links and data flow
 
 GSD `verify.artifacts` passed all three plans. The literal `verify.key-links` lookup returned 1 for each plan. Direct inspection and execution verified the Python imports and pytest discovery.
 
-- `src/mnv/cli.py:744` dispatches to `mnv.retrieval_eval.run` for retrieval and `mnv.eval.evaluate` for the legacy path.
-- `src/mnv/retrieval_eval.py:165` calls `mnv.find.find` with the default window type from `src/mnv/find.py:34`. Stored utterance positions feed the scorer and per-metric means. The evaluator uses standard library arithmetic.
-- `_compare` at line 196 loads explicit index directories and prepares both stores before evaluation. The same parsed rows feed each report.
+- `src/mnv/cli.py:748` dispatches to `mnv.retrieval_eval.run` for retrieval and `mnv.eval.evaluate` for the legacy path.
+- `src/mnv/retrieval_eval.py:191` calls `mnv.find.find` with the default window type from `src/mnv/find.py:34`. Stored utterance positions feed the scorer and per-metric means. The evaluator uses standard library arithmetic.
+- `_compare` at line 215 loads explicit index directories and prepares both stores before evaluation. The same parsed rows feed each report.
 - `.github/workflows/ci.yml` runs pytest. The gate reads `tests/eval/retrieval-gold.jsonl` and checks the live JSON metrics.
 
 ## Measurement and documentation
@@ -79,9 +93,12 @@ I also ran `mnv eval retrieval --gold tests/eval/retrieval-gold.jsonl --store in
 
 | Command | Result |
 | --- | --- |
-| `uv run --offline pytest -q tests/test_retrieval_{eval,compare,gate}.py` | 51 passed |
-| `uv run --offline ruff check .` | All checks passed |
+| `uv run --offline pytest -q tests/test_retrieval_{eval,compare,gate}.py tests/test_eval.py tests/test_ci_workflow.py` | 83 passed, 2 model tests deselected |
+| `uv run --offline pytest -q tests/test_retrieval_eval.py::test_rechunk_and_types` | 1 passed |
+| `uv run --offline pytest -q tests/test_retrieval_compare.py::test_compare_missing_store` | 8 passed |
+| `uv run --offline pytest -q tests/test_retrieval_gate.py::test_gate_rejects_independent_regressions` | 2 passed |
+| `uv run ruff check .` | All checks passed |
 | `openspec validate add-answers-and-evals --strict` | Valid |
-| `uv run --offline pytest` | 2552 passed, 5 model tests deselected in 388.08 seconds |
+| `uv run pytest -q` | 2560 passed, 5 model tests deselected in 293.11 seconds |
 
-No declared shell probes or unresolved debt markers surfaced. No human checks or gaps remain.
+No declared shell probes or unresolved debt markers surfaced. No human checks, gaps or advisory findings remain.
