@@ -6,7 +6,7 @@ from mnv.retrieval_eval import valid_query_row
 
 
 def valid_row(row):
-    return valid_query_row(row) and isinstance(row.get("reference_answer", ""), str)
+    return isinstance(row, dict) and valid_query_row(row) and isinstance(row.get("reference_answer", ""), str)
 
 
 def _relevant(hit, positions, ranges):
@@ -49,6 +49,7 @@ def score_row(row, config, stores, positions):
 
 def calls(gold, config, stores):
     counts = {"answer": len(gold), "judge": "one per claim"}
-    if config.answer.rerank == "classify" or config.answer.support_check and config.models["classify"].provider != "off":
+    support = config.answer.support_check and config.models["classify"].provider != "off"
+    if config.answer.rerank == "classify" or support:
         counts["classify"] = "depends on hits and claims"
     return counts
