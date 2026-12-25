@@ -292,6 +292,7 @@ def cached_replies(tmp_path):
 
 @pytest.mark.parametrize(("field", "foreign_text"), [
     ("title", "Liefertermin"),
+    ("title", "Liefertermin November"),
     ("title", "Entregables"),
     ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
 ])

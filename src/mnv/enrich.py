@@ -138,9 +138,20 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
     for size in ("small", "large"):
         supported = _wordlists(size).keys()
         alternatives = [code for code, _ in ranked[:10] if code in supported and code not in expected]
-        if not alternatives or not expected <= supported:
+        if not expected <= supported:
             continue
         local = max(frequency(code, size) for code in expected)
+        if size == "large" and not local and len(words) > 1:
+            # A shared word can hide the language of a rarer word. Rank
+            # only words missing from the meeting languages' small lists.
+            for word in dict.fromkeys(words):
+                if any(word in get_frequency_dict(code, "small") for code in expected):
+                    continue
+                for code, _ in _detector().rank(word)[:10]:
+                    if code in supported and code not in expected and code not in alternatives:
+                        alternatives.append(code)
+        if not alternatives:
+            continue
         # Shared vocabulary is valid when usage is comparable. Stop at
         # the first decisive mismatch to avoid loading more dictionaries.
         for code in alternatives:
