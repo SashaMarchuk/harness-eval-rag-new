@@ -59,10 +59,11 @@ Plans:
 
 ### Phase 57: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Audit the merged results and close v9.0. Schedule OpenSpec maintenance after merge.
+**Requirements**: ANS-001, ANS-002, ANS-003, ANS-004, ANS-005, MCP-010, ACC-003, EVAL-002, EVAL-003, EVAL-004, EVAL-005, EVAL-006, EVAL-007
 **Depends on:** Phase 56
-**Plans:** 0 plans
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 57 to break down)
+- [ ] 57-01-PLAN.md — Merge audit, retrieval reconciliation and offline suites
+- [ ] 57-02-PLAN.md — GSD archive, final checks and maintenance handoff
