@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Execute phase 52",
-    "reason": "Ticket 137 has one reviewed plan ready for execution."
+    "label": "Review phase 52",
+    "reason": "Ticket 137 passed the offline gates and awaits review and verification."
   },
   "updated_at": "2026-12-25T12:57:13.664Z"
 }

@@ -129,7 +129,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
-| 52. Ticket 137 - Short segment phrase validation and replay | 0/0 | Not started | - |
+| 52. Ticket 137 - Short segment phrase validation and replay | 1/1 | In Progress | - |
 
 ## Standalone bug fixes
 
@@ -191,7 +191,7 @@ Plans:
 **Goal:** Resolve ticket 137.
 **Requirements**: [ENR-002](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
 **Depends on:** Phase 42, Phase 50
-**Plans:** 0/1 plans executed
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] [52-01-PLAN.md](phases/52-ticket-137-short-segment-phrase-validation-and-replay/52-01-PLAN.md) — Ticket 137 CLI regressions and shared language validation.
+- [x] [52-01-PLAN.md](phases/52-ticket-137-short-segment-phrase-validation-and-replay/52-01-PLAN.md) — Ticket 137 CLI regressions and shared language validation.
