@@ -1,18 +1,18 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T11:41:35Z
+reviewed: 2026-12-25T12:01:03Z
 status: issues_found
 depth: standard
-files_reviewed: 3
+files_reviewed: 2026-12-25T12:01:03Z
 files_reviewed_list:
   - src/mnv/enrich.py
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 2
+  critical: 1
   warning: 0
   info: 0
-  total: 2
+  total: 1
   necessity: 0
 ---
 
@@ -20,9 +20,23 @@ findings:
 
 ## Summary
 
-Two blockers remain at commit `4dfeade` (the whole-word and compound scoring change). Offline CLI runs reproduced both with the release fixture. The four earlier findings retain their historical dispositions below.
+One blocker remains after three review cycles. The English release fixture still admits a quoted German phrase in either field. All 61 focused CLI cases and 149 enrichment tests passed. The full offline suite passed 2,286 tests with five model tests deselected. Ruff passed.
 
 ## Narrative Findings (AI reviewer)
+
+### CR-07: A shared preposition hides two German words
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:149-159,178-182`
+
+**Issue:** After the multiple-name fix, the English release fixture quoted `Projektplan in Arbeit`. The CLI published this German title in two calls and reused it without another call. The word `in` occurs only 1.07 times as often in English as in German. That small difference outweighed both German content words.
+
+**Fix:** Require stronger context before treating several unfamiliar words as names. Keep the two-product title as a positive control.
+
+**Disposition — open.** Commit `e104391` blocked `Projektplan in Arbeit` but rejected valid two-product titles. Commit `09c3d26` restored those titles and retained the check for common foreign words. Both words in `Projektplan in Papierform` are missing from the small German list. The validator treats them as names and accepts the weak evidence from `in`.
+
+Replace `The launch is ready.` in the recorded fixture with `The German slide says Projektplan in Papierform.` Run the fake CLI twice with the quoted phrase as the title, then repeat in a fresh project with the phrase as the summary. Keep the other field unchanged. Both runs published and cached the German text in two calls without correction. Both replays returned success with zero calls. A future fix should check the foreign compounds themselves before a shared preposition overrides them.
 
 ### CR-05: A quoted German compound and month can publish in an English meeting
 
@@ -34,6 +48,8 @@ Two blockers remain at commit `4dfeade` (the whole-word and compound scoring cha
 
 **Fix:** Compare compound evidence even when a word occurs in the transcript. Require the other words to distinguish the meeting language from the competing language before granting the name exception. Cover both fields and cache replay.
 
+**Disposition — fixed.** Commit `e5ac45a` compares compound evidence against the surrounding words. Six live and cache cases failed before the fix and passed afterward.
+
 ### CR-06: Two product names prevent publication of an English title
 
 **Severity:** BLOCKER
@@ -43,6 +59,8 @@ Two blockers remain at commit `4dfeade` (the whole-word and compound scoring cha
 **Issue:** The context check requires exactly one unfamiliar word. The English fixture sentence `The Vuex and Proxmox update is ready.` supplies both names for the title `Vuex and Proxmox`. The base revision accepted it. The revised CLI rejected both identical replies, exited 1 and left both note tables empty.
 
 **Fix:** Evaluate the remaining English context when multiple product names appear in the transcript. Add a publication and cache replay case for the two-name title alongside the quoted German compound case.
+
+**Disposition — fixed.** Commit `13cb325` evaluates multiple names with nonempty context. The two-product title passed on the first attempt and replay added no calls. The next iteration rejected three WireGuard and Proxmox titles. Commit `09c3d26` restored all three by checking the competing common-word list.
 
 ## Historical dispositions
 

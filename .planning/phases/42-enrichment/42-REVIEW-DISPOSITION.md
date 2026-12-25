@@ -3,6 +3,18 @@ phase: 42
 review: 42-121-REVIEW.md
 titles: json
 findings:
+  - id: CR-07
+    severity: critical
+    disposition: open
+    title: "A shared preposition hides two German words"
+  - id: CR-05
+    severity: critical
+    disposition: fixed
+    title: "A quoted German compound and month can publish in an English meeting"
+  - id: CR-06
+    severity: critical
+    disposition: fixed
+    title: "Two product names prevent publication of an English title"
   - id: CR-03
     severity: critical
     disposition: fixed
@@ -19,15 +31,18 @@ findings:
     severity: critical
     disposition: fixed
     title: "The large dictionary rejects a valid English spelling"
-open: 0
-total: 4
-recorded: 2026-12-25T11:08:34.685Z
+open: 1
+total: 7
+recorded: 2026-12-25T12:01:03.884Z
 ---
 
 # Phase 42: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
+| CR-07 | critical | open | - |
+| CR-05 | critical | fixed | 42-REVIEW-FIX.md |
+| CR-06 | critical | fixed | 42-REVIEW-FIX.md |
 | CR-03 | critical | fixed | 42-REVIEW-FIX.md |
 | CR-04 | critical | fixed | 42-REVIEW-FIX.md |
 | CR-01 | critical | fixed | 42-REVIEW-FIX.md |

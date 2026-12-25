@@ -1,15 +1,35 @@
 ---
 phase: 42-enrichment
-status: all_fixed
+status: partial
 fixed: 2
 skipped: 0
-findings_in_scope: 2
+findings_in_scope: 3
 review_path: .planning/phases/42-enrichment/42-121-REVIEW.md
-fixed_at: 2026-12-25T11:06:35Z
+fixed_at: 2026-12-25T12:01:03Z
 iteration: 3
 ---
 
 # Phase 42 corrective review
+
+## Remaining issue
+
+The shared-preposition finding (CR-07) remains open after three iterations. Commit `e104391` blocked the original German example. The product-name repair in `09c3d26` allowed `Projektplan in Papierform` in either field. The ticket review records both CLI reproductions.
+
+## Fixed Issues
+
+### CR-05: A quoted German compound and month can publish in an English meeting
+
+**Status:** fixed
+
+Commit `e5ac45a` applies the context comparison to compound evidence. Six regressions cover both fields through publication and both cache key formats.
+
+### CR-06: Two product names prevent publication of an English title
+
+**Status:** fixed
+
+Commits `13cb325` and `09c3d26` allow multiple transcript names with supporting context. Four product-title controls passed through publication and replay.
+
+## Earlier review
 
 ## Fixed Issues
 
