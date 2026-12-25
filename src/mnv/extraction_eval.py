@@ -4,7 +4,7 @@ from collections import Counter
 from contextlib import closing
 from fractions import Fraction
 
-from mnv.find import open_find_store
+from mnv.find import UNBUILT_TYPES, open_find_store
 from mnv.retrieval_eval import _nonempty, valid_range
 from mnv.summary_eval import meeting_store
 
@@ -15,7 +15,7 @@ def valid_row(row):
     items = row.get("items")
     return isinstance(items, list) and all(
         isinstance(item, dict)
-        and item.get("type") in ("decision", "commitment", "quote")
+        and item.get("type") in UNBUILT_TYPES
         and valid_range({**item, "meeting_id": row["meeting_id"]})
         for item in items
     )
@@ -77,7 +77,7 @@ def score_row(row, config, stores, positions):
     expected = Counter(item["type"] for item in gold)
     predicted = Counter(item["type"] for item in predictions)
     metrics = _metrics("micro", sum(matches.values()), len(gold), len(predictions))
-    for kind in sorted(expected.keys() | predicted.keys()):
+    for kind in sorted(UNBUILT_TYPES):
         metrics.update(_metrics(kind, matches[kind], expected[kind], predicted[kind]))
     return metrics
 
