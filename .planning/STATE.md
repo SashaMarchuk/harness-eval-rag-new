@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 52
-current_phase_name: Ticket 137 - Short segment phrase validation and replay
+current_phase: 53
+current_phase_name: Ticket 141 - Close milestone v8.0
 current_plan: 1
 status: complete
 stopped_at: Phase 52 verified. Phase 45 awaits harness review.
-last_updated: "2026-12-25T13:28:36.631653Z"
+last_updated: "2026-12-25T14:00:30.561Z"
 last_activity: 2026-12-25
 last_activity_desc: Verified phase 52 for ticket 137
-state_head: 5fb3336fa31f271c5bfaa62063dfe3b89b854a5d
+state_head: a7bf179a85d80b87fd3a084ba4930c7ee86c1850
 progress:
-  total_phases: 6
+  total_phases: 12
   completed_phases: 5
-  total_plans: 18
-  completed_plans: 18
-  percent: 83
+  total_plans: 26
+  completed_plans: 24
+  percent: 42
 ---
 
 # Project State
@@ -27,11 +27,11 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 52 (Ticket 137 - Short segment phrase validation and replay) — VERIFIED
+Phase: 53 (Ticket 141 - Close milestone v8.0) — READY TO EXECUTE
 Current Plan: 1
-Total Plans in Phase: 1
+Total Plans in Phase: 2
 Status: Verified
-Progress: [████████░░] 83%
+Progress: [████░░░░░░] 42%
 Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans), 44 (Catalog and admin commands, 2 plans), 50 (Enrichment cache replay, 1 plan) and 52 (Segment language checks, 1 plan).
 Last activity: 2026-12-25 — Verified phase 52 for ticket 137
 Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.

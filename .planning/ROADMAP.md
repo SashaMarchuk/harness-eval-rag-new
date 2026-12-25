@@ -142,7 +142,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 45. Shared HTTP server | 5/5 | Executed, review pending | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
 | 52. Ticket 137 - Short segment phrase validation and replay | 1/1 | Complete | 2026-12-25 |
-| 53. Ticket 141 - Close milestone v8.0 | 0/0 | Not started | - |
+| 53. Ticket 141 - Close milestone v8.0 | 0/2 | Not started | - |
 
 ## Standalone bug fixes
 
@@ -214,7 +214,8 @@ Plans:
 **Goal:** Close milestone v8.0 and archive `add-enrichment-and-access`.
 **Requirements**: none (milestone closeout)
 **Depends on:** Phase 42, Phase 43, Phase 44, Phase 45, Phase 46, Phase 47, Phase 48, Phase 49, Phase 50, Phase 51, Phase 52
-**Plans:** 0 plans
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 53 to break down)
+- [ ] [53-01-PLAN.md](phases/53-ticket-141-close-milestone-v8-0/53-01-PLAN.md) — Audit and archive.
+- [ ] [53-02-PLAN.md](phases/53-ticket-141-close-milestone-v8-0/53-02-PLAN.md) — Complete and verify.
