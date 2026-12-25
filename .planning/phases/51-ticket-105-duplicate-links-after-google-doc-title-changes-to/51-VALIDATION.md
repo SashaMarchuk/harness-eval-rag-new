@@ -21,9 +21,9 @@ Run the focused selection after each change. Record the initial failing assertio
 
 | Task | Wave | References | Check | Command | Status |
 | --- | --- | --- | --- | --- | --- |
-| 51-01-01 | 1 | SRC-008, COL-004, COL-005, COL-006 | Synthetic sync and build with both retention paths | `uv run pytest tests/test_gdrive.py -k p9` | Pending new cases |
-| 51-01-02 | 1 | SRC-008, COL-004, COL-005, COL-006, STO-001 | Date controls, compatibility, build and source regressions | `uv run pytest tests/test_duplicates.py tests/test_build*.py tests/test_gdrive.py tests/test_cli_sync.py tests/test_cli_add.py tests/test_sources_config.py tests/test_manifest.py tests/test_routing*.py tests/test_store.py` | Pending |
-| 51-01-02 | 1 | All phase references | Offline suite and lint | `uv run pytest && uv run ruff check .` | Pending |
+| 51-01-01 | 1 | SRC-008, COL-004, COL-005, COL-006 | Synthetic sync and build with both retention paths | `uv run pytest tests/test_gdrive.py -k p9` | 5 passed |
+| 51-01-02 | 1 | SRC-008, COL-004, COL-005, COL-006, STO-001 | Date controls, compatibility, build and source regressions | `uv run pytest tests/test_duplicates.py tests/test_build*.py tests/test_gdrive.py tests/test_cli_sync.py tests/test_cli_add.py tests/test_sources_config.py tests/test_ingest_header.py tests/test_manifest.py tests/test_routing*.py tests/test_store.py` | 395 passed |
+| 51-01-02 | 1 | All phase references | Offline suite and lint | `uv run pytest && uv run ruff check .` | 2,232 passed, 5 deselected. Ruff passed. |
 
 ## Wave 0 Requirements
 
@@ -35,6 +35,6 @@ None. Compare both the actual detection input and persisted links. Inspect the u
 
 ## Validation Sign-Off
 
-- [ ] Capture failing and passing evidence for the same selection.
-- [ ] Record task results, suite counts and Ruff status.
-- [ ] Confirm all checks used offline fixtures.
+- [x] Capture failing and passing evidence for the same selection.
+- [x] Record task results, suite counts and Ruff status.
+- [x] Confirm all checks used offline fixtures.
