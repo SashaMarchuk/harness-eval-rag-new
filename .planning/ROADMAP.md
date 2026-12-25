@@ -117,6 +117,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
+| 50. Ticket 127 - Enrichment cache replay after partial rejection | 0/0 | Not started | - |
 
 ## Standalone bug fixes
 
@@ -153,3 +154,13 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Wave 1**
 - [x] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.
+
+### Phase 50: Ticket 127 - Enrichment cache replay after partial rejection
+
+**Goal:** [To be planned]
+**Requirements**: [ENR-005](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
+**Depends on:** Phase 42
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 50 to break down)
