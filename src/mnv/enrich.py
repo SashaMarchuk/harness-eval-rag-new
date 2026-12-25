@@ -164,13 +164,14 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
             return True
         contexts = {}
         if size == "large" and not local:
-            # A name in the transcript can occur in unrelated dictionaries.
+            # Names in the transcript can occur in unrelated dictionaries.
             # Compare the remaining words before dismissing each foreign match.
             for language in expected:
                 common = get_frequency_dict(language, "small")
-                unknown = [word for word in words if word not in common]
-                if len(words) >= 2 and len(unknown) == 1 and unknown[0] in transcript_words:
-                    contexts[language] = tuple(word for word in words if word in common)
+                unknown = set(words).difference(common)
+                context = tuple(word for word in words if word in common)
+                if context and unknown and unknown <= transcript_words:
+                    contexts[language] = context
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
             alternatives.extend(sorted(supported - expected - set(alternatives)))
