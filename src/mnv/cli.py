@@ -291,7 +291,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
-    eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    eval_parser.add_argument("--store", type=Path)
+    eval_parser.add_argument("stage", nargs="?", choices=["retrieval"])
+    eval_parser.add_argument("--config", type=Path, metavar="FILE", default=argparse.SUPPRESS)
+    eval_parser.add_argument("--gold", type=Path, metavar="FILE")
+    eval_parser.add_argument("--compare", nargs=2, type=Path, metavar=("A.yaml", "B.yaml"))
+    eval_parser.add_argument("--collection", action="append", metavar="NAME")
+    eval_parser.add_argument("--type", choices=FIND_TYPES, action="append", metavar="T")
+    eval_parser.add_argument("--k", nargs="+", type=_parse_find_limit, default=[5, 10], metavar="K")
+    eval_parser.add_argument("--limit", type=int, metavar="N")
+    eval_parser.add_argument("--replay", type=Path, metavar="DIR")
+    eval_parser.add_argument("--record", action="store_true")
+    eval_parser.add_argument("--json", action="store_true")
+    eval_parser.add_argument("--dry-run", action="store_true")
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     scope = mcp_parser.add_mutually_exclusive_group()
     scope.add_argument("--store", type=Path)
@@ -379,6 +391,10 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        # A failed subparser may leave both comparison configs out of the
+        # namespace. Never echo raw arguments before their secrets are known.
+        if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
+            argparse.ArgumentParser.error(exc.parser, "invalid evaluation arguments")
         try:
             config = load_config(_usage_config(arguments, getattr(args, "config", None)))
         except ConfigError:
@@ -388,13 +404,12 @@ def main(argv: list[str] | None = None) -> int:
             message = _diagnostic(str(exc), secrets)
         argparse.ArgumentParser.error(exc.parser, message)
 
+    secrets = set()
     try:
+        if args.command == "eval" and args.stage and args.compare:
+            return _run_eval(args, None, secrets)
         config = load_config(args.config)
-    except ConfigError as exc:
-        return _command_error(str(exc), set())
-
-    secrets = credential_values(config.diagnostic_credential_names, os.environ)
-    try:
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
         return _dispatch(args, config, secrets)
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
@@ -730,10 +745,17 @@ def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     return 0
 
 
-def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
-    rates = evaluate(args.file, args.store, role=config.models["embed"])
+    if args.stage:
+        from mnv.retrieval_eval import run
+
+        # Retrieval redacts user-supplied labels before formatting the report.
+        print(run(args, config, secrets))
+        return 0
+    assert config is not None
+    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])
 
     _print_output(
         secrets,

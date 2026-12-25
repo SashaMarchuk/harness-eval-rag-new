@@ -9,6 +9,21 @@ from mnv.config import RoleConfig, provider_fields
 from mnv.providers import OpenAIProvider
 
 
+def input_limit(role: RoleConfig) -> int:
+    fields = provider_fields("embed", "openai")
+    return role.options.get("max_input_chars", fields["max_input_chars"].default)
+
+
+def prepare_input(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    end = limit
+    if not text[limit].isspace():
+        while end and not text[end - 1].isspace():
+            end -= 1
+    return text[:end].rstrip()
+
+
 class OpenAIEmbedder:
     def __init__(self, role: RoleConfig):
         self._provider = OpenAIProvider("embed", role)
@@ -17,9 +32,7 @@ class OpenAIEmbedder:
         self._query_prefix = role.options.get("query_prefix", "")
         fields = provider_fields("embed", "openai")
         self._batch_size = role.options.get("batch_size", fields["batch_size"].default)
-        self._max_input_chars = role.options.get(
-            "max_input_chars", fields["max_input_chars"].default
-        )
+        self._max_input_chars = input_limit(role)
         self._cut_count = 0
         self._cut_lock = Lock()
         try:
@@ -56,13 +69,8 @@ class OpenAIEmbedder:
             cuts = 0
             for index in batch:
                 text = prefix + texts[index]
-                if len(text) > limit:
-                    end = limit
-                    if not text[limit].isspace():
-                        while end and not text[end - 1].isspace():
-                            end -= 1
-                    text = text[:end].rstrip()
-                    cuts += 1
+                cuts += len(text) > limit
+                text = prepare_input(text, limit)
                 if text:
                     submitted.append(index)
                     inputs.append(text)

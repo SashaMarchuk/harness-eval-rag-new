@@ -1155,7 +1155,8 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
 
 
 def load_config(
-    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None
+    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None,
+    require_index_dir: bool = False, diagnostic_secrets: set[str] | None = None,
 ) -> Config:
     """Load and validate role descriptions without constructing a provider."""
     environ = os.environ if environ is None else environ
@@ -1179,6 +1180,10 @@ def load_config(
         file_models, file_sources, overrides, environ
     )
     secrets = credential_values(diagnostic_names, environ)
+    if diagnostic_secrets is not None:
+        diagnostic_secrets.update(secrets)
+    if require_index_dir and "index_dir" not in document:
+        raise ConfigError("missing required key index_dir")
     models = _file_models(document, secrets)
     settings = _file_sources(document, secrets)
     _apply_overrides(models, settings, overrides, environ, credentials, secrets)
