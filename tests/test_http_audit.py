@@ -79,6 +79,28 @@ def test_audit_metadata_and_text_policy(key, caplog, log_queries):
         assert "private argument" not in audit_text
 
 
+@pytest.mark.parametrize("log_queries", [False, True])
+def test_ask_audit(key, log_queries):
+    config = load_config()
+    config = replace(config, audit=replace(config.audit, log_queries=log_queries))
+    headers = {"Authorization": f"Bearer {key}"}
+    question = f"Private question {key}"
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=headers, json={
+            "question": question, "collections": ["missing"],
+        })
+        assert response.status_code == 200
+        assert client.post("/api/ask", json={"question": question}).status_code == 401
+    event, denial = _records(config)[-2:]
+    assert event["endpoint"] == denial["endpoint"] == "/api/ask"
+    assert event["requested_collections"] == ["missing"]
+    assert event["effective_collections"] == []
+    assert event["result_count"] == 0 and event["outcome"] == "ok"
+    assert denial["outcome"] == "denied" and "query" not in denial
+    assert event.get("query") == ("Private question [redacted]" if log_queries else None)
+    assert key not in json.dumps([event, denial])
+
+
 def test_encoded_collection_filter_is_audited_after_validation(key):
     config = load_config()
     with TestClient(create_app(config), base_url="http://localhost:8765") as client:
