@@ -37,6 +37,10 @@ Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
 Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
+## Segment language follow-up
+
+Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
+
 ## Accumulated Context
 
 ### Decisions

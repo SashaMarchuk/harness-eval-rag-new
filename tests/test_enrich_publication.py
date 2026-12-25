@@ -285,15 +285,124 @@ def test_same_script_language_mismatch(tmp_path, monkeypatch, capsys, offline_ne
     assert read_notes(store)[0][0][1:] == (good["title"], good["summary"])
 
 
-@pytest.mark.parametrize("title", ["Status", "Summary"])
-def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title):
+def cached_replies(tmp_path):
+    return {path.name: json.loads(path.read_text())["reply"]
+            for path in (tmp_path / ".mnv" / "enrich-cache").glob("*.json")}
+
+
+@pytest.mark.parametrize(("field", "foreign_text"), [
+    ("title", "Liefertermin"),
+    ("title", "Lieferstatus"),
+    ("summary", "Lieferstatus"),
+    ("title", "Liefertermin November"),
+    ("title", "Releasetermin November"),
+    ("title", "Lieferstatus November"),
+    ("summary", "Lieferstatus November"),
+    ("title", "Projektplan in Arbeit"),
+    ("summary", "Projektplan in Arbeit"),
+    ("title", "Projektplan in Papierform"),
+    ("summary", "Projektplan in Papierform"),
+    ("title", "Projektplan"),
+    ("title", "Projektstatus"),
+    ("title", "Releasetermin"),
+    ("title", "Entregables"),
+    ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
+])
+def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_network, field, foreign_text):
+    good = REPLIES["segment"]
+    meeting = REPLIES["meeting"]
+    bad = {**good, field: foreign_text}
+    transcript = FILES["b.txt"]
+    if foreign_text in {
+        "Releasetermin November", "Lieferstatus November", "Projektplan in Arbeit", "Projektplan in Papierform",
+    }:
+        transcript = transcript.replace("The launch is ready.", f"The German slide says {foreign_text}.")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [bad, good, meeting])
+
+    assert main(["enrich"]) == 0
+    first, correction, final = calls(tmp_path)
+    assert "Correct the previous JSON reply" not in first
+    assert "Correct the previous JSON reply" in correction
+    assert "Write a meeting summary" in final
+    expected_notes = ([("a#s01", good["title"], good["summary"])], [("a", meeting["summary"])])
+    assert read_notes(store) == expected_notes
+    cache = cached_replies(tmp_path)
+    assert len(cache) == 2 and good in cache.values() and meeting in cache.values()
+
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 3
+    assert read_notes(store) == expected_notes
+    assert cached_replies(tmp_path) == cache
+
+
+@pytest.mark.parametrize(("field", "second"), [
+    ("title", "Entregables"),
+    ("title", "Lieferstatus"),
+    ("summary", "Lieferstatus"),
+    ("title", "Projektplan"),
+    ("summary", "Projektplan"),
+])
+def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch, capsys, offline_network,
+                                                           field, second):
+    good = REPLIES["segment"]
+    meeting = REPLIES["meeting"]
+    replacement = {**good, "title": "Status"}
+    replies = [good, meeting, {**good, "title": "Liefertermin"},
+               {**good, field: second}, replacement, meeting]
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]}, replies)
+    assert main(["enrich"]) == 0
+    original_notes = read_notes(store)
+    original_cache = cached_replies(tmp_path)
+    change_model(tmp_path)
+
+    assert main(["enrich"]) == 1
+    attempts = calls(tmp_path)[2:]
+    assert len(attempts) == 2
+    assert "Correct the previous JSON reply" in attempts[1]
+    assert read_notes(store) == original_notes
+    assert cached_replies(tmp_path) == original_cache
+
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 6
+    assert read_notes(store)[0] == [("a#s01", replacement["title"], good["summary"])]
+    new_cache = cached_replies(tmp_path)
+    added = [reply for key, reply in new_cache.items() if key not in original_cache]
+    assert len(added) == 2 and replacement in added and meeting in added
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 6
+    assert cached_replies(tmp_path) == new_cache
+
+
+@pytest.mark.parametrize(("title", "transcript_line"), [
+    ("Status", "The launch is ready"),
+    ("Summary", "The launch is ready"),
+    ("Finalisation", "The launch is ready"),
+    ("WireGuard is ready", "WireGuard is ready"),
+    ("WireGuard is ready", "The WireGuard deployment is ready"),
+    ("Proxmox is ready", "Proxmox is ready"),
+    ("Vuex is ready", "Vuex is ready"),
+    ("WireGuard update", "WireGuard update"),
+    ("Vuex update", "The Vuex update is ready"),
+    ("Proxmox update", "The Proxmox update is ready"),
+    ("Vuex and Proxmox", "The Vuex and Proxmox update is ready"),
+    ("WireGuard on Proxmox", "We deployed WireGuard on Proxmox"),
+    ("Proxmox WireGuard update", "The Proxmox WireGuard update is ready"),
+    ("Proxmox WireGuard migration", "The Proxmox WireGuard migration is ready"),
+])
+def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title, transcript_line):
     reply = {**REPLIES["segment"], "title": title}
-    store = setup_project(tmp_path, monkeypatch, capsys,
-                          {"a.txt": (FIXTURES / "meeting.txt").read_text()},
-                          [reply, REPLIES["meeting"]])
+    transcript = (FIXTURES / "meeting.txt").read_text()
+    transcript = transcript.replace("The launch is ready.", f"{transcript_line}.")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [reply, REPLIES["meeting"]])
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert read_notes(store)[0][0][1] == title
+    assert read_notes(store)[0][0][2] == reply["summary"]
+    cache = cached_replies(tmp_path)
+    assert len(cache) == 2 and reply in cache.values() and REPLIES["meeting"] in cache.values()
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert cached_replies(tmp_path) == cache
 
 
 def test_cleanup_error_after_swap_preserves_publication_outcome(tmp_path, monkeypatch):

@@ -148,6 +148,60 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
         assert conn.execute("SELECT count(*) FROM items").fetchone() == (3,)
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["current-key", "legacy-key"])
+@pytest.mark.parametrize(("field", "value", "valid"), [
+    ("title", "Liefertermin", False),
+    ("title", "Lieferstatus", False),
+    ("summary", "Lieferstatus", False),
+    ("title", "Liefertermin November", False),
+    ("title", "Releasetermin November", False),
+    ("title", "Lieferstatus November", False),
+    ("summary", "Lieferstatus November", False),
+    ("title", "Projektplan in Arbeit", False),
+    ("summary", "Projektplan in Arbeit", False),
+    ("title", "Projektplan in Papierform", False),
+    ("summary", "Projektplan in Papierform", False),
+    ("title", "Projektplan", False),
+    ("summary", "Projektplan", False),
+    ("title", "Entregables", False),
+    ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe.", False),
+    ("title", "Status", True),
+])
+def test_segment_language_cache_replay(tmp_path, monkeypatch, capsys, offline_network, legacy,
+                                       field, value, valid):
+    good = {**REPLIES["segment"], "title": "Status"}
+    transcript = TRANSCRIPT
+    if value in {
+        "Releasetermin November", "Lieferstatus November", "Projektplan in Arbeit", "Projektplan in Papierform",
+    }:
+        transcript = transcript.replace("The launch is ready.", f"The German slide says {value}.")
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript},
+                          [good, REPLIES["meeting"], good])
+    assert main(["enrich"]) == 0
+    original_calls = calls(tmp_path)
+    assert len(original_calls) == 2
+    meeting, = read_meetings(store)
+    segment, = meeting.segments
+    prompt = segment_prompt(meeting, segment)
+    config = load_config(tmp_path / "mnv.yaml")
+    cache = enrich_cache.EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    key = cache.key(enrich_cache.digest(prompt), prompt, SEGMENT_SCHEMA)
+    current_path = cache.directory / f"{key.key}.json"
+    if legacy:
+        current_path.unlink()
+        key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
+    cache.write(key, {**good, field: value})
+
+    expected_notes = ([(segment.segment_id, good["title"], good["summary"])],
+                      [("a", REPLIES["meeting"]["summary"])])
+    expected_calls = original_calls if valid else [*original_calls, original_calls[0]]
+    for _ in range(2):  # First validate the seed, then replay the validated entry.
+        assert main(["enrich"]) == 0
+        assert calls(tmp_path) == expected_calls
+        assert read_notes(store) == expected_notes
+        assert json.loads(current_path.read_text())["reply"] == good
+
+
 def cache_snapshot(tmp_path):
     return {path.name: path.read_bytes() for path in cache_entries(tmp_path)}
 

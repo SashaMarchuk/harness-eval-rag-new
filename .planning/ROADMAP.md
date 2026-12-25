@@ -53,6 +53,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 - openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 </canonical_refs>
 
+**Segment language follow-up**
+- [x] [42-05-PLAN.md](phases/42-enrichment/42-05-PLAN.md) — [Verified ticket 121](phases/42-enrichment/42-121-VERIFICATION.md) with the recorded meeting.
+
 ### Phase 43: MCP tools on stdio
 
 **Goal:** Deliver [OpenSpec task group 2](../openspec/changes/add-enrichment-and-access/tasks.md).
