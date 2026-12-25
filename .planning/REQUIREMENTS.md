@@ -9,7 +9,7 @@
 - [x] **ACC-003**: One readable set per request — openspec/changes/add-answers-and-evals/specs/access/spec.md
 - [ ] **EVAL-002**: Per-stage eval command — openspec/changes/add-answers-and-evals/specs/eval/spec.md
 - [ ] **EVAL-003**: Retrieval metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
-- [ ] **EVAL-004**: Answer metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
-- [ ] **EVAL-005**: Summary metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
-- [ ] **EVAL-006**: Extraction metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
-- [ ] **EVAL-007**: Comparison, judge cache and CI — openspec/changes/add-answers-and-evals/specs/eval/spec.md
+- [x] **EVAL-004**: Answer metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
+- [x] **EVAL-005**: Summary metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
+- [x] **EVAL-006**: Extraction metrics — openspec/changes/add-answers-and-evals/specs/eval/spec.md
+- [x] **EVAL-007**: Comparison, judge cache and CI — openspec/changes/add-answers-and-evals/specs/eval/spec.md

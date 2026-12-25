@@ -43,7 +43,16 @@ Plans:
 **Goal:** Group 3 in openspec/changes/add-answers-and-evals/tasks.md
 **Requirements**: EVAL-004, EVAL-005, EVAL-006, EVAL-007
 **Depends on:** Phase 55
-**Plans:** 0 plans
+**Plans:** 5/5 plans complete
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 56 to break down)
+**Wave 1**
+- [x] 56-01-PLAN.md — Replay and shared stage runner
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 56-02-PLAN.md — Answer scoring
+- [x] 56-03-PLAN.md — Summary scoring
+- [x] 56-04-PLAN.md — Extraction scoring
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 56-05-PLAN.md — CLI integration, CI and configuration table

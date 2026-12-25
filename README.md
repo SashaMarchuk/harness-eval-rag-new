@@ -14,7 +14,7 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
-In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means the four roles other than `embed`. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
 
@@ -44,6 +44,14 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `models.<role>.timeout_s` | Chat | `command` | `600` |
 | `models.<role>.max_concurrency` | Chat | `command` | `1` |
 | `models.<role>.output_field` | Chat | `command` | Optional |
+| `answer.retrieve_k` | — | Any | `20` |
+| `answer.context_k` | — | Any | `8` |
+| `answer.max_context_tokens` | — | Any | `6000` |
+| `answer.rerank` | — | Any | `off` |
+| `answer.support_check` | — | Any | `off` |
+| `answer.support_threshold` | — | Any | `0.5` |
+| `answer.min_similarity` | — | Any | `off` |
+| `answer.min_relevance` | — | Any | `0.5` |
 | `data_dir` | — | Any | `.mnv` |
 | `sources` | — | Any | No sources |
 | `sources.<name>.type` | — | Any | Required |
@@ -73,14 +81,6 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `duplicates.source_priority` | — | Any | `[]` |
 | `enrich.max_calls` | — | Any | Unlimited (`null`) |
 | `enrich.max_tokens` | — | Any | Unlimited (`null`) |
-| `answer.retrieve_k` | — | Any | `20` |
-| `answer.context_k` | — | Any | `8` |
-| `answer.max_context_tokens` | — | Any | `6000` |
-| `answer.rerank` | — | Any | `off` |
-| `answer.support_check` | — | Any | `off` |
-| `answer.support_threshold` | — | Any | `0.5` |
-| `answer.min_similarity` | — | Any | `off` |
-| `answer.min_relevance` | — | Any | `0.5` |
 | `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
 | `server.allowed_origins` | — | Any | `[]` |
 | `audit.log_queries` | — | Any | `false` |

@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v9.0 — Answers with citations and per-stage evals",
+  "milestone": "v9.0 \u2014 Answers with citations and per-stage evals",
   "phases": [
     {
       "number": "54",
@@ -11,18 +11,18 @@
     {
       "number": "55",
       "name": "Retrieval evals and comparison",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "56",
       "name": "Judged evals and replay",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step (plan phase 55)",
-    "reason": "Phase 2 of 3 — needs a plan"
+    "command": "$gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete \u2014 start a new milestone"
   },
-  "updated_at": "2026-12-25T15:39:55.902Z"
+  "updated_at": "2026-12-25T21:21:47.446Z"
 }
