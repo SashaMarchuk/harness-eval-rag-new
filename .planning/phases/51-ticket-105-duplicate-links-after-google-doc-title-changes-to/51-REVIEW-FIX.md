@@ -1,8 +1,8 @@
 ---
 phase: 51-ticket-105-duplicate-links-after-google-doc-title-changes-to
-fixed_at: 2026-12-25T11:59:34Z
+fixed_at: 2026-12-25T12:02:59Z
 review_path: .planning/phases/51-ticket-105-duplicate-links-after-google-doc-title-changes-to/51-REVIEW.md
-iteration: 2
+iteration: 3
 findings_in_scope: 1
 fixed: 1
 skipped: 0
@@ -11,9 +11,21 @@ status: all_fixed
 
 # Phase 51 code review fixes
 
-Iteration 2 fixed the sole finding. No findings were skipped.
+Iteration 3 fixed the sole finding. No findings were skipped.
 
 ## Fixed Issues
+
+### CR-02 — Later creation metadata can change a retained meeting's date
+
+**Status** — fixed: requires human verification.
+
+Commit `d3bfa7b` changed `src/mnv/build.py`, `src/mnv/routing.py`, `src/mnv/store.py` and `tests/test_gdrive.py`. The staged store records the reader date for known Doc exports when the display date matches the meeting ID. An empty value records a missing date. Older rows use the existing reconstruction. Deletion and replacement clear the prior entry.
+
+Both new cases failed before the fix. Adding a same-day timestamp linked an undated Doc. Removing the timestamp broke an existing link. Both cases now preserve the original links. The tests also cover replacement and deletion.
+
+All 69 Drive and store tests passed offline in the assigned ticket worktree. Ruff, Python parsing and the staged diff check passed. The staged changes contained no credentials.
+
+## Previous iteration — 2026-12-25T11:59:34Z
 
 ### CR-01 — Retrying an interrupted build can create a false duplicate link
 
