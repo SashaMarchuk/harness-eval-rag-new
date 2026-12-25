@@ -7,38 +7,19 @@ current_phase_name: MCP tools on stdio
 current_plan: 4
 status: verified
 stopped_at: Phase 43 verified and ready for pull request
-last_updated: "2026-12-25T10:41:47Z"
+last_updated: "2026-12-25T10:43:28Z"
 last_activity: 2026-12-25
 last_activity_desc: Verified phase 43 MCP tools on stdio
 state_head: 4a4b76d7cb65ee2e56694c3731b74638dd398619
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 10
-  completed_plans: 10
+  total_plans: 11
+  completed_plans: 11
   percent: 75
 ---
 
 # Project State
-
-<details>
-<summary>Previous checkpoint after ticket 96 (OpenSpec wording)</summary>
-
-```yaml
-stopped_at: Phase 42 verified and ready for pull request
-last_updated: "2026-12-25T10:14:18.090Z"
-last_activity: 2026-12-25
-last_activity_desc: Completed quick task 261225-p44 for ticket 96
-state_head: 6fd47da4db9268301687380c638bb3c4a3935f0c
-progress:
-  total_phases: 4
-  completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
-  percent: 50
-```
-
-</details>
 
 ## Project Reference
 
@@ -51,17 +32,10 @@ Current Plan: 4
 Total Plans in Phase: 4
 Status: Verified and ready for pull request
 Progress: [████████░░] 75%
-Completed phases: 42 (Enrichment, 4 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
+Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
 Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
-
-<details>
-<summary>Milestone before phase 43 verification</summary>
-
-Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-25 — Completed quick task 261225-p44 for ticket 96
+Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
-
-</details>
 
 ## Accumulated Context
 
@@ -364,7 +338,7 @@ Resume file: .planning/phases/43-mcp-tools-on-stdio/43-VERIFICATION.md
 
 ## Operator Next Steps
 
-These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+See [Deferred Items](#deferred-items) for current ticket status.
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
