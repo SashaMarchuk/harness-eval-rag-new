@@ -87,6 +87,19 @@ def test_offline_stage(index, stage, capsys):
         assert not any(calls.values())
 
 
+def test_answer_dry_run_across_stores(two_collections, capsys, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("dry run called a provider")
+
+    monkeypatch.setattr("mnv.answer.find", unexpected)
+    monkeypatch.setattr(role_chat, "chat_role_json", unexpected)
+    assert main([*command("answer"), "--dry-run", "--json"]) == 0
+    calls = json.loads(capsys.readouterr().out)["calls"]
+    assert calls["embed"] == 4
+    assert calls["judge"] == "one per claim"
+    assert calls["judge_correctness"] == 1
+
+
 @pytest.mark.parametrize("stage", STAGES)
 def test_compare(index, stage, capsys):
     args = [*command(stage), "--compare", "a.yaml", "b.yaml"]

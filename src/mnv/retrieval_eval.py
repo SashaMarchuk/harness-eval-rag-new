@@ -186,15 +186,18 @@ def _evaluate(config, prepared, gold, filters, args, secrets, stage):
         config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
     report = {"stage": args.stage, "config_hash": config_hash(config), "n": len(gold)}
     if args.dry_run:
-        if stage is not None:
-            return {**report, "calls": stage.calls(gold, config, stores)}
+        counts = stage.calls(gold, config, stores) if stage is not None else {}
+        if args.stage not in ("retrieval", "answer"):
+            return {**report, "calls": counts}
+        if args.stage == "answer":
+            counts["judge_correctness"] = sum("reference_answer" in row for row in gold)
         calls = len(gold) * len(stores)
         if probes:
             role = config.models["embed"]
             prefix = role.options.get("query_prefix", "")
             limit = input_limit(role)
             calls += probes * sum(bool(prepare_input(prefix + row["query"], limit)) for row in gold)
-        return {**report, "calls": {"embed": calls}}
+        return {**report, "calls": {**counts, "embed": calls}}
     rows = []
     label = "qid" if args.stage in ("retrieval", "answer") else "meeting_id"
     for row in gold:
