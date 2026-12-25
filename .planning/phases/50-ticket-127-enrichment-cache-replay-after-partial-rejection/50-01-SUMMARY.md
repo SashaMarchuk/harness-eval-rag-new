@@ -54,3 +54,15 @@ The two-meeting regression reproduced the collision before the fix. Preview plan
 - The collision, boundary edit and cross-segment person tests passed all six cases. The collision fixture kept three initial calls and both speakers under a zero-call budget.
 - `uv sync --locked` passed. `uv run pytest tests/test_enrich_*.py` passed 95 tests.
 - `uv run pytest` passed 2,232 tests with five model tests deselected. `uv run ruff check .` passed.
+
+## Corrective execution after revision replay failures
+
+The recorded-provider tests in `24605f3` (revision restores) reproduced both failures. Restoring the middle revision planned two calls and 256 input tokens. Restoring the first revision published “Proceed” in place of “Check release”.
+
+Commit `c36c1f0` (cache lookup and storage) keeps a transcript-specific copy of each new alternate reply. Lookup checks the transcript and original shared reply before the meeting fallback. All candidates still undergo current transcript validation. No migration is needed.
+
+- `uv run pytest tests/test_enrich_cache.py -k restore_partial_reply --tb=short -q` failed both cases before the fix.
+- `uv run pytest tests/test_enrich_cache.py::test_restore_partial_reply_after_boundary_edits tests/test_enrich_cache.py::test_boundary_replay_after_permanent_item_rejection` passed all six cases. Both restores preserved item IDs, speakers and text with zero planned calls and unchanged provider logs.
+- `uv sync --locked` and `uv run ruff check .` passed.
+- `uv run pytest tests/test_enrich_*.py` passed 100 tests.
+- `uv run pytest` passed 2,237 tests with five model tests deselected.
