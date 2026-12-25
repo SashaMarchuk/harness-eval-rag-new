@@ -1,7 +1,9 @@
 """Exercise the answer endpoint using the offline collection fixture."""
 
 import json
+import sys
 from dataclasses import replace
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,9 +12,10 @@ from mnv import role_contracts
 from mnv.catalog import open_catalog
 from mnv.catalog_keys import create_key, revoke_key
 from mnv.cli import main
-from mnv.config import load_config
+from mnv.config import RoleConfig, load_config
 from mnv.http_server import create_app
 from mnv.providers import ProviderError
+from mnv.role_chat import chat_role_json
 
 
 @pytest.fixture
@@ -107,6 +110,32 @@ def test_ask_provider_error(answer_service, monkeypatch, caplog):
     response = client.post("/api/ask", headers=admin, json={"question": "budget"})
     assert response.status_code == 503
     assert "Private provider detail" not in response.text + caplog.text
+
+
+def test_ask_command_deadline(answer_service, monkeypatch, tmp_path, offline_network):
+    _, admin, _, _ = answer_service
+    started = tmp_path / "started"
+    config = load_config()
+    config = replace(config, limits=replace(config.limits, timeout_s=1))
+    config.models["answer"] = RoleConfig("command", {
+        "argv": [sys.executable, "-c", "import sys,time; open(sys.argv[1],'w').close(); time.sleep(5)",
+                 str(started)],
+        "timeout_s": 6,
+    })
+    finished = Event()
+
+    def run_command(*args, **kwargs):
+        try:
+            return chat_role_json(*args, **kwargs)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(role_contracts, "chat_role_json", run_command)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=admin, json={"question": "What happened to travel costs?"})
+        assert response.status_code == 504
+        assert started.exists()
+        assert finished.wait(2)
 
 
 def test_ask_rate_limit(answer_service):

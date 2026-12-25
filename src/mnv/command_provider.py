@@ -21,6 +21,7 @@ from mnv.config import (
 )
 from mnv.provider_json import with_schema_instruction
 from mnv.providers import ProviderError
+from mnv.read_budget import current_budget
 
 _PLACEHOLDER = re.compile(r"\{(?:schema_file|schema|out_file)\}")
 _slots_by_role: WeakValueDictionary[tuple, BoundedSemaphore] = WeakValueDictionary()
@@ -71,23 +72,36 @@ class CommandProvider:
         return detail
 
     def _run(self, argv: list[str], prompt: bytes) -> subprocess.CompletedProcess[bytes]:
-        if not self._slots.acquire(timeout=self._timeout):
+        budget = current_budget.get()
+        wait = min(self._timeout, budget.remaining()) if budget else self._timeout
+        if not self._slots.acquire(timeout=wait):
+            if budget:
+                budget.remaining()
             raise self.error("timed out waiting for a command slot")
         reusable = True
         try:
             invocation = uuid4().hex
+            if budget:
+                budget.remaining()
             if self._before_attempt is not None:
                 self._before_attempt(prompt.decode("utf-8"))
+            if budget:
+                budget.remaining()
             process = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 env={**os.environ, INVOCATION_ENV: invocation},
                 start_new_session=os.name == "posix",
             )
+            timeout = self._timeout
             try:
-                stdout, stderr = process.communicate(prompt, timeout=self._timeout)
-            except BaseException:
+                if budget:
+                    timeout = min(timeout, budget.remaining())
+                stdout, stderr = process.communicate(prompt, timeout=timeout)
+            except BaseException as exc:
                 reusable = False
                 reusable = stop_command(process, invocation)
+                if isinstance(exc, subprocess.TimeoutExpired) and timeout < self._timeout:
+                    raise TimeoutError from exc
                 raise
             finally:
                 # Windows communicate reader threads own the output pipes and close
@@ -95,6 +109,8 @@ class CommandProvider:
                 if os.name == "posix":
                     for stream in (process.stdin, process.stdout, process.stderr):
                         stream.close()
+            if budget:
+                budget.remaining()
             return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
         finally:
             if reusable:
@@ -136,6 +152,8 @@ class CommandProvider:
             detail = "timed out"
         except UnicodeEncodeError:
             detail = "input must be UTF-8"
-        except (OSError, ValueError, OverflowError):
+        except (OSError, ValueError, OverflowError) as exc:
+            if isinstance(exc, TimeoutError) and current_budget.get() is not None:
+                raise
             detail = "could not execute command or read its output"
         raise self.error(detail)
