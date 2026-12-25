@@ -5,11 +5,11 @@ import unicodedata
 from collections import Counter
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
-from functools import cache, partial
+from functools import cache, lru_cache, partial
 
 import duckdb
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
-from wordfreq import available_languages, get_frequency_dict
+from wordfreq import available_languages, cB_to_freq, get_frequency_dict, read_cBpack
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError, EnrichSettings
@@ -104,28 +104,128 @@ def _plausible_languages(ranked: list) -> set[str]:
 
 
 @cache
-def _wordlist_languages() -> set[str]:
-    return set(available_languages("small"))
+def _wordlists(size: str) -> dict[str, str]:
+    return available_languages(size)
 
 
-def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
+def _compound_splits(word: str):
+    if 8 <= len(word) <= 64:
+        for i in range(4, len(word) - 3):
+            yield word[:i], word[i:]
+
+
+@lru_cache(maxsize=1024)
+def _large_scores(code: str, words: tuple[str, ...]) -> tuple[float, float]:
+    """Return whole-word and compound scores in one dictionary scan."""
+    # wordfreq caches whole dictionaries indefinitely. Keep only the score
+    # for each recent lookup. The last matching bucket has the rarest word.
+    remaining = set(words)
+    # A productive compound may be missing even when both roots are
+    # attested. Ignore short fragments that match by chance.
+    splits = {word: list(_compound_splits(word)) for word in remaining}
+    roots = {root for pairs in splits.values() for pair in pairs for root in pair}
+    seen = set()
+    compound = 0.0
+    for index, bucket in enumerate(read_cBpack(_wordlists("large")[code])):
+        remaining.difference_update(bucket)
+        if not remaining:
+            return cB_to_freq(-index), compound
+        if roots and not compound:
+            seen.update(roots.intersection(bucket))
+            if all(any(left in seen and right in seen for left, right in splits.get(word, ()))
+                   for word in remaining):
+                compound = cB_to_freq(-index)
+    return 0.0, compound
+
+
+def _short_text_match(text: str, expected: set[str], ranked: list, transcript_words: set[str]) -> bool | None:
     # Character n-grams give little evidence for short headings. Compare the
-    # least frequent word in each language's bundled common-word dictionary.
-    words = re.findall(r"[^\W\d_]+", text.lower())
-    if not 1 <= len(words) <= 4 or not expected <= _wordlist_languages():
+    # least frequent word in each language's bundled dictionary.
+    words = tuple(re.findall(r"[^\W\d_]+", text.lower()))
+    if not 1 <= len(words) <= 4 or not expected <= _wordlists("small").keys():
         return None
 
-    def frequency(code):
-        frequencies = get_frequency_dict(code, "small")
+    def frequency(code, size):
+        if size == "large":
+            return _large_scores(code, words)[0]
+        frequencies = get_frequency_dict(code, size)
         return min(frequencies.get(word, 0) for word in words)
 
-    local = max(frequency(code) for code in expected)
-    alternatives = {code for code, _ in ranked[:10]} & _wordlist_languages() - expected
-    other = max((frequency(code) for code in alternatives), default=0)
-    if local or other:
-        # Shared vocabulary is valid when it also has comparable usage in
-        # the transcript language (for example, an English "Status" title).
-        return local > 0 and local >= other / 10
+    def shared_words_favor_foreign(code):
+        # A shared rare word can hide a stronger signal elsewhere in the phrase.
+        foreign = get_frequency_dict(code, "small")
+        local_lists = [get_frequency_dict(lang, "small") for lang in expected]
+        return all(word in foreign for word in words) and any(
+            foreign[word] > 10 * max(dictionary.get(word, 0) for dictionary in local_lists)
+            for word in words
+        )
+
+    def favors_meeting(code, contexts):
+        if not contexts:
+            return False
+        competing = get_frequency_dict(code, "small") if code in _wordlists("small") else {}
+        for language, (context, unknown) in contexts.items():
+            # A common word in the competing language may be a quotation.
+            # Require stronger evidence before treating it as a name.
+            # Quoted compounds can be rare even when both roots are common.
+            # Shared roots alone do not distinguish a name like WireGuard.
+            common = get_frequency_dict(language, "small")
+            foreign_compound = any(
+                left in competing and right in competing and (left not in common or right not in common)
+                for word in unknown for left, right in _compound_splits(word)
+            )
+            threshold = 10 if foreign_compound or not unknown.isdisjoint(competing) else 1
+            if _large_scores(language, context)[0] > threshold * _large_scores(code, context)[0]:
+                return True
+        return False
+
+    # Rare words can be absent from every small list. Only load larger
+    # dictionaries when the common words give no evidence either way.
+    for size in ("small", "large"):
+        supported = _wordlists(size).keys()
+        alternatives = [code for code, _ in ranked[:10] if code in supported and code not in expected]
+        if not expected <= supported:
+            continue
+        local = max(frequency(code, size) for code in expected)
+        # Rare spellings can be much more frequent in another language.
+        # Keep them when both the dictionary and detector support them.
+        if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
+            return True
+        contexts = {}
+        if size == "large" and not local:
+            # Names in the transcript can occur in unrelated dictionaries.
+            # Compare the remaining words before dismissing each foreign match.
+            for language in expected:
+                common = get_frequency_dict(language, "small")
+                unknown = set(words).difference(common)
+                context = tuple(word for word in words if word in common)
+                if context and unknown and unknown <= transcript_words:
+                    contexts[language] = context, unknown
+            # Short compounds can rank far below the detector's first guesses.
+            # Check the remaining dictionaries before falling back to it.
+            alternatives.extend(sorted(supported - expected - set(alternatives)))
+        if not alternatives:
+            continue
+        # Shared vocabulary is valid when usage is comparable. Stop at
+        # the first decisive mismatch to avoid loading more dictionaries.
+        for code in alternatives:
+            if frequency(code, size) > 10 * local and not favors_meeting(code, contexts):
+                return False
+        if local:
+            if size == "small" and len(words) > 1:
+                plausible = _plausible_languages(ranked)
+                if expected.isdisjoint(plausible):
+                    return not any(
+                        shared_words_favor_foreign(code) for code in alternatives if code in plausible
+                    )
+            return True
+        # Whole words take precedence. A rare borrowed root can otherwise
+        # make a known foreign word look like a local compound.
+        if size == "large":
+            local = max(_large_scores(code, words)[1] for code in expected)
+            if any(_large_scores(code, words)[1] > 10 * local and not favors_meeting(code, contexts)
+                   for code in alternatives):
+                return False
     return None
 
 
@@ -133,6 +233,7 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
 class MeetingLanguage:
     codes: set[str]
     scripts: set[str]
+    transcript_words: set[str]
 
     @classmethod
     def infer(cls, meeting: Meeting):
@@ -140,7 +241,8 @@ class MeetingLanguage:
         counts = _scripts(transcript)
         # Include commonly used scripts in multilingual and mixed-script text.
         scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
-        return cls(_plausible_languages(_detector().rank(transcript)), scripts)
+        words = set(re.findall(r"[^\W\d_]+", transcript.lower()))
+        return cls(_plausible_languages(_detector().rank(transcript)), scripts, words)
 
     def accepts(self, text: str) -> bool:
         scripts = _scripts(text)
@@ -149,7 +251,7 @@ class MeetingLanguage:
         if not scripts or not self.scripts:
             return True
         ranked = _detector().rank(text.lower())
-        lexical_match = _short_text_match(text, self.codes, ranked)
+        lexical_match = _short_text_match(text, self.codes, ranked, self.transcript_words)
         if lexical_match is not None:
             return lexical_match
         return not self.codes.isdisjoint(_plausible_languages(ranked))
@@ -280,7 +382,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         # Prefer the exact transcript, then the original prompt reply. An alternate
         # may still validate after a revert while describing different items.
         for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, collision_key, normalized_key, legacy_key)):
-            reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
+            reply, multi_segment = cache.read_with_context(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
             if reply is None:
                 continue
             validated = _validated_segment(reply, meeting, segment)
@@ -289,8 +391,9 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             if not validated.drops and _segment_language_valid(reply, language):
                 note = reply
                 break
-            # The same prompt can belong to a meeting with different evidence or language.
-            if candidate == key:
+            # Older entries lack writer context. Only replace the shared reply
+            # when both meetings are known to contain a single segment.
+            if candidate == key and (validated.drops or multi_segment is not False or len(meeting.segments) > 1):
                 preserve_shared = True
         promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
@@ -471,7 +574,7 @@ def _enrich_locked(
                             cache.write(segment_work.filtered_key, note)
                             cache.write(segment_work.collision_key, note)
                         else:
-                            cache.write(key, note)
+                            cache.write(key, note, multi_segment=len(meeting.segments) > 1)
                     items.extend(validated.items)
                     drops.extend(validated.drops)
                     notes.append(note)

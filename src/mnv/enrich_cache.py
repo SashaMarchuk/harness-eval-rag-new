@@ -46,19 +46,27 @@ class EnrichCache:
         return CacheKey(digest([source, prompt, PROMPT_VERSION, SCHEMA_VERSION, schema, self.model]), source)
 
     def read(self, key: CacheKey, schema: dict, check: Callable[[dict], bool]) -> dict | None:
+        return self.read_with_context(key, schema, check)[0]
+
+    def read_with_context(
+        self, key: CacheKey, schema: dict, check: Callable[[dict], bool],
+    ) -> tuple[dict | None, bool | None]:
+        """Return the validated reply and its writer's segment context, if known."""
         try:
             entry = json.loads((self.directory / f"{key.key}.json").read_text(encoding="utf-8"))
             if not isinstance(entry, dict) or entry.get("source") != key.source:
-                return None
+                return None, False
             reply = entry.get("reply")
             if not validator_for(schema)(schema).is_valid(reply) or not check(reply):
-                return None
-            return reply
+                return None, False
+            return reply, entry.get("multi_segment")
         except (OSError, ValueError, RecursionError):
-            return None
+            return None, False
 
-    def write(self, key: CacheKey, reply: dict, *, owner: str | None = None) -> None:
+    def write(self, key: CacheKey, reply: dict, *, owner: str | None = None, multi_segment: bool = False) -> None:
         entry = {"source": key.source, "reply": reply}
+        if owner is None:
+            entry["multi_segment"] = multi_segment
         if owner is not None:
             # Several transcript revisions or meetings may produce the same summary
             # prompt. Keep their provenance separate from the reusable prompt key.

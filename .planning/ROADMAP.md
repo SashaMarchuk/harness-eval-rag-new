@@ -53,6 +53,9 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 - openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 </canonical_refs>
 
+**Segment language follow-up**
+- [x] [42-05-PLAN.md](phases/42-enrichment/42-05-PLAN.md) — [Verified ticket 121](phases/42-enrichment/42-121-VERIFICATION.md) with the recorded meeting.
+
 ### Phase 43: MCP tools on stdio
 
 **Goal:** Deliver [OpenSpec task group 2](../openspec/changes/add-enrichment-and-access/tasks.md).
@@ -138,6 +141,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 5/5 | Executed, review pending | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
+| 52. Ticket 137 - Short segment phrase validation and replay | 1/1 | Complete | 2026-12-25 |
 
 ## Standalone bug fixes
 
@@ -193,3 +197,13 @@ Plans:
 
 **Wave 1**
 - [x] 51-01-PLAN.md — Track Drive export status and test retained duplicate links after renames.
+
+### Phase 52: Ticket 137 - Short segment phrase validation and replay
+
+**Goal:** Resolve ticket 137.
+**Requirements**: [ENR-002](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
+**Depends on:** Phase 42, Phase 50
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] [52-01-PLAN.md](phases/52-ticket-137-short-segment-phrase-validation-and-replay/52-01-PLAN.md) — Ticket 137 CLI regressions and shared language validation.
