@@ -2,44 +2,41 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 52
-current_phase_name: Ticket 137 - Short segment phrase validation and replay
-current_plan: 1
+current_phase: 53
+current_phase_name: Ticket 141 - Close milestone v8.0
+current_plan: 2
 status: complete
-stopped_at: Phase 52 verified. Phase 45 awaits harness review.
-last_updated: "2026-12-25T13:28:36.631653Z"
+stopped_at: Milestone v8.0 archived. Strict OpenSpec validation passed.
+last_updated: "2026-12-25T14:10:44.189121+00:00"
 last_activity: 2026-12-25
-last_activity_desc: Verified phase 52 for ticket 137
-state_head: 5fb3336fa31f271c5bfaa62063dfe3b89b854a5d
+last_activity_desc: Archived v8.0 in phase 53
+state_head: a7bf179a85d80b87fd3a084ba4930c7ee86c1850
 progress:
-  total_phases: 6
-  completed_phases: 5
-  total_plans: 18
-  completed_plans: 18
-  percent: 83
+  total_phases: 12
+  completed_phases: 12
+  total_plans: 26
+  completed_plans: 26
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is milestone v8.0.
+See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Milestone v8.0 is archived.
 
 ## Current Position
 
-Phase: 52 (Ticket 137 - Short segment phrase validation and replay) — VERIFIED
-Current Plan: 1
-Total Plans in Phase: 1
-Status: Verified
-Progress: [████████░░] 83%
-Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans), 44 (Catalog and admin commands, 2 plans), 50 (Enrichment cache replay, 1 plan) and 52 (Segment language checks, 1 plan).
-Last activity: 2026-12-25 — Verified phase 52 for ticket 137
-Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
-Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
+Phase: 53 (Ticket 141 - Close milestone v8.0)
+Current Plan: 2
+Total Plans in Phase: 2
+Status: Awaiting next milestone
+Progress: 100% (26 plans across 12 phases)
+Last activity: 2026-12-25 — Archived v8.0. Strict OpenSpec validation passed all 19 items.
 
 ## Segment language follow-up
 
-Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
+Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
 
 ## Accumulated Context
 
@@ -191,6 +188,8 @@ Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATIO
 
 ### Roadmap Evolution
 
+- Phase 53 added: Ticket 141 - Close milestone v8.0
+
 - Phase 52 added: Ticket 137 - Short segment phrase validation and replay
 
 - Executed phase 50 for ticket 127 (enrichment cache replay after partial rejection). The offline regression, enrichment suite, full default suite and Ruff passed.
@@ -264,8 +263,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | ticket #123, plan 48-01 executed | 2026-12-15 | v7.0 |
-| tech_debt | #105: a Google Doc renamed to a `.txt` title (phase 39.1 probe P9) | open issue #105 | 2026-12-15 | v7.0 |
+| tech_debt | STO-002: the MCP query paths (`make_query_embedder` in `src/mnv/mcp_query.py`; `_prepare_store_embedder` in `src/mnv/mcp_query_safety.py` with `src/mnv/mcp_embed_worker.py`) do not compare an openai store's prefixes with the embed role (quick task 261215-3w1 follow-up) | resolved by phase 48 (PR #126) | 2026-12-15 | v7.0 |
+| tech_debt | #105: a Google Doc renamed to a `.txt` title (phase 39.1 probe P9) | resolved by phase 51 (PR #136) | 2026-12-15 | v7.0 |
 | pending_checks | SRC-005: a source format reaches the reader through mnv sync (tests/test_cli_sync.py::test_sync_source_format_chooses_the_reader, tests/test_gdrive.py::test_drive_source_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-005: mnv add --format selects the reader (tests/test_cli_add.py::test_add_format_chooses_the_reader) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
 | pending_checks | SRC-009: mnv sync and mnv add print one parse-summary line per file read (tests/test_cli_sync.py::test_sync_twice_reports_new_then_unchanged, tests/test_gdrive.py::test_drive_source_exports_doc_and_downloads_vtt, tests/test_cli_add.py::test_add_upload_registers_weekly_sync); zero utterances is an error (tests/test_cli_sync.py::test_sync_suffix_edges, tests/test_cli_add.py::test_add_file_without_utterances_is_refused) | resolved by phase 37 (ticket #93) | 2026-12-13 | v6.0 |
@@ -342,14 +341,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T12:31:56Z
-Stopped at: Phase 45 executed, awaiting harness review
-Resume file: .planning/phases/45-shared-http-server/45-05-SUMMARY.md
+Last session: 2026-12-25T14:10:44.189121+00:00
+Stopped at: Milestone v8.0 archived. Strict OpenSpec validation passed.
+Resume file: .planning/milestones/v8.0-phases/53-ticket-141-close-milestone-v8-0/53-02-SUMMARY.md
 
 ## Operator Next Steps
 
-See [Deferred Items](#deferred-items) for current ticket status.
-
-- Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
-- A person may tag the v7.0 merge commit; the closeout created no tag.
-- The v7.0 STO-002 MCP prefix gap (Deferred Items) has no tracking issue yet.
+Review the milestone closeout in the [audit](milestones/v8.0-MILESTONE-AUDIT.md).

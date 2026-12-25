@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v8.0 Enrichment, shared access and MCP** shipped 2026-12-25. See the [milestone archive](milestones/v8.0-ROADMAP.md), [requirement index](milestones/v8.0-REQUIREMENTS.md) and [archived OpenSpec change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md).
+
 **v7.0 Collections, turn windows and hybrid search** shipped 2026-12-15. Meetings are routed into collections with one store each, and duplicate recordings are linked. `mnv find` and `mnv show` search turn windows, topic segments and a keyword index. See the [milestone archive](milestones/v7.0-ROADMAP.md), [requirement index](milestones/v7.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search/proposal.md).
 
 **v6.0 Providers and readers** shipped 2026-12-14. Optional model providers and roles are configured in one file, and `mnv sync` and `mnv add` bring transcripts in from folders, uploads and Google Drive with a reader per format. See the [milestone archive](milestones/v6.0-ROADMAP.md), [requirement index](milestones/v6.0-REQUIREMENTS.md), and [archived OpenSpec change](../openspec/changes/archive/2026-12-14-add-providers-and-readers/proposal.md).
@@ -25,9 +27,9 @@ v2.0 Web page and API shipped 2026-12-06: `GET /api/search` and `GET /api/meetin
 
 v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with speaker and time, a saved BM25 index (`mnv index`) and a command-line search with citations (`mnv search`), with CI on every push and pull request. Its change is archived as `openspec/changes/archive/2026-12-06-add-search-core`. See `.planning/MILESTONES.md`.
 
-## Current Milestone: v8.0 Enrichment, shared access and MCP
+## Next milestone
 
-See the [OpenSpec proposal](../openspec/changes/add-enrichment-and-access/proposal.md), [design](../openspec/changes/add-enrichment-and-access/design.md) and [tasks](../openspec/changes/add-enrichment-and-access/tasks.md).
+Awaiting milestone planning.
 
 ## Context
 
@@ -38,4 +40,4 @@ See the [OpenSpec proposal](../openspec/changes/add-enrichment-and-access/propos
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-20 for milestone v8.0*
+*Last updated: 2026-12-25 for milestone v8.0*
