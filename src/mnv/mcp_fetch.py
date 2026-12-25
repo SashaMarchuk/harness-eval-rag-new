@@ -100,8 +100,10 @@ _GET_ROWS = {
 }
 
 
-def _get_row(conn, kind, item_id, meeting_id=None):
+def _get_row(conn, kind, item_id, meeting_id=None, *, has_windows=True):
     sql = _GET_ROWS[kind]
+    if not has_windows:
+        sql = sql.replace("window_ids, ", "")
     params = [item_id]
     if meeting_id is not None:
         sql += " AND meeting_id = ?"
@@ -122,15 +124,25 @@ def _get_row(conn, kind, item_id, meeting_id=None):
     return result
 
 
+def _utterance_order(conn, meeting_id):
+    # Match the layer builder: a single missing time restores source order.
+    timed = conn.execute(
+        "SELECT count(*) = count(start_seconds) FROM utterances WHERE meeting_id = ?",
+        [meeting_id],
+    ).fetchone()[0]
+    return "start_seconds, position" if timed else "position"
+
+
 def _range(conn, row):
     meeting_id = row["meeting_id"]
     kind = row["type"]
     if kind == "utterance":
         return row["id"], row["id"]
     if kind == "meeting":
+        order = _utterance_order(conn, meeting_id)
         first, last = conn.execute(
-            "SELECT first(utterance_id ORDER BY position, utterance_id), "
-            "last(utterance_id ORDER BY position, utterance_id) "
+            f"SELECT first(utterance_id ORDER BY {order}), "
+            f"last(utterance_id ORDER BY {order}) "
             "FROM utterances WHERE meeting_id = ?", [meeting_id]
         ).fetchone()
         return first, last
@@ -150,8 +162,8 @@ def _range(conn, row):
         return first, last
     positions = dict(conn.execute(
         "SELECT position, utterance_id FROM utterances "
-        "WHERE meeting_id = ? AND segment_id = ? AND position IN (?, ?)",
-        [meeting_id, row["segment_id"], first, last],
+        "WHERE meeting_id = ? AND position IN (?, ?)",
+        [meeting_id, first, last],
     ).fetchall())
     if first not in positions or last not in positions:
         raise StoreError("missing utterance in stored item citation")
@@ -173,6 +185,10 @@ def _display(conn, ref, row, detailed):
     if first is not None and (first not in boundaries or last not in boundaries):
         raise StoreError("missing utterance in stored citation")
     text = row.pop("text")
+    if not detailed and "fields" in row:
+        for key in ("text", "what"):
+            if isinstance(row["fields"].get(key), str):
+                row["fields"][key] = row["fields"][key][:200]
     return {
         **row, "collection": ref.collection, "untrusted_text": text if detailed else text[:200],
         "citation": {
@@ -188,21 +204,24 @@ def _neighbours(conn, row):
     # Only the two fixed transcript tables support neighbours.
     if kind not in ("window", "utterance"):
         return []
+    order = (
+        _utterance_order(conn, row["meeting_id"]) if kind == "utterance" else "position, window_id"
+    )
     adjacent = conn.execute(
         f"SELECT lag({kind}_id) OVER ordered, lead({kind}_id) OVER ordered "
         f"FROM {kind}s WHERE meeting_id = ? "
-        f"WINDOW ordered AS (ORDER BY position, {kind}_id) QUALIFY {kind}_id = ?",
+        f"WINDOW ordered AS (ORDER BY {order}) QUALIFY {kind}_id = ?",
         [row["meeting_id"], row["id"]],
     ).fetchone()
     return [item_id for item_id in adjacent if item_id is not None]
 
 
-def _expand(conn, ref, row, expand, detailed):
+def _expand(conn, ref, row, expand, detailed, has_windows):
     kind = row["type"]
     meeting_id = row["meeting_id"]
 
     def related(layer, item_id):
-        linked = _get_row(conn, layer, item_id, meeting_id)
+        linked = _get_row(conn, layer, item_id, meeting_id, has_windows=has_windows)
         return _display(conn, ref, linked, detailed)
 
     parent = None
@@ -229,14 +248,14 @@ def _get_payload(stores, item_id, expand, detailed):
         with closing(open_store_reader(ref.store_dir, guarded=True)) as conn:
             tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
-                if kind == "item" and "items" not in tables:
+                if f"{kind}s" not in tables:
                     continue
-                row = _get_row(conn, kind, item_id)
+                row = _get_row(conn, kind, item_id, has_windows="windows" in tables)
                 if row is None:
                     continue
                 if match is not None:
                     raise ToolError("invalid: ambiguous id matches multiple items")
-                match = _expand(conn, ref, row, expand, detailed)
+                match = _expand(conn, ref, row, expand, detailed, "windows" in tables)
     if match is None:
         raise ToolError("not found: item unavailable")
     return match
