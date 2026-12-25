@@ -21,6 +21,25 @@ progress:
 
 # Project State
 
+<details>
+<summary>Previous checkpoint after ticket 96 (OpenSpec wording)</summary>
+
+```yaml
+stopped_at: Phase 42 verified and ready for pull request
+last_updated: "2026-12-25T10:14:18.090Z"
+last_activity: 2026-12-25
+last_activity_desc: Completed quick task 261225-p44 for ticket 96
+state_head: 6fd47da4db9268301687380c638bb3c4a3935f0c
+progress:
+  total_phases: 4
+  completed_phases: 2
+  total_plans: 6
+  completed_plans: 6
+  percent: 50
+```
+
+</details>
+
 ## Project Reference
 
 See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Current focus is milestone v8.0.
@@ -34,7 +53,15 @@ Status: Verified and ready for pull request
 Progress: [████████░░] 75%
 Completed phases: 42 (Enrichment, 4 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
 Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
+
+<details>
+<summary>Milestone before phase 43 verification</summary>
+
+Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
+Last activity: 2026-12-25 — Completed quick task 261225-p44 for ticket 96
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
+
+</details>
 
 ## Accumulated Context
 
@@ -245,6 +272,7 @@ Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 | 261215-3w1 | mnv find refuses openai store with mismatched prefixes (ticket 107, STO-002) | 2026-12-15 | 1b849f3 | — | [261215-3w1-mnv-find-refuses-openai-store-with-misma](./quick/261215-3w1-mnv-find-refuses-openai-store-with-misma/) |
 | 261220-8qg | Concurrent first syncs (ticket #124) | 2026-12-20 | 33f12fc | Tested | [261220-8qg](./quick/261220-8qg-serialize-first-sync-manifest-initializa/) |
 | 261220-bgm | Correct ticket 131 enrichment prompt lines | 2026-12-20 | ae9c3c0 | complete | [261220-bgm-correct-ticket-131-enrichment-prompt-lin](./quick/261220-bgm-correct-ticket-131-enrichment-prompt-lin/) |
+| 261225-p44 | Shorten OpenSpec bodies for ticket 96 | 2026-12-25 | f6cdcc2 | Tested | [261225-p44](./quick/261225-p44-shorten-current-openspec-requirement-bod/) |
 
 ## Deferred Items
 
