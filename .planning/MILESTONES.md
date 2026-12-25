@@ -9,7 +9,7 @@
 - PR #148 covered retrieval and comparison.
 - PR #149 covered judged evaluations and replay.
 
-**Closeout:** Ticket #150 completed the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md). OpenSpec maintenance follows the merge.
+**Closeout:** Ticket #150 completed the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md). The separate [OpenSpec archive](../openspec/changes/archive/2026-12-26-add-answers-and-evals/proposal.md) is complete.
 
 ---
 

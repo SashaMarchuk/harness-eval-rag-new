@@ -347,4 +347,4 @@ Resume file: [Milestone audit](milestones/v9.0-MILESTONE-AUDIT.md)
 
 ## Operator Next Steps
 
-Confirm the closeout merge before separate OpenSpec maintenance.
+OpenSpec maintenance is complete. See the [archive checks](milestones/v9.0-MILESTONE-AUDIT.md#openspec-maintenance).

@@ -31,7 +31,7 @@ v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with sp
 
 ## Milestone closeout
 
-The [OpenSpec change](../openspec/changes/add-answers-and-evals/proposal.md) awaits separate maintenance after the closeout merges.
+The [OpenSpec change](../openspec/changes/archive/2026-12-26-add-answers-and-evals/proposal.md) was archived separately after the three implementation merges.
 
 ## Context
 
