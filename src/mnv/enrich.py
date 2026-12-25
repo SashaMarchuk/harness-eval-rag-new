@@ -292,7 +292,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             # The same prompt can belong to a meeting with different evidence or language.
             if candidate == key:
                 preserve_shared = True
-        promote = note is not None and candidate in (normalized_key, legacy_key)
+        promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
                                     note, promote, preserve_shared))
     missing = [work for work in segments if work.note is None]

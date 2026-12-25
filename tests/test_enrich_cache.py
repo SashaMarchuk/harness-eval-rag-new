@@ -554,27 +554,31 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
         assert conn.execute(query).fetchall() == published
 
 
-@pytest.mark.parametrize("boundaries, restore", [
-    ([(": Release: Chair", ""), (": Release", "Chair: "), ("", "Release: Chair: ")], 1),
-    ([(": Release", ""), ("", "Release: ")], 0),
-], ids=["overlapping-speakers", "decision-after-commitment"])
+@pytest.mark.parametrize("boundaries, restore, fallback", [
+    ([(": Release: Chair", ""), (": Release", "Chair: "), ("", "Release: Chair: ")], 1, False),
+    ([(": Release", ""), ("", "Release: ")], 0, False),
+    ([(": Release: Chair", ""), (": Release", "Chair: "), ("", "Release: Chair: ")], 2, True),
+], ids=["overlapping-speakers", "decision-after-commitment", "fallback-hit"])
 def test_restore_partial_reply_after_boundary_edits(
-    tmp_path, monkeypatch, capsys, offline_network, boundaries, restore,
+    tmp_path, monkeypatch, capsys, offline_network, boundaries, restore, fallback,
 ):
     transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
-    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul>See")
+    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul: Chair>See")
     versions = []
     replies = []
     for index, (suffix, prefix) in enumerate(boundaries):
         speaker = "Tomas Berg" + suffix
         versions.append(transcript.replace("<v Tomas Berg>The R", f"<v {speaker}>{prefix}The R"))
         items = [{"type": "decision", "text": "Delay", "last_utterance": 3}]
-        if index != 1 or restore == 1:
+        decision_only = index == (2 if fallback else 1)
+        if not decision_only or restore == 1:
             items.append({"type": "commitment", "who": speaker, "what": "Check release",
                           "first_utterance": 3, "last_utterance": 3})
-        if index == 1:
+        if decision_only:
             items.append({"type": "decision", "text": "Proceed", "first_utterance": 3, "last_utterance": 3})
         replies.append({**REPLIES["segment"], "items": items})
+    if fallback:
+        versions.insert(2, versions[1].replace("<v Paul: Chair>See", "<v Paul>Chair: See"))
     replies.insert(1, REPLIES["meeting"])
     store = setup_project(tmp_path, monkeypatch, capsys, {"same.vtt": versions[0]}, replies)
     path = tmp_path / "meetings" / "eng" / "same.vtt"
@@ -586,7 +590,7 @@ def test_restore_partial_reply_after_boundary_edits(
 
     def published():
         with closing(duckdb.connect(str(store), read_only=True)) as conn:
-            return conn.execute("SELECT item_id, type, speaker, text FROM items ORDER BY type").fetchall()
+            return conn.execute("SELECT type, speaker, text, * FROM items ORDER BY type").fetchall()
 
     for index, version in enumerate(versions):
         if index:
@@ -597,7 +601,7 @@ def test_restore_partial_reply_after_boundary_edits(
             expected = [("commitment", "Tomas Berg: Release", "Check release")]
             if restore == 1:
                 expected.append(("decision", None, "Proceed"))
-            assert [row[1:] for row in original] == expected
+            assert [row[:3] for row in original] == expected
 
     initial_calls = calls(tmp_path)
     assert len(initial_calls) == len(replies)
