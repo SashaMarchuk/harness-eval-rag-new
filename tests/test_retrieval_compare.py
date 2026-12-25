@@ -122,6 +122,28 @@ def test_compare_missing_store(stores, monkeypatch, capsys, side, case):
     assert set(Path.cwd().rglob("*")) == before
 
 
+@pytest.mark.parametrize("options", [
+    ["--config", "cred.yaml"],
+    ["--compare", "cred.yaml", "other.yaml"],
+    ["--compare", "other.yaml", "cred.yaml"],
+])
+def test_eval_usage_error_hides_configured_credentials(tmp_path, monkeypatch, capsys, options):
+    monkeypatch.chdir(tmp_path)
+    value = "synthetic-private-value"
+    monkeypatch.setenv("TEST_KEY", value)
+    Path("cred.yaml").write_text(
+        "models:\n  answer:\n    type: openai\n    model: test\n"
+        "    base_url: https://example.test/v1\n    api_key_env: TEST_KEY\n"
+    )
+    Path("other.yaml").write_text("{}")
+    with pytest.raises(SystemExit) as error:
+        main([*EVAL, *options, "--type", value])
+    assert error.value.code == 2
+    output = capsys.readouterr()
+    assert value not in output.out + output.err
+    assert "mnv eval: error:" in output.err
+
+
 @pytest.mark.parametrize("owner", ["a", "b"])
 def test_compare_redacts_both_configs(stores, monkeypatch, capsys, owner):
     monkeypatch.setenv("TEST_KEY", "synthetic-private-value")

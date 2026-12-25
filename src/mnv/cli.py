@@ -391,6 +391,10 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        # A failed subparser may leave both comparison configs out of the
+        # namespace. Never echo raw arguments before their secrets are known.
+        if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
+            argparse.ArgumentParser.error(exc.parser, "invalid evaluation arguments")
         try:
             config = load_config(_usage_config(arguments, getattr(args, "config", None)))
         except ConfigError:
