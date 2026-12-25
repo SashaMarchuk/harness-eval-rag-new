@@ -32,12 +32,17 @@
       "number": "52",
       "name": "Ticket 137 - Short segment phrase validation and replay",
       "status": "complete"
+    },
+    {
+      "number": "53",
+      "name": "Ticket 141 - Close milestone v8.0",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Review phase 45",
-    "reason": "All five shared HTTP server plans executed. The harness owns review and verification."
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-25T13:28:36.631653Z"
+  "updated_at": "2026-12-25T13:56:58.610Z"
 }

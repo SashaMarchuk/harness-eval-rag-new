@@ -191,6 +191,8 @@ Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATIO
 
 ### Roadmap Evolution
 
+- Phase 53 added: Ticket 141 - Close milestone v8.0
+
 - Phase 52 added: Ticket 137 - Short segment phrase validation and replay
 
 - Executed phase 50 for ticket 127 (enrichment cache replay after partial rejection). The offline regression, enrichment suite, full default suite and Ruff passed.
