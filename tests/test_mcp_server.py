@@ -17,7 +17,7 @@ from mnv.mcp_server import create_server
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 MNV = Path(sys.executable).with_name("mnv")
 OFFLINE_ENV = {"MNV_EMBEDDER": "hash", "HF_HUB_OFFLINE": "1"}
-TOOL_NAMES = ["describe_schema", "fetch", "run_query", "semantic_search"]
+TOOL_NAMES = ["describe", "fetch", "run_query", "semantic_search"]
 COUNT_MEETINGS = {"sql": "SELECT count(*) AS n FROM meetings"}
 BINDER_ERROR = {"sql": "SELECT no_such_column FROM utterances"}
 INCIDENT_FILE = DATA_DIR / "2026-11-17-incident-retro.vtt"
@@ -106,15 +106,28 @@ def test_stdio_initializes(tmp_path: Path, populated_store: Path):
         args=["mcp", "--store", str(populated_store)],
         env=OFFLINE_ENV,
     )
-    assert isinstance(asyncio.run(_list_tools(params)), ListToolsResult)
+    payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
+    assert payload["collections"][0]["name"] == "custom-store"
+    assert "schema" in payload
 
 
 def test_stdio_default_store(tmp_path: Path):
-    _ingest(tmp_path / "index")
+    (tmp_path / "mnv.yaml").write_text("collections: {eng: {description: Engineering}}")
+    (tmp_path / "index").mkdir()
+    _ingest(tmp_path / "index" / "eng")
     params = mcp.StdioServerParameters(
         command=str(MNV), cwd=tmp_path, args=["mcp"], env=OFFLINE_ENV
     )
-    assert isinstance(asyncio.run(_list_tools(params)), ListToolsResult)
+    payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
+    assert "schema" not in payload
+    assert "run_query" not in {tool.name for tool in asyncio.run(_list_tools(params)).tools}
+    assert len(payload["collections"]) == 1
+    collection = payload["collections"][0]
+    assert collection["name"] == "eng"
+    assert collection["description"] == "Engineering"
+    assert collection["meeting_count"] == 3
+    assert collection["date_from"] <= collection["date_to"]
+    assert collection["embedder"].startswith("hash")
 
 
 @pytest.mark.parametrize("explicit", [True, False], ids=["explicit", "default"])
@@ -122,6 +135,8 @@ def test_missing_store(tmp_path: Path, explicit: bool):
     store = tmp_path / ("empty-store" if explicit else "index")
     store.mkdir()
     command = [str(MNV), "mcp"]
+    if not explicit:
+        (tmp_path / "mnv.yaml").write_text("collections: {eng: {}}")
     if explicit:
         command.extend(["--store", str(store)])
 
@@ -183,12 +198,12 @@ def test_transcript_descriptions(populated_store: Path):
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
-        ("describe_schema", {}),
+        ("describe", {}),
         ("run_query", COUNT_MEETINGS),
         ("semantic_search", {"query": "status page"}),
         ("fetch", {"id": INCIDENT_UTTERANCE}),
     ],
-    ids=["describe-schema", "run-query", "semantic-search", "fetch"],
+    ids=["describe", "run-query", "semantic-search", "fetch"],
 )
 def test_tool_results_are_json(populated_store: Path, name: str, arguments: dict):
     _read_object(asyncio.run(_call_tool(create_server(populated_store), name, arguments)))
@@ -200,6 +215,8 @@ def test_live_ingest(two_meeting_store: Path):
             before = await client.call_tool("run_query", COUNT_MEETINGS)
             assert _read_object(before)["rows"] == [[2]]
             await asyncio.to_thread(_ingest, two_meeting_store, INCIDENT_FILE)
+            live = _read_object(await client.call_tool("describe", {}))
+            assert live["collections"][0]["meeting_count"] == 3
             after = await client.call_tool("run_query", COUNT_MEETINGS)
             assert _read_object(after)["rows"] == [[3]]
 
@@ -256,7 +273,7 @@ def test_run_query_keeps_guarded_response_budget(populated_store: Path):
 def test_schema_ranking_example_uses_stored_embedder(populated_store: Path):
     async def check():
         async with mcp.Client(create_server(populated_store)) as client:
-            catalogue = _read_object(await client.call_tool("describe_schema", {}))
+            catalogue = _read_object(await client.call_tool("describe", {}))["schema"]
             ranking_sql = next(
                 example["sql"] for example in catalogue["examples"] if "embed(" in example["sql"]
             )
@@ -281,7 +298,7 @@ def test_tools_share_store_with_an_active_query_connection(populated_store: Path
             for name, args in [
                 ("semantic_search", {"query": "status page"}),
                 ("fetch", {"id": INCIDENT_UTTERANCE}),
-                ("describe_schema", {}),
+                ("describe", {}),
                 ("run_query", COUNT_MEETINGS),
                 ("run_query", COUNT_MEETINGS),
             ]:
