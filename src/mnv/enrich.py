@@ -151,6 +151,15 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         frequencies = get_frequency_dict(code, size)
         return min(frequencies.get(word, 0) for word in words)
 
+    def shared_words_favor_foreign(code):
+        # A shared rare word can hide a stronger signal elsewhere in the phrase.
+        foreign = get_frequency_dict(code, "small")
+        local_lists = [get_frequency_dict(lang, "small") for lang in expected]
+        return all(word in foreign for word in words) and any(
+            foreign[word] > 10 * max(dictionary.get(word, 0) for dictionary in local_lists)
+            for word in words
+        )
+
     def favors_meeting(code, contexts):
         if not contexts:
             return False
@@ -203,6 +212,12 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
             if frequency(code, size) > 10 * local and not favors_meeting(code, contexts):
                 return False
         if local:
+            if size == "small" and len(words) > 1:
+                plausible = _plausible_languages(ranked)
+                if expected.isdisjoint(plausible):
+                    return not any(
+                        shared_words_favor_foreign(code) for code in alternatives if code in plausible
+                    )
             return True
         # Whole words take precedence. A rare borrowed root can otherwise
         # make a known foreign word look like a local compound.
@@ -376,8 +391,10 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
             if not validated.drops and _segment_language_valid(reply, language):
                 note = reply
                 break
-            # The same prompt can belong to a meeting with different evidence or language.
-            if candidate == key:
+            # Other segments can change the meeting language or supply missing
+            # evidence. For a standalone segment, replace a rejected language
+            # reply at the prompt key once a valid replacement is available.
+            if candidate == key and (validated.drops or len(meeting.segments) > 1):
                 preserve_shared = True
         promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
