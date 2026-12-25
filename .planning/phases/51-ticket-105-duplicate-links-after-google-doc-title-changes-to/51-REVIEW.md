@@ -1,6 +1,6 @@
 ---
 phase: 51-ticket-105-duplicate-links-after-google-doc-title-changes-to
-reviewed: 2026-12-25T11:55:45Z
+reviewed: 2026-12-25T11:57:57Z
 depth: standard
 files_reviewed: 5
 files_reviewed_list:
@@ -22,14 +22,14 @@ status: issues_found
 
 ## Summary
 
-After a manifest upgrade, two consecutive builds can disagree about duplicate links. The second build can link an undated Google Doc to a dated peer, even when the files and configuration stay identical.
+Both new offline tests pass for successful builds. One retry path still creates a false duplicate link after an upgrade.
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01 (BLOCKER) — Reused content bytes can create a false duplicate link
+### CR-01 (BLOCKER) — Retrying an interrupted build can create a false duplicate link
 
-**File:** `src/mnv/build.py:547-557`, `src/mnv/sources.py:267-271`
+**File:** `src/mnv/build.py:642`, `src/mnv/build.py:780`, `src/mnv/build.py:547`
 
-**Issue:** The first sync after upgrade records the previous manifest digest. Matching bytes cannot identify which reader wrote a particular collection row. An offline probe synced an old manifest before its first build. The first build read the Doc without a filename and left its peer unlinked. The next build matched the digest, used the dated `.txt` title and linked the peer. Restoring an older revision after building an intervening edit reaches the same branch. Both builds succeed, so the user sees no error.
+**Issue:** The build publishes the new DuckDB file before clearing the legacy digest in SQLite. A crash or failed manifest write between these operations leaves the newly written meeting marked as legacy. On retry the bytes match, so the build skips insertion, uses the dated Doc title and links its peer. An offline test forced the SQLite update to fail once. The published store initially contained two unlinked meetings. The retry succeeded and linked the peer with identical input.
 
-**Fix:** Persist the nullable detection date when inserting or replacing each collection meeting. Distinguish a recorded null from a legacy meeting with no recorded date. Use the existing reconstruction only for those legacy rows. Cover both upgrade-before-first-build and restoring prior bytes, asserting stable links across consecutive builds.
+**Fix:** Store the nullable detection date alongside each meeting in the same DuckDB write. Distinguish a recorded null from an older meeting missing that evidence. Add a retry test that interrupts the build after store publication and verifies that its links stay unchanged.

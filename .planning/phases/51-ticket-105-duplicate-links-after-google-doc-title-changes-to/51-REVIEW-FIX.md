@@ -1,6 +1,6 @@
 ---
 phase: 51-ticket-105-duplicate-links-after-google-doc-title-changes-to
-fixed_at: 2026-12-25T11:17:30.398Z
+fixed_at: 2026-12-25T11:57:14Z
 review_path: .planning/phases/51-ticket-105-duplicate-links-after-google-doc-title-changes-to/51-REVIEW.md
 iteration: 1
 findings_in_scope: 1
@@ -14,6 +14,18 @@ status: all_fixed
 Iteration 1 fixed the sole finding. No findings were skipped.
 
 ## Fixed Issues
+
+### CR-01 — Reused content bytes can create a false duplicate link
+
+**Status** — fixed: requires human verification.
+
+Commit `5c6b2db` changed `src/mnv/build.py` and `tests/test_gdrive.py`. After a successful collection write, the manifest transaction clears the legacy digest for each inserted meeting. It looks up the source and file ID by meeting ID.
+
+Both new offline cases reproduced the false date on the second build. After the fix, both builds kept the Doc undated and the peer unlinked. The cases cover an upgrade before the first build and a restored revision after an edit.
+
+All 41 Drive tests passed in the assigned ticket worktree. Ruff, Python parsing and the staged diff check passed. The staged changes contained no credentials.
+
+## Previous review — 2026-12-25T11:17:30.398Z
 
 ### CR-01: A newly available creation time can validate an unrelated display date
 
