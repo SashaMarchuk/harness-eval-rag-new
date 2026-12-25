@@ -846,8 +846,14 @@ def _p9_results(tmp_path):
     return links, pairs
 
 
-@pytest.mark.parametrize("unreadable", [False, True])
-def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatch, unreadable):
+@pytest.mark.parametrize(
+    ("unreadable", "legacy"),
+    [(False, False), (True, False), (False, True)],
+    ids=["unchanged", "unreadable", "legacy"],
+)
+def test_p9_undated_doc_retitled_as_txt(
+    fake_drive, tmp_path, capsys, monkeypatch, unreadable, legacy
+):
     doc, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda", DOC)
     _sync_ok(capsys)
     assert _build(capsys)[0] == 0
@@ -860,11 +866,27 @@ def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatc
     query = "SELECT meeting_id, text FROM utterances ORDER BY meeting_id, position"
     utterances = _stored(tmp_path, query)
 
+    if legacy:
+        with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+            conn.execute("DROP TABLE drive_file_provenance")
+        assert _build(capsys)[0] == 0
+        assert dates == {**expected, other: date(2026, 11, 30)}
+        assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+        with closing(open_manifest(tmp_path / ".mnv")) as conn:
+            assert conn.execute("SELECT * FROM drive_file_provenance").fetchall() == []
+
     doc["name"] = "2026-11-03 agenda.txt"
     fake_drive.tree["root1"][0]["files"].pop()
     _sync_ok(capsys)
     row = _rows(tmp_path)[0]
     assert row["status"] == "unchanged"
+    if legacy:
+        with closing(open_manifest(tmp_path / ".mnv")) as conn:
+            flags = conn.execute(
+                "SELECT source, source_file_id, is_doc_export FROM drive_file_provenance"
+                " WHERE source_file_id IN ('a', 'b') ORDER BY source_file_id"
+            )
+            assert [tuple(row) for row in flags] == [("drive", "a", 1), ("drive", "b", 0)]
     with closing(open_manifest(tmp_path / ".mnv")) as conn:
         routed = route_manifest(conn, load_config()).files[agenda].transcript.date
     if unreadable:
@@ -883,17 +905,14 @@ def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatc
 
 
 @pytest.mark.parametrize(
-    ("title", "mime", "header", "legacy"),
+    ("title", "mime", "header"),
     [
-        ("2026-11-03 agenda.txt", "text/plain", "", False),
-        ("2026-11-04 agenda", DOC, "2026-11-03\n", False),
-        ("2026-11-04 agenda", DOC, "2026-11-03\n", True),
+        ("2026-11-03 agenda.txt", "text/plain", ""),
+        ("2026-11-04 agenda", DOC, "2026-11-03\n"),
     ],
-    ids=["filename", "header", "legacy"],
+    ids=["filename", "header"],
 )
-def test_p9_dated_pair_keeps_link(
-    fake_drive, tmp_path, capsys, monkeypatch, title, mime, header, legacy
-):
+def test_p9_dated_pair_keeps_link(fake_drive, tmp_path, capsys, monkeypatch, title, mime, header):
     subject, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, title, mime, header)
     _sync_ok(capsys)
     assert _build(capsys)[0] == 0
@@ -904,25 +923,10 @@ def test_p9_dated_pair_keeps_link(
     assert dates == {**expected, other: date(2026, 11, 30)}
     assert _p9_results(tmp_path) == ({**links, other: None}, [])
 
-    if legacy:
-        with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
-            conn.execute("DROP TABLE drive_file_provenance")
-        assert _build(capsys)[0] == 0
-        assert _p9_results(tmp_path) == ({**links, other: None}, [])
-        with closing(open_manifest(tmp_path / ".mnv")) as conn:
-            assert conn.execute("SELECT * FROM drive_file_provenance").fetchall() == []
-
     subject["name"] = "2026-11-05 renamed.txt"
     fake_drive.tree["root1"][0]["files"].pop()
     _sync_ok(capsys)
     assert [row["status"] for row in _rows(tmp_path)[:2]] == ["unchanged", "unchanged"]
-    if legacy:
-        with closing(open_manifest(tmp_path / ".mnv")) as conn:
-            flags = conn.execute(
-                "SELECT source, source_file_id, is_doc_export FROM drive_file_provenance"
-                " WHERE source_file_id IN ('a', 'b') ORDER BY source_file_id"
-            )
-            assert [tuple(row) for row in flags] == [("drive", "a", 1), ("drive", "b", 0)]
     assert _build(capsys)[0] == 0
     assert dates == expected
     assert _p9_results(tmp_path) == (links, [])
