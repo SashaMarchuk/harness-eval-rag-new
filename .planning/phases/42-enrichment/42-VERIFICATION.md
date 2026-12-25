@@ -1,10 +1,10 @@
 ---
 phase: 42-enrichment
-verified: 2026-12-19T23:50:06Z
+verified: 2026-12-25T10:43:28Z
 status: passed
-score: 15/15 ticket scenarios verified
-covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md","README.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/formats/teams.vtt","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
-covered_digest: "v4:sha256:f3fc829a8208a619cc186550f717ef53ec1b226ac993631448db505a569645d3"
+score: 4/4 ticket 130 acceptance checks verified
+covered_files: [".planning/phases/42-enrichment/42-01-PLAN.md",".planning/phases/42-enrichment/42-01-SUMMARY.md",".planning/phases/42-enrichment/42-02-PLAN.md",".planning/phases/42-enrichment/42-02-SUMMARY.md",".planning/phases/42-enrichment/42-03-PLAN.md",".planning/phases/42-enrichment/42-03-SUMMARY.md",".planning/phases/42-enrichment/42-04-PLAN.md",".planning/phases/42-enrichment/42-04-SUMMARY.md",".planning/phases/42-enrichment/42-06-PLAN.md",".planning/phases/42-enrichment/42-06-SUMMARY.md",".planning/phases/42-enrichment/42-CONTEXT.md","README.md","openspec/changes/add-enrichment-and-access/design.md","openspec/changes/add-enrichment-and-access/proposal.md","openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md","openspec/changes/add-enrichment-and-access/tasks.md","openspec/specs/collections/spec.md","openspec/specs/providers/spec.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/enrich_items.py","src/mnv/enrich_store.py","src/mnv/providers.py","src/mnv/role_chat.py","src/mnv/store.py","src/mnv/windows.py","tests/fixtures/enrich/due-dates.json","tests/fixtures/enrich/meeting.txt","tests/fixtures/enrich/replies.json","tests/fixtures/formats/teams.vtt","tests/fixtures/topics.txt","tests/fixtures/ukrainian-meeting.txt","tests/test_config_docs.py","tests/test_console_script.py","tests/test_enrich_attempts.py","tests/test_enrich_cache.py","tests/test_enrich_cli.py","tests/test_enrich_items.py","tests/test_enrich_limits.py","tests/test_enrich_publication.py","uv.lock"]
+covered_digest: "v4:sha256:c213c5cde55faa0d9e0a53c0d3c243ebfa75588344065d87179ed503c4e62aea"
 re_verification:
   previous_status: passed
   previous_score: 15/15
@@ -20,10 +20,33 @@ deferred:
     evidence: "Independent validator failed at 5279940. Owner decision on #114, comment 55."
 behavior_unverified: 0
 overrides_applied: 0
-decision_coverage: {honored: 0, total: 0, not_honored: []}
+decision_coverage: {honored: 3, total: 3, not_honored: []}
 ---
 
 # Phase 42 enrichment verification
+
+## Ticket 130 — canonical enrichment decisions
+
+Plan 42-06 passed all four checks. The verification worker fetched [the owner’s answer on ticket 114](https://github.com/SashaMarchuk/harness-eval-rag-new/issues/114#issuecomment-7872771761) and confirmed all three decisions. I compared the original context at `efea2e9` (classification) with the current [decision index](42-CONTEXT.md) and the linked provisions.
+
+| Acceptance check | Verdict | Evidence |
+| --- | --- | --- |
+| Publication | VERIFIED | Context line 15 links ENR-001, ENR-002, ENR-004, CFG-006 and COL-006. Enrichment lines 30–34 also point to ENR-005 at lines 98–100. See `_enrich_locked`, `test_failed_segment_preserves_meeting_and_continues`, `test_mixed_items` and `test_partial_segment_reuse_and_invalid_reply_exclusion`. |
+| Admission, retries and exit status | VERIFIED | Context line 16 links ENR-001, ENR-005, CFG-004 and CFG-006. Compare enrichment lines 102–119 with `plan_meeting`, `_Budget.charge` and `_usage_limit`. Tests cover `test_dry_run_mixed_cache_and_uncached_summary`, `test_http_counts_retries_fallbacks_and_correction` and `test_prior_failure_takes_precedence_over_configured_cap`. |
+| Command model identity | VERIFIED | Context line 17 links ENR-005 and CFG-007. Enrichment lines 121–125 agree with `enrich_cache.py:26–31`, `command_provider.py:125–129`, the wrapper example at `README.md:229–230` and `test_invalidates_changed_input[model]`. |
+| Decision and regression preservation | VERIFIED | Context lines 13–17 retain the source and replace the three prose entries with links. All 78 prior requirement and scenario headings remain across the three specs, including ENR-003 and all 15 original enrichment scenarios. `git diff --exit-code efea2e9 -- src tests README.md pyproject.toml uv.lock` returned 0. |
+
+GSD verified one artifact and three specification destinations. A separate Python check matched all 11 labels and fragments to unique headings. It resolved all six canonical references and three source paths. The verification worker confirmed strict OpenSpec validation and Ruff passed.
+
+The seven named tests above passed in eight cases with `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q` in 5.19 seconds. These checks exercised recorded replies from the phase fixtures. The full offline run (`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q`) passed 2,227 tests in 222.74 seconds. The default selection excluded five real-model tests. No new debt markers, deferred human checks or missing requirements surfaced. The earlier findings below remain outside this documentation review.
+
+### Advisory
+
+None for ticket 130.
+
+## Previous verification — 2026-12-19
+
+The following evidence uses the original scenario order and the prior report’s fingerprint.
 
 All 15 named scenarios passed at `9985cf4`. The GSD verifier reran all six enrichment modules with `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_enrich*.py`. All 85 cases passed in 20.99 seconds. The scenario table below identifies their assertions. The diff from `3e23d0a` contains only planning documents. The implementation, tests, fixtures, and pytest configuration match the previously verified revision, and GSD reproduced the covered digest above. Scenario numbers refer to source order. [Canonical scenarios](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md) · [Task group 1](../../../openspec/changes/add-enrichment-and-access/tasks.md)
 

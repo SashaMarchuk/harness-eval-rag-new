@@ -4,7 +4,7 @@ milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
 current_phase: 42
 current_phase_name: Enrichment
-current_plan: 4
+current_plan: 6
 status: verified
 stopped_at: Phase 42 verified and ready for pull request
 last_updated: "2026-12-25T10:14:18.090Z"
@@ -14,8 +14,8 @@ state_head: 6fd47da4db9268301687380c638bb3c4a3935f0c
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 7
+  completed_plans: 7
   percent: 50
 ---
 
@@ -28,10 +28,14 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 42 (Enrichment) — COMPLETE
-Current Plan: 4
-Total Plans in Phase: 4
+Current Plan: 6
+Total Plans in Phase: 5
 Status: Verified and ready for pull request
 Progress: [█████░░░░░] 50%
+Plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
+
+### Before the documentation follow-up
+
 Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
 Last activity: 2026-12-25 — Completed quick task 261225-p44 for ticket 96
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
@@ -331,13 +335,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-19T19:50:38.270Z
+Last session: 2026-12-25T10:43:28Z
 Stopped at: Phase 42 verified and ready for pull request
 Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
 
 ## Operator Next Steps
 
-These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+See [Deferred Items](#deferred-items) for current ticket status.
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
