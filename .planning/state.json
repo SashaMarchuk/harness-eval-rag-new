@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v9.0 — Answers with citations and per-stage evals",
+  "milestone": "v9.0 \u2014 Answers with citations and per-stage evals",
   "phases": [
     {
       "number": "54",
@@ -16,13 +16,13 @@
     {
       "number": "56",
       "name": "Judged evals and replay",
-      "status": "planned"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 56",
-    "label": "Execute phase 56",
-    "reason": "Five plans ready for judged evaluations and replay"
+    "command": "$gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete \u2014 start a new milestone"
   },
-  "updated_at": "2026-12-25T21:07:51.162Z"
+  "updated_at": "2026-12-25T21:21:47.446Z"
 }
