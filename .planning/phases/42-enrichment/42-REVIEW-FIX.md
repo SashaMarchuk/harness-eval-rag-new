@@ -4,7 +4,7 @@ status: all_fixed
 fixed: 2
 skipped: 0
 findings_in_scope: 2
-review_path: .planning/phases/42-enrichment/42-REVIEW.md
+review_path: .planning/phases/42-enrichment/42-121-REVIEW.md
 fixed_at: 2026-12-25T11:06:35Z
 iteration: 3
 ---
@@ -51,7 +51,7 @@ Files changed include `src/mnv/enrich.py` and `tests/test_enrich_publication.py`
 
 The previous review closed two findings on 2026-12-25 at 10:20:26 UTC in iteration 2.
 
-The [follow-up review](42-REVIEW.md) closed both findings. See the [offline verification results](42-121-VERIFICATION.md). The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
+The [follow-up review](42-121-REVIEW.md) closed both findings. See the [offline verification results](42-121-VERIFICATION.md). The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
 
 ### CR-01: A shared month name hides a German title
 

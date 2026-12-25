@@ -4,7 +4,7 @@ milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
 current_phase: 42
 current_phase_name: Enrichment
-current_plan: 5
+current_plan: 4
 status: verified
 stopped_at: Phase 42 verified and ready for pull request
 last_updated: "2026-12-20T00:16:56.921Z"
@@ -28,17 +28,17 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 ## Current Position
 
 Phase: 42 (Enrichment) — COMPLETE
-Current Plan: 5
-Total Plans in Phase: 5
+Current Plan: 4
+Total Plans in Phase: 4
 Status: Verified and ready for pull request
 Progress: [█████░░░░░] 50%
-Ticket 121 (segment language validation) needs fresh validation after the [corrective execution](phases/42-enrichment/42-05-SUMMARY.md#corrective-execution). The earlier verification predates the German compound cases.
-
-### Original milestone progress before plan 5
-
 Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
 Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
+
+## Segment language follow-up
+
+Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
 
 ## Accumulated Context
 

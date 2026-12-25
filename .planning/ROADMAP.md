@@ -43,15 +43,15 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 42-04-PLAN.md — Enforce run budgets and verify resume
 
-**Wave 5**
-- [x] 42-05-PLAN.md — Close the segment-language validation gap from ticket 121.
-
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
 - openspec/changes/add-enrichment-and-access/design.md
 - openspec/changes/add-enrichment-and-access/tasks.md
 - openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md
 </canonical_refs>
+
+**Segment language follow-up**
+- [x] [42-05-PLAN.md](phases/42-enrichment/42-05-PLAN.md) — [Verified ticket 121](phases/42-enrichment/42-121-VERIFICATION.md) with the recorded meeting.
 
 ### Phase 43: MCP tools on stdio
 
