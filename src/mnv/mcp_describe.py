@@ -9,7 +9,7 @@ from mcp.types import ToolAnnotations
 
 from mnv import mcp_query_safety as safety
 from mnv.config import Config
-from mnv.find import StoreRef
+from mnv.find import FIND_TYPES, StoreRef
 from mnv.mcp_query import schema_catalogue
 from mnv.semantic import read_stored_embedder
 from mnv.store import StoreError, open_store_reader
@@ -22,12 +22,23 @@ def register_describe(
     def describe() -> dict[str, object]:
         """List readable collections and the available query options."""
         collections = []
-        result = {"collections": collections}
+        result = {
+            "collections": collections,
+            "search": {
+                "types": list(FIND_TYPES),
+                "filters": ["collections", "types", "speaker", "date_from", "date_to"],
+                "examples": [
+                    {"query": "status page"},
+                    {"query": "next steps", "types": ["meeting"], "limit": 3},
+                    {"query": "follow up", "types": ["utterance"], "response_format": "detailed"},
+                ],
+            },
+        }
         try:
             for ref in stores:
                 entry = config.collections.get(ref.collection) if config else None
                 with closing(open_store_reader(ref.store_dir, guarded=True)) as connection:
-                    embedder, _ = read_stored_embedder(connection)
+                    embedder, alias = read_stored_embedder(connection)
                     count, start, end = connection.execute(
                         "SELECT count(*), min(date), max(date) FROM meetings"
                     ).fetchone()
@@ -39,7 +50,7 @@ def register_describe(
                         "date_to": end,
                         "embedder": embedder,
                     })
-                    if sql_enabled:
+                    if sql_enabled and alias in ("hash", "model2vec"):
                         schema = schema_catalogue(connection)
                         schema["limits"] = {
                             "max_statements": 1,
