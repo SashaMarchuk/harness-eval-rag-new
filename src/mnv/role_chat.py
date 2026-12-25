@@ -79,6 +79,11 @@ class _Replay:
             raise ProviderError("cannot read replay replies") from None
 
     def save(self, key: str, reply: str | bytes, config: Config) -> None:
+        if isinstance(reply, str):
+            try:
+                reply.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ProviderError("cannot record a non-UTF-8 reply") from None
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         content = reply.decode("utf-8", errors="replace") if isinstance(reply, bytes) else reply
         if secrets and _contains_reply_credential(content, secrets):

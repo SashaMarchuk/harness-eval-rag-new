@@ -169,6 +169,20 @@ def test_invalid_records(tmp_path, bad):
         pytest.fail("conflicting key accepted")
 
 
+def test_invalid_unicode_does_not_corrupt_replay(tmp_path, monkeypatch):
+    path = tmp_path / "settings.yaml"
+    path.write_text("models: {judge: {type: openai, model: fake, base_url: http://localhost}}")
+    config = load_config(path)
+    replies = iter(['{"ok":true}', '{"ok":"\ud800"}'])
+    monkeypatch.setattr(role_chat, "request_json", lambda *args: next(replies))
+    with role_chat.replay(tmp_path, record=True):
+        role_chat.chat_role_json(config, "judge", MESSAGES, SCHEMA)
+        with pytest.raises(ProviderError, match="UTF-8"):
+            role_chat.chat_role_json(config, "judge", MESSAGES * 2, SCHEMA)
+    with role_chat.replay(tmp_path):
+        assert role_chat.chat_role_json(config, "judge", MESSAGES, SCHEMA) == {"ok": True}
+
+
 @pytest.mark.parametrize(("secret", "reply"), [
     ("synthetic-private-value", '{"ok":"synthetic-private-value"}'),
     ("synthetic", r'{"ok":"\u0073ynthetic","ok":true}'),
