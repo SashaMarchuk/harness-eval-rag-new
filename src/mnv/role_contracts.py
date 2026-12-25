@@ -69,6 +69,16 @@ _ANSWER_SCHEMA = {
 }
 
 
+def _valid_claim_text(reply: dict) -> bool:
+    # JSON escapes can introduce lone surrogates into otherwise valid UTF-8.
+    try:
+        for claim in reply["claims"]:
+            claim["text"].encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def answer(question: str, passages: dict[str, str], *, config: Config) -> list[dict]:
     message = _data_message(
         "Answer using only the passages below. Return claims with their passage IDs "
@@ -76,7 +86,7 @@ def answer(question: str, passages: dict[str, str], *, config: Config) -> list[d
         f"Question: {question}",
         [f"ID: {key}\n{text}" for key, text in passages.items()],
     )
-    return chat_role_json(config, "answer", [message], _ANSWER_SCHEMA)["claims"]
+    return chat_role_json(config, "answer", [message], _ANSWER_SCHEMA, check=_valid_claim_text)["claims"]
 
 
 def classify(

@@ -159,6 +159,7 @@ def test_answer_delimiters(tmp_path, monkeypatch):
     '{"claims": [{"text": "claim"}]}',
     '{"claims": [{"text": "claim", "citations": [1]}]}',
     '{"claims": [{"text": 1, "citations": []}]}',
+    r'{"claims": [{"text": "\ud800", "citations": []}]}',
     '{"claims": [{"text": "claim", "citations": [], "extra": true}]}',
 ])
 def test_malformed_answer(tmp_path, monkeypatch, reply):
@@ -166,3 +167,4 @@ def test_malformed_answer(tmp_path, monkeypatch, reply):
     config = _command_config(tmp_path, reply)
     with pytest.raises(ProviderError, match="invalid structured reply"):
         role_contracts.answer("Question?", {"w": "Evidence"}, config=config)
+    assert "Correct the previous JSON reply" in Path("prompt").read_text()
