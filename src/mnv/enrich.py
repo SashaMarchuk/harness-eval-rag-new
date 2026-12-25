@@ -155,9 +155,16 @@ class MeetingLanguage:
         return not self.codes.isdisjoint(_plausible_languages(ranked))
 
 
+def _segment_lengths_valid(reply: dict) -> bool:
+    return _word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
+
+
+def _segment_language_valid(reply: dict, language: MeetingLanguage) -> bool:
+    return language.accepts(reply["title"]) and language.accepts(reply["summary"])
+
+
 def segment_check(reply: dict, language: MeetingLanguage) -> bool:
-    return (_word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
-            and language.accepts(reply["title"]) and language.accepts(reply["summary"]))
+    return _segment_lengths_valid(reply) and _segment_language_valid(reply, language)
 
 
 def meeting_check(reply: dict) -> bool:
@@ -184,26 +191,39 @@ def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
     return digest(["meeting", meeting.date, [segment_source(meeting, s, legacy=legacy) for s in meeting.segments]])
 
 
-def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[dict, list[Item], list[str]]:
+def _collision_source(meeting: Meeting, prompt_source: str) -> str:
+    return digest(["collision", meeting.meeting_id, prompt_source])
+
+
+@dataclass
+class ValidatedSegment:
+    note: dict
+    items: list[Item]
+    drops: list[str]
+    has_transcript_dependent_drop: bool
+    has_permanent_drop: bool
+
+
+def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> ValidatedSegment:
     items, drops, accepted = [], [], []
+    has_transcript_dependent_drop = False
+    has_permanent_drop = False
     utterances = _utterances(meeting)
     for index, raw in enumerate(note["items"], 1):
         try:
             item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
         except ItemRejected as exc:
             drops.append(f"{segment.segment_id} item {index}: {exc}")
+            if exc.permanent:
+                has_permanent_drop = True
+            else:
+                has_transcript_dependent_drop = True
         else:
             items.append(item)
             accepted.append({"type": item.type, "first_utterance": item.first,
                              "last_utterance": item.last, **item.fields})
-    return {**note, "items": accepted}, items, drops
-
-
-def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment, language: MeetingLanguage) -> bool:
-    if not segment_check(note, language):
-        return False
-    validated, _, drops = _validated_segment(note, meeting, segment)
-    return not drops and validated == note
+    return ValidatedSegment({**note, "items": accepted}, items, drops,
+                            has_transcript_dependent_drop, has_permanent_drop)
 
 
 @dataclass(frozen=True)
@@ -212,10 +232,12 @@ class SegmentWork:
     prompt: dict[str, str]
     key: CacheKey
     filtered_key: CacheKey
+    collision_key: CacheKey
     normalized_key: CacheKey
     legacy_key: CacheKey
     note: dict | None
     promote_cached_note: bool
+    preserve_shared: bool
 
 
 @dataclass(frozen=True)
@@ -249,18 +271,30 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         key = cache.key(digest(prompt), prompt, SEGMENT_SCHEMA)
         normalized_key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
         filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
-
-        def valid(reply, s=segment):
-            return _cached_segment_valid(reply, meeting, s, language)
+        collision_key = cache.key(_collision_source(meeting, key.source), prompt, SEGMENT_SCHEMA)
 
         legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
-        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
-            note = cache.read(candidate, SEGMENT_SCHEMA, valid)
-            if note is not None:
+        preserve_shared = False
+        note = None
+        # Prefer the exact transcript, then the original prompt reply. An alternate
+        # may still validate after a revert while describing different items.
+        for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, collision_key, normalized_key, legacy_key)):
+            reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
+            if reply is None:
+                continue
+            validated = _validated_segment(reply, meeting, segment)
+            if validated.has_permanent_drop or (not validated.drops and validated.note != reply):
+                continue
+            if not validated.drops and _segment_language_valid(reply, language):
+                note = reply
                 break
-        promote = note is not None and candidate in (normalized_key, legacy_key)
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note, promote))
+            # The same prompt can belong to a meeting with different evidence or language.
+            if candidate == key:
+                preserve_shared = True
+        promote = note is not None and candidate in (collision_key, normalized_key, legacy_key)
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, collision_key, normalized_key, legacy_key,
+                                    note, promote, preserve_shared))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
@@ -299,6 +333,7 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                 if prune:
                     prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
                     live_sources.update(prompt_sources)
+                    live_sources.update(_collision_source(meeting, source) for source in prompt_sources)
                     live_sources.add(digest(prompt_sources))
                     for legacy in (False, True):
                         live_sources.add(meeting_source(meeting, legacy=legacy))
@@ -426,12 +461,19 @@ def _enrich_locked(
                             note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, check)
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
-                    note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
+                    validated = _validated_segment(note, meeting, segment)
+                    note = validated.note
                     if not cached or segment_work.promote_cached_note:
-                        # A dropped item can become valid if another segment changes.
-                        cache.write(segment_work.filtered_key if segment_drops else key, note)
-                    items.extend(segment_items)
-                    drops.extend(segment_drops)
+                        if validated.has_transcript_dependent_drop:
+                            cache.write(segment_work.filtered_key, note)
+                        elif segment_work.preserve_shared:
+                            # Keep each revision even when a later edit replaces the fallback.
+                            cache.write(segment_work.filtered_key, note)
+                            cache.write(segment_work.collision_key, note)
+                        else:
+                            cache.write(key, note)
+                    items.extend(validated.items)
+                    drops.extend(validated.drops)
                     notes.append(note)
                     # Keep publication markers compatible with existing stores.
                     identities.append([segment_work.normalized_key.key, note])

@@ -137,6 +137,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 43. MCP tools on stdio | 4/4 | Complete | 2026-12-25 |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 5/5 | Executed, review pending | — |
+| 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
 
 ## Standalone bug fixes
 
@@ -173,3 +174,22 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Wave 1**
 - [x] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.
+
+### Phase 50: Ticket 127 - Enrichment cache replay after partial rejection
+
+**Goal:** Resolve the partial-rejection replay case in ticket 127.
+**Requirements**: [ENR-005](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
+**Depends on:** Phase 42
+**Plans:** 1/1 plans executed
+
+Plans:
+- [x] [50-01-PLAN.md](phases/50-ticket-127-enrichment-cache-replay-after-partial-rejection/50-01-PLAN.md) — Repair the segment cache write and verify replay through the offline CLI.
+
+### Phase 51: Ticket 105 - Duplicate links after Google Doc title changes to .txt
+
+**Requirements**: [SRC-008](../openspec/specs/sources/spec.md), [COL-004, COL-005, COL-006](../openspec/specs/collections/spec.md), [STO-001](../openspec/specs/store/spec.md)
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+**Wave 1**
+- [x] 51-01-PLAN.md — Track Drive export status and test retained duplicate links after renames.
