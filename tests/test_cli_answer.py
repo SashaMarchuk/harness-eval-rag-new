@@ -101,3 +101,55 @@ def test_context_budget(recorded_answer, capsys, monkeypatch):
     monkeypatch.setenv("MNV_ANSWER__CONTEXT_K", "1")
     assert main(["ask", QUESTION, "--store", "index"]) == 0
     assert recorded_answer.read_text().count("ID: ") == 1
+
+
+def _record_scores(*scores):
+    script = Path("classify.py")
+    script.write_text(
+        "import json, pathlib, sys\n"
+        "trace = pathlib.Path('scores')\n"
+        "calls = json.loads(trace.read_text()) if trace.exists() else []\n"
+        "calls.append(sys.stdin.read())\n"
+        "trace.write_text(json.dumps(calls))\n"
+        "print(json.dumps({'p_yes': float(sys.argv[len(calls)])}))\n"
+    )
+    config = yaml.safe_load(Path("mnv.yaml").read_text())
+    config["models"]["classify"] = {
+        "type": "command", "argv": [sys.executable, str(script), *map(str, scores)]
+    }
+    Path("mnv.yaml").write_text(yaml.safe_dump(config))
+
+
+def test_rerank_by_classify(recorded_answer, monkeypatch, capsys):
+    hits = find([store_ref(Path("index"))], QUESTION, Filters(), 20, role=None)
+    assert len(hits) == 3
+    _record_scores(0.1, 0.9, 0.5)
+    monkeypatch.setenv("MNV_ANSWER__RERANK", "classify")
+    assert main(["ask", QUESTION, "--store", "index"]) == 0
+    ids = re.findall(r"^ID: (.*)$", recorded_answer.read_text(), re.MULTILINE)
+    assert ids == [hits[i].item_id for i in (1, 2, 0)]
+    prompts = json.loads(Path("scores").read_text())
+    assert len(prompts) == 3
+    for prompt, hit in zip(prompts, hits, strict=True):
+        assert f"Question: Does this passage help answer: {QUESTION}?\n" in prompt
+        assert hit.text in prompt
+    assert "47 minutes" in capsys.readouterr().out
+
+
+def test_nothing_relevant(recorded_answer, monkeypatch, capsys):
+    question = "office wifi password"
+    hits = find([store_ref(Path("index"))], question, Filters(), 20, role=None)
+    assert hits and not any(hit.keyword_matched for hit in hits)
+    assert max(hit.vector_score for hit in hits) < 0.99
+    monkeypatch.setenv("MNV_ANSWER__MIN_SIMILARITY", "0.99")
+    args = ["ask", question, "--store", "index"]
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert "available meetings do not contain" in output
+    assert "Closest hits" in output
+    assert all(hit.item_id in output for hit in hits)
+    assert main([*args, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["abstained"] and not result["claims"]
+    assert [hit["id"] for hit in result["closest_hits"]] == [hit.item_id for hit in hits]
+    assert not recorded_answer.exists()

@@ -1,5 +1,6 @@
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,39 @@ def test_invented_citation(tmp_path, monkeypatch):
     assert [claim["text"] for claim in result["claims"]] == [
         claim["text"] for claim in reply["claims"]
     ]
+
+
+def test_ranking_boundaries(tmp_path, monkeypatch):
+    config = load_config(tmp_path / "mnv.yaml", environ={})
+    hits = [
+        replace(_hit(key, key), keyword_matched=False, vector_score=score)
+        for key, score in zip(("a", "b", "c"), (0.1, 0.4, 0.2), strict=True)
+    ]
+    monkeypatch.setattr("mnv.answer.find", lambda *a, **kw: hits)
+    sent = []
+
+    def answer(question, passages, *, config):
+        sent.append(list(passages))
+        return [{"text": "claim", "citations": [next(iter(passages))]}]
+
+    monkeypatch.setattr(role_contracts, "answer", answer)
+    settings = replace(config.answer, min_similarity=0.4)
+    config = replace(config, answer=settings)
+    assert not build_answer(config, [], "Q")["abstained"]
+    assert sent == [["a", "b", "c"]]
+    hits[-1] = replace(hits[-1], keyword_matched=True)
+    settings = replace(settings, min_similarity=0.99, rerank="classify", context_k=2)
+    config = replace(config, answer=settings)
+    scores = iter([0.1, 0.5, 0.5, 0.1, 0.49, 0.2])
+    monkeypatch.setattr(role_contracts, "classify", lambda *a, **kw: next(scores))
+    assert not build_answer(config, [], "Q")["abstained"]
+    assert sent[-1] == ["b", "c"]
+    result = build_answer(config, [], "Q")
+    assert result["abstained"] and not result["claims"]
+    assert [hit["id"] for hit in result["closest_hits"]] == ["b", "c", "a"]
+    hits.clear()
+    assert build_answer(config, [], "Q")["closest_hits"] == []
+    assert len(sent) == 2
 
 
 def _command_config(tmp_path: Path, reply: str):
