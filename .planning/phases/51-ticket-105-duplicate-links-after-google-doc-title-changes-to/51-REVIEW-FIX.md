@@ -11,13 +11,19 @@ status: all_fixed
 
 # Phase 51 code review fixes
 
-Iteration 3 fixed the sole finding. No findings were skipped.
+The automated review ran three fix iterations. The final review found a remaining upgrade case. No findings were skipped.
+
+## Final disposition
+
+Commit `d21cab3` fixed the remaining creation-time issue in older stores. The new fixture removed both forms of saved provenance. Before the fix, the first upgraded sync falsely linked the undated Doc. Both timestamp changes now preserve the original links. The independent review closed the finding.
+
+All 15 rename and upgrade cases passed. The focused suite passed 405 tests. The full offline suite passed 2,242 tests with five model tests deselected. Ruff and the whitespace check passed.
 
 ## Fixed Issues
 
 ### CR-02 — Later creation metadata can change a retained meeting's date
 
-**Status** — fixed: requires human verification.
+**Status** — Fixed and checked by the follow-up review.
 
 Commit `d3bfa7b` changed `src/mnv/build.py`, `src/mnv/routing.py`, `src/mnv/store.py` and `tests/test_gdrive.py`. The staged store records the reader date for known Doc exports when the display date matches the meeting ID. An empty value records a missing date. Older rows use the existing reconstruction. Deletion and replacement clear the prior entry.
 
@@ -29,7 +35,7 @@ All 69 Drive and store tests passed offline in the assigned ticket worktree. Ruf
 
 ### CR-01 — Retrying an interrupted build can create a false duplicate link
 
-**Status** — fixed: requires human verification.
+**Status** — Fixed and checked by the follow-up review.
 
 Commit `0d2a6aa` moved digest cleanup before publishing the collection in `src/mnv/build.py`. Only inserts that reuse the legacy digest clear it. The update checks the digest and both file identity columns. An insert replaces a different digest or starts with no stored row.
 
@@ -39,7 +45,7 @@ The new offline test in `tests/test_gdrive.py` interrupts the build after public
 
 ### CR-01 — Reused content bytes can create a false duplicate link
 
-**Status** — fixed: requires human verification.
+**Status** — Fixed and checked by the follow-up review.
 
 Commit `5c6b2db` changed `src/mnv/build.py` and `tests/test_gdrive.py`. After a successful collection write, the manifest transaction clears the legacy digest for each inserted meeting. It looks up the source and file ID by meeting ID.
 
