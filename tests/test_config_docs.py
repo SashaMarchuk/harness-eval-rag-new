@@ -397,3 +397,7 @@ def test_readme_proxy_settings(tmp_path):
     assert config.server.allowed_origins == ("https://client.example",)
     assert "proxy_pass http://127.0.0.1:8765;" in proxy
     assert "location = /mcp" in proxy
+    for zone in ("notes_client", "notes_server"):
+        assert f"zone={zone}:" in proxy
+        assert f"limit_req zone={zone} " in proxy
+    assert "limit_req_status 429;" in proxy
