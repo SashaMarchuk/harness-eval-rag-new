@@ -1155,7 +1155,8 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
 
 
 def load_config(
-    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None
+    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None,
+    require_index_dir: bool = False,
 ) -> Config:
     """Load and validate role descriptions without constructing a provider."""
     environ = os.environ if environ is None else environ
@@ -1165,6 +1166,8 @@ def load_config(
         if selected is None
         else _read_config(Path(selected))
     )
+    if require_index_dir and "index_dir" not in document:
+        raise ConfigError("missing required key index_dir")
     declared_models = document.get("models")
     file_models = declared_models if isinstance(declared_models, dict) else {}
     declared_sources = document.get("sources")

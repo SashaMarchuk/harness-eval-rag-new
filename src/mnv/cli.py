@@ -400,13 +400,12 @@ def main(argv: list[str] | None = None) -> int:
             message = _diagnostic(str(exc), secrets)
         argparse.ArgumentParser.error(exc.parser, message)
 
+    secrets = set()
     try:
+        if args.command == "eval" and args.stage and args.compare:
+            return _run_eval(args, None, secrets)
         config = load_config(args.config)
-    except ConfigError as exc:
-        return _command_error(str(exc), set())
-
-    secrets = credential_values(config.diagnostic_credential_names, os.environ)
-    try:
+        secrets = credential_values(config.diagnostic_credential_names, os.environ)
         return _dispatch(args, config, secrets)
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
@@ -742,7 +741,7 @@ def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     return 0
 
 
-def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
     if args.stage:
@@ -750,6 +749,7 @@ def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
 
         _print_output(secrets, run(args, config, secrets))
         return 0
+    assert config is not None
     rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])
 
     _print_output(

@@ -3,16 +3,20 @@
 import hashlib
 import json
 import math
+import os
 import re
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from statistics import mean
 
-from mnv.config import Config
+import duckdb
+
+from mnv.config import Config, ConfigError, credential_values, load_config
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
 from mnv.semantic import check_store_embedder, read_stored_embedder
+from mnv.store import StoreError
 
 
 def _nonempty(value):
@@ -185,6 +189,47 @@ def _text(report):
     return "\n".join(lines)
 
 
+def _compare(args, gold, filters, secrets):
+    if args.store or args.config:
+        raise EvalError("--compare uses each configuration's own index_dir")
+    configs = []
+    for path in args.compare:
+        try:
+            config = load_config(path, require_index_dir=True)
+        except ConfigError as exc:
+            raise EvalError(f"{path}: {exc}") from exc
+        secrets.update(credential_values(config.diagnostic_credential_names, os.environ))
+        configs.append(config)
+
+    prepared = []
+    for path, config in zip(args.compare, configs, strict=True):
+        try:
+            prepared.append(_prepare(config, args, filters))
+        except (ConfigError, StoreError, duckdb.Error, OSError) as exc:
+            raise EvalError(f"{path}: {exc}") from exc
+    a, b = (
+        _evaluate(config, stores, gold, filters, args)
+        for config, stores in zip(configs, prepared, strict=True)
+    )
+    result = {"a": a, "b": b}
+    if args.dry_run:
+        return json.dumps(result) if args.json else "\n".join(
+            f"{path}\n{_text(report)}" for path, report in zip(args.compare, (a, b), strict=True)
+        )
+    difference = {}
+    for name, left in a["metrics"].items():
+        right = b["metrics"][name]
+        difference[name] = right - left if left is not None and right is not None else None
+    if args.json:
+        return json.dumps({**result, "difference": difference})
+    lines = [f"retrieval: {len(gold)} rows", f"metric | {args.compare[0]} | {args.compare[1]} | B minus A"]
+    for name, delta in difference.items():
+        values = [_display(report["metrics"][name]) for report in (a, b)]
+        excluded = [str(report["excluded"][name]) for report in (a, b)]
+        lines.append(f"{name} | {' | '.join(values)} | {_display(delta)} (excluded: {' / '.join(excluded)})")
+    return "\n".join(lines)
+
+
 def run(args, config, secrets):
     if not args.gold:
         raise EvalError("retrieval needs --gold FILE")
@@ -194,6 +239,9 @@ def run(args, config, secrets):
         raise EvalError("choose --store or --collection")
     gold = read_gold(args.gold)[:args.limit]
     filters = Filters(types=tuple(args.type or [DEFAULT_TYPE]))
+    if args.compare:
+        return _compare(args, gold, filters, secrets)
+    assert config is not None
     prepared = _prepare(config, args, filters)
     report = _evaluate(config, prepared, gold, filters, args)
     return json.dumps(report) if args.json else _text(report)
