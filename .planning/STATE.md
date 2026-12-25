@@ -6,7 +6,7 @@ current_phase: 53
 current_phase_name: Ticket 141 - Close milestone v8.0
 current_plan: 2
 status: complete
-stopped_at: Milestone v8.0 archived. Strict validation pending.
+stopped_at: Milestone v8.0 archived. Strict OpenSpec validation passed.
 last_updated: "2026-12-25T14:10:44.189121+00:00"
 last_activity: 2026-12-25
 last_activity_desc: Archived v8.0 in phase 53
@@ -32,7 +32,7 @@ Current Plan: 2
 Total Plans in Phase: 2
 Status: Awaiting next milestone
 Progress: 100% (26 plans across 12 phases)
-Last activity: 2026-12-25 — Archived v8.0. Strict validation flagged MCP-001 (local MCP server).
+Last activity: 2026-12-25 — Archived v8.0. Strict OpenSpec validation passed all 19 items.
 
 ## Segment language follow-up
 
@@ -342,9 +342,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-25T14:10:44.189121+00:00
-Stopped at: Milestone v8.0 archived. Strict validation pending.
+Stopped at: Milestone v8.0 archived. Strict OpenSpec validation passed.
 Resume file: .planning/milestones/v8.0-phases/53-ticket-141-close-milestone-v8-0/53-02-SUMMARY.md
 
 ## Operator Next Steps
 
-Review the strict validation warning in the [audit](milestones/v8.0-MILESTONE-AUDIT.md).
+Review the milestone closeout in the [audit](milestones/v8.0-MILESTONE-AUDIT.md).

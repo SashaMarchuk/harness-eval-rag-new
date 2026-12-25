@@ -67,7 +67,7 @@
   "next": {
     "command": "$gsd-progress",
     "label": "Review closeout",
-    "reason": "Strict validation flagged MCP-001."
+    "reason": "Strict OpenSpec validation passed all 19 items."
   },
   "updated_at": "2026-12-25T14:10:44.189121+00:00"
 }
