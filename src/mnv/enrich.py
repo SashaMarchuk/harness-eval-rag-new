@@ -146,6 +146,10 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         frequencies = get_frequency_dict(code, size)
         return min(frequencies.get(word, 0) for word in words)
 
+    def favors_meeting(code, contexts):
+        return any(_large_scores(language, context)[0] > _large_scores(code, context)[0]
+                   for language, context in contexts.items())
+
     # Rare words can be absent from every small list. Only load larger
     # dictionaries when the common words give no evidence either way.
     for size in ("small", "large"):
@@ -175,18 +179,16 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         # Shared vocabulary is valid when usage is comparable. Stop at
         # the first decisive mismatch to avoid loading more dictionaries.
         for code in alternatives:
-            if frequency(code, size) > 10 * local:
-                if any(_large_scores(language, context)[0] > _large_scores(code, context)[0]
-                       for language, context in contexts.items()):
-                    continue
+            if frequency(code, size) > 10 * local and not favors_meeting(code, contexts):
                 return False
         if local:
             return True
         # Whole words take precedence. A rare borrowed root can otherwise
         # make a known foreign word look like a local compound.
-        if size == "large" and not contexts:
+        if size == "large":
             local = max(_large_scores(code, words)[1] for code in expected)
-            if any(_large_scores(code, words)[1] > 10 * local for code in alternatives):
+            if any(_large_scores(code, words)[1] > 10 * local and not favors_meeting(code, contexts)
+                   for code in alternatives):
                 return False
     return None
 

@@ -296,6 +296,8 @@ def cached_replies(tmp_path):
     ("summary", "Lieferstatus"),
     ("title", "Liefertermin November"),
     ("title", "Releasetermin November"),
+    ("title", "Lieferstatus November"),
+    ("summary", "Lieferstatus November"),
     ("title", "Projektplan"),
     ("title", "Projektstatus"),
     ("title", "Releasetermin"),
@@ -307,7 +309,7 @@ def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_netw
     meeting = REPLIES["meeting"]
     bad = {**good, field: foreign_text}
     transcript = FILES["b.txt"]
-    if foreign_text == "Releasetermin November":
+    if foreign_text in {"Releasetermin November", "Lieferstatus November"}:
         transcript = transcript.replace("The launch is ready.", f"The German slide says {foreign_text}.")
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [bad, good, meeting])
 
