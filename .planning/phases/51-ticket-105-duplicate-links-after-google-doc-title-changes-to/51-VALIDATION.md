@@ -19,7 +19,7 @@ Run the focused selection after each change. Record the initial failing assertio
 
 ## Per-Task Verification Map
 
-Counts reflect [final verification](51-VERIFICATION.md) after review added the creation-time case.
+The table records the earlier checks at review commit `ec97f3c`. After further fixes, [final verification](51-VERIFICATION.md) passed all 15 rename cases.
 
 | Task | Wave | References | Check | Command | Status |
 | --- | --- | --- | --- | --- | --- |
