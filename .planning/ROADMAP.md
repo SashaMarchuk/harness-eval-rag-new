@@ -129,6 +129,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
+| 52. Ticket 137 - Short segment phrase validation and replay | 0/0 | Not started | - |
 
 ## Standalone bug fixes
 
@@ -184,3 +185,13 @@ Plans:
 
 **Wave 1**
 - [x] 51-01-PLAN.md — Track Drive export status and test retained duplicate links after renames.
+
+### Phase 52: Ticket 137 - Short segment phrase validation and replay
+
+**Goal:** Resolve ticket 137.
+**Requirements**: [ENR-002](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
+**Depends on:** Phase 42, Phase 50
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 52 to break down)

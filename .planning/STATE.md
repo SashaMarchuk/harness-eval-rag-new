@@ -191,6 +191,8 @@ Ticket 121 passed [offline verification](phases/42-enrichment/42-121-VERIFICATIO
 
 ### Roadmap Evolution
 
+- Phase 52 added: Ticket 137 - Short segment phrase validation and replay
+
 - Executed phase 50 for ticket 127 (enrichment cache replay after partial rejection). The offline regression, enrichment suite, full default suite and Ruff passed.
 
 - Standalone phase 51 for ticket 105 (Google Doc renames and duplicate links) is executed outside v8.0. All 15 rename cases passed after review. The earlier full offline suite and Ruff passed.

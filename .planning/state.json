@@ -27,6 +27,11 @@
       "number": "50",
       "name": "Ticket 127 - Enrichment cache replay after partial rejection",
       "status": "complete"
+    },
+    {
+      "number": "52",
+      "name": "Ticket 137 - Short segment phrase validation and replay",
+      "status": "pending"
     }
   ],
   "next": {
@@ -34,5 +39,5 @@
     "label": "Plan phase 45",
     "reason": "Phases 43 and 44 are verified. Phase 45 covers the shared HTTP server."
   },
-  "updated_at": "2026-12-25T10:43:28Z"
+  "updated_at": "2026-12-25T12:52:24.919Z"
 }
