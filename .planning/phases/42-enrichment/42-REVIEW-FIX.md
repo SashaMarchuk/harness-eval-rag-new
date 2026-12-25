@@ -1,11 +1,37 @@
 ---
 phase: 42-enrichment
-status: complete
-fixed: 1
-iteration: 1
+status: all_fixed
+fixed: 2
+skipped: 0
+findings_in_scope: 2
+review_path: .planning/phases/42-enrichment/42-REVIEW.md
+fixed_at: 2026-12-25T10:20:26.431Z
+iteration: 2
 ---
 
 # Phase 42 corrective review
+
+## Ticket 121 segment language checks
+
+Both fixes require human verification of the language logic. The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
+
+### CR-01 shared month name
+
+**Status:** fixed: requires human verification
+
+Commit `54d187d` ranks rare words separately when the meeting dictionaries lack the full title. The live correction and both cache repair tests failed before the fix. Each now stores the corrected note and replays without another call.
+
+Files changed include `src/mnv/enrich.py`, `tests/test_enrich_publication.py` and `tests/test_enrich_cache.py`.
+
+### CR-02 British spelling
+
+**Status:** fixed: requires human verification
+
+Commit `37cd852` accepts rare spellings when the large dictionary and detector support the meeting language. The CLI previously rejected Finalisation. It now publishes in two calls and replays without another call.
+
+Files changed include `src/mnv/enrich.py` and `tests/test_enrich_publication.py`.
+
+## Earlier review
 
 | Finding | Disposition | Verification |
 | --- | --- | --- |

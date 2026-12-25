@@ -1,7 +1,7 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T10:17:57Z
-status: issues_found
+reviewed: 2026-12-25T10:21:22Z
+status: clean
 depth: standard
 files_reviewed: 3
 files_reviewed_list:
@@ -9,10 +9,10 @@ files_reviewed_list:
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 2
+  critical: 0
   warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
 ---
 
@@ -20,9 +20,11 @@ findings:
 
 ## Summary
 
-Ticket 121 changes segment language validation. Two offline reproductions on the recorded English meeting exposed errors in opposite directions. A German title was stored and replayed. A valid British English title that passed the base revision now prevents publication.
+Both findings for ticket 121 (segment language validation) are closed. The re-review found no new defects in the three scoped files. All 85 offline publication, cache and limit tests passed. They cover both original foreign titles, the French summary, the English controls and preservation of previous notes after a failed correction.
 
 ## Narrative Findings (AI reviewer)
+
+The following findings record the original failures and their verified dispositions.
 
 ### CR-01: A shared month name hides a German title
 
@@ -34,6 +36,8 @@ Ticket 121 changes segment language validation. Two offline reproductions on the
 
 **Fix:** When the first candidates provide no evidence, check the remaining applicable dictionaries before accepting an ambiguous detector result. Cover this title through live correction and cache repair.
 
+**Disposition — fixed.** Commit `54d187d` adds language candidates from individual rare words. The CLI requested correction for `Liefertermin November`. Both current and legacy cache entries triggered one fresh segment call. The next run reused the corrected note with zero calls.
+
 ### CR-02: The large dictionary rejects a valid English spelling
 
 **Severity:** BLOCKER
@@ -43,6 +47,8 @@ Ticket 121 changes segment language validation. Two offline reproductions on the
 **Issue:** `Finalisation` is a British English spelling. The base validator accepts it. The new large-list check finds it in English and French, but French uses it about 13 times as often. The tenfold cutoff therefore rejects it. With this title and the fixture summary, the CLI requested correction, rejected the same valid reply again, exited 1 and left both note tables empty.
 
 **Fix:** Treat an attested rare word in the expected language as ambiguous when the detector also supports that language. A foreign frequency advantage alone should not veto it. Add a first-attempt publication and cache replay regression for `Finalisation`, alongside the existing foreign-title controls.
+
+**Disposition — fixed.** Commit `37cd852` checks for both dictionary and detector evidence in the meeting language. The CLI published `Finalisation` on the first segment attempt, used its second call for the meeting summary, and replayed with zero additional calls.
 
 ## Earlier phase review history
 
