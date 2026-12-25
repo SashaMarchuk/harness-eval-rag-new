@@ -161,3 +161,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 **Wave 1**
 - [x] 49-01-PLAN.md — Document timeout cleanup and verify slot reuse with a rebuilt worker environment.
+
+### Phase 51: Ticket 105 - Duplicate links after Google Doc title changes to .txt
+
+**Requirements**: [SRC-008](../openspec/specs/sources/spec.md), [COL-004, COL-005, COL-006](../openspec/specs/collections/spec.md), [STO-001](../openspec/specs/store/spec.md)
+**Depends on:** Nothing
+**Plans:** 1/1 plans executed
+
+**Wave 1**
+- [x] 51-01-PLAN.md — Track Drive export status and test retained duplicate links after renames.
