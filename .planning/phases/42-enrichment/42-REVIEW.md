@@ -1,7 +1,7 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T10:21:22Z
-status: clean
+reviewed: 2026-12-25T10:58:25Z
+status: issues_found
 depth: standard
 files_reviewed: 3
 files_reviewed_list:
@@ -9,10 +9,10 @@ files_reviewed_list:
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 0
+  critical: 1
   warning: 0
   info: 0
-  total: 0
+  total: 1
   necessity: 0
 ---
 
@@ -20,9 +20,21 @@ findings:
 
 ## Summary
 
-Both findings for ticket 121 (segment language validation) are closed. The re-review found no new defects in the three scoped files. All 85 offline publication, cache and limit tests passed. They cover both original foreign titles, the French summary, the English controls and preservation of previous notes after a failed correction.
+The corrective change for ticket 121 (segment language validation) rejects an English title copied from an English transcript. An offline CLI comparison reproduced the regression. The two earlier ticket findings remain closed.
 
 ## Narrative Findings (AI reviewer)
+
+### CR-03: A product name prevents publication of an English note
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:148-158`
+
+**Issue:** The expanded search treats a match in any large foreign dictionary as decisive when the English dictionary lacks one word. The English list lacks `WireGuard`. The Chinese list contains all three words in `WireGuard is ready`, even though the detector ranks English first. In the offline release fixture, the third speaker line used that exact sentence. The previous validator published the English title in two calls. The corrective validator rejected both identical segment attempts, exited 1, and left both note tables empty.
+
+**Fix:** Account for product names when evaluating a phrase. For example, score the surrounding English words separately when the unknown token names a product in the transcript. Add a CLI regression for first-attempt publication and cache replay of `WireGuard is ready`. Keep the German compound correction cases.
+
+## Closed ticket findings
 
 The following findings record the original failures and their verified dispositions.
 
