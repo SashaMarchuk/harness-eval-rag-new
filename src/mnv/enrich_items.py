@@ -82,7 +82,7 @@ def validate_item(
     first, last = raw.get("first_utterance"), raw.get("last_utterance")
     if type(first) is not int or type(last) is not int:
         raise ItemRejected("missing or invalid utterance range", permanent=True)
-    if first > last:
+    if first < 1 or first > last:
         raise ItemRejected("utterance range outside meeting", permanent=True)
     if first not in utterances or last not in utterances:
         raise ItemRejected("utterance range outside meeting")

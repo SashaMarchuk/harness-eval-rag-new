@@ -431,13 +431,20 @@ def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch
     assert read_notes(store) == published
 
 
-def test_boundary_replay_after_permanent_item_rejection(tmp_path, monkeypatch, capsys, offline_network):
+@pytest.mark.parametrize("malformed", [
+    pytest.param({"type": "decision", "text": "Delay the release.", "last_utterance": 1},
+                 id="missing-start"),
+    pytest.param({"type": "decision", "text": "Delay the release.",
+                  "first_utterance": 0, "last_utterance": 1}, id="nonpositive-start"),
+])
+def test_boundary_replay_after_permanent_item_rejection(
+    tmp_path, monkeypatch, capsys, offline_network, malformed,
+):
     transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
     original = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg: Release>The R")
     edited = transcript.replace("<v Tomas Berg>The R", "<v Tomas Berg>Release: The R")
     decision = {"type": "decision", "text": "Proceed with the release.",
                 "first_utterance": 1, "last_utterance": 1}
-    malformed = {"type": "decision", "text": "Delay the release.", "last_utterance": 1}
     reply = {**REPLIES["segment"], "items": [decision, malformed]}
     store = setup_project(tmp_path, monkeypatch, capsys, {"teams.vtt": original},
                           [reply, REPLIES["meeting"]])
