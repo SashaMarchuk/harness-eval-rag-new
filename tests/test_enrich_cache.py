@@ -538,6 +538,34 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
         assert conn.execute(query).fetchall() == published
 
 
+def test_identical_prompts_retain_each_meetings_language(tmp_path, monkeypatch, capsys, offline_network):
+    english = REPLIES["segment"]
+    ukrainian = {"title": "Планування спринту", "summary": "Команда обговорила план тестування.", "items": []}
+    # Three shared windows of numbers followed by a topic in each meeting's language.
+    shared = ("1. " * 170 + "\n\n") * 3
+    files = {
+        "a.txt": shared + ((english["summary"] + " ") * 32 + "\n\n") * 4,
+        "b.txt": shared + ((ukrainian["summary"] + " ") * 32 + "\n\n") * 4,
+    }
+    partial = {**ukrainian, "items": [{"type": "decision", "text": "Готово", "last_utterance": 1}]}
+    store = setup_project(tmp_path, monkeypatch, capsys, files, [
+        english, english, REPLIES["meeting"], partial, ukrainian, {"summary": ukrainian["summary"]},
+    ])
+    assert main(["enrich"]) == 0
+    initial_calls = calls(tmp_path)
+    assert len(initial_calls) == 6
+    assert initial_calls[0] == initial_calls[3]
+    assert "1 items dropped" in capsys.readouterr().out
+    notes = read_notes(store)
+    assert [row[1] for row in notes[0]] == [english["title"]] * 2 + [ukrainian["title"]] * 2
+
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == initial_calls
+    assert read_notes(store) == notes
+
+
 @pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])
 def test_replay_structured_segment_cache_under_zero_budget(tmp_path, monkeypatch, capsys, offline_network,
                                                            legacy):

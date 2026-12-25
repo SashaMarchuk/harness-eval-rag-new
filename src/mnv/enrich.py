@@ -155,9 +155,16 @@ class MeetingLanguage:
         return not self.codes.isdisjoint(_plausible_languages(ranked))
 
 
+def _segment_lengths_valid(reply: dict) -> bool:
+    return _word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
+
+
+def _segment_language_valid(reply: dict, language: MeetingLanguage) -> bool:
+    return language.accepts(reply["title"]) and language.accepts(reply["summary"])
+
+
 def segment_check(reply: dict, language: MeetingLanguage) -> bool:
-    return (_word_limit(reply["title"], 12) and _word_limit(reply["summary"], 80)
-            and language.accepts(reply["title"]) and language.accepts(reply["summary"]))
+    return _segment_lengths_valid(reply) and _segment_language_valid(reply, language)
 
 
 def meeting_check(reply: dict) -> bool:
@@ -262,18 +269,20 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
 
         legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
-        check = partial(segment_check, language=language)
         preserve_shared = False
         note = None
         for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
-            reply = cache.read(candidate, SEGMENT_SCHEMA, check)
+            reply = cache.read(candidate, SEGMENT_SCHEMA, _segment_lengths_valid)
             if reply is None:
                 continue
             validated = _validated_segment(reply, meeting, segment)
-            if not validated.drops and validated.note == reply:
+            if validated.has_permanent_drop or (not validated.drops and validated.note != reply):
+                continue
+            if not validated.drops and _segment_language_valid(reply, language):
                 note = reply
                 break
-            if candidate == key and validated.has_transcript_dependent_drop and not validated.has_permanent_drop:
+            # The same prompt can belong to a meeting with different evidence or language.
+            if candidate == key:
                 preserve_shared = True
         promote = note is not None and candidate in (normalized_key, legacy_key)
         segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key,
@@ -446,8 +455,6 @@ def _enrich_locked(
                     validated = _validated_segment(note, meeting, segment)
                     note = validated.note
                     if not cached or segment_work.promote_cached_note:
-                        # Identical prompts can split speaker and text differently.
-                        # Keep the shared reply when only this meeting lacks its evidence.
                         if validated.drops or segment_work.preserve_shared:
                             cache.write(segment_work.filtered_key, note)
                         if not validated.has_transcript_dependent_drop and not segment_work.preserve_shared:
