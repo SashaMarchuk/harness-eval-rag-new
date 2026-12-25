@@ -4,6 +4,50 @@ from mnv.config import ConfigError, load_config
 from mnv.windows import LayerSettings
 
 
+def test_answer_settings(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("{}")
+    assert vars(load_config(path, environ={}).answer) == {
+        "retrieve_k": 20, "context_k": 8, "max_context_tokens": 6000,
+        "rerank": "off", "support_check": False, "support_threshold": 0.5,
+        "min_similarity": None, "min_relevance": 0.5,
+    }
+    path.write_text("""
+answer:
+  retrieve_k: 7
+  context_k: 2
+  max_context_tokens: 500
+  rerank: classify
+  support_check: on
+  support_threshold: 0.75
+  min_similarity: 0.99
+  min_relevance: 0.4
+""")
+    config = load_config(path, environ={"MNV_ANSWER__CONTEXT_K": "3"})
+    assert vars(config.answer) == {
+        "retrieve_k": 7, "context_k": 3, "max_context_tokens": 500,
+        "rerank": "classify", "support_check": True, "support_threshold": 0.75,
+        "min_similarity": 0.99, "min_relevance": 0.4,
+    }
+    config = load_config(path, environ={
+        "MNV_ANSWER__SUPPORT_CHECK": "off", "MNV_ANSWER__MIN_SIMILARITY": "off",
+    })
+    assert config.answer.support_check is False
+    assert config.answer.min_similarity is None
+
+
+@pytest.mark.parametrize("setting", [
+    "retrieve_k: 0", "context_k: true", "max_context_tokens: 1.5", "rerank: yes",
+    "support_check: 1", "support_threshold: 1.01", "min_similarity: .nan",
+    "min_relevance: -1", "unknown: 2",
+])
+def test_bad_answer_settings(tmp_path, setting):
+    path = tmp_path / "mnv.yaml"
+    path.write_text(f"answer: {{{setting}}}")
+    with pytest.raises(ConfigError, match="answer"):
+        load_config(path, environ={})
+
+
 def test_shared_server_settings(tmp_path):
     path = tmp_path / "mnv.yaml"
     path.write_text("{}")

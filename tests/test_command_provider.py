@@ -13,8 +13,10 @@ import httpx
 import pytest
 import yaml
 
+from mnv.command_provider import CommandProvider
 from mnv.config import RoleConfig, load_config
 from mnv.providers import ProviderError
+from mnv.read_budget import read_budget
 from mnv.role_chat import chat_role_json
 
 MESSAGES = [
@@ -536,6 +538,62 @@ def test_command_slot_wait_is_bounded(tmp_path, blocked_commands):
             (tmp_path / "release").touch()
         assert first.result(timeout=5) == {"summary": "Released"}
     assert call(waiter, "next") == {"summary": "Released"}
+
+
+@pytest.mark.parametrize("role", ["answer", "classify"])
+def test_read_budget_bounds_slot_wait(role, blocked_commands):
+    configure, _ = blocked_commands
+    provider = CommandProvider(role, configure(timeout_s=5).models["answer"])
+    assert provider._slots.acquire(blocking=False)
+    try:
+        with read_budget(0.1), pytest.raises(TimeoutError):
+            provider.request(MESSAGES, SCHEMA)
+    finally:
+        provider._slots.release()
+
+
+@pytest.mark.parametrize("cancel_during_attempt", [False, True])
+def test_expired_command_never_launches(blocked_commands, monkeypatch, cancel_during_attempt):
+    configure, _ = blocked_commands
+    with read_budget(10) as budget:
+        provider = CommandProvider(
+            "answer", configure().models["answer"],
+            before_attempt=lambda prompt: budget.cancelled.set(),
+        )
+        if not cancel_during_attempt:
+            budget.deadline = time.monotonic()
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("late launch"))
+        with pytest.raises(TimeoutError):
+            provider.request(MESSAGES, SCHEMA)
+        assert provider._slots.acquire(blocking=False)
+        provider._slots.release()
+
+
+def test_command_budget_stops_running_child(tmp_path, blocked_commands, monkeypatch):
+    configure, call = blocked_commands
+    config = configure(timeout_s=5)
+    communicate = subprocess.Popen.communicate
+    children = []
+
+    def record_child(process, *args, **kwargs):
+        children.append(process)
+        return communicate(process, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", record_child)
+    with read_budget(0.5), pytest.raises(TimeoutError):
+        call(config, "running")
+    assert (tmp_path / "running.started").exists()
+    child, = children
+    assert child.returncode is not None
+    (tmp_path / "release").touch()
+    with read_budget(1):
+        assert call(config, "next") == {"summary": "Released"}
+
+
+def test_shorter_command_timeout_stays_provider_error(blocked_commands):
+    configure, call = blocked_commands
+    with read_budget(5), pytest.raises(ProviderError, match="timed out"):
+        call(configure(timeout_s=0.2), "running")
 
 
 def test_command_argv_reaches_child_without_shell(tmp_path, monkeypatch, offline_network):

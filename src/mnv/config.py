@@ -313,6 +313,18 @@ class EnrichSettings:
 
 
 @dataclass(frozen=True)
+class AnswerSettings:
+    retrieve_k: int = 20
+    context_k: int = 8
+    max_context_tokens: int = 6000
+    rerank: str = "off"
+    support_check: bool = False
+    support_threshold: float = 0.5
+    min_similarity: float | None = None
+    min_relevance: float = 0.5
+
+
+@dataclass(frozen=True)
 class ServerSettings:
     allowed_hosts: tuple[str, ...] = ("127.0.0.1:*", "localhost:*")
     allowed_origins: tuple[str, ...] = ()
@@ -344,7 +356,20 @@ def _host_pattern(value: str) -> bool:
     return port in (None, "*") or 1 <= int(port) <= 65535
 
 
-HTTP_FIELDS = {
+SECTION_FIELDS = {
+    "answer": {
+        "retrieve_k": Field(_positive_int),
+        "context_k": Field(_positive_int),
+        "max_context_tokens": Field(_positive_int),
+        "rerank": Field(lambda value: value in ("off", "classify")),
+        "support_check": Field(lambda value: type(value) is bool or value in ("on", "off")),
+        "support_threshold": Field(_fraction),
+        "min_similarity": Field(
+            lambda value: value is None or value == "off"
+            or (type(value) in (float, int) and -1 <= value <= 1)
+        ),
+        "min_relevance": Field(_fraction),
+    },
     "server": {
         "allowed_hosts": Field(
             lambda value: isinstance(value, list)
@@ -380,6 +405,7 @@ class Config:
     duplicates: DuplicateSettings = field(default_factory=DuplicateSettings)
     limits: Limits = field(default_factory=Limits)
     enrich: EnrichSettings = field(default_factory=EnrichSettings)
+    answer: AnswerSettings = field(default_factory=AnswerSettings)
     server: ServerSettings = field(default_factory=ServerSettings)
     audit: AuditSettings = field(default_factory=AuditSettings)
 
@@ -534,7 +560,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
     for name in document:
         if name not in (
             "models", "data_dir", "sources", "layers", "index_dir", "collections", "routing",
-            "duplicates", "enrich", *HTTP_FIELDS,
+            "duplicates", "enrich", *SECTION_FIELDS,
         ):
             key = _key_path("", name, secrets)
             raise ConfigError(f"unknown key {key}")
@@ -602,7 +628,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
         "collections": _file_collections(document, secrets),
         "routing": _file_routing(document, secrets),
         "duplicates": _file_duplicates(document, secrets),
-        **{section: _file_http_settings(document, section, secrets) for section in HTTP_FIELDS},
+        **{section: _file_section(document, section, secrets) for section in SECTION_FIELDS},
         "enrich": _file_enrich(document, secrets),
     }
 
@@ -670,24 +696,29 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
     return declared.copy()
 
 
-def _file_http_settings(document: dict, section: str, secrets: set[str]) -> dict:
+def _file_section(document: dict, section: str, secrets: set[str]) -> dict:
     declared = document.get(section, {})
     if not isinstance(declared, dict):
         raise ConfigError(f"{section} must be a mapping")
     for key in declared:
-        if key not in HTTP_FIELDS[section]:
+        if key not in SECTION_FIELDS[section]:
             raise ConfigError(f"unknown key {_key_path(section, key, secrets)}")
     return declared.copy()
 
 
-def _build_http_settings(settings: dict) -> None:
-    for section, fields in HTTP_FIELDS.items():
+def _validate_sections(settings: dict) -> None:
+    for section, fields in SECTION_FIELDS.items():
         for key, value in settings[section].items():
             description = fields[key]
             if not description.accepts(value):
                 raise ConfigError(f"{section}.{key} has an invalid value")
             if not description.scalar:
                 settings[section][key] = tuple(value)
+    answer = settings["answer"]
+    if answer.get("support_check") in ("on", "off"):
+        answer["support_check"] = answer["support_check"] == "on"
+    if answer.get("min_similarity") == "off":
+        answer["min_similarity"] = None
 
 
 def _file_enrich(document: dict, secrets: set[str]) -> dict:
@@ -1068,8 +1099,8 @@ def _apply_overrides(
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
         elif parts == ["index_dir"]:
             settings["index_dir"] = _scalar_override(environ[name], path)
-        elif parts[0] in HTTP_FIELDS:
-            fields = HTTP_FIELDS[parts[0]]
+        elif parts[0] in SECTION_FIELDS:
+            fields = SECTION_FIELDS[parts[0]]
             if len(parts) != 2 or parts[1] not in fields:
                 raise ConfigError(f"unknown key {path}")
             if not fields[parts[1]].scalar:
@@ -1160,7 +1191,7 @@ def load_config(
     collections = _build_collections(settings["collections"], secrets)
     routing = _build_routing(settings["routing"], collections, secrets)
     duplicates = _build_duplicates(settings["duplicates"])
-    _build_http_settings(settings)
+    _validate_sections(settings)
     return Config(
         roles,
         credentials,
@@ -1176,4 +1207,5 @@ def load_config(
         server=ServerSettings(**settings["server"]),
         audit=AuditSettings(**settings["audit"]),
         enrich=_build_enrich(settings["enrich"]),
+        answer=AnswerSettings(**settings["answer"]),
     )

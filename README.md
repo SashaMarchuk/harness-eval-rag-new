@@ -73,6 +73,14 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `duplicates.source_priority` | — | Any | `[]` |
 | `enrich.max_calls` | — | Any | Unlimited (`null`) |
 | `enrich.max_tokens` | — | Any | Unlimited (`null`) |
+| `answer.retrieve_k` | — | Any | `20` |
+| `answer.context_k` | — | Any | `8` |
+| `answer.max_context_tokens` | — | Any | `6000` |
+| `answer.rerank` | — | Any | `off` |
+| `answer.support_check` | — | Any | `off` |
+| `answer.support_threshold` | — | Any | `0.5` |
+| `answer.min_similarity` | — | Any | `off` |
+| `answer.min_relevance` | — | Any | `0.5` |
 | `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
 | `server.allowed_origins` | — | Any | `[]` |
 | `audit.log_queries` | — | Any | `false` |
@@ -237,6 +245,39 @@ version the wrapper path in `argv` (for example, replace `summarize-v1` with
 `summarize-v2`) or change the configured model argument to request fresh replies.
 
 To keep meeting text on your infrastructure, point every enabled role that uses a server at a local server, such as the Ollama endpoint above. The built-in `model2vec` and `hash` embedders process text locally.
+
+## Ask a question
+
+Configure the `answer` role with a chat provider. Keep the same embedder you used to build the store. To try the sample meetings, run these commands in a fresh project directory with the sample `data/` folder.
+
+```bash
+uv run mnv ingest data --store index
+uv run mnv ask "How long was the API down?" --store index
+```
+
+For built collections, omit `--store` and repeat `--collection` to limit the search. Add `--json` for the structured reply. On the shared server, send `POST /api/ask` with the bearer header described below and a JSON body such as `{"question":"How long was the API down?","collections":["incidents"]}`. Omit `collections` to search all collections your key can read.
+
+By default, `POST /api/ask` returns HTTP 503 if `answer` uses a command. The same applies to `classify` commands used for reranking or support checks. Local `mnv ask` can still run commands.
+
+Use `mnv server --allow-isolated-commands` only after you isolate every active command with an external sandbox. The flag permits execution. MNV does not create or verify a sandbox. A command can inherit server privileges and environment variables. Treat questions and meeting text as untrusted input.
+
+Run each command and its child processes under a dedicated unprivileged account. Start with an empty environment and pass only essential variables. Deny access to meeting stores, server files, credentials and host services. Restrict network access to the required provider. Give the command only the prompt and the resources needed to answer it.
+
+The server accepts up to 64 KiB (65,536 bytes) of JSON, including whitespace. It counts bytes as they arrive and returns HTTP 413 if the body exceeds this limit. Questions can contain up to 4,000 characters. You can list up to 50 collections, counting duplicates. Exceeding either field limit returns HTTP 400. Reading the body and generating the answer share `limits.timeout_s` (10 seconds by default). A timeout returns HTTP 504.
+
+The answer model receives up to `context_k` windows within `max_context_tokens`. Check the citations against the meetings. If no claim has a valid citation, the reply marks uncited claims and lists the closest hits.
+
+To enable either optional check, configure the `classify` role and add the corresponding setting to `mnv.yaml`.
+
+```yaml
+answer:
+  rerank: classify
+  support_check: on
+```
+
+Reranking scores each of the `retrieve_k` hits before selecting windows. If the highest score falls below `min_relevance`, the reply abstains. You can also set `min_similarity` for questions with no keyword matches. Tune it for your embedder using vector scores.
+
+The support model must cover the languages of your transcripts. It scores each cited claim against its cited text. Scores below `support_threshold` mark the claim as unsupported.
 
 ## Connect a local MCP client
 

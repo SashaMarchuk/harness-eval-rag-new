@@ -48,6 +48,47 @@ def _data_message(instructions: str, texts: Sequence[str]) -> dict[str, str]:
     return {"role": "user", "content": prompt}
 
 
+_ANSWER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "claims": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "citations": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["text", "citations"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["claims"],
+    "additionalProperties": False,
+}
+
+
+def _valid_claim_text(reply: dict) -> bool:
+    # JSON escapes can introduce lone surrogates into otherwise valid UTF-8.
+    try:
+        for claim in reply["claims"]:
+            claim["text"].encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def answer(question: str, passages: dict[str, str], *, config: Config) -> list[dict]:
+    message = _data_message(
+        "Answer using only the passages below. Return claims with their passage IDs "
+        "as citations. Return no claims if the passages do not answer the question.\n"
+        f"Question: {question}",
+        [f"ID: {key}\n{text}" for key, text in passages.items()],
+    )
+    return chat_role_json(config, "answer", [message], _ANSWER_SCHEMA, check=_valid_claim_text)["claims"]
+
+
 def classify(
     question: str,
     text: str,
