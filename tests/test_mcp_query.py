@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import runpy
 from itertools import pairwise
 from pathlib import Path
 from time import monotonic
@@ -531,15 +530,14 @@ async def test_remote_guarded_query_uses_store_dimension(anyio_backend, remote_m
 
 
 @pytest.mark.anyio
-async def test_public_search_tools_share_embed_slots(remote_mcp_store, monkeypatch, offline_network):
+async def test_public_search_tools_share_embed_slots(
+    remote_mcp_store, monkeypatch, in_process_mcp_provider,
+):
     settings = remote_mcp_store
     timings = settings.work / "timings.jsonl"
     monkeypatch.setenv("TEST_MCP_REQUEST_TIMINGS", str(timings))
     monkeypatch.setenv("MNV_MODELS__EMBED__MAX_CONCURRENCY", "1")
 
-    # Use the same fake provider as the worker in the SDK server process.
-    monkeypatch.setattr(httpx, "Client", httpx.Client)
-    runpy.run_path(str(offline_network / "sitecustomize.py"))
     server = create_server(settings.store, config=load_config(settings.config))
     async with mcp.Client(server) as client, asyncio.TaskGroup() as tasks:
         sql = tasks.create_task(GuardedQueries(settings).query(RANKING_SQL))

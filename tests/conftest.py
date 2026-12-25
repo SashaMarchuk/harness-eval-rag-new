@@ -1,6 +1,7 @@
 import inspect
 import json
 import os
+import runpy
 import socket
 import subprocess
 import sys
@@ -91,14 +92,9 @@ def openai_transport(offline_network):
 
 
 @pytest.fixture
-def remote_mcp_store(tmp_path, monkeypatch, offline_network):
-    """Use the same offline provider in the CLI server and its embedding worker."""
-    log = tmp_path / "provider.jsonl"
-    log.touch()
-    monkeypatch.setenv("TEST_MCP_PROVIDER_LOG", str(log))
-    monkeypatch.setenv("TEST_MCP_API_KEY", "synthetic-mcp-provider-key")
-    bootstrap = offline_network / "sitecustomize.py"
-    with bootstrap.open("a", encoding="utf-8") as stream:
+def fake_mcp_provider(offline_network):
+    provider = offline_network / "fake_mcp_provider.py"
+    with provider.open("w", encoding="utf-8") as stream:
         stream.write("""
 import json
 import os
@@ -142,8 +138,25 @@ def _client(*args, **kwargs):
     kwargs["transport"] = httpx.MockTransport(handler)
     return _real_client(*args, **kwargs)
 
-httpx.Client = _client
 """)
+    with (offline_network / "sitecustomize.py").open("a", encoding="utf-8") as stream:
+        stream.write("\nimport httpx\nfrom fake_mcp_provider import _client\nhttpx.Client = _client\n")
+    return provider
+
+
+@pytest.fixture
+def in_process_mcp_provider(fake_mcp_provider, monkeypatch):
+    client = runpy.run_path(str(fake_mcp_provider))["_client"]
+    monkeypatch.setattr(httpx, "Client", client)
+
+
+@pytest.fixture
+def remote_mcp_store(tmp_path, monkeypatch, fake_mcp_provider):
+    """Use the same offline provider in the CLI server and its embedding worker."""
+    log = tmp_path / "provider.jsonl"
+    log.touch()
+    monkeypatch.setenv("TEST_MCP_PROVIDER_LOG", str(log))
+    monkeypatch.setenv("TEST_MCP_API_KEY", "synthetic-mcp-provider-key")
     config = tmp_path / "selected.yaml"
     config.write_text(
         "models:\n  embed:\n    type: openai\n"
