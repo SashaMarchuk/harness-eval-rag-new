@@ -155,9 +155,10 @@ def _rule_path(row: sqlite3.Row, config: Config) -> str | None:
 def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
     raw = (config.data_dir / row["cache_path"]).read_bytes()
     name = row["name"]
-    # A Google Doc export is cached as `.txt` and parsed without its title as a file
-    # name, as sync does, so a title such as `x.docx` never selects the DOCX reader.
-    doc_export = name_suffix(name) != PurePosixPath(row["cache_path"]).suffix
+    doc_export = row["is_doc_export"]
+    if doc_export is None:
+        # Older manifests only distinguish exports by a cache suffix mismatch.
+        doc_export = name_suffix(name) != PurePosixPath(row["cache_path"]).suffix
     created = row["created_time"]
     filename = None if doc_export else name
     transcript = parse_transcript_bytes(
@@ -227,7 +228,9 @@ def route_manifest(conn: sqlite3.Connection, config: Config) -> RoutingRun:
         row["meeting_id"]: row for row in conn.execute("SELECT * FROM person_decisions")
     }
     rows = conn.execute(
-        "SELECT * FROM files WHERE status != 'removed' AND cache_path IS NOT NULL"
+        "SELECT files.*, is_doc_export FROM files"
+        " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
+        " WHERE status != 'removed' AND cache_path IS NOT NULL"
         " ORDER BY meeting_id"
     ).fetchall()
     run = RoutingRun()

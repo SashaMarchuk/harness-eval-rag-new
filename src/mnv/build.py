@@ -88,6 +88,7 @@ class _FileRow(NamedTuple):
     cache_path: str | None
     created_time: str | None
     name: str
+    is_doc_export: bool | None = None
 
 
 @dataclass
@@ -253,9 +254,12 @@ def _build_locked(
                 row["cache_path"],
                 row["created_time"],
                 row["name"],
+                row["is_doc_export"],
             )
             for row in conn.execute(
-                "SELECT meeting_id, source, first_sync, cache_path, created_time, name FROM files"
+                "SELECT meeting_id, files.source, first_sync, cache_path, created_time, name,"
+                " is_doc_export FROM files"
+                " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
             )
         }
         plans = []
@@ -536,16 +540,14 @@ def _stored_dates(
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
-            # Sync caches a Google Doc as `.txt` and any other file under the suffix of
-            # its name. So the current row tells a Doc (routing reads it the same way), and
-            # a Drive file stays a Doc or not. A rename with the same bytes changes the name
-            # and the cache suffix together, never the stored name. The stored content was
-            # read as an export when the Doc's stored name had no `.txt` suffix.
-            doc_export = (
-                row.cache_path is not None
-                and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
-                and name_suffix(source_file) != ".txt"
-            )
+            doc_export = row.is_doc_export
+            if doc_export is None:
+                # A legacy row can have a different name from the stored transcript.
+                doc_export = (
+                    row.cache_path is not None
+                    and name_suffix(row.name) != PurePosixPath(row.cache_path).suffix
+                    and name_suffix(source_file) != ".txt"
+                )
             found = reader_date(header, None if doc_export else source_file, None)
             if found is None and row.created_time is not None:
                 try:

@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS files (
     source_path     TEXT,
     PRIMARY KEY (source, source_file_id)
 );
+CREATE TABLE IF NOT EXISTS drive_file_provenance (
+    source          TEXT NOT NULL,
+    source_file_id  TEXT NOT NULL,
+    is_doc_export   INTEGER NOT NULL CHECK (is_doc_export IN (0, 1)),
+    PRIMARY KEY (source, source_file_id)
+);
 CREATE TABLE IF NOT EXISTS routing (
     meeting_id  TEXT PRIMARY KEY,
     decision    TEXT NOT NULL CHECK (decision IN ('collection', 'exclude', 'hold')),
