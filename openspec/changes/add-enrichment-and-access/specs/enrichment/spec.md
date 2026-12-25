@@ -31,7 +31,7 @@
 - **WHEN** a segment still fails the checks in ENR-002 after the CFG-006 retry
 - **THEN** the run reports the failure and skips that meeting's summary
 - **AND** publication is atomic per meeting under COL-006: readers retain the previous published meeting, or the unenriched meeting on its first run
-- **AND** the run continues with later meetings and exits 1
+- **AND** the run continues with later meetings and exits 1; ENR-005 governs reuse of replies from the unpublished meeting
 
 ### Requirement: ENR-002 Segment and meeting results
 A segment call SHALL return a title (at most 12 words) and a summary (at most 80 words) in the meeting's language; a meeting call SHALL return a summary (at most 200 words). They SHALL be stored in `segment_notes(segment_id, title, summary)` and `meeting_notes(meeting_id, summary)`. Storing a segment title SHALL rebuild the headers of that segment's windows (LAY-005), re-embed them and rebuild the keyword index. The extractive summary of LAY-003 SHALL stay.
