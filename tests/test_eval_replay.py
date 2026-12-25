@@ -188,6 +188,7 @@ def test_invalid_unicode_does_not_corrupt_replay(tmp_path, monkeypatch):
     ("synthetic", r'{"ok":"\u0073ynthetic","ok":true}'),
     ('test"value', r'{"ok":["test\"value"]}'),
     ("synthetic", r'{"\u0073ynthetic":true}'),
+    ("synthetic", r'{"bad":"\q","value":"\u0073ynthetic"}'),
 ])
 def test_scope_reset_and_secret_guard(tmp_path, monkeypatch, secret, reply):
     path = tmp_path / "settings.yaml"

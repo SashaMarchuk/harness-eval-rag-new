@@ -42,7 +42,7 @@ def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
         try:
             value, end = json.decoder.scanstring(content, start + 1)
         except ValueError:
-            break
+            raise ProviderError("cannot verify replay reply for credentials") from None
         if contains_credential(value, secrets):
             return True
         start = content.find('"', end)
