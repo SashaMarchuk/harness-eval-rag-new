@@ -41,10 +41,26 @@ def test_gold_parity(index):
         }
 
 
+def _check_retrieval(metrics):
+    assert metrics["recall@5"] >= 0.90, f"recall@5 was {metrics['recall@5']}"
+    assert metrics["mrr@10"] >= 0.85, f"mrr@10 was {metrics['mrr@10']}"
+
+
 def test_live_baseline(index, capsys):
     capsys.readouterr()
     assert main(["eval", "retrieval", "--gold", str(GOLD), "--store", str(index), "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["n"] == 20
     assert all(count == 0 for count in report["excluded"].values())
-    print(report["metrics"])
+    _check_retrieval(report["metrics"])
+
+
+def test_gate_accepts_equality():
+    _check_retrieval({"recall@5": 0.90, "mrr@10": 0.85})
+
+
+@pytest.mark.parametrize(("metric", "value"), [("recall@5", 0.8999), ("mrr@10", 0.8499)])
+def test_gate_rejects_independent_regressions(metric, value):
+    metrics = {"recall@5": 1.0, "mrr@10": 1.0, metric: value}
+    with pytest.raises(AssertionError, match=metric):
+        _check_retrieval(metrics)

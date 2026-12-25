@@ -279,6 +279,45 @@ Reranking scores each of the `retrieve_k` hits before selecting windows. If the 
 
 The support model must cover the languages of your transcripts. It scores each cited claim against its cited text. Scores below `support_threshold` mark the claim as unsupported.
 
+## Evaluate retrieval
+
+Build a sample index and use `mnv show` to find the utterance that answers your question.
+
+```sh
+uv run mnv ingest data --embedder hash --store index
+uv run mnv show 2026-11-03-weekly-sync --store index
+```
+
+The number at the start of each line is the utterance position. The answer about the verification link is at position 4. Save this line in `gold.jsonl` as UTF-8. Give each question its own ID and line. For an answer spanning several utterances, include both endpoints.
+
+```json
+{"qid":"link","query":"How long is the verification link valid?","relevant":[{"meeting_id":"2026-11-03-weekly-sync","first":4,"last":4}]}
+```
+
+```sh
+uv run mnv eval retrieval --gold gold.jsonl --store index
+```
+
+To compare window sizes, save these configurations as `a.yaml` and `b.yaml` respectively.
+
+```yaml
+index_dir: index
+models: {embed: {type: hash}}
+```
+
+```yaml
+index_dir: small-index
+models: {embed: {type: hash}}
+layers: {window_max_tokens: 100}
+```
+
+Build the second store and compare both on the same questions. The last column subtracts A from B. A positive difference means B scored higher.
+
+```sh
+uv run mnv --config b.yaml ingest data --embedder hash --store small-index
+uv run mnv eval retrieval --gold gold.jsonl --compare a.yaml b.yaml
+```
+
 ## Connect a local MCP client
 
 Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:

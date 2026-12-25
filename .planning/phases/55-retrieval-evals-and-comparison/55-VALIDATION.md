@@ -28,3 +28,7 @@ uv run pytest tests/test_retrieval_gate.py -x -s
 ```
 
 All commands exited 0. The tests `test_gold_parity` and `test_live_baseline` passed. All 20 rows contributed to each metric. No rows were excluded. The full precision means were `recall@5 = 1.0` and `mrr@10 = 0.95`. The first match ranked second for q04 and q19 and first for the other 18 questions.
+
+## OpenSpec owner handoff
+
+The measurement commit a151135 precedes the derivation. For EVAL-007, the OpenSpec owner needs to record `recall@5 = 1.0 - 0.10 = 0.90` and `mrr@10 = 0.95 - 0.10 = 0.85` in the active delta on this branch. Group 2 checkboxes await verification.
