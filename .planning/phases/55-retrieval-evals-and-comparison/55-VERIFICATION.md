@@ -85,4 +85,3 @@ I also ran `mnv eval retrieval --gold tests/eval/retrieval-gold.jsonl --store in
 | `uv run --offline pytest` | 2552 passed, 5 model tests deselected in 388.08 seconds |
 
 No declared shell probes or unresolved debt markers surfaced. No human checks or gaps remain.
-
