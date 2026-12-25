@@ -162,6 +162,19 @@ def _reply(claims):
     path.write_text(yaml.safe_dump(config))
 
 
+def test_claim_layout_and_terminal_safety(recorded_answer, capsys):
+    text = "Outage:\n\t47 minutes"
+    _reply([{"text": text, "citations": [WINDOW]}, {"text": "\x1b[2J", "citations": []}])
+    args = ["ask", QUESTION, "--store", "index"]
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert text + "\n" in output
+    assert "\x1b" not in output
+    assert main([*args, "--json"]) == 0
+    claims = json.loads(capsys.readouterr().out)["claims"]
+    assert [claim["text"] for claim in claims] == [text, "\x1b[2J"]
+
+
 def test_two_claims(recorded_answer, monkeypatch, capsys):
     _reply([
         {"text": "The outage lasted an hour.", "citations": [WINDOW]},
