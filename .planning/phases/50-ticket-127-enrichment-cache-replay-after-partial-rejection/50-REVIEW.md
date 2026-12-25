@@ -1,6 +1,6 @@
 ---
 phase: 50-ticket-127-enrichment-cache-replay-after-partial-rejection
-reviewed: 2026-12-25T10:24:45Z
+reviewed: 2026-12-25T11:22:51Z
 depth: standard
 files_reviewed: 3
 files_reviewed_list:
@@ -20,8 +20,30 @@ status: clean
 
 ## Summary
 
-Both previously reported cache replay failures are resolved. The validator rejects nonpositive bounds and malformed item fields before checking transcript evidence. All four boundary-edit cases republished the original decision under a zero-call budget. The cache and item validation suites passed all 37 tests, including transcript-dependent rejection and legacy cache replay.
+Reviewed through `4b11a51` (meeting-specific replay across boundary edits). All three findings are resolved. The offline cache and item validation suites passed all 41 tests, including replay after an edit, pruning, legacy entries and transcript-dependent rejection.
 
 ## Narrative Findings (AI reviewer)
 
-No remaining findings in the three reviewed files.
+### Resolved CR-03 — A boundary edit lost the second meeting’s cached decision
+
+**File:** `src/mnv/enrich.py:456-460`
+
+**Red:** At `400329a` (language collision fix), moving “Chair:” from B’s final speaker label into its text preserved the rendered prompt. After rebuild, preview rose from zero to two calls and 256 input tokens.
+
+**Green:** At `4b11a51` (meeting-specific replay across boundary edits), pruning retained B’s entry. Preview reported zero calls and tokens. Replay restored B’s original decision under a zero-call budget. Both complete item rows matched the initial publication.
+
+### Resolved CR-02 — A second meeting’s language could evict the first meeting’s valid reply
+
+**File:** `src/mnv/enrich.py:265-274`
+
+**Red:** At `d87c2b1` (item evidence fix), two meetings shared “OK.” but their other segments established English and Ukrainian. Writing the Ukrainian reply displaced the English entry. The unchanged English meeting then missed its cache.
+
+**Green:** At `400329a` (language collision fix), the English/Ukrainian CLI regression preserved both sets of notes. Preview reported zero calls and tokens. Replay left the six initial provider calls unchanged.
+
+### Resolved CR-01 — Replay replaced a meeting’s commitment with another meeting’s decision
+
+**File:** `src/mnv/enrich.py:445-448`
+
+**Red:** At `7e00484` (filtered reply backup), the offline CLI first stored “Check release” in A and “Proceed” in B. An unchanged second run stored “Proceed” in both meetings and made zero provider calls.
+
+**Green:** At `d87c2b1` (preserve shared replies on item evidence mismatches), both collision cases preserved every item row under a zero-call budget. The two corrupt-entry replacement cases also passed.
