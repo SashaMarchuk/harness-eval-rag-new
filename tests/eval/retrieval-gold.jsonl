@@ -1,0 +1,20 @@
+{"qid": "q01", "query": "How long is the verification link valid?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 4, "last": 4}]}
+{"qid": "q02", "query": "Who owns the link lifetime change?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 6, "last": 6}]}
+{"qid": "q03", "query": "How many accounts were charged twice?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 7, "last": 7}]}
+{"qid": "q04", "query": "What caused the double charge?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 8, "last": 8}]}
+{"qid": "q05", "query": "Is there a regression test for the payment webhook?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 10, "last": 10}]}
+{"qid": "q06", "query": "Which roles are we hiring for in Q4?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 11, "last": 11}]}
+{"qid": "q07", "query": "What is the open rate of the welcome email?", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 2, "last": 2}]}
+{"qid": "q08", "query": "How fast is search now?", "relevant": [{"meeting_id": "2026-11-10-product-review", "first": 2, "last": 2}]}
+{"qid": "q09", "query": "Why can't we search meeting notes yet?", "relevant": [{"meeting_id": "2026-11-10-product-review", "first": 4, "last": 4}]}
+{"qid": "q10", "query": "What did we decide about the discount banner?", "relevant": [{"meeting_id": "2026-11-10-product-review", "first": 9, "last": 9}]}
+{"qid": "q11", "query": "How many support tickets did the pricing page cause?", "relevant": [{"meeting_id": "2026-11-10-product-review", "first": 7, "last": 7}]}
+{"qid": "q12", "query": "How long was the API down?", "relevant": [{"meeting_id": "2026-11-17-incident-retro", "first": 1, "last": 1}]}
+{"qid": "q13", "query": "Why did the database run out of connections?", "relevant": [{"meeting_id": "2026-11-17-incident-retro", "first": 2, "last": 2}]}
+{"qid": "q14", "query": "Why was the alert late?", "relevant": [{"meeting_id": "2026-11-17-incident-retro", "first": 4, "last": 4}]}
+{"qid": "q15", "query": "How quickly will we update the status page next time?", "relevant": [{"meeting_id": "2026-11-17-incident-retro", "first": 5, "last": 5}]}
+{"qid": "q16", "query": "Users complained the email confirmation expired too quickly", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 4, "last": 4}]}
+{"qid": "q17", "query": "customers billed two times for a yearly subscription", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 7, "last": 7}]}
+{"qid": "q18", "query": "latency of the new search", "relevant": [{"meeting_id": "2026-11-10-product-review", "first": 2, "last": 2}]}
+{"qid": "q19", "query": "monitoring watched the wrong metric", "relevant": [{"meeting_id": "2026-11-17-incident-retro", "first": 4, "last": 4}]}
+{"qid": "q20", "query": "recruiting a designer before the redesign", "relevant": [{"meeting_id": "2026-11-03-weekly-sync", "first": 12, "last": 12}]}

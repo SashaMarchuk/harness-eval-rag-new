@@ -88,4 +88,4 @@ An extraction row SHALL be `{"meeting_id", "items": [{"type", "first", "last"}]}
 #### Scenario: CI gates
 - **GIVEN** `tests/eval/retrieval-gold.jsonl` (the 20 EVAL-001 questions as EVAL-003 rows, each with its expected utterance as the relevant range) and a store built from `data/` with the `hash` embedder
 - **WHEN** CI runs
-- **THEN** it fails when `recall@5` or `mrr@10` is below the thresholds written here by the ticket that builds this requirement: measured first, then set 2 questions (0.10) below the measured value; and the answer, summary and extraction stages run from committed replay files
+- **THEN** it fails when `recall@5` is below 0.90 or `mrr@10` is below 0.85. These thresholds are 0.10 below the measured values of 1.00 and 0.95 respectively. The answer, summary and extraction stages run from committed replay files.

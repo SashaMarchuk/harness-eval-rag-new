@@ -1,0 +1,281 @@
+"""Evaluate ranked search results against stable utterance positions."""
+
+import hashlib
+import json
+import math
+import re
+from contextlib import closing
+from dataclasses import asdict, replace
+from pathlib import Path
+from statistics import mean
+from sys import float_info
+
+import duckdb
+
+from mnv.config import Config, ConfigError, load_config, redact_diagnostic
+from mnv.eval import EvalError
+from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
+from mnv.openai_embeddings import input_limit, prepare_input
+from mnv.semantic import check_store_embedder, read_stored_embedder
+from mnv.store import STORE_FILE, StoreError
+
+
+def _nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_range(item):
+    if not isinstance(item, dict) or not _nonempty(item.get("meeting_id")):
+        return False
+    first, last = item.get("first"), item.get("last")
+    grade = item.get("grade", 1)
+    return (
+        type(first) is int and type(last) is int and 1 <= first <= last
+        and type(grade) in (int, float) and 0 <= grade <= float_info.max
+    )
+
+
+def _reject_constant(value):
+    raise ValueError("nonstandard JSON number")
+
+
+def read_gold(path):
+    rows = []
+    with path.open("rb") as stream:
+        for number, line in enumerate(stream, 1):
+            try:
+                row = json.loads(line.decode("utf-8"), parse_constant=_reject_constant)
+            except (ValueError, RecursionError):
+                raise EvalError(f"invalid gold line {number}") from None
+            if not (
+                isinstance(row, dict) and _nonempty(row.get("qid"))
+                and _nonempty(row.get("query")) and isinstance(row.get("relevant"), list)
+                and all(_valid_range(item) for item in row["relevant"])
+            ):
+                raise EvalError(f"invalid gold line {number}")
+            rows.append(row)
+    return rows
+
+
+def _discounted(grades, cutoff, scale):
+    return sum((grade / scale) / math.log2(rank + 1) for rank, grade in enumerate(grades[:cutoff], 1))
+
+
+def score(relevant, hits, cutoffs):
+    credited = set()
+    gains = []
+    counts = []
+    reciprocal = 0.0
+    for rank, (meeting, first, last) in enumerate(hits, 1):
+        gain = 0
+        for index, item in enumerate(relevant):
+            if index in credited or meeting != item["meeting_id"]:
+                continue
+            if first <= item["last"] and item["first"] <= last:
+                credited.add(index)
+                gain = max(gain, item.get("grade", 1))
+                if not reciprocal and rank <= 10:
+                    reciprocal = 1 / rank
+        gains.append(gain)
+        counts.append(len(credited))
+
+    ideal = sorted((item.get("grade", 1) for item in relevant), reverse=True)
+    # Scaling both sums by the largest grade preserves their ratio and avoids overflow.
+    scale = ideal[0] if ideal else 0
+    metrics = {"mrr@10": reciprocal if relevant else None}
+    for k in cutoffs:
+        count = counts[min(k, len(counts)) - 1] if counts else 0
+        metrics[f"recall@{k}"] = count / len(relevant) if relevant else None
+        metrics[f"ndcg@{k}"] = (
+            _discounted(gains, k, scale) / _discounted(ideal, k, scale) if scale else None
+        )
+    return metrics
+
+
+def aggregate(rows, cutoffs=(5, 10)):
+    metrics, excluded = {}, {}
+    for name in rows[0] if rows else score([], [], cutoffs):
+        values = [row[name] for row in rows if row[name] is not None]
+        metrics[name] = mean(values) if values else None
+        excluded[name] = len(rows) - len(values)
+    return metrics, excluded
+
+
+def _encode(value):
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, re.Pattern):
+        return value.pattern
+    if isinstance(value, frozenset):
+        return sorted(value)
+    raise TypeError(type(value).__name__)
+
+
+def config_hash(config: Config):
+    settings = asdict(config)
+    del settings["credential_names"], settings["diagnostic_credential_names"]
+    for section in ("models", "sources"):
+        for entry in settings[section].values():
+            options = entry["options"]
+            entry["options"] = {key: value for key, value in options.items() if not key.endswith("_env")}
+    canonical = json.dumps(settings, sort_keys=True, separators=(",", ":"), default=_encode)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _positions(conn, types):
+    positions = {}
+    # A segment can contain pieces of a long turn owned by an earlier segment.
+    for kind, key in (("window", "window_id"), ("segment", "segment_id")):
+        if kind not in types:
+            continue
+        for item, first, last in conn.execute(f"""
+            SELECT w.{key}, min(a.position), max(b.position) FROM windows w
+            JOIN utterances a ON a.meeting_id = w.meeting_id AND a.utterance_id = w.first_utterance
+            JOIN utterances b ON b.meeting_id = w.meeting_id AND b.utterance_id = w.last_utterance
+            GROUP BY w.{key}
+        """).fetchall():
+            positions[kind, item] = (first, last)
+    for kind, key in (("utterance", "utterance_id"), ("meeting", "meeting_id")):
+        if kind in types:
+            for item, first, last in conn.execute(
+                f"SELECT {key}, min(position), max(position) FROM utterances GROUP BY {key}"
+            ).fetchall():
+                positions[kind, item] = (first, last)
+    if set(types).intersection(UNBUILT_TYPES) and conn.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema='main' AND table_name='items'"
+    ).fetchone():
+        for kind, item, first, last in conn.execute(
+            "SELECT type, item_id, first_utterance, last_utterance FROM items"
+        ).fetchall():
+            positions[kind, item] = (first, last)
+    return positions
+
+
+def _prepare(config, args, filters):
+    store = args.store
+    if not config.collections and not args.collection and store is None:
+        store = config.index_dir
+    stores = resolve_stores(config, store=store, collections=args.collection)
+    positions = {}
+    probes = 0
+    for ref in stores:
+        if args.dry_run and not args.compare and not (ref.store_dir / STORE_FILE).is_file():
+            probes += config.models["embed"].provider == "openai"
+            continue
+        with closing(open_find_store(ref)) as conn:
+            check_store_embedder(conn, role=config.models["embed"])
+            probes += read_stored_embedder(conn)[1] == "openai"
+            if not args.dry_run:
+                positions[ref.collection] = _positions(conn, filters.types)
+    return stores, positions, probes
+
+
+def _evaluate(config, prepared, gold, filters, args, secrets):
+    stores, positions, probes = prepared
+    if args.store is not None:
+        config = replace(config, index_dir=stores[0].store_dir, collections={})
+    elif args.collection:
+        config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
+    report = {"stage": "retrieval", "config_hash": config_hash(config), "n": len(gold)}
+    if args.dry_run:
+        calls = len(gold) * len(stores)
+        if probes:
+            role = config.models["embed"]
+            prefix = role.options.get("query_prefix", "")
+            limit = input_limit(role)
+            calls += probes * sum(bool(prepare_input(prefix + row["query"], limit)) for row in gold)
+        return {**report, "calls": {"embed": calls}}
+    rows = []
+    for row in gold:
+        ranked = find(stores, row["query"], filters, max(10, *args.k), role=config.models["embed"])
+        hits = [
+            (hit.meeting_id, *positions[hit.collection][hit.item_type, hit.item_id])
+            for hit in ranked
+        ]
+        rows.append({"qid": redact_diagnostic(row["qid"], secrets), "metrics": score(row["relevant"], hits, args.k)})
+    metrics, excluded = aggregate([row["metrics"] for row in rows], args.k)
+    return {**report, "metrics": metrics, "excluded": excluded, "rows": rows}
+
+
+def _display(value):
+    return "undefined" if value is None else f"{value:.2f}"
+
+
+def _text(report):
+    lines = [f"retrieval: {report['n']} rows", f"config_hash: {report['config_hash']}"]
+    if "calls" in report:
+        lines.append(f"embed: {report['calls']['embed']} calls")
+    else:
+        for name, value in report["metrics"].items():
+            lines.append(f"{name}: {_display(value)} (excluded: {report['excluded'][name]})")
+    return "\n".join(lines)
+
+
+def _compare_configs(paths, secrets):
+    configs = []
+    errors = []
+    # Either configuration can protect values in the other path or the gold path.
+    for side, path in zip(("A", "B"), paths, strict=True):
+        try:
+            config = load_config(path, require_index_dir=True, diagnostic_secrets=secrets)
+        except ConfigError as exc:
+            errors.append((side, path, exc))
+            continue
+        configs.append(config)
+    if errors:
+        side, path, error = errors[0]
+        label = redact_diagnostic(str(path), secrets)
+        raise EvalError(f"{side} ({label}): {error}") from error
+    return configs
+
+
+def _compare(args, configs, gold, filters, secrets):
+    prepared = []
+    for path, config in zip(args.compare, configs, strict=True):
+        try:
+            prepared.append(_prepare(config, args, filters))
+        except (ConfigError, StoreError, duckdb.Error, OSError) as exc:
+            raise EvalError(f"{path}: {exc}") from exc
+    a, b = (
+        _evaluate(config, stores, gold, filters, args, secrets)
+        for config, stores in zip(configs, prepared, strict=True)
+    )
+    result = {"a": a, "b": b}
+    labels = [redact_diagnostic(str(path), secrets) for path in args.compare]
+    if args.dry_run:
+        return json.dumps(result) if args.json else "\n".join(
+            f"{path}\n{_text(report)}" for path, report in zip(labels, (a, b), strict=True)
+        )
+    difference = {}
+    for name, left in a["metrics"].items():
+        right = b["metrics"][name]
+        difference[name] = right - left if left is not None and right is not None else None
+    if args.json:
+        return json.dumps({**result, "difference": difference})
+    lines = [f"retrieval: {len(gold)} rows", f"metric | {labels[0]} | {labels[1]} | B minus A"]
+    for name, delta in difference.items():
+        values = [_display(report["metrics"][name]) for report in (a, b)]
+        excluded = [str(report["excluded"][name]) for report in (a, b)]
+        lines.append(f"{name} | {' | '.join(values)} | {_display(delta)} (excluded: {' / '.join(excluded)})")
+    return "\n".join(lines)
+
+
+def run(args, config, secrets):
+    if not args.gold:
+        raise EvalError("retrieval needs --gold FILE")
+    if args.limit is not None and args.limit < 1:
+        raise EvalError("--limit must be positive")
+    if args.store and args.collection:
+        raise EvalError("choose --store or --collection")
+    if args.compare:
+        if args.store or args.config:
+            raise EvalError("--compare uses each configuration's own index_dir")
+        configs = _compare_configs(args.compare, secrets)
+    gold = read_gold(args.gold)[:args.limit]
+    filters = Filters(types=tuple(args.type or [DEFAULT_TYPE]))
+    if args.compare:
+        return _compare(args, configs, gold, filters, secrets)
+    assert config is not None
+    prepared = _prepare(config, args, filters)
+    report = _evaluate(config, prepared, gold, filters, args, secrets)
+    return json.dumps(report) if args.json else _text(report)
