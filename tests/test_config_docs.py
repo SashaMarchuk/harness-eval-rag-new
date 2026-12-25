@@ -156,7 +156,8 @@ def test_openspec_context_covers_offline_models():
 
 def _readme_example_section(title):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    return readme.partition(f"# {title}\n")[2].split("\n##", 1)[0]
+    level = "##" if title == "Connect a local MCP client" else "###"
+    return readme.partition(f"\n{level} {title}\n")[2].split("\n##", 1)[0]
 
 
 def _load_readme_example(title, directory, environ):
@@ -372,7 +373,10 @@ sources:
   local: {type: folder, path: meetings}
 collections: {notes: {}}
 """)
-    service = _example_block("Refresh the index with systemd", "ini")
+    section = _readme_example_section("Refresh the index with systemd")
+    service, timer = [part.partition("\n```")[0] for part in section.split("\n```ini\n")[1:]]
+    assert "Type=oneshot" in service
+    assert "Unit=mnv-refresh.service" in timer and "OnCalendar=" in timer
     commands = [
         line.removeprefix("ExecStart=") for line in service.splitlines()
         if line.startswith("ExecStart=")
