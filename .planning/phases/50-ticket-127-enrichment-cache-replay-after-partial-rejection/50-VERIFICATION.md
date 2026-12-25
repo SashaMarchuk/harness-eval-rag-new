@@ -1,10 +1,10 @@
 ---
 phase: 50-ticket-127-enrichment-cache-replay-after-partial-rejection
-verified: 2026-12-25T11:28:59Z
+verified: 2026-12-25T12:08:29Z
 status: passed
 score: 3/3 must-haves verified
 covered_files: [".planning/phases/50-ticket-127-enrichment-cache-replay-after-partial-rejection/50-01-PLAN.md",".planning/phases/50-ticket-127-enrichment-cache-replay-after-partial-rejection/50-01-SUMMARY.md","src/mnv/enrich.py","src/mnv/enrich_items.py","tests/test_enrich_cache.py"]
-covered_digest: "v4:sha256:2d7f7b5a2db661257b6dd0a22cfe2adceaa6d03239b779edb572598a677eb73f"
+covered_digest: "v4:sha256:7cc37dc8ab77a2c72a52e252eca870e83ae502f8e0873b65e841667007473d6b"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -17,7 +17,7 @@ re_verification:
 
 # Phase 50 verification — enrichment cache replay after partial rejection
 
-Reverified ticket 127 (partial-rejection replay) at `289c798` (reviewed meeting-specific cache fixes). All three checks in [plan 50-01](50-01-PLAN.md) passed.
+Reverified ticket 127 (partial-rejection replay) at `18873d9` (reviewed transcript revision and fallback fixes). All three checks in [plan 50-01](50-01-PLAN.md) passed.
 
 ## Observable truths
 
@@ -34,24 +34,24 @@ Reverified ticket 127 (partial-rejection replay) at `289c798` (reviewed meeting-
 GSD verified all three artifacts. Its link scan reported “Target not referenced in source” because it looked for a reference from the exception module to its caller. Inspection and both replay tests confirm the link in the other direction.
 
 - `src/mnv/enrich_items.py:75–125` identifies permanent field errors before checking current utterances, people and quote text.
-- `src/mnv/enrich.py:18,194–228,271–306,459–495` imports and catches `ItemRejected`. The planner checks cached items against current utterances and checks the note language. It counts missing notes and summaries. Transcript-dependent drops select the filtered key. Other accepted notes use the prompt key unless a shared reply belongs to a different context. In that case, the meeting ID and rendered prompt identify the alternate entry. Publication receives the validated items.
-- `tests/test_enrich_cache.py:273–295,434–583` uses recorded replies with networking disabled. The missing-start case checks every published row and the full call log. The phase adds 151 test lines and removes none.
-- The two-meeting edit case kept the original commitment and restored the other meeting's decision after rebuild and pruning. Its log stayed at three calls. The language case retained the English and Ukrainian notes with six calls overall. Both previews reported zero calls.
+- `src/mnv/enrich.py:18,194–228,271–306,459–495` imports and catches `ItemRejected`. The planner checks each candidate against current utterances and language. It tries an exact transcript before the shared prompt and the meeting fallback. The writer stores only accepted items. It saves a separate transcript entry when it reuses or replaces a fallback. Publication uses the validated items.
+- `src/mnv/enrich_cache.py:42–55` includes the prompt, schema, versions and model in cache identity. Reads check the source and schema.
+- `tests/test_enrich_cache.py:273–295,434–648` uses recorded replies with networking disabled. The phase added 217 test lines and removed none.
+- All three revision cases restored the complete original rows under a zero-call budget. In the fallback case, a later decision replaced the alternate reply. Restoring the earlier transcript recovered the commitment by Tomas Berg: Release. Preview and replay left the provider log unchanged.
 
 ## Behavioral checks
+
+The verifier ran these checks on the reviewed code.
 
 | Command | Result |
 | --- | --- |
 | `uv run --offline pytest -q 'tests/test_enrich_cache.py::test_boundary_replay_after_permanent_item_rejection[missing-start]'` | 1 passed |
 | `uv run --offline pytest -q tests/test_enrich_cache.py::test_filtered_segment_rechecks_after_other_segment_names_person` | 1 passed |
-| `uv run --offline pytest -q 'tests/test_enrich_cache.py::test_identical_prompts_retain_each_meetings_valid_commitment[clean-first-edited]'` | 1 passed |
-| `uv run --offline pytest -q tests/test_enrich_cache.py::test_identical_prompts_retain_each_meetings_language` | 1 passed |
-| `uv run pytest -q tests/test_enrich_cache.py::test_boundary_replay_after_permanent_item_rejection` | 4 passed |
-| `uv run pytest -q tests/test_enrich*.py` | 98 passed |
-| `uv run pytest -q` | 2,235 passed, 5 deselected in 228.35 seconds |
-| `uv run ruff check .` | All checks passed |
+| `uv run --offline pytest -q 'tests/test_enrich_cache.py::test_restore_partial_reply_after_boundary_edits[fallback-hit]'` | 1 passed |
+| `uv run --offline pytest -q tests/test_enrich_cache.py::test_boundary_replay_after_permanent_item_rejection` | 4 passed in 3.33 seconds |
+| `uv run --offline pytest -q tests/test_enrich*.py` | 101 passed in 32.80 seconds |
 
-The verifier ran the first four checks independently. The verification worker ran the broader checks. No separate probes were declared. No disabled tests, unresolved debt markers, gaps or human checks were found.
+The verification worker ran `uv run pytest -q` (2,238 passed, 5 deselected in 261.70 seconds) and `uv run ruff check .` (all checks passed). No separate probes, unresolved debt markers, gaps or human checks were found.
 
 ## Advisory
 
