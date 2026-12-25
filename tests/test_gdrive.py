@@ -953,6 +953,31 @@ def test_p9_upgrade_preserves_known_doc_export(fake_drive, tmp_path, capsys, mon
     assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
 
 
+@pytest.mark.parametrize("restore", [False, True], ids=["first-build", "restored-bytes"])
+def test_p9_reused_legacy_bytes_keep_doc_undated(fake_drive, tmp_path, capsys, monkeypatch, restore):
+    _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
+    _sync_ok(capsys)
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        conn.execute("DROP TABLE drive_file_provenance")
+
+    original = fake_drive.blobs["a"]
+    if restore:
+        assert _build(capsys)[0] == 0
+        assert _p9_results(tmp_path) == ({agenda: None, peer: agenda, other: None}, [])
+        fake_drive.blobs["a"] += b" more words"
+        _sync_ok(capsys)
+        assert _build(capsys)[0] == 0
+        assert dates[agenda] is None
+        fake_drive.blobs["a"] = original
+
+    _sync_ok(capsys)
+    for _ in range(2):
+        assert _build(capsys)[0] == 0
+        assert dates[agenda] is None
+        assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+
+
 def test_p9_unchanged_sync_preserves_legacy_doc_link(fake_drive, tmp_path, capsys, monkeypatch):
     _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
     _sync_ok(capsys)

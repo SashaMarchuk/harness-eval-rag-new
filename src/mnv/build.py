@@ -637,6 +637,13 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
             " VALUES (?, ?, ?, ?)",
             [(plan.name, a, b, similarity) for a, b, similarity in plan.links.review_pairs],
         )
+        # A successful insert replaces any legacy reader output, even if the bytes recur.
+        manifest.executemany(
+            "UPDATE drive_file_provenance SET legacy_sha256 = NULL"
+            " WHERE (source, source_file_id) ="
+            " (SELECT source, source_file_id FROM files WHERE meeting_id = ?)",
+            [(meeting_id,) for meeting_id in plan.inserts],
+        )
         manifest.execute("COMMIT")
     except BaseException:
         if manifest.in_transaction:
