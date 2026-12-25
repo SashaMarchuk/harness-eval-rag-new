@@ -5,17 +5,55 @@ fixed: 2
 skipped: 0
 findings_in_scope: 2
 review_path: .planning/phases/42-enrichment/42-REVIEW.md
-fixed_at: 2026-12-25T10:20:26.431Z
-iteration: 2
+fixed_at: 2026-12-25T11:06:35Z
+iteration: 3
 ---
 
 # Phase 42 corrective review
 
-## Ticket 121 segment language checks
+## Fixed Issues
+
+### CR-04: An English meeting can publish a German title quoted in the transcript
+
+**Status:** fixed and verified by independent review and offline CLI tests
+
+Commit `bed092b` checks each matching foreign dictionary. The validator discounts a match only when the surrounding words are more than ten times as frequent in the meeting language. The quoted title `Releasetermin November` now triggers live correction and cache repair for both key formats. All three cases failed before the fix.
+
+Files changed include `src/mnv/enrich.py`, `tests/test_enrich_publication.py` and `tests/test_enrich_cache.py`.
+
+### CR-03: A product name prevents publication of an English note
+
+**Status:** fixed and verified by independent review and offline CLI tests
+
+Commit `edda3ea` checks for the unfamiliar word anywhere in the transcript. The CLI now publishes `WireGuard is ready` from `The WireGuard deployment is ready.` in two calls and replays it with no further calls. This case failed before the fix.
+
+Files changed include `src/mnv/enrich.py` and `tests/test_enrich_publication.py`.
+
+All 102 publication, cache and limit tests passed offline in the ticket 121 worktree. Ruff, Python syntax and Git whitespace checks passed.
+
+#### Second iteration on 2026-12-25 at 11:02:48 UTC
+
+Commit `80bb89b` replaces the capitalization check. A phrase of two to four words can pass with one unfamiliar word when it occurs in the transcript, the detector ranks the meeting language first and the other words occur in its small dictionary.
+
+The CLI tests for `Proxmox is ready`, `Vuex is ready` and `WireGuard update` failed before the fix. All three and `WireGuard is ready` now publish in two calls and replay without another call. All 37 focused offline tests passed in the ticket 121 worktree, including the foreign title and cache controls. Ruff, Python syntax and Git whitespace checks passed.
+
+Files changed include `src/mnv/enrich.py` and `tests/test_enrich_publication.py`.
+
+#### First iteration on 2026-12-25 at 11:00:28 UTC
+
+Commit `3600364` accepts a single unfamiliar mixed-case name when the detector ranks the meeting language first and at least two other words appear in its small dictionary.
+
+The offline CLI test for `WireGuard is ready` failed before the fix. It now publishes the title in two calls and replays from cache without another call. All 34 focused tests passed in the ticket 121 worktree, including the German corrections. Ruff, Python syntax checks and the Git whitespace check passed.
+
+Files changed include `src/mnv/enrich.py` and `tests/test_enrich_publication.py`.
+
+#### Previous ticket 121 review
+
+The previous review closed two findings on 2026-12-25 at 10:20:26 UTC in iteration 2.
 
 The [follow-up review](42-REVIEW.md) closed both findings. See the [offline verification results](42-121-VERIFICATION.md). The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
 
-### CR-01 shared month name
+### CR-01: A shared month name hides a German title
 
 **Status:** fixed and verified by offline CLI tests
 
@@ -23,7 +61,7 @@ Commit `54d187d` ranks rare words separately when the meeting dictionaries lack 
 
 Files changed include `src/mnv/enrich.py`, `tests/test_enrich_publication.py` and `tests/test_enrich_cache.py`.
 
-### CR-02 British spelling
+### CR-02: The large dictionary rejects a valid English spelling
 
 **Status:** fixed and verified by offline CLI tests
 

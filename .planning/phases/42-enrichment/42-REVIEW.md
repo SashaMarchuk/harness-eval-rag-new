@@ -1,7 +1,7 @@
 ---
 phase: 42-enrichment
-reviewed: 2026-12-25T10:58:25Z
-status: issues_found
+reviewed: 2026-12-25T11:07:42Z
+status: clean
 depth: standard
 files_reviewed: 3
 files_reviewed_list:
@@ -9,10 +9,10 @@ files_reviewed_list:
   - tests/test_enrich_publication.py
   - tests/test_enrich_cache.py
 findings:
-  critical: 1
+  critical: 0
   warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
 ---
 
@@ -20,19 +20,41 @@ findings:
 
 ## Summary
 
-The corrective change for ticket 121 (segment language validation) rejects an English title copied from an English transcript. An offline CLI comparison reproduced the regression. The two earlier ticket findings remain closed.
+All four ticket findings are closed. The final review covered the three scoped files. All 102 offline publication, cache and limit tests passed, including the original language cases and the two latest regressions.
 
 ## Narrative Findings (AI reviewer)
+
+No open findings. The entries below preserve the failures and their dispositions.
 
 ### CR-03: A product name prevents publication of an English note
 
 **Severity:** BLOCKER
 
-**File:** `src/mnv/enrich.py:148-158`
+**File:** `src/mnv/enrich.py:150-166`
 
 **Issue:** The expanded search treats a match in any large foreign dictionary as decisive when the English dictionary lacks one word. The English list lacks `WireGuard`. The Chinese list contains all three words in `WireGuard is ready`, even though the detector ranks English first. In the offline release fixture, the third speaker line used that exact sentence. The previous validator published the English title in two calls. The corrective validator rejected both identical segment attempts, exited 1, and left both note tables empty.
 
 **Fix:** Account for product names when evaluating a phrase. For example, score the surrounding English words separately when the unknown token names a product in the transcript. Add a CLI regression for first-attempt publication and cache replay of `WireGuard is ready`. Keep the German compound correction cases.
+
+**Disposition — open after the first fix.** The mixed-case name change in commit `3600364` published `WireGuard is ready` in two calls and replayed it with zero calls. `Proxmox is ready` and `Vuex is ready` lack internal capitals. `WireGuard update` has only two words. Each title occurred verbatim in its English fixture transcript. In each case the CLI rejected two valid replies, exited 1, and left both note tables empty.
+
+Use evidence from the transcript and the surrounding words to evaluate a rare name across different spellings and phrase lengths. A standalone foreign compound should still require correction. Include both two-word and three-word publication and replay controls.
+
+**Disposition — open after the second fix.** Commit `80bb89b` accepts all four verbatim titles, but line 152 requires every title word to appear together in the transcript. With the transcript sentence `The WireGuard deployment is ready.`, the preceding commit published `WireGuard is ready` and replayed it with zero calls. The new version rejected two valid replies and left both note tables empty. Check for the name itself in the transcript and evaluate the remaining words independently. Cover a paraphrased title.
+
+**Final disposition — fixed.** Commit `edda3ea` checks whether the unfamiliar word occurs in the transcript. The paraphrased WireGuard title and the four verbatim controls each published in two calls, then replayed with zero additional calls.
+
+### CR-04: An English meeting can publish a German title quoted in the transcript
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:151-155`
+
+**Issue:** The phrase check treats one familiar word as evidence for English even when both languages use it. In the release fixture with `The German slide says Releasetermin November.`, the preceding commit rejected the German title `Releasetermin November` twice. The revised CLI published it in two calls and reused it with zero calls on replay. English ranked first for the isolated title with probability 0.142, and its small dictionary contains `November`.
+
+**Fix:** Before allowing a grounded name, compare the surrounding vocabulary with the languages that contain the full phrase. Shared words such as `November` cannot resolve the language. Cover live correction and cache repair for a quoted German phrase alongside the English paraphrase.
+
+**Final disposition — fixed.** Commit `bed092b` compares the familiar words against each competing dictionary. The quoted German title triggered correction, and publication took three calls. Current and legacy cache repairs each took one segment call. Replaying each repaired entry added zero calls. These controls also passed after the paraphrase fix.
 
 ## Closed ticket findings
 
