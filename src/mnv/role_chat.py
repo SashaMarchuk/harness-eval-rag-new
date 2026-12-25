@@ -15,13 +15,22 @@ import httpx
 
 from mnv.command_provider import CommandProvider
 from mnv.config import ROLE_DEFAULTS, Config, contains_credential, credential_values
-from mnv.provider_json import chat_json, request_json, validated_json_reply
+from mnv.provider_json import request_json, validated_json_reply
 from mnv.providers import OpenAIProvider, ProviderError
 
 
 def replay_key(role: str, model: str | Sequence[str], messages: Sequence[Mapping[str, str]]) -> str:
-    prompt = json.dumps([role, model, messages], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    prompt = json.dumps(
+        [role, model, messages], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate replay field")
+    return fields
 
 
 class _Replay:
@@ -33,7 +42,7 @@ class _Replay:
             with self.path.open("rb") as source:
                 for number, line in enumerate(source, 1):
                     try:
-                        entry = json.loads(line.decode("utf-8"))
+                        entry = json.loads(line.decode("utf-8"), object_pairs_hook=_unique_fields)
                         key, reply = entry["key"], entry["reply"]
                         if set(entry) != {"key", "reply"} or not re.fullmatch("[0-9a-f]{64}", key):
                             raise ValueError
@@ -41,6 +50,8 @@ class _Replay:
                             reply = base64.b64decode(reply["base64"], validate=True)
                         elif not isinstance(reply, str):
                             raise ValueError
+                        else:
+                            reply.encode("utf-8")
                         if key in self.replies and self.replies[key] != reply:
                             raise ValueError
                         self.replies[key] = reply
@@ -53,15 +64,16 @@ class _Replay:
 
     def save(self, key: str, reply: str | bytes, config: Config) -> None:
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
-        wire = reply if isinstance(reply, bytes) else reply.encode("utf-8")
-        content = wire.decode("utf-8", errors="replace")
+        content = reply.decode("utf-8", errors="replace") if isinstance(reply, bytes) else reply
         try:
             decoded = json.dumps(json.loads(content), ensure_ascii=False)
         except (ValueError, RecursionError):
             decoded = content
         if contains_credential(content, secrets) or contains_credential(decoded, secrets):
             raise ProviderError("cannot record a reply containing a credential")
-        stored = reply if isinstance(reply, str) else {"base64": base64.b64encode(reply).decode("ascii")}
+        stored = reply if isinstance(reply, str) else {
+            "base64": base64.b64encode(reply).decode("ascii")
+        }
         line = json.dumps({"key": key, "reply": stored}, ensure_ascii=True)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,51 +120,48 @@ def chat_role_json(
     declaration = config.models.get(role)
     if declaration is None or declaration.provider == "off":
         raise ProviderError(f"{role} chat role is off")
+    if declaration.provider not in ("openai", "command"):
+        raise ProviderError(f"{role} chat role needs an openai or command provider")
     cache = _active.get()
-    if cache is not None and declaration.provider in ("openai", "command"):
-        options = declaration.options
-        command = declaration.provider == "command"
-        model = options["argv" if command else "model"]
-        with ExitStack() as stack:
-            client = None
+    options = declaration.options
+    command = declaration.provider == "command"
+    with ExitStack() as stack:
+        client = None
 
-            def request(outgoing, schema):
-                nonlocal client
+        def request(outgoing, schema):
+            nonlocal client
+            if cache is not None:
+                model = options["argv" if command else "model"]
                 key = replay_key(role, model, outgoing)
                 if key in cache.replies:
                     return cache.replies[key]
                 if not cache.record:
                     raise ProviderError(f"{role} replay miss: {key}")
-                if command:
-                    if client is None:
-                        client = CommandProvider(
-                            role, declaration, credential_names=config.diagnostic_credential_names,
-                            before_attempt=before_attempt,
-                        )
-                    reply = client.request(outgoing, schema)
-                else:
-                    if client is None:
-                        client = stack.enter_context(OpenAIProvider(
-                            role, declaration, transport=transport, before_attempt=before_attempt,
-                        ))
-                    reply = request_json(client, outgoing, schema)
+            if command:
+                if client is None:
+                    client = CommandProvider(
+                        role, declaration, credential_names=config.diagnostic_credential_names,
+                        before_attempt=before_attempt,
+                    )
+                reply = client.request(outgoing, schema)
+            else:
+                if client is None:
+                    client = stack.enter_context(OpenAIProvider(
+                        role, declaration, transport=transport, before_attempt=before_attempt,
+                    ))
+                reply = request_json(client, outgoing, schema)
+            if cache is not None:
                 cache.save(key, reply, config)
-                return reply
+            return reply
 
-            return validated_json_reply(
-                request, lambda detail: ProviderError(f"{role}: {detail}"), messages, schema,
-                check=check, output_field=options.get("output_field") if command else None,
-            )
-    if declaration.provider == "openai":
-        with OpenAIProvider(role, declaration, transport=transport, before_attempt=before_attempt) as client:
-            return chat_json(client, messages, schema, check=check)
-    if declaration.provider == "command":
-        client = CommandProvider(
-            role, declaration, credential_names=config.diagnostic_credential_names,
-            before_attempt=before_attempt,
-        )
+        def error(detail):
+            if client is None:
+                return ProviderError(f"{role}: {detail}")
+            if command:
+                return client.error(detail)
+            return client.error("chat/completions", detail)
+
         return validated_json_reply(
-            client.request, client.error, messages, schema,
-            check=check, output_field=declaration.options.get("output_field"),
+            request, error, messages, schema,
+            check=check, output_field=options.get("output_field") if command else None,
         )
-    raise ProviderError(f"{role} chat role needs an openai or command provider")
