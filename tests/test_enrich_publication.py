@@ -381,6 +381,9 @@ def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch
     ("Vuex update", "The Vuex update is ready"),
     ("Proxmox update", "The Proxmox update is ready"),
     ("Vuex and Proxmox", "The Vuex and Proxmox update is ready"),
+    ("WireGuard on Proxmox", "We deployed WireGuard on Proxmox"),
+    ("Proxmox WireGuard update", "The Proxmox WireGuard update is ready"),
+    ("Proxmox WireGuard migration", "The Proxmox WireGuard migration is ready"),
 ])
 def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title, transcript_line):
     reply = {**REPLIES["segment"], "title": title}
