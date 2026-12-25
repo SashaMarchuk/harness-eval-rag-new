@@ -9,14 +9,15 @@ from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from statistics import mean
+from sys import float_info
 
 import duckdb
 
-from mnv.config import Config, ConfigError, credential_values, load_config
+from mnv.config import Config, ConfigError, credential_values, load_config, redact_diagnostic
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
 from mnv.semantic import check_store_embedder, read_stored_embedder
-from mnv.store import StoreError
+from mnv.store import STORE_FILE, StoreError
 
 
 def _nonempty(value):
@@ -30,7 +31,7 @@ def _valid_range(item):
     grade = item.get("grade", 1)
     return (
         type(first) is int and type(last) is int and 1 <= first <= last
-        and type(grade) in (int, float) and 0 <= grade < math.inf
+        and type(grade) in (int, float) and 0 <= grade <= float_info.max
     )
 
 
@@ -52,8 +53,8 @@ def read_gold(path):
     return rows
 
 
-def _discounted(grades, cutoff):
-    return sum(grade / math.log2(rank + 1) for rank, grade in enumerate(grades[:cutoff], 1))
+def _discounted(grades, cutoff, scale):
+    return sum((grade / scale) / math.log2(rank + 1) for rank, grade in enumerate(grades[:cutoff], 1))
 
 
 def score(relevant, hits, cutoffs):
@@ -75,12 +76,15 @@ def score(relevant, hits, cutoffs):
         counts.append(len(credited))
 
     ideal = sorted((item.get("grade", 1) for item in relevant), reverse=True)
+    # Scaling both sums by the largest grade preserves their ratio and avoids overflow.
+    scale = ideal[0] if ideal else 0
     metrics = {"mrr@10": reciprocal if relevant else None}
     for k in cutoffs:
         count = counts[min(k, len(counts)) - 1] if counts else 0
         metrics[f"recall@{k}"] = count / len(relevant) if relevant else None
-        maximum = _discounted(ideal, k)
-        metrics[f"ndcg@{k}"] = _discounted(gains, k) / maximum if maximum else None
+        metrics[f"ndcg@{k}"] = (
+            _discounted(gains, k, scale) / _discounted(ideal, k, scale) if scale else None
+        )
     return metrics
 
 
@@ -144,12 +148,12 @@ def _prepare(config, args, filters):
     if not config.collections and not args.collection and store is None:
         store = config.index_dir
     stores = resolve_stores(config, store=store, collections=args.collection)
-    if args.dry_run and not args.compare:
-        probes = len(stores) if config.models["embed"].provider == "openai" else 0
-        return stores, {}, probes
     positions = {}
     probes = 0
     for ref in stores:
+        if args.dry_run and not args.compare and not (ref.store_dir / STORE_FILE).is_file():
+            probes += config.models["embed"].provider == "openai"
+            continue
         with closing(open_find_store(ref)) as conn:
             check_store_embedder(conn, role=config.models["embed"])
             probes += read_stored_embedder(conn)[1] == "openai"
@@ -158,7 +162,7 @@ def _prepare(config, args, filters):
     return stores, positions, probes
 
 
-def _evaluate(config, prepared, gold, filters, args):
+def _evaluate(config, prepared, gold, filters, args, secrets):
     stores, positions, probes = prepared
     report = {"stage": "retrieval", "config_hash": config_hash(config), "n": len(gold)}
     if args.dry_run:
@@ -170,7 +174,7 @@ def _evaluate(config, prepared, gold, filters, args):
             (hit.meeting_id, *positions[hit.collection][hit.item_type, hit.item_id])
             for hit in ranked
         ]
-        rows.append({"qid": row["qid"], "metrics": score(row["relevant"], hits, args.k)})
+        rows.append({"qid": redact_diagnostic(row["qid"], secrets), "metrics": score(row["relevant"], hits, args.k)})
     metrics, excluded = aggregate([row["metrics"] for row in rows], args.k)
     return {**report, "metrics": metrics, "excluded": excluded, "rows": rows}
 
@@ -208,7 +212,7 @@ def _compare(args, gold, filters, secrets):
         except (ConfigError, StoreError, duckdb.Error, OSError) as exc:
             raise EvalError(f"{path}: {exc}") from exc
     a, b = (
-        _evaluate(config, stores, gold, filters, args)
+        _evaluate(config, stores, gold, filters, args, secrets)
         for config, stores in zip(configs, prepared, strict=True)
     )
     result = {"a": a, "b": b}
@@ -243,5 +247,5 @@ def run(args, config, secrets):
         return _compare(args, gold, filters, secrets)
     assert config is not None
     prepared = _prepare(config, args, filters)
-    report = _evaluate(config, prepared, gold, filters, args)
+    report = _evaluate(config, prepared, gold, filters, args, secrets)
     return json.dumps(report) if args.json else _text(report)

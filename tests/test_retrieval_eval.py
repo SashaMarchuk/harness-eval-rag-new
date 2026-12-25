@@ -72,6 +72,7 @@ def test_eval_help(capsys):
         *[{"relevant": [TARGET | fields]} for fields in (
             {"meeting_id": ""}, {"first": True}, {"first": 0}, {"last": 3},
             {"last": 4.5}, {"grade": "high"}, {"grade": -1}, {"grade": False},
+            {"grade": 10**320},
         )],
     )],
 ])
@@ -128,6 +129,29 @@ def test_dry_run(gold, capsys, monkeypatch):
     assert "3" in text and "embed" in text
 
 
+def test_dry_run_uses_stored_backend(gold, capsys):
+    Path("settings.yaml").write_text(
+        "models: {embed: {type: openai, base_url: local, model: example, api_key_env: KEY}}\n"
+    )
+    options = ("--dry-run", "--config", "settings.yaml", "--json")
+    assert run(capsys, *options)["calls"] == {"embed": 2}
+    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    assert run(capsys, *options)["calls"] == {"embed": 1}
+
+
+def test_json_redacts_only_sensitive_id(gold, capsys, monkeypatch):
+    monkeypatch.setenv("KEY", "synthetic-value")
+    Path("settings.yaml").write_text(
+        "models: {answer: {type: openai, base_url: local, model: example, api_key_env: KEY}}\n"
+    )
+    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    gold.write_text(gold.read_text() + json.dumps(ROW | {"qid": "synthetic-value"}) + "\n")
+    report = run(capsys, "--config", "settings.yaml", "--json")
+    assert [row["qid"] for row in report["rows"]] == ["q1", "<redacted>"]
+
+
 def test_config_options_and_formats(gold, capsys):
     config = Path("settings.yaml")
     config.write_text("index_dir: custom\nmodels: {embed: {type: hash}}\n", encoding="utf-8")
@@ -170,6 +194,14 @@ def test_rank_two():
     assert result["recall@1"] == 0
     assert result["ndcg@5"] == pytest.approx(1 / math.log2(3))
     assert f"{result['ndcg@5']:.2f}" == "0.63"
+
+
+def test_large_grades():
+    from mnv.retrieval_eval import score
+
+    ranges = [TARGET | {"grade": 1e308, "first": i, "last": i} for i in (1, 2)]
+    result = score(ranges, [(TARGET["meeting_id"], 1, 1)], [5])
+    assert result["ndcg@5"] == pytest.approx(1 / (1 + 1 / math.log2(3)))
 
 
 def test_graded_overlap():
