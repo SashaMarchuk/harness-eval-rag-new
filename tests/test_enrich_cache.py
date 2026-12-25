@@ -554,6 +554,68 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
         assert conn.execute(query).fetchall() == published
 
 
+@pytest.mark.parametrize("boundaries, restore", [
+    ([(": Release: Chair", ""), (": Release", "Chair: "), ("", "Release: Chair: ")], 1),
+    ([(": Release", ""), ("", "Release: ")], 0),
+], ids=["overlapping-speakers", "decision-after-commitment"])
+def test_restore_partial_reply_after_boundary_edits(
+    tmp_path, monkeypatch, capsys, offline_network, boundaries, restore,
+):
+    transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
+    transcript = transcript.replace("<v Tomas Berg>See", "<v Paul>See")
+    versions = []
+    replies = []
+    for index, (suffix, prefix) in enumerate(boundaries):
+        speaker = "Tomas Berg" + suffix
+        versions.append(transcript.replace("<v Tomas Berg>The R", f"<v {speaker}>{prefix}The R"))
+        items = [{"type": "decision", "text": "Delay", "last_utterance": 3}]
+        if index != 1 or restore == 1:
+            items.append({"type": "commitment", "who": speaker, "what": "Check release",
+                          "first_utterance": 3, "last_utterance": 3})
+        if index == 1:
+            items.append({"type": "decision", "text": "Proceed", "first_utterance": 3, "last_utterance": 3})
+        replies.append({**REPLIES["segment"], "items": items})
+    replies.insert(1, REPLIES["meeting"])
+    store = setup_project(tmp_path, monkeypatch, capsys, {"same.vtt": versions[0]}, replies)
+    path = tmp_path / "meetings" / "eng" / "same.vtt"
+
+    def rebuild(version):
+        path.write_text(version)
+        assert main(["sync"]) == 0
+        assert main(["build"]) == 0
+
+    def published():
+        with closing(duckdb.connect(str(store), read_only=True)) as conn:
+            return conn.execute("SELECT item_id, type, speaker, text FROM items ORDER BY type").fetchall()
+
+    for index, version in enumerate(versions):
+        if index:
+            rebuild(version)
+        assert main(["enrich"]) == 0
+        if index == restore:
+            original = published()
+            expected = [("commitment", "Tomas Berg: Release", "Check release")]
+            if restore == 1:
+                expected.append(("decision", None, "Proceed"))
+            assert [row[1:] for row in original] == expected
+
+    initial_calls = calls(tmp_path)
+    assert len(initial_calls) == len(replies)
+    assert all(prompt == initial_calls[0] for prompt in initial_calls[2:])
+    rebuild(versions[restore])
+    config = tmp_path / "mnv.yaml"
+    settings = yaml.safe_load(config.read_text())
+    settings["enrich"] = {"max_calls": 0}
+    config.write_text(yaml.safe_dump(settings))
+    capsys.readouterr()
+    assert main(["enrich", "--dry-run"]) == 0
+    assert capsys.readouterr().out == "Planned 0 calls, 0 input tokens\n"
+    assert calls(tmp_path) == initial_calls
+    assert main(["enrich"]) == 0
+    assert calls(tmp_path) == initial_calls
+    assert published() == original
+
+
 def test_identical_prompts_retain_each_meetings_language(tmp_path, monkeypatch, capsys, offline_network):
     english = REPLIES["segment"]
     ukrainian = {"title": "Планування спринту", "summary": "Команда обговорила план тестування.", "items": []}
