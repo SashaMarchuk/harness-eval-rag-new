@@ -37,7 +37,7 @@ def with_schema_instruction(
     return _with_instruction(messages, f"Reply with JSON matching this schema:\n{serialized_schema}")
 
 
-def _request(
+def request_json(
     client: OpenAIProvider, messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any],
 ) -> str:
     key = (client.base_url, client.model, client.role)
@@ -184,7 +184,7 @@ def chat_json(
 ) -> Any:
     """Return the validated JSON value from an OpenAI-compatible chat role."""
     return validated_json_reply(
-        lambda outgoing, schema: _request(client, outgoing, schema),
+        lambda outgoing, schema: request_json(client, outgoing, schema),
         lambda detail: client.error("chat/completions", detail),
         messages, schema, check=check,
     )
