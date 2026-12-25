@@ -74,7 +74,7 @@ The GSD diff through the pending handoff contains only planning files. The next 
 
 ## Advisory
 
-The machine-readable state marks all four phases complete, but its next-step reason still describes pending maintenance. STATE.md records completion. The earlier verification file documents the original gap before maintenance.
+The machine-readable state marks all four phases complete. The shipping review updated the next-step reason to flag the archive timing. The earlier verification file documents the original gap before maintenance.
 
 ## Human verification
 

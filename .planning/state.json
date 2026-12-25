@@ -27,7 +27,7 @@
   "next": {
     "command": "$gsd-progress",
     "label": "Review closeout",
-    "reason": "OpenSpec maintenance awaits the closeout merge."
+    "reason": "Review the OpenSpec archive timing against the closeout plan."
   },
   "updated_at": "2026-12-25T22:45:19.649Z"
 }
