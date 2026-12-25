@@ -26,3 +26,19 @@ Run each task's automated command before committing. At each wave boundary and b
 ## Wave 0 and sign-off
 
 Use the existing pytest infrastructure. Add each new test module in the task that first runs it. Review the README manually against tasks.md group 4 for technical accuracy and completeness. Record task results in execution summaries. Leave validation pending until tests run.
+
+## Task checks
+
+| Task | Wave | Threat references | Automated check | Status |
+|---|---|---|---|---|
+| 45-01-01 | 1 | T-45-01, T-45-02 | `UV_OFFLINE=1 uv run pytest tests/test_http_server.py tests/test_mcp_server.py` | Pending |
+| 45-01-02 | 1 | T-45-01, T-45-02 | `UV_OFFLINE=1 uv run pytest tests/test_http_server.py` | Pending |
+| 45-02-01 | 1 | T-45-03, T-45-04 | `UV_OFFLINE=1 uv run pytest tests/test_cli_serve.py tests/test_api.py tests/test_web.py` | Pending |
+| 45-02-02 | 1 | T-45-03, T-45-04 | `UV_OFFLINE=1 uv run pytest tests/test_config.py tests/test_config_docs.py` | Pending |
+| 45-03-01 | 2 | T-45-05, T-45-06, T-45-07 | `UV_OFFLINE=1 uv run pytest tests/test_cli_serve.py tests/test_http_server.py` | Pending |
+| 45-03-02 | 2 | T-45-05, T-45-06, T-45-07 | `UV_OFFLINE=1 uv run pytest tests/test_http_access.py tests/test_mcp_retrieval.py tests/test_mcp_server.py` | Pending |
+| 45-03-03 | 2 | T-45-05, T-45-06, T-45-07 | `UV_OFFLINE=1 uv run pytest tests/test_http_access.py tests/test_http_server.py tests/test_catalog_admin.py` | Pending |
+| 45-04-01 | 3 | T-45-08, T-45-09, T-45-10 | `UV_OFFLINE=1 uv run pytest tests/test_http_limits.py tests/test_http_access.py` | Pending |
+| 45-04-02 | 3 | T-45-08, T-45-09, T-45-10 | `UV_OFFLINE=1 uv run pytest tests/test_http_audit.py tests/test_catalog_admin.py tests/test_http_server.py` | Pending |
+| 45-05-01 | 4 | T-45-11 | `UV_OFFLINE=1 uv run pytest tests/test_config_docs.py tests/test_http_server.py` | Pending |
+| 45-05-02 | 4 | T-45-11 | `UV_OFFLINE=1 uv run pytest && UV_OFFLINE=1 uv run ruff check .` | Pending |
