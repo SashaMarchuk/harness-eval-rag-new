@@ -84,12 +84,6 @@ def validate_item(
         raise ItemRejected("missing or invalid utterance range", permanent=True)
     if first < 1 or first > last:
         raise ItemRejected("utterance range outside meeting", permanent=True)
-    if first not in utterances or last not in utterances:
-        raise ItemRejected("utterance range outside meeting")
-    cited = [utterances[position][1] for position in range(first, last + 1)
-             if position in utterances]
-    if len(cited) != last - first + 1:
-        raise ItemRejected("utterance range outside meeting")
 
     text = raw.get("what" if kind == "commitment" else "text")
     if not _string(text):
@@ -100,17 +94,11 @@ def validate_item(
         speaker = raw.get("speaker")
         if not _string(speaker):
             raise ItemRejected("quote speaker does not occur in meeting", permanent=True)
-        if not _person_occurs(speaker, utterances):
-            raise ItemRejected("quote speaker does not occur in meeting")
-        if normalize(text) not in normalize(" ".join(cited)):
-            raise ItemRejected("quote is not in cited utterances")
         fields = {"speaker": speaker, "text": text}
     elif kind == "commitment":
         speaker = raw.get("who")
         if not _string(speaker):
             raise ItemRejected("commitment who does not occur in meeting", permanent=True)
-        if not _person_occurs(speaker, utterances):
-            raise ItemRejected("commitment who does not occur in meeting")
         to_whom = raw.get("to_whom")
         due_phrase = raw.get("due_phrase")
         if any(value is not None and not _string(value)
@@ -118,6 +106,21 @@ def validate_item(
             raise ItemRejected("invalid commitment fields", permanent=True)
         fields = {"who": speaker, "to_whom": to_whom, "what": text,
                   "due_phrase": due_phrase, "due_date": _due_date(raw.get("due_date"), meeting_date)}
+
+    # Only structurally valid items can become valid after a transcript edit.
+    if first not in utterances or last not in utterances:
+        raise ItemRejected("utterance range outside meeting")
+    cited = [utterances[position][1] for position in range(first, last + 1)
+             if position in utterances]
+    if len(cited) != last - first + 1:
+        raise ItemRejected("utterance range outside meeting")
+    if speaker is not None and not _person_occurs(speaker, utterances):
+        reason = ("quote speaker does not occur in meeting" if kind == "quote"
+                  else "commitment who does not occur in meeting")
+        raise ItemRejected(reason)
+    if kind == "quote" and normalize(text) not in normalize(" ".join(cited)):
+        raise ItemRejected("quote is not in cited utterances")
+
     identity = json.dumps([meeting_id, kind, first, last, normalize(text)], ensure_ascii=False)
     item_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return Item(item_id, segment_id, kind, first, last, speaker, fields, text)

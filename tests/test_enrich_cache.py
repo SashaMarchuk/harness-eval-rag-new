@@ -436,6 +436,11 @@ def test_speaker_text_boundary_edit_reuses_rendered_prompt(tmp_path, monkeypatch
                  id="missing-start"),
     pytest.param({"type": "decision", "text": "Delay the release.",
                   "first_utterance": 0, "last_utterance": 1}, id="nonpositive-start"),
+    pytest.param({"type": "decision", "first_utterance": 999, "last_utterance": 999},
+                 id="missing-text-outside-meeting"),
+    pytest.param({"type": "commitment", "who": "Absent Person", "what": "Send notes.",
+                  "first_utterance": 1, "last_utterance": 1, "due_phrase": 42},
+                 id="malformed-commitment-with-absent-person"),
 ])
 def test_boundary_replay_after_permanent_item_rejection(
     tmp_path, monkeypatch, capsys, offline_network, malformed,
