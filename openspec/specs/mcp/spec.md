@@ -6,7 +6,11 @@ Expose local meeting transcripts to MCP clients for querying, semantic search, a
 ## Requirements
 
 ### Requirement: MCP-001 Local MCP server
-The system SHALL provide `mnv mcp [--store DIR | --index-dir DIR]` (default `--index-dir index`) that runs an MCP server over stdio with the official `mcp` Python SDK, version 2 (`mcp.server.mcpserver.MCPServer`), for one local user with access to every collection. It SHALL offer the tools `describe`, `search` and `get`, and `run_query` only when `--store` names one store whose embedder runs locally (`hash` or `model2vec`); each tool SHALL be marked read-only. `mnv.mcp_server.create_server(...)` SHALL return the server for in-process tests.
+The system SHALL provide `mnv mcp [--store DIR | --index-dir DIR]` (default `--index-dir index`) that runs an MCP server over stdio with the official `mcp` Python SDK, version 2 (`mcp.server.mcpserver.MCPServer`), for one local user with access to every collection. It SHALL offer the tools `describe`, `search` and `get`, and `run_query` only when `--store` names one store whose embedder runs locally (`hash` or `model2vec`); each tool SHALL be marked read-only.
+
+#### Scenario: In-process server creation
+- **WHEN** a test calls `mnv.mcp_server.create_server(...)`
+- **THEN** `mnv.mcp_server.create_server(...)` SHALL return the server for in-process tests.
 
 #### Scenario: The tool list
 - **GIVEN** a store built by `mnv ingest data` with the `hash` embedder

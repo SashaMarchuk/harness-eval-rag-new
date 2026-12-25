@@ -12,7 +12,7 @@
 - Delivered stdio tools, catalog administration and shared HTTP access in phases 43–45.
 - Completed credential redaction, provider cleanup, prefix checks, timeout handling and duplicate link fixes in phases 46–49 and 51.
 
-**Closeout:** Ticket #141 archived the [change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md), [roadmap](milestones/v8.0-ROADMAP.md) and [requirement index](milestones/v8.0-REQUIREMENTS.md). The [audit](milestones/v8.0-MILESTONE-AUDIT.md) records the merges and the outstanding strict validation warning.
+**Closeout:** Ticket #141 archived the [change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md), [roadmap](milestones/v8.0-ROADMAP.md) and [requirement index](milestones/v8.0-REQUIREMENTS.md). The [audit](milestones/v8.0-MILESTONE-AUDIT.md) records the merges and the successful strict validation.
 
 ---
 
