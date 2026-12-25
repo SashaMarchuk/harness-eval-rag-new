@@ -285,6 +285,68 @@ def test_same_script_language_mismatch(tmp_path, monkeypatch, capsys, offline_ne
     assert read_notes(store)[0][0][1:] == (good["title"], good["summary"])
 
 
+def cached_replies(tmp_path):
+    return {path.name: json.loads(path.read_text())["reply"]
+            for path in (tmp_path / ".mnv" / "enrich-cache").glob("*.json")}
+
+
+@pytest.mark.parametrize(("field", "foreign_text"), [
+    ("title", "Liefertermin"),
+    ("title", "Entregables"),
+    ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
+])
+def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_network, field, foreign_text):
+    good = REPLIES["segment"]
+    meeting = REPLIES["meeting"]
+    bad = {**good, field: foreign_text}
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]}, [bad, good, meeting])
+
+    assert main(["enrich"]) == 0
+    first, correction, final = calls(tmp_path)
+    assert "Correct the previous JSON reply" not in first
+    assert "Correct the previous JSON reply" in correction
+    assert "Write a meeting summary" in final
+    expected_notes = ([("a#s01", good["title"], good["summary"])], [("a", meeting["summary"])])
+    assert read_notes(store) == expected_notes
+    cache = cached_replies(tmp_path)
+    assert len(cache) == 2 and good in cache.values() and meeting in cache.values()
+
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 3
+    assert read_notes(store) == expected_notes
+    assert cached_replies(tmp_path) == cache
+
+
+def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch, capsys, offline_network):
+    good = REPLIES["segment"]
+    meeting = REPLIES["meeting"]
+    replacement = {**good, "title": "Status"}
+    replies = [good, meeting, {**good, "title": "Liefertermin"},
+               {**good, "title": "Entregables"}, replacement, meeting]
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]}, replies)
+    assert main(["enrich"]) == 0
+    original_notes = read_notes(store)
+    original_cache = cached_replies(tmp_path)
+    change_model(tmp_path)
+
+    assert main(["enrich"]) == 1
+    attempts = calls(tmp_path)[2:]
+    assert len(attempts) == 2
+    assert "Correct the previous JSON reply" in attempts[1]
+    assert read_notes(store) == original_notes
+    assert cached_replies(tmp_path) == original_cache
+
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 6
+    assert read_notes(store)[0] == [("a#s01", replacement["title"], good["summary"])]
+    new_cache = cached_replies(tmp_path)
+    added = [reply for key, reply in new_cache.items() if key not in original_cache]
+    assert len(added) == 2 and replacement in added and meeting in added
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 6
+    assert cached_replies(tmp_path) == new_cache
+
+
 @pytest.mark.parametrize("title", ["Status", "Summary"])
 def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title):
     reply = {**REPLIES["segment"], "title": title}
@@ -294,6 +356,12 @@ def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
     assert read_notes(store)[0][0][1] == title
+    assert read_notes(store)[0][0][2] == reply["summary"]
+    cache = cached_replies(tmp_path)
+    assert len(cache) == 2 and reply in cache.values() and REPLIES["meeting"] in cache.values()
+    assert main(["enrich"]) == 0
+    assert len(calls(tmp_path)) == 2
+    assert cached_replies(tmp_path) == cache
 
 
 def test_cleanup_error_after_swap_preserves_publication_outcome(tmp_path, monkeypatch):
