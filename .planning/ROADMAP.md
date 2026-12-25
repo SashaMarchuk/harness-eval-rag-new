@@ -16,7 +16,7 @@
 Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrichment-and-access/tasks.md).
 
 - [x] Phase 42: Enrichment
-- [ ] Phase 43: MCP tools on stdio
+- [x] Phase 43: MCP tools on stdio
 - [x] Phase 44: Catalog and admin commands
 - [ ] Phase 45: Shared HTTP server
 
@@ -61,7 +61,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify the stdio scenarios of MCP-001, MCP-007, MCP-008, MCP-009 and MCP-011.
   2. Verify the removals and migrations in MCP-002, MCP-005 and MCP-006.
-**Plans:** TBD
+**Plans:** 4/4 plans executed
+
+- [x] 43-01-PLAN.md — Stdio modes, collection discovery and local SQL eligibility
+- [x] 43-02-PLAN.md — Hybrid search, paging and enriched hits
+- [x] 43-03-PLAN.md — Item lookup, citations and expansion
+- [x] 43-04-PLAN.md — Client migration, subprocess tests and stdio documentation
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
@@ -117,7 +122,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | Phase | Plans Complete | Status | Completed |
 |---|---|---|---|
 | 42. Enrichment | 5/5 | Complete | 2026-12-25 |
-| 43. MCP tools on stdio | 0/TBD | Not started | — |
+| 43. MCP tools on stdio | 4/4 | Complete | 2026-12-25 |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |
 

@@ -4,6 +4,24 @@ from mnv.config import ConfigError, load_config
 from mnv.windows import LayerSettings
 
 
+def test_search_result_limit(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("{}")
+    assert load_config(path, environ={}).limits.max_results == 50
+    path.write_text("limits: {max_results: 7}")
+    assert load_config(path, environ={}).limits.max_results == 7
+    config = load_config(path, environ={"MNV_LIMITS__MAX_RESULTS": "3"})
+    assert config.limits.max_results == 3
+
+
+@pytest.mark.parametrize("value", ["false", "0", "-1", "3.5", "null", "invalid"])
+def test_invalid_search_result_limit(tmp_path, value):
+    path = tmp_path / "mnv.yaml"
+    path.write_text(f"limits: {{max_results: {value}}}")
+    with pytest.raises(ConfigError, match=r"limits\.max_results"):
+        load_config(path, environ={})
+
+
 def test_model_override_without_declared_provider(tmp_path):
     path = tmp_path / "mnv.yaml"
     path.write_text("models: {summarize: {model: small}}", encoding="utf-8")
