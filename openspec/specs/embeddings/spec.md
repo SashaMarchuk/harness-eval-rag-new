@@ -6,7 +6,22 @@ Encode transcript and query text in a shared vector space for local retrieval an
 ## Requirements
 
 ### Requirement: EMB-001 Embedders
-The system SHALL provide three embedders: `model2vec` (the default), `hash` and `openai` (the `embed` role of CFG-002). Each SHALL have a name and a dimension, and SHALL turn a list of texts into float32 vectors of unit length, one per text (an `openai` vector SHALL be scaled to unit length when the server does not return one). The `model2vec` and `hash` embedders SHALL have the dimension 256; the `openai` embedder SHALL have the probed dimension (CFG-005) and the name `openai:<model>:<dimension>`. An empty text, or one without tokens for `hash` and `model2vec`, SHALL give the zero vector without a provider call. `mnv ingest` SHALL choose the embedder with `--embedder model2vec|hash|openai`, else the environment variable `MNV_EMBEDDER`, else the `embed` role of the configuration (CFG-001); the option wins. Queries use the store's embedder (SEM-001), including its query prefix.
+The system SHALL provide three embedders: `model2vec` (the default), `hash` and `openai` (the `embed` role of CFG-002). Each SHALL have a name and a dimension, and SHALL turn a list of texts into float32 vectors of unit length, one per text (an `openai` vector SHALL be scaled to unit length when the server does not return one). An empty text, or one without tokens for `hash` and `model2vec`, SHALL give the zero vector without a provider call.
+
+#### Scenario: Embedder dimensions and names
+- **GIVEN** a supported embedder
+- **WHEN** its name and dimension are read
+- **THEN** `model2vec` and `hash` SHALL have dimension 256
+- **AND** `openai` SHALL have the probed dimension (CFG-005) and the name `openai:<model>:<dimension>`
+
+#### Scenario: Ingest embedder selection
+- **WHEN** the user runs `mnv ingest`
+- **THEN** the command SHALL choose the embedder with `--embedder model2vec|hash|openai`, else the environment variable `MNV_EMBEDDER`, else the `embed` role of the configuration (CFG-001)
+- **AND** the option wins
+
+#### Scenario: Query embedder selection
+- **WHEN** a query runs against a store
+- **THEN** it uses the store's embedder (SEM-001), including its query prefix
 
 #### Scenario: The model2vec embedder is pinned
 - **GIVEN** the `model2vec` embedder
