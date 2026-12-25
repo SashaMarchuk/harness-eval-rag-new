@@ -488,8 +488,9 @@ def test_boundary_replay_after_permanent_item_rejection(
         assert conn.execute(query).fetchall() == [published]
 
 
+@pytest.mark.parametrize("clean_first", [False, True], ids=["two-commitments", "clean-first"])
 def test_identical_prompts_retain_each_meetings_valid_commitment(
-    tmp_path, monkeypatch, capsys, offline_network,
+    tmp_path, monkeypatch, capsys, offline_network, clean_first,
 ):
     transcript = (FIXTURES.parent / "formats" / "teams.vtt").read_text()
     transcript = transcript.replace("<v Tomas Berg>See", "<v Paul>See")
@@ -504,12 +505,24 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
         malformed = {"type": "decision", "text": "Delay the release.", "last_utterance": 3}
         return {**REPLIES["segment"], "items": [commitment, malformed]}
 
-    store = setup_project(tmp_path, monkeypatch, capsys, files,
-                          [reply("Tomas Berg: Release"), REPLIES["meeting"], reply("Tomas Berg")])
+    first = reply("Tomas Berg: Release")
+    second = reply("Tomas Berg")
+    if clean_first:
+        first["items"].pop()
+        second["items"][0] = {"type": "decision", "text": "Proceed", "first_utterance": 3, "last_utterance": 3}
+    store = setup_project(tmp_path, monkeypatch, capsys, files, [first, REPLIES["meeting"], second])
     assert main(["enrich"]) == 0
     initial_calls = calls(tmp_path)
     assert len(initial_calls) == 3
     assert initial_calls[0] == initial_calls[2]
+    expected = [
+        ("a#s01", "Tomas Berg: Release", "Check release"),
+        ("b#s01", None, "Proceed") if clean_first else ("b#s01", "Tomas Berg", "Check release"),
+    ]
+    query = "SELECT * FROM items ORDER BY segment_id"
+    with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        published = conn.execute(query).fetchall()
+        assert conn.execute("SELECT segment_id, speaker, text FROM items ORDER BY segment_id").fetchall() == expected
 
     path = tmp_path / "mnv.yaml"
     settings = yaml.safe_load(path.read_text())
@@ -521,10 +534,8 @@ def test_identical_prompts_retain_each_meetings_valid_commitment(
     assert main(["enrich"]) == 0
     assert calls(tmp_path) == initial_calls
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
-        assert conn.execute("SELECT segment_id, speaker, text FROM items ORDER BY segment_id").fetchall() == [
-            ("a#s01", "Tomas Berg: Release", "Check release"),
-            ("b#s01", "Tomas Berg", "Check release"),
-        ]
+        assert conn.execute("SELECT segment_id, speaker, text FROM items ORDER BY segment_id").fetchall() == expected
+        assert conn.execute(query).fetchall() == published
 
 
 @pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "raw"])

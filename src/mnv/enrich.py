@@ -190,31 +190,29 @@ class ValidatedSegment:
     items: list[Item]
     drops: list[str]
     has_transcript_dependent_drop: bool
+    has_permanent_drop: bool
 
 
 def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> ValidatedSegment:
     items, drops, accepted = [], [], []
     has_transcript_dependent_drop = False
+    has_permanent_drop = False
     utterances = _utterances(meeting)
     for index, raw in enumerate(note["items"], 1):
         try:
             item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
         except ItemRejected as exc:
             drops.append(f"{segment.segment_id} item {index}: {exc}")
-            if not exc.permanent:
+            if exc.permanent:
+                has_permanent_drop = True
+            else:
                 has_transcript_dependent_drop = True
         else:
             items.append(item)
             accepted.append({"type": item.type, "first_utterance": item.first,
                              "last_utterance": item.last, **item.fields})
-    return ValidatedSegment({**note, "items": accepted}, items, drops, has_transcript_dependent_drop)
-
-
-def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment, language: MeetingLanguage) -> bool:
-    if not segment_check(note, language):
-        return False
-    validated = _validated_segment(note, meeting, segment)
-    return not validated.drops and validated.note == note
+    return ValidatedSegment({**note, "items": accepted}, items, drops,
+                            has_transcript_dependent_drop, has_permanent_drop)
 
 
 @dataclass(frozen=True)
@@ -227,6 +225,7 @@ class SegmentWork:
     legacy_key: CacheKey
     note: dict | None
     promote_cached_note: bool
+    preserve_shared: bool
 
 
 @dataclass(frozen=True)
@@ -261,17 +260,24 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
         normalized_key = cache.key(segment_source(meeting, segment), prompt, SEGMENT_SCHEMA)
         filtered_key = cache.key(meeting_input, prompt, SEGMENT_SCHEMA)
 
-        def valid(reply, s=segment):
-            return _cached_segment_valid(reply, meeting, s, language)
-
         legacy_key = cache.key(segment_source(meeting, segment, legacy=True), prompt, SEGMENT_SCHEMA)
         legacy_filtered = cache.key(legacy_input, prompt, SEGMENT_SCHEMA)
+        check = partial(segment_check, language=language)
+        preserve_shared = False
+        note = None
         for candidate in dict.fromkeys((filtered_key, legacy_filtered, key, normalized_key, legacy_key)):
-            note = cache.read(candidate, SEGMENT_SCHEMA, valid)
-            if note is not None:
+            reply = cache.read(candidate, SEGMENT_SCHEMA, check)
+            if reply is None:
+                continue
+            validated = _validated_segment(reply, meeting, segment)
+            if not validated.drops and validated.note == reply:
+                note = reply
                 break
+            if candidate == key and validated.has_transcript_dependent_drop and not validated.has_permanent_drop:
+                preserve_shared = True
         promote = note is not None and candidate in (normalized_key, legacy_key)
-        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key, note, promote))
+        segments.append(SegmentWork(segment, prompt, key, filtered_key, normalized_key, legacy_key,
+                                    note, promote, preserve_shared))
     missing = [work for work in segments if work.note is None]
     summary = None
     if not missing:
@@ -441,10 +447,10 @@ def _enrich_locked(
                     note = validated.note
                     if not cached or segment_work.promote_cached_note:
                         # Identical prompts can split speaker and text differently.
-                        # Preserve each filtered result if another meeting replaces the shared note.
-                        if validated.drops:
+                        # Keep the shared reply when only this meeting lacks its evidence.
+                        if validated.drops or segment_work.preserve_shared:
                             cache.write(segment_work.filtered_key, note)
-                        if not validated.has_transcript_dependent_drop:
+                        if not validated.has_transcript_dependent_drop and not segment_work.preserve_shared:
                             cache.write(key, note)
                     items.extend(validated.items)
                     drops.extend(validated.drops)
