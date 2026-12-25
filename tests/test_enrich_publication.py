@@ -292,6 +292,8 @@ def cached_replies(tmp_path):
 
 @pytest.mark.parametrize(("field", "foreign_text"), [
     ("title", "Liefertermin"),
+    ("title", "Lieferstatus"),
+    ("summary", "Lieferstatus"),
     ("title", "Liefertermin November"),
     ("title", "Releasetermin November"),
     ("title", "Projektplan"),
@@ -327,6 +329,8 @@ def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_netw
 
 @pytest.mark.parametrize(("field", "second"), [
     ("title", "Entregables"),
+    ("title", "Lieferstatus"),
+    ("summary", "Lieferstatus"),
     ("title", "Projektplan"),
     ("summary", "Projektplan"),
 ])
@@ -370,6 +374,8 @@ def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch
     ("Proxmox is ready", "Proxmox is ready"),
     ("Vuex is ready", "Vuex is ready"),
     ("WireGuard update", "WireGuard update"),
+    ("Vuex update", "The Vuex update is ready"),
+    ("Proxmox update", "The Proxmox update is ready"),
 ])
 def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title, transcript_line):
     reply = {**REPLIES["segment"], "title": title}
