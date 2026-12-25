@@ -38,9 +38,6 @@ Ticket 121 closed the segment language gap on 2026-12-25. See the [verification 
 
 Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
 Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
-
-### Phase metrics
-
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ## Accumulated Context
