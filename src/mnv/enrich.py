@@ -141,6 +141,10 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
         if not expected <= supported:
             continue
         local = max(frequency(code, size) for code in expected)
+        # Rare spellings can be much more frequent in another language.
+        # Keep them when both the dictionary and detector support them.
+        if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
+            return True
         if size == "large" and not local and len(words) > 1:
             # A shared word can hide the language of a rarer word. Rank
             # only words missing from the meeting languages' small lists.

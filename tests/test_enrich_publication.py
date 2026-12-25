@@ -348,7 +348,7 @@ def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch
     assert cached_replies(tmp_path) == new_cache
 
 
-@pytest.mark.parametrize("title", ["Status", "Summary"])
+@pytest.mark.parametrize("title", ["Status", "Summary", "Finalisation"])
 def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title):
     reply = {**REPLIES["segment"], "title": title}
     store = setup_project(tmp_path, monkeypatch, capsys,
