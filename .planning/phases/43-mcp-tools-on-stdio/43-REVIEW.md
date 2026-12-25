@@ -35,7 +35,7 @@ status: clean
 
 ## Summary
 
-Re-review closed all five blockers and both warnings. The four fix commits end at `91791d7` (retrieval compatibility and citation fixes). Static inspection covered the changed implementation and regression tests. The full test suite was still running when this report was updated.
+Re-review closed all five blockers and both warnings. The four fix commits end at `91791d7` (retrieval compatibility and citation fixes). Static inspection covered the changed implementation and regression tests. The full offline suite passed 2,276 tests with five opt-in model tests deselected. Ruff passed.
 
 ## Narrative Findings (AI reviewer)
 
