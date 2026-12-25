@@ -39,7 +39,14 @@ class AskBody(BaseModel):
     collections: list[str] = Field(default_factory=list, max_length=50)
 
 
-async def _ask(request: Request, config: Config) -> Response:
+def _uses_command(config: Config) -> bool:
+    uses_classify = config.answer.rerank == "classify" or config.answer.support_check
+    return config.models["answer"].provider == "command" or (
+        uses_classify and config.models["classify"].provider == "command"
+    )
+
+
+async def _ask(request: Request, config: Config, *, allow_isolated_commands: bool) -> Response:
     try:
         with read_budget(config.limits.timeout_s) as budget:
             # Count actual bytes before copying each chunk, regardless of framing.
@@ -66,6 +73,8 @@ async def _ask(request: Request, config: Config) -> Response:
                 selected = set(body.collections)
                 stores = tuple(ref for ref in stores if ref.collection in selected)
             state.effective_collections = [ref.collection for ref in stores]
+            if not allow_isolated_commands and _uses_command(config):
+                return Response(status_code=503)
             async with timeout(budget.remaining()):
                 result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()
@@ -152,7 +161,7 @@ def _allowed(request: Request, settings: ServerSettings) -> bool:
     return False
 
 
-def create_app(config: Config) -> FastAPI:
+def create_app(config: Config, *, allow_isolated_commands: bool = False) -> FastAPI:
     server = SharedServer(config)
     window = RateWindow(config.limits.requests_per_minute)
     register_describe(server, request_stores, config, single_store=False)
@@ -217,7 +226,7 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/api/ask")
     async def ask(request: Request) -> Response:
-        return await _ask(request, config)
+        return await _ask(request, config, allow_isolated_commands=allow_isolated_commands)
 
     app.mount("/", transport)
     return app

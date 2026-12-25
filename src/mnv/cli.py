@@ -343,6 +343,10 @@ def main(argv: list[str] | None = None) -> int:
     server_parser = subparsers.add_parser("server", help="run the authenticated MCP service")
     server_parser.add_argument("--host", default="127.0.0.1")
     server_parser.add_argument("--port", type=int, default=8765)
+    server_parser.add_argument(
+        "--allow-isolated-commands", action="store_true",
+        help="allow HTTP answer commands only when an external sandbox isolates every command",
+    )
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -423,7 +427,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "server":
         from mnv.http_server import create_app as shared_app
 
-        return _run_listener(args, shared_app(config), secrets, access_log=False)
+        app = shared_app(config, allow_isolated_commands=args.allow_isolated_commands)
+        return _run_listener(args, app, secrets, access_log=False)
     if args.command == "serve":
         return _run_serve(args, secrets)
     if args.command == "sync":

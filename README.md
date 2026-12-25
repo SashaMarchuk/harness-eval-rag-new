@@ -257,6 +257,12 @@ uv run mnv ask "How long was the API down?" --store index
 
 For built collections, omit `--store` and repeat `--collection` to limit the search. Add `--json` for the structured reply. On the shared server, send `POST /api/ask` with the bearer header described below and a JSON body such as `{"question":"How long was the API down?","collections":["incidents"]}`. Omit `collections` to search all collections your key can read.
 
+By default, `POST /api/ask` returns HTTP 503 if `answer` uses a command. The same applies to `classify` commands used for reranking or support checks. Local `mnv ask` can still run commands.
+
+Use `mnv server --allow-isolated-commands` only after you isolate every active command with an external sandbox. The flag permits execution. MNV does not create or verify a sandbox. A command can inherit server privileges and environment variables. Treat questions and meeting text as untrusted input.
+
+Run each command and its child processes under a dedicated unprivileged account. Start with an empty environment and pass only essential variables. Deny access to meeting stores, server files, credentials and host services. Restrict network access to the required provider. Give the command only the prompt and the resources needed to answer it.
+
 The server accepts up to 64 KiB (65,536 bytes) of JSON, including whitespace. It counts bytes as they arrive and returns HTTP 413 if the body exceeds this limit. Questions can contain up to 4,000 characters. You can list up to 50 collections, counting duplicates. Exceeding either field limit returns HTTP 400. Reading the body and generating the answer share `limits.timeout_s` (10 seconds by default). A timeout returns HTTP 504.
 
 The answer model receives up to `context_k` windows within `max_context_tokens`. Check the citations against the meetings. If no claim has a valid citation, the reply marks uncited claims and lists the closest hits.

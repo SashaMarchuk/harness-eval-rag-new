@@ -100,3 +100,17 @@ None.
 These totals reflect the reviewed code. The validation record retains the execution run totals.
 
 _Verifier: Codex, inline GSD execute-phase correction_
+
+## Ticket 147 (HTTP command isolation)
+
+Passed. The default route returned empty HTTP 503 responses before dispatch for command answers and both active classifier modes. The unused roles test reached the answer provider. Authentication, invalid input, oversized bodies and rate limits retained their status codes. The startup tests checked both flag values. The permission matrix exercised the fake command across all principals. The deadline test confirmed launch and cleanup after HTTP 504.
+
+| Command | Exit | Result |
+|---|---|---|
+| `uv run --offline pytest -q tests/test_http*.py tests/test_command_provider.py tests/test_cli_answer.py tests/test_answer.py tests/test_cli_serve.py` | 0 | 158 passed |
+| `uv run --offline pytest -q` | 0 | 2,501 passed, five model tests deselected by default |
+| `uv run --offline ruff check .` | 0 | Passed |
+| `OPENSPEC_TELEMETRY=0 openspec validate add-answers-and-evals --strict` | 0 | Valid |
+| `git diff --check` | 0 | Clean |
+
+The tests use local fixtures. External sandbox enforcement belongs to the deployment.

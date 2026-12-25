@@ -221,7 +221,7 @@ def test_ask_command_deadline(answer_service, monkeypatch, tmp_path, offline_net
             finished.set()
 
     monkeypatch.setattr(role_contracts, "chat_role_json", run_command)
-    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+    with TestClient(create_app(config, allow_isolated_commands=True), base_url="http://localhost:8765") as client:
         response = client.post("/api/ask", headers=admin, json={"question": "What happened to travel costs?"})
         assert response.status_code == 504
         assert started.exists()
@@ -237,3 +237,47 @@ def test_ask_rate_limit(answer_service):
             response = client.post("/api/ask", headers=admin, json={"question": "budget"})
             assert response.status_code == expected
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("role, settings", [
+    ("answer", {}),
+    ("classify", {"rerank": "classify"}),
+    ("classify", {"support_check": True}),
+])
+def test_ask_blocks_commands_before_dispatch(answer_service, monkeypatch, role, settings):
+    _, admin, _, calls = answer_service
+    config = load_config()
+    config = replace(config, answer=replace(config.answer, **settings))
+    config.models[role] = RoleConfig("command", {"argv": [sys.executable, "-c", "raise SystemExit"]})
+    monkeypatch.setattr("mnv.http_server.build_answer", pytest.fail)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=admin, json={"question": "budget"})
+        assert response.status_code == 503
+        assert not response.content
+    assert not calls
+
+
+def test_ask_ignores_unused_commands(answer_service):
+    _, admin, _, calls = answer_service
+    config = load_config()
+    for role in ("classify", "summarize", "judge"):
+        config.models[role] = RoleConfig("command", {"argv": [sys.executable, "-c", "raise SystemExit"]})
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=admin, json={"question": "budget"})
+        assert response.status_code == 200
+    assert len(calls) == 1
+
+
+def test_ask_checks_request_before_command_policy(answer_service):
+    _, admin, _, calls = answer_service
+    config = load_config()
+    config = replace(config, limits=replace(config.limits, requests_per_minute=3))
+    config.models["answer"] = RoleConfig("command", {"argv": [sys.executable, "-c", "raise SystemExit"]})
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        assert client.post("/api/ask", json={}).status_code == 401
+        assert client.post("/api/ask", headers=admin, json={}).status_code == 400
+        assert client.post("/api/ask", headers=admin, content=b" " * 65537).status_code == 413
+        for expected in (503, 429):
+            response = client.post("/api/ask", headers=admin, json={"question": "budget"})
+            assert response.status_code == expected
+    assert not calls
