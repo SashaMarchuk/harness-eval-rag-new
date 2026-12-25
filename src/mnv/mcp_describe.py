@@ -14,9 +14,11 @@ from mnv.mcp_query import schema_catalogue
 from mnv.semantic import read_stored_embedder
 from mnv.store import StoreError, open_store_reader
 
+LOCAL_EMBEDDERS = ("hash", "model2vec")
+
 
 def register_describe(
-    server: MCPServer, stores: list[StoreRef], config: Config | None, *, sql_enabled: bool
+    server: MCPServer, stores: list[StoreRef], config: Config | None, *, single_store: bool
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=True))
     def describe() -> dict[str, object]:
@@ -51,7 +53,7 @@ def register_describe(
                         "date_to": end,
                         "embedder": embedder,
                     })
-                    if sql_enabled and alias in ("hash", "model2vec"):
+                    if single_store and alias in LOCAL_EMBEDDERS:
                         schema = schema_catalogue(connection)
                         schema["limits"] = {
                             "max_statements": 1,

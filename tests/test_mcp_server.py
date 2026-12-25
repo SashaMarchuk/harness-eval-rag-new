@@ -98,6 +98,40 @@ def test_factory_initializes(populated_store: Path):
     assert isinstance(result, ListToolsResult)
 
 
+@pytest.mark.anyio
+async def test_sql_discovery_tracks_store_replacement(populated_store, offline_network):
+    import duckdb
+
+    local = populated_store / "layers.duckdb"
+    remote = populated_store / "remote.duckdb"
+    backup = populated_store / "local.duckdb"
+    shutil.copyfile(local, remote)
+    with duckdb.connect(str(remote)) as connection:
+        connection.execute(
+            "UPDATE store_info SET value = 'openai:trial:tag:1024' WHERE key = 'embedder'"
+        )
+    async with mcp.Client(create_server(populated_store)) as client:
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == TOOL_NAMES
+        local.replace(backup)
+        remote.replace(local)
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == [
+            "describe", "get", "search",
+        ]
+        assert "schema" not in _read_object(await client.call_tool("describe", {}))
+        rejected = await client.call_tool("run_query", COUNT_MEETINGS)
+        assert rejected.is_error
+        assert "requires a local embedder" in _first_text(rejected)
+
+    async with mcp.Client(create_server(populated_store)) as client:
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == [
+            "describe", "get", "search",
+        ]
+        backup.replace(local)
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == TOOL_NAMES
+        assert "schema" in _read_object(await client.call_tool("describe", {}))
+        assert _read_object(await client.call_tool("run_query", COUNT_MEETINGS))["rows"] == [[3]]
+
+
 def test_stdio_initializes(tmp_path: Path, populated_store: Path):
     assert not (tmp_path / "index").exists()
     params = mcp.StdioServerParameters(
