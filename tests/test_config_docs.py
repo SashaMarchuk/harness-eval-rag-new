@@ -1,10 +1,19 @@
+import asyncio
+import json
+import runpy
+import shlex
+import sys
 from functools import partial
 from pathlib import Path
 
 import httpx
+import httpx2
+import mcp
+import uvicorn
 import yaml
 
 from mnv import openai_embeddings
+from mnv.cli import main
 from mnv.config import (
     CLASSIFY_THRESHOLD_DEFAULT,
     DATA_DIR_DEFAULT,
@@ -87,6 +96,14 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         assert getattr(defaults.enrich, name) is None
         expected[f"enrich.{name}", "Any"] = "Unlimited (`null`)"
 
+    for name in ("allowed_hosts", "allowed_origins"):
+        values = getattr(defaults.server, name)
+        expected[f"server.{name}", "Any"] = f"`[{', '.join(values)}]`"
+    expected["audit.log_queries", "Any"] = f"`{str(defaults.audit.log_queries).lower()}`"
+    for name in ("max_results", "max_response_chars", "timeout_s", "requests_per_minute"):
+        value = getattr(defaults.limits, name)
+        expected[f"limits.{name}", "Any"] = "Unlimited (`null`)" if value is None else f"`{value}`"
+
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
     rows = [line for line in section.splitlines() if line.startswith("|")][2:]
@@ -139,7 +156,8 @@ def test_openspec_context_covers_offline_models():
 
 def _readme_example_section(title):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    return readme.partition(f"\n### {title}\n")[2].split("\n##", 1)[0]
+    level = "##" if title == "Connect a local MCP client" else "###"
+    return readme.partition(f"\n{level} {title}\n")[2].split("\n##", 1)[0]
 
 
 def _load_readme_example(title, directory, environ):
@@ -274,3 +292,112 @@ def test_readme_meeting_text_privacy_covers_every_role():
     for role in ROLE_DEFAULTS:
         assert f"`{role}`" in section
     assert "point every enabled role that uses a server at a local server" in section
+
+
+def _example_block(title, language):
+    section = _readme_example_section(title)
+    block, end, _ = section.partition(f"\n```{language}\n")[2].partition("\n```")
+    assert block and end
+    return block
+
+
+def test_readme_stdio_client(tmp_path, monkeypatch, offline_network):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "meeting.txt").write_text("We shipped the status page.")
+    (tmp_path / "mnv.yaml").write_text("models: {embed: {type: hash}}")
+    assert main(["ingest", "data", "--store", "index"]) == 0
+    settings = json.loads(_example_block("Connect a local MCP client", "json"))
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=":")
+    params = mcp.StdioServerParameters(**settings, cwd=tmp_path)
+
+    async def describe():
+        async with mcp.Client(params) as client:
+            return await client.call_tool("describe", {})
+
+    result = asyncio.run(describe())
+    assert not result.is_error
+    assert "schema" in json.loads(result.content[0].text)
+
+
+def test_readme_shared_client(tmp_path, monkeypatch, capsys, offline_network):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\n"
+        "collections: {board: {}, notes: {}, incidents: {}, handbook: {}}\n"
+    )
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    for command in _example_block("Grant read access", "bash").splitlines():
+        executable, *args = shlex.split(command)
+        assert executable == "mnv"
+        assert main(args) == 0
+    keys = capsys.readouterr().out.splitlines()
+    assert len(keys) == 2
+    monkeypatch.setenv("MEETING_API_KEY", keys[-1])
+    listener = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: listener.update(app=app, **options))
+    assert main(shlex.split(_example_block("Connect over HTTP", "bash"))[1:]) == 0
+    assert (listener["host"], listener["port"]) == ("127.0.0.1", 8765)
+    app = listener["app"]
+    client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        httpx2, "AsyncClient", partial(client, transport=httpx2.ASGITransport(app=app))
+    )
+    example = tmp_path / "client.py"
+    example.write_text(_example_block("Connect over HTTP", "python"))
+    namespace = runpy.run_path(str(example))
+
+    async def read_collections():
+        async with app.router.lifespan_context(app):
+            return await namespace["describe"]()
+
+    result = asyncio.run(read_collections())
+    assert {item["name"] for item in result["collections"]} == {"notes", "incidents", "handbook"}
+    capsys.readouterr()
+    assert main(["keys", "list"]) == 0
+    key_id = str(json.loads(capsys.readouterr().out)[-1]["id"])
+    revoke = shlex.split(_example_block("Revoke a key", "bash").replace("KEY_ID", key_id))
+    assert main(revoke[1:]) == 0
+
+
+def test_readme_refresh_units(tmp_path, monkeypatch, offline_network):
+    monkeypatch.chdir(tmp_path)
+    config = tmp_path / "mnv.yaml"
+    (tmp_path / "meetings").mkdir()
+    config.write_text("""
+models:
+  embed: {type: hash}
+  summarize: {type: command, argv: [false-command, "{prompt}"]}
+sources:
+  local: {type: folder, path: meetings}
+collections: {notes: {}}
+""")
+    section = _readme_example_section("Refresh the index with systemd")
+    service, timer = [part.partition("\n```")[0] for part in section.split("\n```ini\n")[1:]]
+    assert "Type=oneshot" in service
+    assert "Unit=mnv-refresh.service" in timer and "OnCalendar=" in timer
+    commands = [
+        line.removeprefix("ExecStart=") for line in service.splitlines()
+        if line.startswith("ExecStart=")
+    ]
+    assert [command.split()[-1] for command in commands] == ["sync", "build", "enrich"]
+    for command in commands:
+        executable, option, path, operation = shlex.split(command)
+        assert Path(executable).name == "mnv"
+        assert Path(path).name == config.name
+        assert main([option, str(config), operation]) == 0
+
+
+def test_readme_proxy_settings(tmp_path):
+    title = "Terminate TLS at a reverse proxy"
+    config = _load_readme_example(title, tmp_path, environ={})
+    proxy = _example_block(title, "nginx")
+    assert config.server.allowed_hosts == (proxy.split("server_name ")[1].split(";")[0],)
+    assert config.server.allowed_origins == ("https://client.example",)
+    assert "proxy_pass http://127.0.0.1:8765;" in proxy
+    assert "location = /mcp" in proxy
+    for zone in ("notes_client", "notes_server"):
+        assert f"zone={zone}:" in proxy
+        assert f"limit_req zone={zone} " in proxy
+    assert "limit_req_status 429;" in proxy

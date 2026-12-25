@@ -106,7 +106,19 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
   1. Verify all MCP-010, API-001 and ACC-003 scenarios.
   2. Verify the HTTP scenarios of MCP-007, MCP-009, MCP-011, ACC-002, ACC-004, ACC-005 and ACC-006 left to task group 4.
   3. Verify the README items in task group 4, including its CFG-001 reference.
-**Plans:** TBD
+**Plans:** 5
+**Wave 1**
+- [x] 45-01-PLAN.md — Authenticate an MCP session and call describe
+- [x] 45-02-PLAN.md — Local listener and configuration
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 45-03-PLAN.md — Shared listener and collection isolation
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 45-04-PLAN.md — Request limits and audit records
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 45-05-PLAN.md — Operator guide and offline verification
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md
@@ -124,7 +136,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 42. Enrichment | 5/5 | Complete | 2026-12-25 |
 | 43. MCP tools on stdio | 4/4 | Complete | 2026-12-25 |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
-| 45. Shared HTTP server | 0/TBD | Not started | — |
+| 45. Shared HTTP server | 5/5 | Executed, review pending | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
 
 ## Standalone bug fixes
