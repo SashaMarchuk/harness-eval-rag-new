@@ -1,6 +1,7 @@
 """Build a cited answer from the caller's selected stores."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from mnv import role_contracts
 from mnv.config import AnswerSettings, Config
@@ -70,16 +71,28 @@ def _citation(hit: FindHit) -> dict:
     }
 
 
-def _claims(config: Config, question: str, context: dict[str, FindHit]) -> list[dict]:
+@dataclass
+class AnswerResult:
+    public: dict
+    context: dict[str, FindHit]
+    evidence: list[list[str]]
+
+
+def _claims(
+    config: Config, question: str, context: dict[str, FindHit]
+) -> tuple[list[dict], list[list[str]]]:
     if not context:
-        return []
+        return [], []
     check_support = config.answer.support_check and config.models["classify"].provider != "off"
     passages = {key: hit.text for key, hit in context.items()}
     claims = []
+    evidence = []
     _check_deadline()
     for claim in role_contracts.answer(question, passages, config=config):
         ids = dict.fromkeys(claim["citations"])
         cited = bool(ids) and all(key in context for key in ids)
+        texts = [passages[key] for key in ids] if cited else []
+        evidence.append(texts)
         result = {
             "text": claim["text"],
             "citations": [_citation(context[key]) for key in ids] if cited else [],
@@ -87,25 +100,29 @@ def _claims(config: Config, question: str, context: dict[str, FindHit]) -> list[
         }
         if cited and check_support:
             prompt = f"Is this claim fully supported by the passage? Claim: {claim['text']}"
-            evidence = "\n".join(passages[key] for key in ids)
             _check_deadline()
-            score = role_contracts.classify(prompt, evidence, config=config)
+            score = role_contracts.classify(prompt, "\n".join(texts), config=config)
             result["support_score"] = score
             result["unsupported"] = score < config.answer.support_threshold
         claims.append(result)
-    return claims
+    return claims, evidence
 
 
-def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> dict:
+def answer_result(config: Config, stores: Sequence[StoreRef], question: str) -> AnswerResult:
     """Resolve citations only against windows sent to the answer role."""
     hits = find(stores, question, Filters(), config.answer.retrieve_k, role=config.models["embed"])
     hits, relevant = _rank(config, question, hits)
     context = _context(hits, config.answer) if relevant else {}
-    claims = _claims(config, question, context)
+    claims, evidence = _claims(config, question, context)
     abstained = not any(not claim["uncited"] for claim in claims)
-    return {
+    public = {
         "abstained": abstained,
         "message": "The available meetings do not contain this information." if abstained else None,
         "claims": claims,
         "closest_hits": [{**_citation(hit), "text": hit.text} for hit in hits] if abstained else [],
     }
+    return AnswerResult(public, context, evidence)
+
+
+def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> dict:
+    return answer_result(config, stores, question).public
