@@ -1,6 +1,6 @@
 ---
 phase: 54-ticket-143-answer-mode-and-cited-responses
-reviewed: 2026-12-25T15:43:27Z
+reviewed: 2026-12-25T15:45:20Z
 depth: standard
 files_reviewed: 14
 files_reviewed_list:
@@ -19,51 +19,35 @@ files_reviewed_list:
   - tests/test_http_audit.py
   - tests/test_http_policy.py
 findings:
-  critical: 2
-  warning: 1
+  critical: 0
+  warning: 0
   info: 0
-  total: 3
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 54 Code Review
 
-**Reviewed:** 2026-12-25T15:43:27Z
+**Reviewed:** 2026-12-25T15:45:20Z
 **Depth:** standard
 **Files Reviewed:** 14
-**Status:** issues_found
+**Status:** clean
 
 ## Summary
 
-The review traced both entry points through retrieval, provider calls, citations and output. The phase resolver used the commit range because task commit rows were missing. The Python file list matched the ticket branch diff.
+The second pass covered the same 14 Python files. The review traced both entry points through access checks, retrieval, provider calls and output. All reviewed files meet quality standards. No issues found.
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
+All three findings from the first pass are resolved.
 
-### CR-01 — BLOCKER — Claim formatting changes ordinary whitespace
+- CR-01 (claim layout) is fixed in `src/mnv/cli.py:656`. The terminal filter preserves tabs and line feeds. The recorded reply test checks both output formats and escape handling.
+- CR-02 (invalid Unicode) is fixed in `src/mnv/role_contracts.py:72-89`. The reply check rejects lone surrogates before serialization. The malformed reply test checks the correction prompt and final provider error.
+- WR-01 (late role calls) is fixed in `src/mnv/answer.py:37,79,91`. Each role call checks the active deadline. The cancellation test confirms the first ranking call is the last.
 
-**File:** `src/mnv/cli.py:654`
+---
 
-**Issue:** The text renderer passes claims through `_field`, which replaces tabs and newlines with spaces. A two-line claim loses its line break. This affects ANS-002.
-
-**Fix:** Preserve tabs and newlines in claim output while protecting terminals from escape sequences. Test a multiline recorded claim in both formats.
-
-### CR-02 — BLOCKER — Invalid Unicode crashes the CLI
-
-**File:** `src/mnv/role_contracts.py:79`
-
-**Issue:** The JSON decoder accepts an escaped lone surrogate as a string. The schema accepts it too. A claim containing this value causes a UnicodeEncodeError in CLI output at `src/mnv/cli.py:643` or `src/mnv/cli.py:654`. HTTP serialization fails at `src/mnv/http_server.py:61`.
-
-**Fix:** Pass a check to `chat_role_json` that rejects claim text containing lone surrogates. Exercise the existing correction and provider error paths with a recorded reply.
-
-## Warnings
-
-### WR-01 — WARNING — New provider calls can start after timeout
-
-**File:** `src/mnv/answer.py:27,68,79`
-
-**Issue:** The timeout at `src/mnv/http_server.py:58` cancels the await but leaves the worker thread running. The command provider uses its own timeout. A slow first ranking call can finish after HTTP 504 and the worker can still start more ranking, answer and support calls.
-
-**Fix:** Check the active read budget before each role call. Test cancellation during the first ranking call and assert that no further calls start.
+_Reviewed: 2026-12-25T15:45:20Z_
+_Reviewer: the agent (gsd-code-reviewer)_
+_Depth: standard_
