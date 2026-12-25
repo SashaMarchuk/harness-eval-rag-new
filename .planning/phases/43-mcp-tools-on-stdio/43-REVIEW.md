@@ -1,8 +1,8 @@
 ---
 phase: 43-mcp-tools-on-stdio
-reviewed: 2026-12-25T10:27:33Z
+reviewed: 2026-12-25T10:31:14Z
 depth: standard
-files_reviewed: 17
+files_reviewed: 18
 files_reviewed_list:
   - README.md
   - src/mnv/cli.py
@@ -14,6 +14,7 @@ files_reviewed_list:
   - src/mnv/mcp_query_safety.py
   - src/mnv/mcp_search.py
   - src/mnv/mcp_server.py
+  - tests/conftest.py
   - tests/test_config.py
   - tests/test_find.py
   - tests/test_mcp_fetch_payload.py
@@ -22,74 +23,32 @@ files_reviewed_list:
   - tests/test_mcp_search_payload.py
   - tests/test_mcp_server.py
 findings:
-  critical: 5
-  warning: 2
+  critical: 0
+  warning: 0
   info: 0
-  total: 7
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 43 stdio code review
 
 ## Summary
 
-Static review found five user-visible errors and two warnings. The most direct failure is a search hit that the same client cannot open. The review traced the stored citation from enrichment through both retrieval tools.
+Re-review closed all five blockers and both warnings. The four fix commits end at `91791d7` (retrieval compatibility and citation fixes). Static inspection covered the changed implementation and regression tests. The full test suite was still running when this report was updated.
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01 — BLOCKER — Valid enriched items can fail to open
+No open findings in the reviewed fixes.
 
-**File:** `src/mnv/mcp_fetch.py:151-157`
+## Disposition of prior findings
 
-Enrichment validates both citation positions against the entire meeting at `src/mnv/enrich.py:189-192`. An overlapping window can contain a turn owned by the preceding segment. Search finds the item by meeting and position. Opening it adds a segment predicate, discards the valid endpoint, and reports a missing utterance.
-
-**Fix:** Resolve both positions within the meeting. Keep the item's segment for parent expansion. Test a search followed by get on an item whose cited turn belongs to the preceding segment.
-
-### CR-02 — BLOCKER — Concise get returns full enriched text
-
-**File:** `src/mnv/mcp_fetch.py:175-178`
-
-The display code truncates `untrusted_text` but copies the entire decoded `fields` dictionary. The publisher stores the same passage in `fields.text` for decisions and quotes, or `fields.what` for commitments. A long passage therefore appears in full in the concise response, including inside expanded results.
-
-**Fix:** Apply the selected format to these duplicate text fields as well. Test a long passage in each enriched type and check both representations.
-
-### CR-03 — BLOCKER — Replacing a store leaves the SQL tool list stale
-
-**File:** `src/mnv/mcp_server.py:38-40,58-65`
-
-SQL registration uses the startup embedder. After a local store is replaced with a remote one, tool discovery still lists SQL, although execution rejects it and describe drops its schema. Replacing a remote store with a local one leaves both SQL and its schema unavailable. The existing replacement test at `tests/test_mcp_query.py` checks rejection but never lists the tools after replacement.
-
-**Fix:** Refresh discovery and the schema decision from the current single store. Retain the execution-time check. Test listing, describing and calling tools after replacement in both directions.
-
-### CR-04 — BLOCKER — Meeting citations and utterance neighbours can follow the wrong order
-
-**File:** `src/mnv/mcp_fetch.py:131-135,191-195`
-
-The layer builder assigns source positions before sorting fully timed transcripts by start time at `src/mnv/layers.py:171-175`. Get uses source position alone. For three turns recorded in file order at 30, 10 and 20 seconds, a meeting citation starts at 30 seconds and the reported neighbours do not match the assembled transcript.
-
-**Fix:** Follow the layer builder's order for both operations. Use time and source position when every turn has a time, and source position when a time is missing. Cover out-of-order, tied and missing times.
-
-### CR-05 — BLOCKER — The speaker-count example merges different meetings
-
-**File:** `src/mnv/mcp_query.py:122-125`
-
-The SQL example in describe groups by title. Two weekly meetings titled “Team sync” produce one combined count for Priya. The store's meeting key is its ID, and the title has no uniqueness constraint.
-
-**Fix:** Return and group by meeting ID and title. Test the example with two meetings sharing a title and different speaker counts.
-
-### WR-01 — WARNING — The provider concurrency test changes later tests
-
-**File:** `tests/test_mcp_query.py:524-526`
-
-Running the generated `sitecustomize.py` installs a second Python audit hook in the test runner. Its private `_network_blocked` stays true after fixture teardown. Restoring `httpx.Client` leaves the hook active. Any later test that opens an IP socket, including a loopback listener, then fails depending on test order.
-
-**Fix:** Share only the fake provider setup with the test runner through a fixture. Leave the subprocess bootstrap in child processes and let the existing fixture control the runner's network guard.
-
-### WR-02 — WARNING — Get exposes a database error on an older store
-
-**File:** `src/mnv/mcp_fetch.py:229-234`
-
-The factory opens format 1 stores for describe and SQL. Get checks only for the optional items table, then queries `utterances.window_ids` and the windows table. Both are missing in format 1, as shown by the fixture at `tests/test_mcp_query.py:143-178`. Even a meeting lookup that already matched falls through to the incompatible projections and returns a database error.
-
-**Fix:** Select projections and available layers by store format, or give an actionable rebuild message for unsupported retrieval. Exercise get against the existing format 1 fixture.
+| Finding | Disposition | Implementation and regression evidence |
+| --- | --- | --- |
+| CR-01 — Cross-segment citations | Fixed | The endpoint lookup at `src/mnv/mcp_fetch.py:163` uses the meeting and ordinal. The search-to-get test at `tests/test_mcp_fetch_payload.py:157` checks both endpoints and the original parent segment for all three enriched types. |
+| CR-02 — Full passages in concise results | Fixed | The formatter at `src/mnv/mcp_fetch.py:188` clips duplicate text fields. The enriched-item test checks both text representations and compares the detailed response with the original passage. |
+| CR-03 — Stale SQL discovery | Fixed | Tool listing at `src/mnv/mcp_server.py:38` reads the current embedder. Describe uses its current connection, and SQL execution checks again. The replacement test at `tests/test_mcp_server.py:102` covers both transitions through a connected client. |
+| CR-04 — Utterance ordering | Fixed | Meeting citations and utterance neighbours use the shared ordering rule at `src/mnv/mcp_fetch.py:127`. The test at `tests/test_mcp_fetch_payload.py:120` checks time order, ties and a missing timestamp. |
+| CR-05 — Speaker counts for repeated titles | Fixed | The example at `src/mnv/mcp_query.py:126` groups by meeting ID and title. The test at `tests/test_mcp_query.py:289` checks separate counts for two meetings titled “Team sync”. |
+| WR-01 — Persistent network hook in pytest | Fixed | The fixture at `tests/conftest.py:148` installs the fake provider with pytest's reversible monkeypatch. Only child processes load the generated startup hook. The concurrency test uses the new fixture. |
+| WR-02 — Older store retrieval | Fixed | The lookup at `src/mnv/mcp_fetch.py:245` checks available tables and selects compatible projections. The test at `tests/test_mcp_fetch_payload.py:142` follows child and parent links in a format 1 store. |
