@@ -6,7 +6,7 @@
     {
       "number": "42",
       "name": "Enrichment",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "43",
@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 1 of 4 · 25% · plan 42-06 (canonical enrichment decisions) reviewed on 2026-12-25 · ready to verify"
+    "label": "Plan phase 43",
+    "reason": "Phases 42 and 44 are verified. Phase 43 is the next pending phase."
   },
-  "updated_at": "2026-12-25T10:30:20Z"
+  "updated_at": "2026-12-25T10:43:28Z"
 }
