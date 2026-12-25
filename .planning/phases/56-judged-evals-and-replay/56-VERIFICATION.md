@@ -168,3 +168,13 @@ None.
 No blocker markers, disconnected data sources or stub implementations surfaced. Extraction returns an empty call map because its scorer reads stored items directly. The offline checks cover all phase criteria. No manual checks remain.
 
 _Verifier: gsd-verifier_
+
+## Corrective round one
+
+Review finding 5057338656 on PR 149 exposed missing per-type metrics. The regression failed on the original candidate because the two reports had different metric keys.
+
+The scorer now uses the shared item types. For EVAL-006 (extraction metrics) and EVAL-002 (row means), one matching quote and one empty meeting gave 0.5 for precision, recall and F1. Replacing the predicted quote with a decision gave zero for all three quote metrics. Both reports counted both meetings for every metric with zero exclusions. The existing matching and micro checks passed.
+
+- `uv run --offline pytest -q tests/test_eval*.py tests/test_retrieval*.py tests/test_ci_workflow.py` passed 176 tests with 2 model cases deselected.
+- `uv run --offline pytest -q` passed 2653 tests with 5 model cases deselected.
+- `uv run --offline ruff check .`, `openspec validate add-answers-and-evals --strict` and `git diff --check` passed.
