@@ -1,38 +1,37 @@
 ---
 gsd_state_version: "1.0"
-milestone: v8.0
-milestone_name: Enrichment, shared access and MCP
-current_phase: 53
-current_phase_name: Ticket 141 - Close milestone v8.0
-current_plan: 2
-status: complete
-stopped_at: Milestone v8.0 archived. Strict OpenSpec validation passed.
-last_updated: "2026-12-25T14:10:44.189121+00:00"
+milestone: v9.0
+milestone_name: Answers with citations and per-stage evals
+current_phase: 54
+current_phase_name: Ticket 143 - Answer mode and cited responses
+current_plan: 0
+status: planned
+stopped_at: Phase 54 planned
+last_updated: "2026-12-25T15:06:51.477133+00:00"
 last_activity: 2026-12-25
-last_activity_desc: Archived v8.0 in phase 53
-state_head: a7bf179a85d80b87fd3a084ba4930c7ee86c1850
+last_activity_desc: Opened milestone v9.0
 progress:
-  total_phases: 12
-  completed_phases: 12
-  total_plans: 26
-  completed_plans: 26
-  percent: 100
+  total_phases: 3
+  completed_phases: 0
+  total_plans: 3
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Milestone v8.0 is archived.
+See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 53 (Ticket 141 - Close milestone v8.0)
-Current Plan: 2
-Total Plans in Phase: 2
-Status: Awaiting next milestone
-Progress: 100% (26 plans across 12 phases)
-Last activity: 2026-12-25 — Archived v8.0. Strict OpenSpec validation passed all 19 items.
+Phase: 54 (Ticket 143 - Answer mode and cited responses)
+Current Plan: 0
+Total Plans in Phase: 3
+Status: Planned
+Progress: 0%
+Last activity: 2026-12-25 — Opened milestone v9.0
 
 ## Segment language follow-up
 
@@ -343,10 +342,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T14:10:44.189121+00:00
-Stopped at: Milestone v8.0 archived. Strict OpenSpec validation passed.
-Resume file: .planning/milestones/v8.0-phases/53-ticket-141-close-milestone-v8-0/53-02-SUMMARY.md
+Last session: 2026-12-25T15:06:51.477133+00:00
+Stopped at: Phase 54 planned
+Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
-Review the milestone closeout in the [audit](milestones/v8.0-MILESTONE-AUDIT.md).
+Execute phase 54.
