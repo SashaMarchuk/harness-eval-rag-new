@@ -1,15 +1,50 @@
 ---
 phase: 42-enrichment
-status: clean
+reviewed: 2026-12-25T10:17:57Z
+status: issues_found
 depth: standard
+files_reviewed: 3
+files_reviewed_list:
+  - src/mnv/enrich.py
+  - tests/test_enrich_publication.py
+  - tests/test_enrich_cache.py
 findings:
-  critical: 0
-  warning: 8
+  critical: 2
+  warning: 0
   info: 0
-  total: 8
+  total: 2
+  necessity: 0
 ---
 
 # Phase 42 code review
+
+## Summary
+
+Ticket 121 changes segment language validation. Two offline reproductions on the recorded English meeting exposed errors in opposite directions. A German title was stored and replayed. A valid British English title that passed the base revision now prevents publication.
+
+## Narrative Findings (AI reviewer)
+
+### CR-01: A shared month name hides a German title
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:140`
+
+**Issue:** The large dictionary lookup only checks the detector’s top ten languages for the whole field. For `Liefertermin November`, German falls outside that group. The German dictionary contains both words, while the English dictionary lacks `Liefertermin`. The lookup misses that evidence and falls back to a result that includes English. With the fixture summary unchanged, the CLI published the German title in two calls. A second run reused it with zero calls.
+
+**Fix:** When the first candidates provide no evidence, check the remaining applicable dictionaries before accepting an ambiguous detector result. Cover this title through live correction and cache repair.
+
+### CR-02: The large dictionary rejects a valid English spelling
+
+**Severity:** BLOCKER
+
+**File:** `src/mnv/enrich.py:147`
+
+**Issue:** `Finalisation` is a British English spelling. The base validator accepts it. The new large-list check finds it in English and French, but French uses it about 13 times as often. The tenfold cutoff therefore rejects it. With this title and the fixture summary, the CLI requested correction, rejected the same valid reply again, exited 1 and left both note tables empty.
+
+**Fix:** Treat an attested rare word in the expected language as ambiguous when the detector also supports that language. A foreign frequency advantage alone should not veto it. Add a first-attempt publication and cache replay regression for `Finalisation`, alongside the existing foreign-title controls.
+
+## Earlier phase review history
 
 Reviewed the four execution plans' changes, including command dispatch, attempt accounting, item validation, cache reuse, store publication and fixture coverage.
 
