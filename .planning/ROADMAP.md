@@ -31,10 +31,12 @@ Plans:
 **Goal:** Group 2 in openspec/changes/add-answers-and-evals/tasks.md
 **Requirements**: EVAL-002, EVAL-003, EVAL-007
 **Depends on:** Phase 54
-**Plans:** 0 plans
+**Plans:** 0/3 plans complete
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 55 to break down)
+- [ ] 55-01-PLAN.md — Retrieval command and scoring
+- [ ] 55-02-PLAN.md — Configuration comparison
+- [ ] 55-03-PLAN.md — Gold fixture, measurement and CI
 
 ### Phase 56: Judged evals and replay
 
