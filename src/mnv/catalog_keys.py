@@ -2,8 +2,40 @@
 
 import hashlib
 import secrets
+from dataclasses import dataclass
+from pathlib import Path
 
-from mnv.catalog import CatalogError
+from mnv.catalog import CatalogError, open_catalog, readable_collections
+
+
+@dataclass(frozen=True)
+class Identity:
+    user: str
+    hint: str
+    key_id: int
+
+
+def authenticate(data_dir: Path, key: str, collections) -> tuple[Identity, set[str]] | None:
+    """Validate the key and snapshot current grants in the same short transaction."""
+    digest = hashlib.sha256(key.encode("ascii")).hexdigest()
+    with open_catalog(data_dir) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            """
+            UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP
+            WHERE digest = ? AND revoked_at IS NULL
+              AND (expires IS NULL OR date(expires) > date('now'))
+              AND user IN (SELECT name FROM users WHERE disabled = 0)
+            RETURNING user, hint, id
+            """,
+            (digest,),
+        ).fetchone()
+        if row is None:
+            return None
+        identity = Identity(*row)
+        readable = readable_collections(db, identity.user, collections)
+        db.commit()
+        return identity, readable
 
 
 def create_key(db, user, expires):

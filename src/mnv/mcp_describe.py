@@ -1,9 +1,10 @@
 """Live collection discovery for the readable store scope."""
 
+from collections.abc import Callable, Sequence
 from contextlib import closing
 
 import duckdb
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
@@ -18,10 +19,14 @@ LOCAL_EMBEDDERS = ("hash", "model2vec")
 
 
 def register_describe(
-    server: MCPServer, stores: list[StoreRef], config: Config | None, *, single_store: bool
+    server: MCPServer,
+    stores: Sequence[StoreRef] | Callable[[Context], Sequence[StoreRef]],
+    config: Config | None,
+    *,
+    single_store: bool,
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=True))
-    def describe() -> dict[str, object]:
+    def describe(ctx: Context) -> dict[str, object]:
         """List readable collections and the available query options."""
         collections = []
         result = {
@@ -38,7 +43,7 @@ def register_describe(
             },
         }
         try:
-            for ref in stores:
+            for ref in stores(ctx) if callable(stores) else stores:
                 entry = config.collections.get(ref.collection) if config else None
                 with closing(open_store_reader(ref.store_dir, guarded=True)) as connection:
                     embedder, alias = read_stored_embedder(connection)
