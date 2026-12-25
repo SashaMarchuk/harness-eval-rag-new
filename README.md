@@ -343,7 +343,12 @@ server:
 
 This nginx example forwards the public host, bearer header and streaming responses. Preserve the browser's Origin header. A browser client also needs a separate cross-origin policy at the proxy. Keep the allowed origins specific to trusted clients.
 
+Place these directives in the nginx http context. The example limits requests per client address and across the server before they reach the catalog. Tune both rates for your deployment. The application rate limit applies only to authenticated keys. Rotate the audit file by size, cap retained copies and monitor free space. Use rename and recreate with the service account as owner. The server opens the file for each write.
+
 ```nginx
+limit_req_zone $binary_remote_addr zone=notes_client:10m rate=5r/s;
+limit_req_zone $server_addr zone=notes_server:1m rate=50r/s;
+
 server {
     listen 443 ssl;
     server_name notes.example;
@@ -351,6 +356,9 @@ server {
     ssl_certificate_key /etc/nginx/tls/notes.key;
 
     location = /mcp {
+        limit_req zone=notes_client burst=10 nodelay;
+        limit_req zone=notes_server burst=50 nodelay;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:8765;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
