@@ -265,10 +265,14 @@ def record_entry(
             # tracking. Later syncs must not mark newer content as legacy.
             conn.execute(
                 "INSERT INTO drive_file_provenance"
-                " (source, source_file_id, is_doc_export, legacy_sha256)"
-                " VALUES (?, ?, ?, ?) ON CONFLICT (source, source_file_id)"
+                " (source, source_file_id, is_doc_export, legacy_sha256, legacy_created_time)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (source, source_file_id)"
                 " DO UPDATE SET is_doc_export = excluded.is_doc_export",
-                (source, key, is_doc_export, row["sha256"] if row is not None else None),
+                (
+                    source, key, is_doc_export,
+                    row["sha256"] if row is not None else None,
+                    row["created_time"] if row is not None else None,
+                ),
             )
         conn.execute("COMMIT")
     except BaseException:

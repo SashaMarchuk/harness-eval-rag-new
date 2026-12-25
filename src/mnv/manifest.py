@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS drive_file_provenance (
     source_file_id  TEXT NOT NULL,
     is_doc_export   INTEGER NOT NULL CHECK (is_doc_export IN (0, 1)),
     legacy_sha256   TEXT,
+    legacy_created_time TEXT,
     PRIMARY KEY (source, source_file_id)
 );
 CREATE TABLE IF NOT EXISTS routing (
@@ -114,7 +115,7 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version < SCHEMA_VERSION or not _has_legacy_digest(conn):
+        if version < SCHEMA_VERSION or _missing_provenance_columns(conn):
             _migrate(conn)
     except BaseException:
         conn.close()
@@ -146,9 +147,9 @@ def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
             yield conn
 
 
-def _has_legacy_digest(conn: sqlite3.Connection) -> bool:
+def _missing_provenance_columns(conn: sqlite3.Connection) -> set[str]:
     columns = conn.execute("PRAGMA table_info(drive_file_provenance)")
-    return any(row[1] == "legacy_sha256" for row in columns)
+    return {"legacy_sha256", "legacy_created_time"} - {row[1] for row in columns}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -159,8 +160,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
         if "source_path" not in columns:
             conn.execute("ALTER TABLE files ADD COLUMN source_path TEXT")
-        if not _has_legacy_digest(conn):
-            conn.execute("ALTER TABLE drive_file_provenance ADD COLUMN legacy_sha256 TEXT")
+        for column in sorted(_missing_provenance_columns(conn)):
+            conn.execute(f"ALTER TABLE drive_file_provenance ADD COLUMN {column} TEXT")
         if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("COMMIT")

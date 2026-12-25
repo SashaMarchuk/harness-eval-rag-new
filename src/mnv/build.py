@@ -91,6 +91,7 @@ class _FileRow(NamedTuple):
     name: str
     is_doc_export: bool | None = None
     legacy_sha256: str | None = None
+    legacy_created_time: str | None = None
 
 
 @dataclass
@@ -258,10 +259,11 @@ def _build_locked(
                 row["name"],
                 row["is_doc_export"],
                 row["legacy_sha256"],
+                row["legacy_created_time"],
             )
             for row in conn.execute(
                 "SELECT meeting_id, files.source, first_sync, cache_path, created_time, name,"
-                " is_doc_export, legacy_sha256 FROM files"
+                " is_doc_export, legacy_sha256, legacy_created_time FROM files"
                 " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
             )
         }
@@ -571,13 +573,16 @@ def _stored_dates(
                     and name_suffix(source_file) != ".txt"
                 )
             found = reader_date(header, None if doc_export else source_file, None)
-            if found is None and row.created_time is not None:
+            # The first upgraded sync can add or remove the listing's creation time.
+            legacy_doc = row.is_doc_export and digest == row.legacy_sha256
+            created_time = row.legacy_created_time if legacy_doc else row.created_time
+            if found is None and created_time is not None:
                 try:
-                    created = datetime.datetime.fromisoformat(row.created_time)
+                    created = datetime.datetime.fromisoformat(created_time)
                 except ValueError:
                     raise ManifestError(
                         f"manifest has an invalid created time for {meeting_id}: "
-                        f"{row.created_time!r}"
+                        f"{created_time!r}"
                     ) from None
                 found = reader_date((), None, created)
             if found is None or (known_export and found != day):

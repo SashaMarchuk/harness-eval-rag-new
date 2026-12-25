@@ -846,6 +846,13 @@ def _p9_results(tmp_path):
     return links, pairs
 
 
+def _p9_legacy_store(tmp_path):
+    with closing(duckdb.connect(str(tmp_path / "index" / "eng" / "layers.duckdb"))) as store:
+        store.execute("DELETE FROM store_info WHERE starts_with(key, 'doc_date:')")
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        conn.execute("DROP TABLE drive_file_provenance")
+
+
 @pytest.mark.parametrize(
     ("unreadable", "legacy", "created_time"),
     [
@@ -854,8 +861,12 @@ def _p9_results(tmp_path):
         (False, True, None),
         (False, False, "2026-11-30T09:00:00Z"),
         (False, False, "2026-11-03T09:00:00Z"),
+        (False, True, "2026-11-03T09:00:00Z"),
     ],
-    ids=["unchanged", "unreadable", "legacy", "new-creation-time", "same-day-creation"],
+    ids=[
+        "unchanged", "unreadable", "legacy", "new-creation-time", "same-day-creation",
+        "legacy-same-day",
+    ],
 )
 def test_p9_undated_doc_retitled_as_txt(
     fake_drive, tmp_path, capsys, monkeypatch, unreadable, legacy, created_time
@@ -873,8 +884,7 @@ def test_p9_undated_doc_retitled_as_txt(
     utterances = _stored(tmp_path, query)
 
     if legacy:
-        with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
-            conn.execute("DROP TABLE drive_file_provenance")
+        _p9_legacy_store(tmp_path)
         assert _build(capsys)[0] == 0
         assert dates == {**expected, other: date(2026, 11, 30)}
         assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
@@ -912,7 +922,10 @@ def test_p9_undated_doc_retitled_as_txt(
     assert routed == (date.fromisoformat(created_time[:10]) if created_time else None)
 
 
-def test_p9_doc_keeps_date_when_creation_time_disappears(fake_drive, tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True], ids=["current", "legacy"])
+def test_p9_doc_keeps_date_when_creation_time_disappears(
+    fake_drive, tmp_path, capsys, monkeypatch, legacy
+):
     doc, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda", DOC)
     doc["createdTime"] = "2026-11-03T09:00:00Z"
     _sync_ok(capsys)
@@ -921,6 +934,8 @@ def test_p9_doc_keeps_date_when_creation_time_disappears(fake_drive, tmp_path, c
     expected = ({agenda: None, peer: agenda, other: None}, [])
     assert _p9_results(tmp_path) == expected
 
+    if legacy:
+        _p9_legacy_store(tmp_path)
     del doc["createdTime"]
     _sync_ok(capsys)
     assert _rows(tmp_path)[0]["created_time"] is None
