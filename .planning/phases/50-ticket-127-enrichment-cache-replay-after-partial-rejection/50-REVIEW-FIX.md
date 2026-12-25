@@ -1,15 +1,29 @@
 ---
 phase: 50-ticket-127-enrichment-cache-replay-after-partial-rejection
-fixed_at: 2026-12-25T10:23:48Z
+fixed_at: 2026-12-25T11:59:51.825Z
 review_path: .planning/phases/50-ticket-127-enrichment-cache-replay-after-partial-rejection/50-REVIEW.md
 iteration: 1
-findings_in_scope: 2
-fixed: 2
+findings_in_scope: 1
+fixed: 1
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 50 code review fix report
+
+## Current review
+
+### CR-04 — Replay replaced a commitment after a fallback hit
+
+**Status:** fixed and independently reviewed
+**Commit:** `6fe2fe7`
+**Files modified:** `src/mnv/enrich.py`, `tests/test_enrich_cache.py`
+
+Execution now saves validated fallback notes under the exact transcript key. The existing promotion path preserves the shared reply when validation rejects it.
+
+The recorded provider test reproduced the substitution of “Proceed” for “Check release” with zero calls. After the fix, all three revision replay cases passed in the ticket worktree. The restored revision matched every original item column. Python compilation and Ruff passed for both files.
+
+## Earlier review
 
 Both findings affected cache replay after a transcript edit that preserved the rendered prompt.
 
