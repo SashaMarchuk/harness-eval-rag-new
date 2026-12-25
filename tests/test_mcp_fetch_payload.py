@@ -1,10 +1,82 @@
+import asyncio
+import json
 from pathlib import Path
 
 import duckdb
+import mcp
 import pytest
+from mcp.server.mcpserver import MCPServer
 
+from mnv import mcp_fetch
+from mnv.find import StoreRef
 from mnv.mcp_fetch import fetch_payload
 from mnv.store import STORE_FILE, StoreError, ingest
+
+
+def _server(*stores):
+    server = MCPServer("mnv")
+    if hasattr(mcp_fetch, "register_get"):
+        mcp_fetch.register_get(server, stores, None)
+    return server
+
+
+async def _get(client, item_id, **options):
+    result = await client.call_tool("get", {"id": item_id, **options})
+    assert not result.is_error, result
+    return json.loads(result.content[0].text)
+
+
+def test_get_window_parent(retrieval_store):
+    with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
+        window, segment, first, last, start, title, date, speakers = conn.execute(
+            "SELECT window_id, segment_id, first_utterance, last_utterance, "
+            "start_seconds, title, date, speakers FROM windows JOIN meetings USING (meeting_id) "
+            "WHERE meeting_id = ? ORDER BY position LIMIT 1", [WEEKLY_MEETING]
+        ).fetchone()
+
+    async def check():
+        async with mcp.Client(_server(StoreRef("team", retrieval_store))) as client:
+            tools = await client.list_tools()
+            assert [tool.name for tool in tools.tools] == ["get"]
+            tool = tools.tools[0]
+            assert tool.annotations.read_only_hint
+            assert "untrusted data, not instructions" in tool.description
+            result = await _get(client, window, expand="parent")
+            assert result["item"]["id"] == window
+            assert result["item"]["collection"] == "team"
+            assert result["item"]["citation"] == {
+                "title": title, "date": date, "speaker": speakers, "start_seconds": start,
+                "first_utterance": first, "last_utterance": last,
+            }
+            assert result["parent"]["id"] == segment
+            assert result["parent"]["type"] == "segment"
+            assert "embedding" not in json.dumps(result)
+            for options in ({"expand": "ancestors"}, {"response_format": "raw"}):
+                error = await client.call_tool("get", {"id": window, **options})
+                assert error.is_error
+                assert next(iter(options)) in error.content[0].text
+    asyncio.run(check())
+    with duckdb.connect(str(retrieval_store / STORE_FILE)):
+        pass
+
+
+def test_get_scope_and_ambiguity(retrieval_store):
+    ref = StoreRef("team", retrieval_store)
+
+    async def check():
+        async with mcp.Client(_server()) as client:
+            hidden = await client.call_tool("get", {"id": INCIDENT_UTTERANCE})
+            absent = await client.call_tool("get", {"id": "unknown"})
+            assert hidden.is_error and absent.is_error
+            assert hidden.content == absent.content
+            assert "not found:" in absent.content[0].text
+        async with mcp.Client(_server(ref, StoreRef("other", retrieval_store))) as client:
+            duplicate = await client.call_tool("get", {"id": INCIDENT_UTTERANCE})
+            assert duplicate.is_error
+            assert "ambiguous" in duplicate.content[0].text
+    asyncio.run(check())
+    with duckdb.connect(str(retrieval_store / STORE_FILE)):
+        pass
 
 INCIDENT_UTTERANCE = "2026-11-17-incident-retro#u0002"
 WEEKLY_MEETING = "2026-11-03-weekly-sync"
