@@ -292,3 +292,54 @@ def test_repeated_find_is_identical(
     second = capsys.readouterr().out
     assert first
     assert first == second
+
+
+@pytest.mark.parametrize("kind", ["decision", "commitment", "quote"])
+def test_enriched_ranking_uses_stored_text_and_vectors(tmp_path, kind):
+    from mnv.embeddings import HashEmbedder
+    from mnv.enrich_items import Item
+    from mnv.enrich_store import publish_items
+
+    source = tmp_path / "sync.txt"
+    source.write_text("[00:00:04] Ada: billing\n[00:00:12] Bob: release\n")
+    directory = tmp_path / "store"
+    store.ingest(source, directory, "hash")
+    filters = Filters(types=(kind,))
+
+    def ranked():
+        return find([store_ref(directory)], "billing", filters, 10, role=None)
+
+    assert ranked() == []
+    embedder = HashEmbedder()
+    vector = embedder.embed_query("billing")
+    with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
+        items = [
+            Item("a", "sync#s01", kind, 1, 1, "Ada", {"text": "release"}, "release"),
+            Item("b", "sync#s01", kind, 2, 2, "Bob", {"text": "billing"}, "billing"),
+        ]
+        publish_items(conn, "sync", items, embedder)
+        conn.execute("UPDATE items SET embedding = ?", [vector.tolist()])
+    first, second = ranked()
+    assert first.item_id == "b"
+    assert first.keyword_matched and not second.keyword_matched
+    assert first.vector_score == second.vector_score
+    assert first.start_seconds == 12
+    with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
+        conn.execute("UPDATE items SET text = 'billing'")
+    first, second = ranked()
+    assert first.item_id == "a"
+    assert first.keyword_matched and second.keyword_matched
+    with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
+        conn.execute("UPDATE items SET text = 'release'")
+        conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'b'", [(-vector).tolist()])
+    first, second = ranked()
+    assert first.item_id == "a"
+    assert first.vector_score > second.vector_score
+    assert first.fused > second.fused
+    with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
+        conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'a'", [(-vector).tolist()])
+        conn.execute("UPDATE items SET embedding = ? WHERE item_id = 'b'", [vector.tolist()])
+    first, second = ranked()
+    assert first.item_id == "b"
+    assert first.vector_score > second.vector_score
+    assert first.fused == pytest.approx(1 / 61)

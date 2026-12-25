@@ -11,7 +11,7 @@
     {
       "number": "43",
       "name": "MCP tools on stdio",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "44",
@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Plan phase 43",
-    "reason": "Phases 42 and 44 are verified. Phase 43 is the next pending phase."
+    "label": "Plan phase 45",
+    "reason": "Phases 43 and 44 are verified. Phase 45 covers the shared HTTP server."
   },
-  "updated_at": "2026-12-19T19:50:38.270Z"
+  "updated_at": "2026-12-25T10:43:28Z"
 }

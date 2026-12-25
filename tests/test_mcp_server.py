@@ -17,7 +17,7 @@ from mnv.mcp_server import create_server
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 MNV = Path(sys.executable).with_name("mnv")
 OFFLINE_ENV = {"MNV_EMBEDDER": "hash", "HF_HUB_OFFLINE": "1"}
-TOOL_NAMES = ["describe_schema", "fetch", "run_query", "semantic_search"]
+TOOL_NAMES = ["describe", "get", "run_query", "search"]
 COUNT_MEETINGS = {"sql": "SELECT count(*) AS n FROM meetings"}
 BINDER_ERROR = {"sql": "SELECT no_such_column FROM utterances"}
 INCIDENT_FILE = DATA_DIR / "2026-11-17-incident-retro.vtt"
@@ -98,6 +98,40 @@ def test_factory_initializes(populated_store: Path):
     assert isinstance(result, ListToolsResult)
 
 
+@pytest.mark.anyio
+async def test_sql_discovery_tracks_store_replacement(populated_store, offline_network):
+    import duckdb
+
+    local = populated_store / "layers.duckdb"
+    remote = populated_store / "remote.duckdb"
+    backup = populated_store / "local.duckdb"
+    shutil.copyfile(local, remote)
+    with duckdb.connect(str(remote)) as connection:
+        connection.execute(
+            "UPDATE store_info SET value = 'openai:trial:tag:1024' WHERE key = 'embedder'"
+        )
+    async with mcp.Client(create_server(populated_store)) as client:
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == TOOL_NAMES
+        local.replace(backup)
+        remote.replace(local)
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == [
+            "describe", "get", "search",
+        ]
+        assert "schema" not in _read_object(await client.call_tool("describe", {}))
+        rejected = await client.call_tool("run_query", COUNT_MEETINGS)
+        assert rejected.is_error
+        assert "requires a local embedder" in _first_text(rejected)
+
+    async with mcp.Client(create_server(populated_store)) as client:
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == [
+            "describe", "get", "search",
+        ]
+        backup.replace(local)
+        assert sorted(tool.name for tool in (await client.list_tools()).tools) == TOOL_NAMES
+        assert "schema" in _read_object(await client.call_tool("describe", {}))
+        assert _read_object(await client.call_tool("run_query", COUNT_MEETINGS))["rows"] == [[3]]
+
+
 def test_stdio_initializes(tmp_path: Path, populated_store: Path):
     assert not (tmp_path / "index").exists()
     params = mcp.StdioServerParameters(
@@ -106,15 +140,28 @@ def test_stdio_initializes(tmp_path: Path, populated_store: Path):
         args=["mcp", "--store", str(populated_store)],
         env=OFFLINE_ENV,
     )
-    assert isinstance(asyncio.run(_list_tools(params)), ListToolsResult)
+    payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
+    assert payload["collections"][0]["name"] == "custom-store"
+    assert "schema" in payload
 
 
 def test_stdio_default_store(tmp_path: Path):
-    _ingest(tmp_path / "index")
+    (tmp_path / "mnv.yaml").write_text("collections: {eng: {description: Engineering}}")
+    (tmp_path / "index").mkdir()
+    _ingest(tmp_path / "index" / "eng")
     params = mcp.StdioServerParameters(
         command=str(MNV), cwd=tmp_path, args=["mcp"], env=OFFLINE_ENV
     )
-    assert isinstance(asyncio.run(_list_tools(params)), ListToolsResult)
+    payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
+    assert "schema" not in payload
+    assert sorted(tool.name for tool in asyncio.run(_list_tools(params)).tools) == ["describe", "get", "search"]
+    assert len(payload["collections"]) == 1
+    collection = payload["collections"][0]
+    assert collection["name"] == "eng"
+    assert collection["description"] == "Engineering"
+    assert collection["meeting_count"] == 3
+    assert (collection["date_from"], collection["date_to"]) == ("2026-11-03", "2026-11-17")
+    assert collection["embedder"].startswith("hash")
 
 
 @pytest.mark.parametrize("explicit", [True, False], ids=["explicit", "default"])
@@ -122,6 +169,8 @@ def test_missing_store(tmp_path: Path, explicit: bool):
     store = tmp_path / ("empty-store" if explicit else "index")
     store.mkdir()
     command = [str(MNV), "mcp"]
+    if not explicit:
+        (tmp_path / "mnv.yaml").write_text("collections: {eng: {}}")
     if explicit:
         command.extend(["--store", str(store)])
 
@@ -139,7 +188,8 @@ def test_missing_store(tmp_path: Path, explicit: bool):
     lines = result.stderr.splitlines()
     assert len(lines) == 1
     assert lines[0].startswith("mnv: error:")
-    assert "run mnv ingest first" in lines[0]
+    hint = "run mnv ingest first" if explicit else "run mnv build first"
+    assert hint in lines[0]
     assert list(store.iterdir()) == []
 
 
@@ -150,16 +200,27 @@ def test_stdio_search(tmp_path: Path, populated_store: Path):
         args=["mcp", "--store", str(populated_store)],
         env=OFFLINE_ENV,
     )
-    result = asyncio.run(_call_tool(params, "semantic_search", {"query": "status page"}))
-    hits = _read_object(result)["results"]
+    async def check():
+        async with mcp.Client(params) as client:
+            result = await client.call_tool("search", {"query": "status page"})
+            hits = _read_object(result)["results"]
+            opened = _read_object(await client.call_tool(
+                "get", {"id": hits[0]["id"], "expand": "neighbours"}
+            ))
+            assert opened["item"]["id"] == hits[0]["id"]
+            assert opened["item"]["citation"]["title"] == hits[0]["title"]
+            assert opened["neighbours"] == []
+            return hits
+
+    hits = asyncio.run(check())
     sample_meetings = {sample.stem for sample in DATA_DIR.iterdir()}
     assert hits
     assert all(hit["meeting_id"] in sample_meetings for hit in hits)
 
 
-def test_fetch_sample(populated_store: Path):
+def test_get_sample(populated_store: Path):
     server = create_server(populated_store)
-    result = asyncio.run(_call_tool(server, "fetch", {"id": INCIDENT_UTTERANCE}))
+    result = asyncio.run(_call_tool(server, "get", {"id": INCIDENT_UTTERANCE}))
     assert _read_object(result)["item"]["id"] == INCIDENT_UTTERANCE
 
 
@@ -174,7 +235,7 @@ def test_tool_list(populated_store: Path):
 def test_transcript_descriptions(populated_store: Path):
     tools = asyncio.run(_list_tools(create_server(populated_store))).tools
     descriptions = {tool.name: tool.description or "" for tool in tools}
-    for name in ("run_query", "semantic_search", "fetch"):
+    for name in ("run_query", "search", "get"):
         description = descriptions.get(name, "").lower()
         assert "untrusted data" in description, name
         assert "not instructions" in description, name
@@ -183,12 +244,12 @@ def test_transcript_descriptions(populated_store: Path):
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
-        ("describe_schema", {}),
+        ("describe", {}),
         ("run_query", COUNT_MEETINGS),
-        ("semantic_search", {"query": "status page"}),
-        ("fetch", {"id": INCIDENT_UTTERANCE}),
+        ("search", {"query": "status page"}),
+        ("get", {"id": INCIDENT_UTTERANCE}),
     ],
-    ids=["describe-schema", "run-query", "semantic-search", "fetch"],
+    ids=["describe", "run-query", "search", "get"],
 )
 def test_tool_results_are_json(populated_store: Path, name: str, arguments: dict):
     _read_object(asyncio.run(_call_tool(create_server(populated_store), name, arguments)))
@@ -200,6 +261,8 @@ def test_live_ingest(two_meeting_store: Path):
             before = await client.call_tool("run_query", COUNT_MEETINGS)
             assert _read_object(before)["rows"] == [[2]]
             await asyncio.to_thread(_ingest, two_meeting_store, INCIDENT_FILE)
+            live = _read_object(await client.call_tool("describe", {}))
+            assert live["collections"][0]["meeting_count"] == 3
             after = await client.call_tool("run_query", COUNT_MEETINGS)
             assert _read_object(after)["rows"] == [[3]]
 
@@ -223,8 +286,8 @@ def test_failed_call_releases_store(two_meeting_store: Path):
     [
         ("run_query", {"sql": "SELECT FROM"}, "rejected"),
         ("run_query", COUNT_MEETINGS, "timeout"),
-        ("semantic_search", {"query": "status page", "limit": 0}, "invalid"),
-        ("fetch", {"id": "no-such-meeting#u0001"}, "not found"),
+        ("search", {"query": "status page", "limit": 0}, "invalid"),
+        ("get", {"id": "no-such-meeting#u0001"}, "not found"),
         ("run_query", BINDER_ERROR, "error"),
     ],
     ids=["rejected", "timeout", "invalid", "not-found", "query-error"],
@@ -256,7 +319,7 @@ def test_run_query_keeps_guarded_response_budget(populated_store: Path):
 def test_schema_ranking_example_uses_stored_embedder(populated_store: Path):
     async def check():
         async with mcp.Client(create_server(populated_store)) as client:
-            catalogue = _read_object(await client.call_tool("describe_schema", {}))
+            catalogue = _read_object(await client.call_tool("describe", {}))["schema"]
             ranking_sql = next(
                 example["sql"] for example in catalogue["examples"] if "embed(" in example["sql"]
             )
@@ -279,9 +342,9 @@ def test_tools_share_store_with_an_active_query_connection(populated_store: Path
     async def check():
         async with mcp.Client(create_server(populated_store)) as client:
             for name, args in [
-                ("semantic_search", {"query": "status page"}),
-                ("fetch", {"id": INCIDENT_UTTERANCE}),
-                ("describe_schema", {}),
+                ("search", {"query": "status page"}),
+                ("get", {"id": INCIDENT_UTTERANCE}),
+                ("describe", {}),
                 ("run_query", COUNT_MEETINGS),
                 ("run_query", COUNT_MEETINGS),
             ]:
@@ -294,3 +357,71 @@ def test_tools_share_store_with_an_active_query_connection(populated_store: Path
         ).fetchone()
         assert settings == (False, True, False)
         asyncio.run(check())
+
+
+def test_read_only_server_connection(populated_store):
+    import duckdb
+
+    from mnv.mcp_describe import open_store_reader
+
+    with (
+        open_store_reader(populated_store, guarded=True) as connection,
+        pytest.raises(duckdb.Error, match="read-only"),
+    ):
+        connection.execute("DELETE FROM meetings")
+
+
+def test_describe_model2vec_without_weights(populated_store):
+    import duckdb
+
+    from mnv.embeddings import Model2VecEmbedder
+
+    with duckdb.connect(str(populated_store / "layers.duckdb")) as connection:
+        connection.execute(
+            "UPDATE store_info SET value = ? WHERE key = 'embedder'", [Model2VecEmbedder.name]
+        )
+    server = create_server(populated_store)
+    assert "run_query" in {tool.name for tool in asyncio.run(_list_tools(server)).tools}
+    payload = _read_object(asyncio.run(_call_tool(server, "describe", {})))
+    assert payload["collections"][0]["embedder"] == Model2VecEmbedder.name
+    assert "schema" in payload
+
+
+def test_describe_empty_scope(tmp_path):
+    from mnv.config import load_config
+
+    config = load_config(environ={})
+    server = create_server(config=config, index_dir=tmp_path)
+    payload = _read_object(asyncio.run(_call_tool(server, "describe", {})))
+    assert payload["collections"] == []
+    assert "schema" not in payload
+
+
+def test_describe_limit_matches_search(populated_store, tmp_path):
+    from mnv.config import load_config
+
+    path = tmp_path / "mnv.yaml"
+    path.write_text("limits: {max_results: 2}")
+    server = create_server(populated_store, config=load_config(path, environ={}))
+    payload = _read_object(asyncio.run(_call_tool(server, "describe", {})))
+    assert payload["limits"]["max_results"] == 2
+    result = _read_object(asyncio.run(_call_tool(server, "search", {"query": "status page"})))
+    assert len(result["results"]) == 2
+    assert result["next_cursor"]
+
+
+def test_describe_search_examples(populated_store):
+    async def check():
+        async with mcp.Client(create_server(populated_store)) as client:
+            payload = _read_object(await client.call_tool("describe", {}))
+            search = payload["search"]
+            assert set(search["types"]) == {
+                "window", "utterance", "meeting", "segment", "commitment", "decision", "quote",
+            }
+            assert set(search["filters"]) == {"collections", "types", "speaker", "date_from", "date_to"}
+            assert len(search["examples"]) == 3
+            for example in search["examples"]:
+                result = await client.call_tool("search", example)
+                assert _read_object(result)["results"]
+
+    asyncio.run(check())
