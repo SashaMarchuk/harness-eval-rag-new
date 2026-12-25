@@ -47,7 +47,7 @@ def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> d
     if context:
         passages = {key: hit.text for key, hit in context.items()}
         for claim in role_contracts.answer(question, passages, config=config):
-            ids = claim["citations"]
+            ids = dict.fromkeys(claim["citations"])
             cited = bool(ids) and all(key in context for key in ids)
             claims.append({
                 "text": claim["text"],
