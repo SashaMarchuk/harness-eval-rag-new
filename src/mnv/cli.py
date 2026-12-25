@@ -291,7 +291,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
-    eval_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    eval_parser.add_argument("--store", type=Path)
+    eval_parser.add_argument("stage", nargs="?", choices=["retrieval"])
+    eval_parser.add_argument("--config", type=Path, metavar="FILE", default=argparse.SUPPRESS)
+    eval_parser.add_argument("--gold", type=Path, metavar="FILE")
+    eval_parser.add_argument("--compare", nargs=2, type=Path, metavar=("A.yaml", "B.yaml"))
+    eval_parser.add_argument("--collection", action="append", metavar="NAME")
+    eval_parser.add_argument("--type", choices=FIND_TYPES, action="append", metavar="T")
+    eval_parser.add_argument("--k", nargs="+", type=_parse_find_limit, default=[5, 10], metavar="K")
+    eval_parser.add_argument("--limit", type=int, metavar="N")
+    eval_parser.add_argument("--replay", type=Path, metavar="DIR")
+    eval_parser.add_argument("--record", action="store_true")
+    eval_parser.add_argument("--json", action="store_true")
+    eval_parser.add_argument("--dry-run", action="store_true")
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     scope = mcp_parser.add_mutually_exclusive_group()
     scope.add_argument("--store", type=Path)
@@ -733,7 +745,12 @@ def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
 def _run_eval(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.eval import evaluate
 
-    rates = evaluate(args.file, args.store, role=config.models["embed"])
+    if args.stage:
+        from mnv.retrieval_eval import run
+
+        _print_output(secrets, run(args, config, secrets))
+        return 0
+    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])
 
     _print_output(
         secrets,
