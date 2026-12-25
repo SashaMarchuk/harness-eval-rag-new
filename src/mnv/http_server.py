@@ -2,6 +2,7 @@
 
 from asyncio import to_thread
 from contextlib import asynccontextmanager
+from re import fullmatch
 
 from fastapi import FastAPI, Request, Response
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
@@ -17,6 +18,10 @@ from mnv.mcp_describe import register_describe
 
 def request_stores(ctx: Context) -> tuple[StoreRef, ...]:
     return ctx.request_context.request.state.stores
+
+
+def _unauthorized() -> Response:
+    return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
 
 
 def create_app(config: Config) -> FastAPI:
@@ -37,12 +42,15 @@ def create_app(config: Config) -> FastAPI:
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        scheme, _, key = request.headers.get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer" or not key.isascii() or not key.startswith("mnv_"):
-            return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        credentials = request.headers.getlist("authorization")
+        if request.scope["query_string"] or len(credentials) != 1:
+            return _unauthorized()
+        scheme, _, key = credentials[0].partition(" ")
+        if scheme.lower() != "bearer" or not fullmatch(r"mnv_[A-Za-z0-9_-]+", key):
+            return _unauthorized()
         access = await to_thread(authenticate, config.data_dir, key, config.collections)
         if access is None:
-            return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+            return _unauthorized()
         identity, names = access
         request.state.identity = identity
         request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
