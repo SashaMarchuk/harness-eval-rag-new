@@ -306,6 +306,8 @@ def cached_replies(tmp_path):
     ("title", "Projektstatus"),
     ("title", "Releasetermin"),
     ("title", "Entregables"),
+    ("title", "Date de publication"),
+    ("summary", "Date de publication"),
     ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe."),
 ])
 def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_network, field, foreign_text):
@@ -337,6 +339,7 @@ def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_netw
 
 @pytest.mark.parametrize(("field", "second"), [
     ("title", "Entregables"),
+    ("summary", "Date de publication"),
     ("title", "Lieferstatus"),
     ("summary", "Lieferstatus"),
     ("title", "Projektplan"),
