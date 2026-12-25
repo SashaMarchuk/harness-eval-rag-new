@@ -154,3 +154,13 @@ def test_invalid_reference(tmp_path, value):
     path.write_text(json.dumps(ROW) + "\n" + json.dumps(dict(ROW, reference_answer=value)))
     with pytest.raises(EvalError, match="invalid gold line 2"):
         read_gold(path, valid_row)
+
+
+def test_gold_unicode(tmp_path):
+    path = tmp_path / "gold.jsonl"
+    valid = json.dumps(dict(ROW, reference_answer="😀")) + "\n"
+    path.write_text(valid * 2)
+    assert read_gold(path, valid_row)[0]["reference_answer"] == "😀"
+    path.write_text(valid * 2 + json.dumps(dict(ROW, reference_answer="\ud800")))
+    with pytest.raises(EvalError, match="invalid gold line 3"):
+        read_gold(path, valid_row)

@@ -54,6 +54,8 @@ def read_gold(path, validator=valid_query_row):
         for number, line in enumerate(stream, 1):
             try:
                 row = json.loads(line.decode("utf-8"), parse_constant=_reject_constant)
+                # JSON escapes can introduce unpaired surrogates into valid UTF-8.
+                json.dumps(row, ensure_ascii=False).encode("utf-8")
             except (ValueError, RecursionError):
                 raise EvalError(f"invalid gold line {number}") from None
             if not isinstance(row, dict) or not validator(row):
