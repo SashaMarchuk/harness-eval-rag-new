@@ -289,10 +289,10 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DIR",
         help="folder that holds the collection stores (default: the configured index_dir)",
     )
-    eval_parser = subparsers.add_parser("eval", help="measure retrieval hit rates")
+    eval_parser = subparsers.add_parser("eval", help="evaluate retrieval, answers, summaries or extraction")
     eval_parser.add_argument("--file", type=Path, default=Path("tests/eval/retrieval.json"))
     eval_parser.add_argument("--store", type=Path)
-    eval_parser.add_argument("stage", nargs="?", choices=["retrieval"])
+    eval_parser.add_argument("stage", nargs="?", choices=["retrieval", "answer", "summary", "extraction"])
     eval_parser.add_argument("--config", type=Path, metavar="FILE", default=argparse.SUPPRESS)
     eval_parser.add_argument("--gold", type=Path, metavar="FILE")
     eval_parser.add_argument("--compare", nargs=2, type=Path, metavar=("A.yaml", "B.yaml"))
@@ -751,7 +751,7 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
     if args.stage:
         from mnv.retrieval_eval import run
 
-        # Retrieval redacts user-supplied labels before formatting the report.
+        # Stage evaluation redacts user-supplied labels before formatting the report.
         print(run(args, config, secrets))
         return 0
     assert config is not None
