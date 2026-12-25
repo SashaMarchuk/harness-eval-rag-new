@@ -1,23 +1,29 @@
 ---
 phase: 43-mcp-tools-on-stdio
-verified: 2026-12-25T10:41:47Z
+verified: 2026-12-25T11:25:47Z
 status: passed
 score: 11/11 must-haves verified
-covered_files: [".planning/phases/43-mcp-tools-on-stdio/43-01-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-01-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-02-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-02-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-03-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-03-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-04-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-04-SUMMARY.md","README.md","openspec/changes/add-enrichment-and-access/specs/mcp/spec.md","openspec/changes/add-enrichment-and-access/tasks.md","src/mnv/cli.py","src/mnv/config.py","src/mnv/find.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","tests/conftest.py","tests/test_config.py","tests/test_find.py","tests/test_mcp_fetch_payload.py","tests/test_mcp_query.py","tests/test_mcp_retrieval.py","tests/test_mcp_search_payload.py","tests/test_mcp_server.py"]
-covered_digest: "v4:sha256:469bd559d174f2c181aaca9fcbdda8b8a0d434d1b55cfc86c946d36be4eeb8ce"
+covered_files: [".planning/phases/43-mcp-tools-on-stdio/43-01-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-01-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-02-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-02-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-03-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-03-SUMMARY.md",".planning/phases/43-mcp-tools-on-stdio/43-04-PLAN.md",".planning/phases/43-mcp-tools-on-stdio/43-04-SUMMARY.md","README.md","openspec/changes/add-enrichment-and-access/specs/mcp/spec.md","openspec/changes/add-enrichment-and-access/tasks.md","src/mnv/cli.py","src/mnv/config.py","src/mnv/find.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/store.py","tests/conftest.py","tests/test_config.py","tests/test_find.py","tests/test_mcp_fetch_payload.py","tests/test_mcp_query.py","tests/test_mcp_retrieval.py","tests/test_mcp_search_payload.py","tests/test_mcp_server.py"]
+covered_digest: "v4:sha256:2919c12e53037a2e3a20deab17ce6bb1049c825a03e6cbe7f43129d190c55174"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 11/11
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 43 verification · MCP tools on stdio
 
-**Passed.** Both [roadmap checks](../../ROADMAP.md) passed. The four plans contributed 11 checks. This was the initial verification.
+**Passed.** Both [roadmap checks](../../ROADMAP.md) passed. The four plans contributed 11 checks. Re-verification at `128c2d3` (incremental stdio review) found no regressions. The source and tests match `4a4b76d` (initial verification).
 
 [Task group 2](../../../openspec/changes/add-enrichment-and-access/tasks.md) and the [MCP delta](../../../openspec/changes/add-enrichment-and-access/specs/mcp/spec.md) define the scope. Scenario numbers below follow each section's source order. All eight IDs appear in the plans. No additional phase requirements or manual checkpoints surfaced.
 
 ## Evidence by plan and scenario
 
-Both offline runs used `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q` with named tests. The first passed 13 cases in 7.28 seconds. The second passed 33 in 11.29 seconds. The table identifies the tests in those runs. File names omit the `tests/test_mcp_` prefix except for `test_find.py`.
+`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q` with the named tests below passed 48 cases in 18.88 seconds. The selection excluded 113 unrelated cases in those files. File names omit the `tests/test_mcp_` prefix except for `test_find.py`.
 
 | Plan check | OpenSpec | Result and observed evidence |
 | --- | --- | --- |
@@ -50,8 +56,12 @@ No disabled scenario tests, circular-only assertions, unresolved debt markers or
 
 Phase 45 covers the HTTP cases in MCP-007 §1 and MCP-009 §2 and the HTTP documentation in task group 4. No stdio gaps or human checks remain.
 
-## Full offline checks
+## Additional behavioral checks
 
-`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest` passed 2,276 tests in 242.33 seconds. The default selection excluded five tests. `UV_OFFLINE=1 uv run ruff check .` passed.
+`tests/test_mcp_retrieval.py::test_stdio_search_across_configured_collections` used a custom index directory. The subprocess listed three tools, searched both collections and returned a finance item and parent after filtering.
 
 For MCP-008 §4, `tests/test_mcp_retrieval.py::test_enriched_commitment_search_and_get` ran enrichment with recorded replies. The server returned one commitment for Omar, “Prepare the release notes”. Search and get agreed on the 17-second citation.
+
+## Full offline checks
+
+`UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q` passed 2,276 tests in 240.65 seconds. The default selection excluded five tests. `uv run ruff check .` passed.
