@@ -2,12 +2,12 @@
 
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from pathlib import Path
 
 import duckdb
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import StrictStr
@@ -261,10 +261,14 @@ def _get_payload(stores, item_id, expand, detailed):
     return match
 
 
-def register_get(server: MCPServer, stores: Sequence[StoreRef], config: Config | None) -> None:
+def register_get(
+    server: MCPServer,
+    stores: Sequence[StoreRef] | Callable[[Context], Sequence[StoreRef]],
+    config: Config | None,
+) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=True))
     def get(
-        id: StrictStr, expand: StrictStr = "none", response_format: StrictStr = "concise"
+        ctx: Context, id: StrictStr, expand: StrictStr = "none", response_format: StrictStr = "concise"
     ) -> dict[str, object]:
         """Read an item and optionally its parent, children or neighbours.
 
@@ -275,8 +279,11 @@ def register_get(server: MCPServer, stores: Sequence[StoreRef], config: Config |
         if response_format not in ("concise", "detailed"):
             raise ToolError("invalid: response_format must be concise or detailed")
         try:
-            return _get_payload(stores, id, expand, response_format == "detailed")
+            current = stores(ctx) if callable(stores) else stores
+            return _get_payload(current, id, expand, response_format == "detailed")
         except (duckdb.Error, StoreError) as exc:
+            if callable(stores):
+                raise ToolError("error: unable to read collection") from None
             message = str(exc)
             if config is not None:
                 secrets = credential_values(config.diagnostic_credential_names, os.environ)

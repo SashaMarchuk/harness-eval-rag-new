@@ -331,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     review_choice.add_argument(
         "--exclude", action="store_true", help="keep the meeting out of every collection"
     )
+    server_parser = subparsers.add_parser("server", help="run the authenticated MCP service")
+    server_parser.add_argument("--host", default="127.0.0.1")
+    server_parser.add_argument("--port", type=int, default=8765)
     serve_parser = subparsers.add_parser("serve", help="run the web app on this machine")
     serve_parser.add_argument(
         "--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)"
@@ -354,11 +357,12 @@ def main(argv: list[str] | None = None) -> int:
                 review_parser.error("give --collection NAME or --exclude with a meeting id")
             if args.key is None and chosen:
                 review_parser.error("--collection and --exclude need a meeting id")
-        if args.command == "serve":
+        if args.command in ("serve", "server"):
+            listener = serve_parser if args.command == "serve" else server_parser
             if not args.host:
-                serve_parser.error("--host must not be empty")
+                listener.error("--host must not be empty")
             if not 0 <= args.port <= 65535:
-                serve_parser.error("--port must be between 0 and 65535")
+                listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
         try:
             config = load_config(_usage_config(arguments, getattr(args, "config", None)))
@@ -403,6 +407,10 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_eval(args, config, secrets)
     if args.command == "mcp":
         return _run_mcp(args, config)
+    if args.command == "server":
+        from mnv.http_server import create_app as shared_app
+
+        return _run_listener(args, shared_app(config), secrets, access_log=False)
     if args.command == "serve":
         return _run_serve(args, secrets)
     if args.command == "sync":
@@ -712,7 +720,10 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    options = {}
+    return _run_listener(args, create_app(DEFAULT_INDEX_DIR), secrets)
+
+
+def _run_listener(args, app, secrets, **options):
     if secrets:
         # Uvicorn reports bind and startup failures to stderr itself.
         log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
@@ -723,5 +734,5 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
             {"()": _ServerAccessFormatter, "secrets": secrets}
         )
         options["log_config"] = log_config
-    uvicorn.run(create_app(DEFAULT_INDEX_DIR), host=args.host, port=args.port, workers=1, **options)
+    uvicorn.run(app, host=args.host, port=args.port, workers=1, **options)
     return 0

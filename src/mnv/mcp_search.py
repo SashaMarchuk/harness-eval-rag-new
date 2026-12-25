@@ -1,14 +1,14 @@
 """Project semantic search hits into MCP results."""
 
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated
 
 import duckdb
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import PlainValidator, StrictInt, TypeAdapter
@@ -115,15 +115,15 @@ def _result(hit: FindHit, concise: bool) -> dict[str, object]:
     return result
 
 
-def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Config | None) -> None:
+def register_search(
+    server: MCPServer,
+    stores: Sequence[StoreRef] | Callable[[Context], Sequence[StoreRef]],
+    config: Config | None,
+) -> None:
     """Register search against the resolved scope, including an explicitly empty scope."""
-    allowed = {ref.collection: ref for ref in stores}
-    known = set(allowed)
-    if config is not None:
-        known.update(config.collections)
-
     @server.tool(annotations=ToolAnnotations(read_only_hint=True))
     def search(
+        ctx: Context,
         query: str,
         collections: list[str] | None = None,
         types: list[str] | None = None,
@@ -151,6 +151,11 @@ def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Confi
         _date_bound(date_to)
         if date_from and date_to and date_from > date_to:
             raise ToolError("invalid: set date_from on or before date_to")
+        current = stores(ctx) if callable(stores) else stores
+        allowed = {ref.collection: ref for ref in current}
+        known = set(allowed)
+        if config is not None and not callable(stores):
+            known.update(config.collections)
         names = set(allowed) if collections is None else set(collections)
         if names - known:
             raise ToolError("invalid: choose collections listed by describe")
@@ -166,6 +171,8 @@ def register_search(server: MCPServer, stores: Sequence[StoreRef], config: Confi
                 role=config.models["embed"] if config else None,
             )
         except StoreError as exc:
+            if callable(stores):
+                raise ToolError("error: unable to search collection") from None
             message = str(exc)
             for ref in selected:
                 message = message.replace(ref.store_dir.as_posix(), "<store>")
