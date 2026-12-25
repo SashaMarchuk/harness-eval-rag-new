@@ -51,6 +51,7 @@ from mnv.routing import (
     save_decisions,
 )
 from mnv.store import (
+    DOC_DATE_PREFIX,
     STORE_FILE,
     Backend,
     Embedder,
@@ -524,8 +525,8 @@ def _stored_dates(
     """The date the reader found for the content the store keeps (SRC-008, D-11).
 
     `meetings.date` is the reader's date, or the meeting id prefix when the reader found
-    none (layers.py). That fallback must not open the Jaccard path, so a stored date equal
-    to the id prefix counts only when the SRC-008 rule finds a date again: in the stored
+    none (layers.py). Known Doc exports record the reader's date when the display day
+    matches the id prefix. Older rows need the SRC-008 rule to find a date again: in the stored
     header, the stored file name (not for a Google Doc export, which is read without its
     name) or the Drive created time. For known Doc exports the day must match, since
     a later sync can supply a creation time for a different day.
@@ -538,15 +539,19 @@ def _stored_dates(
         # Read-only and closed before any write in this process (Pitfall 1, D-16).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
             rows = conn.execute(
-                "SELECT meeting_id, date, metadata, source_file, source_sha256 FROM meetings"
+                "SELECT meeting_id, date, metadata, source_file, source_sha256, value FROM meetings"
+                " LEFT JOIN store_info ON key = ? || meeting_id"
                 f" WHERE meeting_id IN ({marks})",
-                ids,
+                [DOC_DATE_PREFIX, *ids],
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
     dates = {}
-    for meeting_id, value, header, source_file, digest in rows:
+    for meeting_id, value, header, source_file, digest, recorded in rows:
         try:
+            if recorded is not None:
+                dates[meeting_id] = datetime.date.fromisoformat(recorded) if recorded else None
+                continue
             day = None if value is None else datetime.date.fromisoformat(value)
         except ValueError:
             raise StoreError(
@@ -827,6 +832,14 @@ def _write_collection(
                         duplicate_of=plan.links.duplicate_of.get(meeting_id),
                     )
                 )
+                # An empty value records a missing reader date. Older stores lack the key.
+                if file.is_doc_export and (prefix := meeting_id_date(meeting_id)):
+                    day = file.transcript.date.isoformat() if file.transcript.date else ""
+                    if not day or day == prefix:
+                        conn.execute(
+                            "INSERT INTO store_info VALUES (?, ?)",
+                            [DOC_DATE_PREFIX + meeting_id, day],
+                        )
             else:
                 if not plan.removal_only:
                     lines.append(f"{meeting_id}: unchanged")

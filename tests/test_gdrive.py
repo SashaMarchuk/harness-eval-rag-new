@@ -853,8 +853,9 @@ def _p9_results(tmp_path):
         (True, False, None),
         (False, True, None),
         (False, False, "2026-11-30T09:00:00Z"),
+        (False, False, "2026-11-03T09:00:00Z"),
     ],
-    ids=["unchanged", "unreadable", "legacy", "new-creation-time"],
+    ids=["unchanged", "unreadable", "legacy", "new-creation-time", "same-day-creation"],
 )
 def test_p9_undated_doc_retitled_as_txt(
     fake_drive, tmp_path, capsys, monkeypatch, unreadable, legacy, created_time
@@ -908,7 +909,37 @@ def test_p9_undated_doc_retitled_as_txt(
     assert dict(_stored(tmp_path, display_dates))[agenda] == "2026-11-03"
     assert _stored(tmp_path, query) == [item for item in utterances if item[0] != other]
     assert (dates, _p9_results(tmp_path)) == (expected, ({agenda: None, peer: None}, []))
-    assert routed == (date(2026, 11, 30) if created_time else None)
+    assert routed == (date.fromisoformat(created_time[:10]) if created_time else None)
+
+
+def test_p9_doc_keeps_date_when_creation_time_disappears(fake_drive, tmp_path, capsys, monkeypatch):
+    doc, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda", DOC)
+    doc["createdTime"] = "2026-11-03T09:00:00Z"
+    _sync_ok(capsys)
+    assert _build(capsys)[0] == 0
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    expected = ({agenda: None, peer: agenda, other: None}, [])
+    assert _p9_results(tmp_path) == expected
+
+    del doc["createdTime"]
+    _sync_ok(capsys)
+    assert _rows(tmp_path)[0]["created_time"] is None
+    assert _build(capsys)[0] == 0
+    assert dates[agenda] == date(2026, 11, 3)
+    assert _p9_results(tmp_path) == expected
+
+    # A replacement without a date must discard the old creation day.
+    fake_drive.blobs["a"] += b" more words"
+    _sync_ok(capsys)
+    for _ in range(2):
+        assert _build(capsys)[0] == 0
+        assert dates[agenda] is None
+        assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
+
+    fake_drive.tree["root1"][0]["files"].remove(doc)
+    _sync_ok(capsys)
+    assert _build(capsys)[0] == 0
+    assert _stored(tmp_path, "SELECT key FROM store_info WHERE key LIKE 'doc_date:%'") == []
 
 
 @pytest.mark.parametrize(

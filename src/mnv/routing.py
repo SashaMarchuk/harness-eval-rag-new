@@ -52,6 +52,7 @@ class ManifestFile:
     transcript: Transcript
     # The first TEXT_CHARS characters of `transcript_text` (D-08).
     text: str
+    is_doc_export: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +182,7 @@ def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
         raw=raw,
         transcript=transcript,
         text=transcript_text(raw, filename=filename, format=row["format"])[:TEXT_CHARS],
+        is_doc_export=bool(row["is_doc_export"]),
     )
 
 
