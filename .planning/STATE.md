@@ -32,7 +32,7 @@ Current Plan: 5
 Total Plans in Phase: 5
 Status: Verified and ready for pull request
 Progress: [█████░░░░░] 50%
-Ticket 121 closed the segment language gap on 2026-12-25. See the [verification report](phases/42-enrichment/42-121-VERIFICATION.md).
+Ticket 121 (segment language validation) needs fresh validation after the [corrective execution](phases/42-enrichment/42-05-SUMMARY.md#corrective-execution). The earlier verification predates the German compound cases.
 
 ### Original milestone progress before plan 5
 

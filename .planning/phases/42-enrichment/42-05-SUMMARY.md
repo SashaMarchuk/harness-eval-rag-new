@@ -24,3 +24,11 @@ After the fix, a foreign field followed by a valid correction took three calls t
 | `uv run pytest -q tests/test_enrich*.py` | 102 passed |
 | `uv run pytest` | 2239 passed, 5 model tests deselected |
 | `uv run ruff check .` | Passed |
+
+## Corrective execution
+
+The detector omitted German from its first ten guesses for three compounds. When the large meeting-language dictionaries have no match, the validator now searches the remaining large dictionaries before falling back to the detector. The lookup stops at the first decisive mismatch. Unseen vocabulary can require a full scan.
+
+All nine added CLI cases failed before the change. Afterward, each of the three titles triggered a correction and publication took three calls. A correction containing `Projektplan` in either field failed after two attempts. Notes and cache stayed unchanged. Recovery took two fresh calls. Repairing a current or legacy cache entry took one segment call. Replay added no calls.
+
+With `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`, the focused CLI selection passed 27 cases. `uv run pytest -q tests/test_enrich*.py` passed 115 tests. `uv run pytest` passed 2,252 tests with five model tests deselected. `uv run ruff check .` passed.
