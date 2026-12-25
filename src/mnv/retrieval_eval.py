@@ -178,6 +178,12 @@ def _prepare(config, args, filters):
     return stores, positions, probes
 
 
+def submitted_queries(role, queries):
+    prefix = role.options.get("query_prefix", "")
+    limit = input_limit(role)
+    return sum(bool(prepare_input(prefix + query, limit)) for query in queries)
+
+
 def _evaluate(config, prepared, gold, filters, args, secrets, stage):
     stores, positions, probes = prepared
     if args.store is not None:
@@ -193,10 +199,7 @@ def _evaluate(config, prepared, gold, filters, args, secrets, stage):
             counts["judge_correctness"] = sum("reference_answer" in row for row in gold)
         calls = len(gold) * len(stores)
         if probes:
-            role = config.models["embed"]
-            prefix = role.options.get("query_prefix", "")
-            limit = input_limit(role)
-            calls += probes * sum(bool(prepare_input(prefix + row["query"], limit)) for row in gold)
+            calls += probes * submitted_queries(config.models["embed"], (row["query"] for row in gold))
         return {**report, "calls": {**counts, "embed": calls}}
     rows = []
     label = "qid" if args.stage in ("retrieval", "answer") else "meeting_id"

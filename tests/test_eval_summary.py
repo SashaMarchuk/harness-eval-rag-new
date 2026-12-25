@@ -119,6 +119,25 @@ def test_sentence_evidence(store, monkeypatch):
     assert summary_eval.calls(rows, load_config(), [store]) == {"judge": 5, "embed": 3}
 
 
+@pytest.mark.parametrize(("limit", "expected"), [(4, 1), (10, 2)])
+def test_remote_dry_run_counts_probe_and_submitted_queries(store, monkeypatch, limit, expected):
+    path = store.store_dir / "settings.yaml"
+    path.write_text(
+        "models:\n  embed: {type: openai, base_url: local, model: example, "
+        f"query_prefix: 'Q', max_input_chars: {limit}}}\n"
+    )
+    with duckdb.connect(str(store.store_dir / STORE_FILE)) as conn:
+        conn.execute("UPDATE store_info SET value = 'openai:example:384' WHERE key = 'embedder'")
+        conn.execute(
+            "INSERT INTO segments VALUES ('s', 'launch', 0, 0, 1, [], [], [], 'Ship', ?)",
+            [[0] * HashEmbedder.dimension],
+        )
+        conn.execute("UPDATE meeting_notes SET summary = 'Shipping.'")
+    monkeypatch.setattr(summary_eval, "open_store_embedder", lambda *args, **kw: pytest.fail("loaded model"))
+    rows = [{"meeting_id": "launch", "key_points": []}, {"meeting_id": "other", "key_points": []}]
+    assert summary_eval.calls(rows, load_config(path), [store]) == {"judge": 1, "embed": expected}
+
+
 def test_exclusions(store):
     from mnv.retrieval_eval import aggregate
 

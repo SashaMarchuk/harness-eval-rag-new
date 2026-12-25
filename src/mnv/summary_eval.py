@@ -6,8 +6,8 @@ from contextlib import closing
 from mnv import role_contracts
 from mnv.eval import EvalError
 from mnv.find import open_find_store
-from mnv.retrieval_eval import _nonempty
-from mnv.semantic import open_store_embedder, rank_vector
+from mnv.retrieval_eval import _nonempty, submitted_queries
+from mnv.semantic import open_store_embedder, rank_vector, read_stored_embedder
 
 
 def valid_row(row):
@@ -98,7 +98,10 @@ def calls(gold, config, stores):
         with closing(open_find_store(meeting_store(stores, meeting_id))) as conn:
             summary = _summary(conn, meeting_id)
             if summary is not None:
-                count = len(_evidence_queries(conn, meeting_id, summary))
-                embed += count
-                judge += len(row["key_points"]) + count
+                queries = _evidence_queries(conn, meeting_id, summary)
+                judge += len(row["key_points"]) + len(queries)
+                if queries and read_stored_embedder(conn)[1] == "openai":
+                    embed += 1 + submitted_queries(config.models["embed"], queries)
+                else:
+                    embed += len(queries)
     return {"judge": judge, "embed": embed}
