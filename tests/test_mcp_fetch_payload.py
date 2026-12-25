@@ -64,12 +64,15 @@ def test_get_window_parent(retrieval_store):
 
 def test_get_neighbours(quoted_transcript_store):
     retrieval_store, meeting_id = quoted_transcript_store
+    source = retrieval_store.parent / "other.txt"
+    source.write_text("Different meeting.\n", encoding="utf-8")
+    ingest(source, retrieval_store, embedder_name="hash")
     with duckdb.connect(str(retrieval_store / STORE_FILE)) as conn:
         conn.execute("UPDATE windows SET start_seconds = 7")
         conn.execute("UPDATE utterances SET start_seconds = 7")
         groups = [
             [row[0] for row in conn.execute(
-                f"SELECT {kind}_id FROM {kind}s WHERE meeting_id = ? ORDER BY position",
+                f"SELECT {kind}_id FROM {kind}s WHERE meeting_id = ? ORDER BY position, {kind}_id",
                 [meeting_id],
             ).fetchall()]
             for kind in ("window", "utterance")

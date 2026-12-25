@@ -1,5 +1,6 @@
 """Read complete transcript rows and their immediate relationships."""
 
+import json
 import os
 from collections.abc import Sequence
 from contextlib import closing
@@ -12,7 +13,7 @@ from mcp.types import ToolAnnotations
 from pydantic import StrictStr
 
 from mnv.config import Config, credential_values, redact_diagnostic
-from mnv.find import StoreRef
+from mnv.find import UNBUILT_TYPES, StoreRef
 from mnv.store import StoreError, open_store_reader
 
 # MCP-006: every stored column of the item except its embedding, so new store columns
@@ -76,6 +77,18 @@ def fetch_payload(
 
 
 _GET_ROWS = {
+    "meeting": (
+        "SELECT meeting_id AS id, meeting_id, participants AS speakers, segment_ids, "
+        "summary AS text FROM meetings WHERE meeting_id = ?"
+    ),
+    "utterance": (
+        "SELECT utterance_id AS id, meeting_id, segment_id, window_ids, position, "
+        "speaker, text FROM utterances WHERE utterance_id = ?"
+    ),
+    "item": (
+        "SELECT item_id AS id, meeting_id, segment_id, type, first_utterance, "
+        "last_utterance, speaker, fields, text FROM items WHERE item_id = ?"
+    ),
     "window": (
         "SELECT window_id AS id, meeting_id, segment_id, position, first_utterance, "
         "last_utterance, speakers, text FROM windows WHERE window_id = ?"
@@ -99,7 +112,50 @@ def _get_row(conn, kind, item_id, meeting_id=None):
         if meeting_id is not None:
             raise StoreError(f"stored relationship points to missing {kind}: {item_id}")
         return None
-    return dict(zip((col[0] for col in cursor.description), row, strict=True), type=kind)
+    result = dict(zip((col[0] for col in cursor.description), row, strict=True))
+    if kind == "item":
+        if result["type"] not in UNBUILT_TYPES:
+            raise StoreError("invalid stored item type")
+        result["fields"] = json.loads(result["fields"])
+    else:
+        result["type"] = kind
+    return result
+
+
+def _range(conn, row):
+    meeting_id = row["meeting_id"]
+    kind = row["type"]
+    if kind == "utterance":
+        return row["id"], row["id"]
+    if kind == "meeting":
+        first, last = conn.execute(
+            "SELECT first(utterance_id ORDER BY position, utterance_id), "
+            "last(utterance_id ORDER BY position, utterance_id) "
+            "FROM utterances WHERE meeting_id = ?", [meeting_id]
+        ).fetchone()
+        return first, last
+    if kind == "segment":
+        ids = row["utterance_ids"]
+        if ids:
+            return ids[0], ids[-1]
+        # A segment can contain only pieces of a turn owned by an earlier segment.
+        windows = row["window_ids"]
+        if not windows:
+            raise StoreError("missing windows in stored segment")
+        first = _get_row(conn, "window", windows[0], meeting_id)
+        last = _get_row(conn, "window", windows[-1], meeting_id)
+        return first["first_utterance"], last["last_utterance"]
+    first, last = row["first_utterance"], row["last_utterance"]
+    if kind == "window":
+        return first, last
+    positions = dict(conn.execute(
+        "SELECT position, utterance_id FROM utterances "
+        "WHERE meeting_id = ? AND segment_id = ? AND position IN (?, ?)",
+        [meeting_id, row["segment_id"], first, last],
+    ).fetchall())
+    if first not in positions or last not in positions:
+        raise StoreError("missing utterance in stored item citation")
+    return positions[first], positions[last]
 
 
 def _display(conn, ref, row, detailed):
@@ -109,24 +165,61 @@ def _display(conn, ref, row, detailed):
     ).fetchone()
     if meeting is None:
         raise StoreError(f"missing meeting: {meeting_id}")
-    if row["type"] == "segment":
-        ids = row["utterance_ids"]
-        first, last = ids[0], ids[-1]
-    else:
-        first, last = row["first_utterance"], row["last_utterance"]
+    first, last = _range(conn, row)
     boundaries = dict(conn.execute(
         "SELECT utterance_id, start_seconds FROM utterances "
         "WHERE meeting_id = ? AND utterance_id IN (?, ?)", [meeting_id, first, last]
     ).fetchall())
-    if first not in boundaries or last not in boundaries:
+    if first is not None and (first not in boundaries or last not in boundaries):
         raise StoreError("missing utterance in stored citation")
     text = row.pop("text")
     return {
         **row, "collection": ref.collection, "untrusted_text": text if detailed else text[:200],
         "citation": {
-            "title": meeting[0], "date": meeting[1], "speaker": row["speakers"],
-            "start_seconds": boundaries[first], "first_utterance": first, "last_utterance": last,
+            "title": meeting[0], "date": meeting[1],
+            "speaker": row.get("speaker", row.get("speakers")),
+            "start_seconds": boundaries.get(first), "first_utterance": first, "last_utterance": last,
         },
+    }
+
+
+def _neighbours(conn, row):
+    kind = row["type"]
+    # Only the two fixed transcript tables support neighbours.
+    if kind not in ("window", "utterance"):
+        return []
+    adjacent = conn.execute(
+        f"SELECT lag({kind}_id) OVER ordered, lead({kind}_id) OVER ordered "
+        f"FROM {kind}s WHERE meeting_id = ? "
+        f"WINDOW ordered AS (ORDER BY position, {kind}_id) QUALIFY {kind}_id = ?",
+        [row["meeting_id"], row["id"]],
+    ).fetchone()
+    return [item_id for item_id in adjacent if item_id is not None]
+
+
+def _expand(conn, ref, row, expand, detailed):
+    kind = row["type"]
+    meeting_id = row["meeting_id"]
+
+    def related(layer, item_id):
+        linked = _get_row(conn, layer, item_id, meeting_id)
+        return _display(conn, ref, linked, detailed)
+
+    parent = None
+    children = []
+    neighbours = []
+    if expand == "parent" and kind != "meeting":
+        parent = related("meeting", meeting_id) if kind == "segment" else related(
+            "segment", row["segment_id"]
+        )
+    if expand == "children" and kind in _CHILDREN:
+        layer, key = _CHILDREN[kind]
+        children = [related(layer, child_id) for child_id in row[key]]
+    if expand == "neighbours":
+        neighbours = [related(kind, item_id) for item_id in _neighbours(conn, row)]
+    return {
+        "item": _display(conn, ref, row, detailed), "parent": parent,
+        "children": children, "neighbours": neighbours,
     }
 
 
@@ -134,20 +227,16 @@ def _get_payload(stores, item_id, expand, detailed):
     match = None
     for ref in stores:
         with closing(open_store_reader(ref.store_dir, guarded=True)) as conn:
+            tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
+                if kind == "item" and "items" not in tables:
+                    continue
                 row = _get_row(conn, kind, item_id)
                 if row is None:
                     continue
                 if match is not None:
                     raise ToolError("invalid: ambiguous id matches multiple items")
-                parent = None
-                if expand == "parent" and kind == "window":
-                    segment = _get_row(conn, "segment", row["segment_id"], row["meeting_id"])
-                    parent = _display(conn, ref, segment, detailed)
-                match = {
-                    "item": _display(conn, ref, row, detailed), "parent": parent,
-                    "children": [], "neighbours": [],
-                }
+                match = _expand(conn, ref, row, expand, detailed)
     if match is None:
         raise ToolError("not found: item unavailable")
     return match
