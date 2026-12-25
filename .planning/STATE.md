@@ -5,18 +5,18 @@ milestone_name: Enrichment, shared access and MCP
 current_phase: 52
 current_phase_name: Ticket 137 - Short segment phrase validation and replay
 current_plan: 1
-status: ready_to_verify
-stopped_at: Phase 52 execution complete
-last_updated: "2026-12-25T12:57:13.646Z"
+status: complete
+stopped_at: Phase 52 verified. Phase 45 awaits harness review.
+last_updated: "2026-12-25T13:28:36.631653Z"
 last_activity: 2026-12-25
-last_activity_desc: Executed phase 52 for ticket 137
-state_head: b03d1bf8f1d5da298a87c734056b2c6a0f36e19a
+last_activity_desc: Verified phase 52 for ticket 137
+state_head: 5fb3336fa31f271c5bfaa62063dfe3b89b854a5d
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 17
-  completed_plans: 17
-  percent: 100
+  total_phases: 6
+  completed_phases: 5
+  total_plans: 18
+  completed_plans: 18
+  percent: 83
 ---
 
 # Project State
@@ -27,13 +27,13 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 52 (Ticket 137 - Short segment phrase validation and replay) — READY TO VERIFY
+Phase: 52 (Ticket 137 - Short segment phrase validation and replay) — VERIFIED
 Current Plan: 1
 Total Plans in Phase: 1
-Status: Ready to verify
-Progress: [██████████] 100%
-Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans) 44 (Catalog and admin commands, 2 plans) and 45 (Shared HTTP server, 5 plans).
-Last activity: 2026-12-25 — Executed phase 52 for ticket 137
+Status: Verified
+Progress: [████████░░] 83%
+Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans), 44 (Catalog and admin commands, 2 plans), 50 (Enrichment cache replay, 1 plan) and 52 (Segment language checks, 1 plan).
+Last activity: 2026-12-25 — Verified phase 52 for ticket 137
 Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 

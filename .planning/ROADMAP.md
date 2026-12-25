@@ -141,7 +141,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 5/5 | Executed, review pending | — |
 | 50. Ticket 127 - Enrichment cache replay after partial rejection | 1/1 | Complete | 2026-12-25 |
-| 52. Ticket 137 - Short segment phrase validation and replay | 1/1 | In Progress | - |
+| 52. Ticket 137 - Short segment phrase validation and replay | 1/1 | Complete | 2026-12-25 |
 
 ## Standalone bug fixes
 
