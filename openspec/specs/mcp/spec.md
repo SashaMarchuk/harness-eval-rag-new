@@ -139,7 +139,7 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 - **THEN** both errors have the same text
 
 ### Requirement: MCP-010 Shared HTTP server
-`mnv server [--host 127.0.0.1] [--port 8765]` SHALL serve MCP over Streamable HTTP at `/mcp`, offering `describe`, `search` and `get` only. Each request SHALL carry `Authorization: Bearer <key>`; a key in the URL SHALL be refused. A bad key SHALL get HTTP 401 with `WWW-Authenticate: Bearer`. Requests whose `Host` is not in `server.allowed_hosts`, or that carry an `Origin` not in `server.allowed_origins`, SHALL be refused with HTTP 403.
+`mnv server [--host 127.0.0.1] [--port 8765]` SHALL serve MCP over Streamable HTTP at `/mcp` and `POST /api/ask` (ANS-001), offering `describe`, `search` and `get` only. Each request SHALL carry `Authorization: Bearer <key>`; a key in the URL SHALL be refused. A bad key SHALL get HTTP 401 with `WWW-Authenticate: Bearer`. Requests whose `Host` is not in `server.allowed_hosts`, or that carry an `Origin` not in `server.allowed_origins`, SHALL be refused with HTTP 403.
 
 #### Scenario: No key
 - **GIVEN** a server app tested in-process
