@@ -271,6 +271,27 @@ def test_search_store_error_hides_path(tmp_path):
     with pytest.raises(ValueError, match="ingest") as error:
         _search([store_ref(tmp_path / "secret")], query="status")
     assert "secret" not in str(error.value)
+
+
+def test_search_commitment_cites_its_own_meeting(windows):
+    from mnv.enrich_items import Item
+    from mnv.enrich_store import publish_items
+
+    meeting = "2026-01-25-sync"
+    fields = {"who": "Ada", "what": "Update status page", "to_whom": "Bob"}
+    item = Item("task", meeting + "#s01", "commitment", 1, 1, "Ada", fields, fields["what"])
+    with duckdb.connect(str(windows.store_dir / STORE_FILE)) as conn:
+        conn.execute("UPDATE utterances SET start_seconds = 78 WHERE meeting_id = ?", [meeting])
+        publish_items(conn, meeting, [item], HashEmbedder())
+    args = {"query": "status", "types": ["commitment"]}
+    (hit,) = _search([windows], **args, speaker="Ada")["results"]
+    assert hit["type"] == "commitment"
+    assert hit["who"] == "Ada"
+    assert hit["what"] == hit["untrusted_text"] == "Update status page"
+    assert hit["start_time"] == "00:01:18"
+    assert hit["meeting_id"] == meeting
+    assert _search([windows], **args, speaker="Bob")["results"] == []
+    assert _search([windows], **args, date_to="2026-01-24")["results"] == []
     with duckdb.connect(str(tmp_path / STORE_FILE)):
         pass
     with pytest.raises(duckdb.Error):
