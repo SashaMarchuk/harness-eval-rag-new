@@ -152,6 +152,8 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
 @pytest.mark.parametrize(("field", "value", "valid"), [
     ("title", "Liefertermin", False),
     ("title", "Liefertermin November", False),
+    ("title", "Projektplan", False),
+    ("summary", "Projektplan", False),
     ("title", "Entregables", False),
     ("summary", "Nous allons publier la nouvelle version du logiciel vendredi matin avec toute notre équipe.", False),
     ("title", "Status", True),
