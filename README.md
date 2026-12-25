@@ -73,6 +73,13 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `duplicates.source_priority` | — | Any | `[]` |
 | `enrich.max_calls` | — | Any | Unlimited (`null`) |
 | `enrich.max_tokens` | — | Any | Unlimited (`null`) |
+| `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
+| `server.allowed_origins` | — | Any | `[]` |
+| `audit.log_queries` | — | Any | `false` |
+| `limits.max_results` | — | Any | `50` |
+| `limits.max_response_chars` | — | Any | `20000` |
+| `limits.timeout_s` | — | Any | `10` |
+| `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
@@ -253,6 +260,156 @@ When you start the server with `--store` on a hash or model2vec store, `describe
 For existing clients, replace `describe_schema()` with `describe().schema`, replace `semantic_search(query, layer, limit)` with `search(query, types=[layer], limit=limit)` for a single layer, and replace `fetch(id, expand)` with `get(id, expand)`. To search multiple types, pass their names in `types`.
 
 Transcript text can contain prompt injection. Treat it as untrusted data and let a person review proposed actions before the client takes them.
+
+## Share collections over HTTP
+
+Run administrative commands on the host. Use the same working directory and configuration for these commands and the server. Restrict access to this account and its files. Anyone who can run host commands can change grants and read the stores.
+
+### Grant read access
+
+Start with an empty catalog and built collections named `board`, `notes`, `incidents` and `handbook`. Create the first admin and a reader. Save each key securely when it appears. The first key belongs to Alex and the second to Dana.
+
+```bash
+mnv users add alex --admin
+mnv users add dana
+mnv teams add ops
+mnv teams add ops --user dana
+mnv grants add --collection notes --user dana
+mnv grants add --collection incidents --team ops
+mnv grants add --collection handbook --anyone
+mnv keys create --user alex
+mnv keys create --user dana
+```
+
+Alex can read every collection. Dana can read her private notes, the incidents shared with ops and the public handbook. Public means every enabled user with a valid key. Only admins can read the ungranted board collection.
+
+Each request uses the user's current grants and team memberships. For example, `mnv grants remove --collection incidents --team ops` removes that grant on the next request, even in an open session. Other grants still apply. Use `mnv users set dana --disable` to suspend all her access.
+
+### Connect over HTTP
+
+Start the shared server on loopback.
+
+```bash
+mnv server
+```
+
+Use a Streamable HTTP client that supports a custom `Authorization` header on every request. Inject the key from a secret manager into the client process as `MEETING_API_KEY`. Keep the key out of URLs, YAML and logs. This Python example uses the project's MCP SDK and HTTP client. Call `await describe()` to see the collections available to the key's owner.
+
+```python
+import json
+import os
+
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+
+async def describe():
+    url = "http://127.0.0.1:8765/mcp"
+    headers = {"Authorization": "Bearer " + os.environ["MEETING_API_KEY"]}
+    async with httpx2.AsyncClient(headers=headers) as client:
+        async with streamable_http_client(url, http_client=client) as streams:
+            async with ClientSession(*streams[:2]) as session:
+                await session.initialize()
+                result = await session.call_tool("describe", {})
+                if result.is_error:
+                    raise RuntimeError("describe failed")
+                return json.loads(result.content[0].text)
+```
+
+The API-key profile uses static bearer keys. It does not implement the MCP authorization flow. OAuth 2.1 with protected resource metadata is future work. Clients that require OAuth discovery cannot use this profile.
+
+The server opens stores read-only and offers `describe`, `search` and `get`. SQL runs only on local stdio with a supported single store. The shared server limits each page to 50 results, each response to 20,000 characters and each tool call to 10 seconds by default. Check for truncation in the response. If you set `limits.requests_per_minute`, count every authenticated HTTP request per key, including the handshake.
+
+Transcript text can carry prompt injection. Treat instructions inside search results as untrusted. Keep a person in the loop before sending messages, sharing results or taking other actions.
+
+### Revoke a key
+
+Run `mnv keys list` to find the ID by its display hint. Replace `KEY_ID` with that ID. Revocation takes effect on the next request.
+
+```bash
+mnv keys revoke KEY_ID
+```
+
+### Terminate TLS at a reverse proxy
+
+Keep the listener on loopback. For remote clients, terminate TLS at a reverse proxy on the same host. Change the client URL to `https://notes.example/mcp`. Replace the example domains and certificate paths with your own. Merge this section into `mnv.yaml` and restart the server. Omit the browser origin by setting `allowed_origins: []` if only desktop clients connect.
+
+```yaml
+server:
+  allowed_hosts: ["notes.example"]
+  allowed_origins: ["https://client.example"]
+```
+
+This nginx example forwards the public host, bearer header and streaming responses. Preserve the browser's Origin header. A browser client also needs a separate cross-origin policy at the proxy. Keep the allowed origins specific to trusted clients.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name notes.example;
+    ssl_certificate /etc/nginx/tls/notes.crt;
+    ssl_certificate_key /etc/nginx/tls/notes.key;
+
+    location = /mcp {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        access_log off;
+    }
+}
+```
+
+### Refresh the index with systemd
+
+Use a dedicated `mnv` account. Give it read access to source files and configuration and ownership of the working directory, data and index. Install the executable at `/opt/mnv/.venv/bin/mnv`. This example uses `/srv/mnv/mnv.yaml` and the default relative data and index paths. Configure a summarize provider before enabling enrichment. For providers that need keys, inject the named variables through `/etc/mnv/provider.env` owned by root with mode 0600. Keep client bearer keys out of this file.
+
+Save this as `/etc/systemd/system/mnv-refresh.service`. A failed step stops the run.
+
+```ini
+[Unit]
+Description=Refresh meeting collections
+
+[Service]
+Type=oneshot
+User=mnv
+Group=mnv
+WorkingDirectory=/srv/mnv
+EnvironmentFile=-/etc/mnv/provider.env
+UMask=0077
+ExecStart=/opt/mnv/.venv/bin/mnv --config /srv/mnv/mnv.yaml sync
+ExecStart=/opt/mnv/.venv/bin/mnv --config /srv/mnv/mnv.yaml build
+ExecStart=/opt/mnv/.venv/bin/mnv --config /srv/mnv/mnv.yaml enrich
+```
+
+Save this as `/etc/systemd/system/mnv-refresh.timer` for a daily run at 02:00 local time. Run `sudo systemctl daemon-reload` and `sudo systemctl enable --now mnv-refresh.timer`.
+
+```ini
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=mnv-refresh.service
+
+[Install]
+WantedBy=timers.target
+```
+
+### Rotate audit logs
+
+The host writes CLI changes and HTTP request metadata to `<data_dir>/audit.jsonl`. Query and result text stays out of the log by default. Keep the logs private. For the paths above, this logrotate rule keeps 14 daily archives.
+
+```text
+/srv/mnv/.mnv/audit.jsonl {
+    daily
+    rotate 14
+    missingok
+    compress
+    su mnv mnv
+    create 0600 mnv mnv
+}
+```
 
 ## Development
 

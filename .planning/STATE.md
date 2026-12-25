@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 43
-current_phase_name: MCP tools on stdio
-current_plan: 4
-status: verified
-stopped_at: Phase 43 verified and ready for pull request
-last_updated: "2026-12-25T10:43:28Z"
+current_phase: 45
+current_phase_name: Shared HTTP server
+current_plan: 5
+status: executed
+stopped_at: Phase 45 executed, awaiting harness review
+last_updated: "2026-12-25T12:31:56Z"
 last_activity: 2026-12-25
-last_activity_desc: Verified phase 43 MCP tools on stdio
-state_head: 4a4b76d7cb65ee2e56694c3731b74638dd398619
+last_activity_desc: Executed phase 45 shared HTTP server
+state_head: 11abf33487ce34cb4c865433f71afea623c5a624
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 11
-  completed_plans: 11
+  total_plans: 16
+  completed_plans: 16
   percent: 75
 ---
 
@@ -27,13 +27,13 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 43 (MCP tools on stdio) — COMPLETE
-Current Plan: 4
-Total Plans in Phase: 4
-Status: Verified and ready for pull request
+Phase: 45 (Shared HTTP server) — EXECUTED
+Current Plan: 5
+Total Plans in Phase: 5
+Status: Execution complete, review and verification pending
 Progress: [████████░░] 75%
 Completed phases: 42 (Enrichment, 5 plans), 43 (MCP tools on stdio, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-25 — Verified phase 43 MCP tools on stdio
+Last activity: 2026-12-25 — Executed phase 45 shared HTTP server
 Phase 42 plan 06 (canonical enrichment decisions) passed verification on 2026-12-25.
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
@@ -336,9 +336,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T10:41:47Z
-Stopped at: Phase 43 verified and ready for pull request
-Resume file: .planning/phases/43-mcp-tools-on-stdio/43-VERIFICATION.md
+Last session: 2026-12-25T12:31:56Z
+Stopped at: Phase 45 executed, awaiting harness review
+Resume file: .planning/phases/45-shared-http-server/45-05-SUMMARY.md
 
 ## Operator Next Steps
 
