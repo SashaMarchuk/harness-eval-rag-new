@@ -157,10 +157,10 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 ### Phase 50: Ticket 127 - Enrichment cache replay after partial rejection
 
-**Goal:** [To be planned]
+**Goal:** Resolve the partial-rejection replay case in ticket 127.
 **Requirements**: [ENR-005](../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md)
 **Depends on:** Phase 42
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 50 to break down)
+- [ ] [50-01-PLAN.md](phases/50-ticket-127-enrichment-cache-replay-after-partial-rejection/50-01-PLAN.md) — Repair the segment cache write and verify replay through the offline CLI.
