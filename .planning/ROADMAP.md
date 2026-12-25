@@ -58,7 +58,12 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 **Success Criteria**:
   1. Verify the stdio scenarios of MCP-001, MCP-007, MCP-008, MCP-009 and MCP-011.
   2. Verify the removals and migrations in MCP-002, MCP-005 and MCP-006.
-**Plans:** TBD
+**Plans:** 4 plans
+
+- [ ] 43-01-PLAN.md — Stdio modes, collection discovery and local SQL eligibility
+- [ ] 43-02-PLAN.md — Hybrid search, paging and enriched hits
+- [ ] 43-03-PLAN.md — Item lookup, citations and expansion
+- [ ] 43-04-PLAN.md — Client migration, subprocess tests and stdio documentation
 
 <canonical_refs>
 - openspec/changes/add-enrichment-and-access/proposal.md

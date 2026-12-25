@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
-current_phase: 42
-current_phase_name: Enrichment
-current_plan: 4
-status: verified
-stopped_at: Phase 42 verified and ready for pull request
-last_updated: "2026-12-20T00:16:56.921Z"
-last_activity: 2026-12-20
-last_activity_desc: Completed quick task 261220-bgm for ticket 131
-state_head: ae9c3c0a645dade818c6d92e8a8f5a4e796c4225
+current_phase: 43
+current_phase_name: MCP tools on stdio
+current_plan: 0
+status: planned
+stopped_at: Phase 43 planned and ready for execution
+last_updated: "2026-12-25T10:08:59.206Z"
+last_activity: 2026-12-25
+last_activity_desc: Planned phase 43 stdio tools
+state_head: 9216f237d6d4e539f9b07479a9488b1c9c51035b
 progress:
-  total_phases: 4
+  total_phases: 8
   completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
-  percent: 50
+  total_plans: 14
+  completed_plans: 10
+  percent: 25
 ---
 
 # Project State
@@ -27,13 +27,13 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 42 (Enrichment) — COMPLETE
-Current Plan: 4
+Phase: 43 (MCP tools on stdio) — READY TO EXECUTE
+Current Plan: 0
 Total Plans in Phase: 4
-Status: Verified and ready for pull request
-Progress: [█████░░░░░] 50%
+Status: Ready for execution
+Progress: [███░░░░░░░] 25%
 Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
+Last activity: 2026-12-25 — Planned phase 43 stdio tools
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ## Accumulated Context
@@ -331,8 +331,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-19T19:50:38.270Z
-Stopped at: Phase 42 verified and ready for pull request
-Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
+Stopped at: Phase 43 planned and ready for execution
+Resume file: .planning/phases/43-mcp-tools-on-stdio/43-01-PLAN.md
 
 ## Operator Next Steps
 
