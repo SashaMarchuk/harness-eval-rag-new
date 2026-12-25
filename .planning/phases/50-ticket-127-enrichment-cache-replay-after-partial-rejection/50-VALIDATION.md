@@ -1,7 +1,7 @@
 ---
 phase: "50"
 slug: ticket-127-enrichment-cache-replay-after-partial-rejection
-status: draft
+status: complete
 nyquist_compliant: false
 wave_0_complete: false
 created: "2026-12-25"
@@ -19,4 +19,4 @@ Use the recorded command provider and offline pytest configuration in pyproject.
 | Enrichment regression | Run `uv run pytest tests/test_enrich_*.py`. |
 | Repository checks | Run `uv run pytest` and `uv run ruff check .`. |
 
-All checks are pending execution. See [ENR-005 (cache and limits)](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md#requirement-enr-005-cache-and-limits).
+All checks passed. See the [verification results](50-VERIFICATION.md). See [ENR-005 (cache and limits)](../../../openspec/changes/add-enrichment-and-access/specs/enrichment/spec.md#requirement-enr-005-cache-and-limits).
