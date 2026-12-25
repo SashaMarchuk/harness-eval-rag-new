@@ -747,7 +747,8 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
     if args.stage:
         from mnv.retrieval_eval import run
 
-        _print_output(secrets, run(args, config, secrets))
+        # Retrieval redacts user-supplied labels before formatting the report.
+        print(run(args, config, secrets))
         return 0
     assert config is not None
     rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])

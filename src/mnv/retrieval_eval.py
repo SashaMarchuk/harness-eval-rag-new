@@ -6,7 +6,7 @@ import math
 import os
 import re
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from statistics import mean
 from sys import float_info
@@ -35,12 +35,16 @@ def _valid_range(item):
     )
 
 
+def _reject_constant(value):
+    raise ValueError("nonstandard JSON number")
+
+
 def read_gold(path):
     rows = []
     with path.open("rb") as stream:
         for number, line in enumerate(stream, 1):
             try:
-                row = json.loads(line.decode("utf-8"))
+                row = json.loads(line.decode("utf-8"), parse_constant=_reject_constant)
             except (ValueError, RecursionError):
                 raise EvalError(f"invalid gold line {number}") from None
             if not (
@@ -164,6 +168,10 @@ def _prepare(config, args, filters):
 
 def _evaluate(config, prepared, gold, filters, args, secrets):
     stores, positions, probes = prepared
+    if args.store is not None:
+        config = replace(config, index_dir=stores[0].store_dir, collections={})
+    elif args.collection:
+        config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
     report = {"stage": "retrieval", "config_hash": config_hash(config), "n": len(gold)}
     if args.dry_run:
         return {**report, "calls": {"embed": len(gold) * (len(stores) + probes)}}
@@ -216,9 +224,10 @@ def _compare(args, gold, filters, secrets):
         for config, stores in zip(configs, prepared, strict=True)
     )
     result = {"a": a, "b": b}
+    labels = [redact_diagnostic(str(path), secrets) for path in args.compare]
     if args.dry_run:
         return json.dumps(result) if args.json else "\n".join(
-            f"{path}\n{_text(report)}" for path, report in zip(args.compare, (a, b), strict=True)
+            f"{path}\n{_text(report)}" for path, report in zip(labels, (a, b), strict=True)
         )
     difference = {}
     for name, left in a["metrics"].items():
@@ -226,7 +235,7 @@ def _compare(args, gold, filters, secrets):
         difference[name] = right - left if left is not None and right is not None else None
     if args.json:
         return json.dumps({**result, "difference": difference})
-    lines = [f"retrieval: {len(gold)} rows", f"metric | {args.compare[0]} | {args.compare[1]} | B minus A"]
+    lines = [f"retrieval: {len(gold)} rows", f"metric | {labels[0]} | {labels[1]} | B minus A"]
     for name, delta in difference.items():
         values = [_display(report["metrics"][name]) for report in (a, b)]
         excluded = [str(report["excluded"][name]) for report in (a, b)]

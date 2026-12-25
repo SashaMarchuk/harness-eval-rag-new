@@ -67,6 +67,7 @@ def test_eval_help(capsys):
 
 @pytest.mark.parametrize("bad", [
     b"{", b"\xff", b"null", b"[]", b"{}",
+    *[json.dumps(ROW | {"extra": value}).encode() for value in (math.nan, math.inf, -math.inf)],
     *[json.dumps(ROW | fields).encode() for fields in (
         {"qid": None}, {"query": " "}, {"relevant": {}}, {"relevant": [None]},
         *[{"relevant": [TARGET | fields]} for fields in (
@@ -138,6 +139,22 @@ def test_dry_run_uses_stored_backend(gold, capsys):
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     assert run(capsys, *options)["calls"] == {"embed": 1}
+
+
+def test_store_override_changes_hash(gold, capsys):
+    first = run(capsys, "--dry-run", "--json", "--store", "first")
+    second = run(capsys, "--dry-run", "--json", "--store", "second")
+    assert first["config_hash"] != second["config_hash"]
+
+
+def test_short_credential_preserves_report(gold, capsys, monkeypatch):
+    monkeypatch.setenv("KEY", "1")
+    Path("settings.yaml").write_text(
+        "models: {answer: {type: openai, base_url: local, model: example, api_key_env: KEY}}\n"
+    )
+    report = run(capsys, "--config", "settings.yaml", "--json", "--dry-run")
+    assert report["n"] == 1
+    assert report["calls"] == {"embed": 1}
 
 
 def test_json_redacts_only_sensitive_id(gold, capsys, monkeypatch):
