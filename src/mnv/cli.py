@@ -647,6 +647,10 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
         lines.append(result["message"])
     for claim in result["claims"]:
         label = " [uncited]" if claim["uncited"] else ""
+        if "support_score" in claim:
+            if claim["unsupported"]:
+                label = " [unsupported]"
+            label += f" [support: {claim['support_score']:.2f}]"
         lines.append(_field(claim["text"]) + label)
         lines.extend(_citation_line(citation) for citation in claim["citations"])
     if result["closest_hits"]:

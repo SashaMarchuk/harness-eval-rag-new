@@ -59,22 +59,36 @@ def _citation(hit: FindHit) -> dict:
     }
 
 
+def _claims(config: Config, question: str, context: dict[str, FindHit]) -> list[dict]:
+    if not context:
+        return []
+    check_support = config.answer.support_check and config.models["classify"].provider != "off"
+    passages = {key: hit.text for key, hit in context.items()}
+    claims = []
+    for claim in role_contracts.answer(question, passages, config=config):
+        ids = dict.fromkeys(claim["citations"])
+        cited = bool(ids) and all(key in context for key in ids)
+        result = {
+            "text": claim["text"],
+            "citations": [_citation(context[key]) for key in ids] if cited else [],
+            "uncited": not cited,
+        }
+        if cited and check_support:
+            prompt = f"Is this claim fully supported by the passage? Claim: {claim['text']}"
+            evidence = "\n".join(passages[key] for key in ids)
+            score = role_contracts.classify(prompt, evidence, config=config)
+            result["support_score"] = score
+            result["unsupported"] = score < config.answer.support_threshold
+        claims.append(result)
+    return claims
+
+
 def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> dict:
     """Resolve citations only against windows sent to the answer role."""
     hits = find(stores, question, Filters(), config.answer.retrieve_k, role=config.models["embed"])
     hits, relevant = _rank(config, question, hits)
     context = _context(hits, config.answer) if relevant else {}
-    claims = []
-    if context:
-        passages = {key: hit.text for key, hit in context.items()}
-        for claim in role_contracts.answer(question, passages, config=config):
-            ids = dict.fromkeys(claim["citations"])
-            cited = bool(ids) and all(key in context for key in ids)
-            claims.append({
-                "text": claim["text"],
-                "citations": [_citation(context[key]) for key in ids] if cited else [],
-                "uncited": not cited,
-            })
+    claims = _claims(config, question, context)
     abstained = not any(not claim["uncited"] for claim in claims)
     return {
         "abstained": abstained,
