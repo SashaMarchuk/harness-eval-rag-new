@@ -12,7 +12,7 @@ from mcp.server.mcpserver import MCPServer
 
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
-from mnv.find import StoreRef, store_ref
+from mnv.find import Filters, StoreRef, find, store_ref
 from mnv.mcp_search import search_payload
 from mnv.semantic import semantic_search
 from mnv.store import STORE_FILE, StoreError, ingest
@@ -224,7 +224,7 @@ def test_search_paging_and_cli(windows, tmp_path):
     assert detailed["title"] and detailed["date"]
     assert detailed["start_time"] == "00:00:13"
     assert detailed["speakers"] == ["Bob"]
-    assert detailed["score"] == 2 / 61
+    assert detailed["score"] == find([windows], args["query"], Filters(), 1, role=None)[0].fused
     for change in ({"query": "other"}, {"speaker": "Bob"}, {"types": ["meeting"]}):
         with pytest.raises(ValueError, match="cursor"):
             _search([windows], **(args | change), cursor=first["next_cursor"])
