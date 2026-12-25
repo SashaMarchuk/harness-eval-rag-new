@@ -854,9 +854,8 @@ def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatc
     agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
     expected = {agenda: None, peer: date(2026, 11, 3)}
     assert dates == {**expected, other: date(2026, 11, 30)}
-    assert _stored(tmp_path, f"SELECT date FROM meetings WHERE meeting_id = '{agenda}'") == [
-        ("2026-11-03",)
-    ]
+    display_dates = "SELECT meeting_id, date FROM meetings"
+    assert dict(_stored(tmp_path, display_dates))[agenda] == "2026-11-03"
     assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
     query = "SELECT meeting_id, text FROM utterances ORDER BY meeting_id, position"
     utterances = _stored(tmp_path, query)
@@ -877,9 +876,56 @@ def test_p9_undated_doc_retitled_as_txt(fake_drive, tmp_path, capsys, monkeypatc
     else:
         assert (code, err) == (0, [])
     assert f"{other}: removed" in out
+    assert dict(_stored(tmp_path, display_dates))[agenda] == "2026-11-03"
     assert _stored(tmp_path, query) == [item for item in utterances if item[0] != other]
     assert (dates, _p9_results(tmp_path)) == (expected, ({agenda: None, peer: None}, []))
     assert routed is None
+
+
+@pytest.mark.parametrize(
+    ("title", "mime", "header", "legacy"),
+    [
+        ("2026-11-03 agenda.txt", "text/plain", "", False),
+        ("2026-11-04 agenda", DOC, "2026-11-03\n", False),
+        ("2026-11-04 agenda", DOC, "2026-11-03\n", True),
+    ],
+    ids=["filename", "header", "legacy"],
+)
+def test_p9_dated_pair_keeps_link(
+    fake_drive, tmp_path, capsys, monkeypatch, title, mime, header, legacy
+):
+    subject, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, title, mime, header)
+    _sync_ok(capsys)
+    assert _build(capsys)[0] == 0
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    expected = {agenda: date(2026, 11, 3), peer: date(2026, 11, 3)}
+    primary, duplicate = sorted([agenda, peer])
+    links = {primary: None, duplicate: primary}
+    assert dates == {**expected, other: date(2026, 11, 30)}
+    assert _p9_results(tmp_path) == ({**links, other: None}, [])
+
+    if legacy:
+        with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+            conn.execute("DROP TABLE drive_file_provenance")
+        assert _build(capsys)[0] == 0
+        assert _p9_results(tmp_path) == ({**links, other: None}, [])
+        with closing(open_manifest(tmp_path / ".mnv")) as conn:
+            assert conn.execute("SELECT * FROM drive_file_provenance").fetchall() == []
+
+    subject["name"] = "2026-11-05 renamed.txt"
+    fake_drive.tree["root1"][0]["files"].pop()
+    _sync_ok(capsys)
+    assert [row["status"] for row in _rows(tmp_path)[:2]] == ["unchanged", "unchanged"]
+    if legacy:
+        with closing(open_manifest(tmp_path / ".mnv")) as conn:
+            flags = conn.execute(
+                "SELECT source, source_file_id, is_doc_export FROM drive_file_provenance"
+                " WHERE source_file_id IN ('a', 'b') ORDER BY source_file_id"
+            )
+            assert [tuple(row) for row in flags] == [("drive", "a", 1), ("drive", "b", 0)]
+    assert _build(capsys)[0] == 0
+    assert dates == expected
+    assert _p9_results(tmp_path) == (links, [])
 
 
 def test_drive_path_is_stored_on_every_sync(fake_drive, tmp_path, capsys):
