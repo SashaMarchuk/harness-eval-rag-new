@@ -1,38 +1,38 @@
 ---
 gsd_state_version: "1.0"
-milestone: v8.0
-milestone_name: Enrichment, shared access and MCP
-current_phase: 53
-current_phase_name: Ticket 141 - Close milestone v8.0
-current_plan: 2
-status: complete
-stopped_at: Milestone v8.0 archived. Strict OpenSpec validation passed.
-last_updated: "2026-12-25T14:10:44.189121+00:00"
+milestone: v9.0
+milestone_name: Answers with citations and per-stage evals
+current_phase: 55
+current_phase_name: Retrieval evals and comparison
+current_plan: Not started
+status: planning
+stopped_at: Phase 54 complete, ready to plan Phase 55
+last_updated: "2026-12-25T15:39:55.884Z"
 last_activity: 2026-12-25
-last_activity_desc: Archived v8.0 in phase 53
-state_head: a7bf179a85d80b87fd3a084ba4930c7ee86c1850
+last_activity_desc: Phase 54 complete, transitioned to Phase 55
+state_head: e3e10218cf75af237f4263d17eeed9c9478eae9b
 progress:
-  total_phases: 12
-  completed_phases: 12
-  total_plans: 26
-  completed_plans: 26
-  percent: 100
+  total_phases: 3
+  completed_phases: 1
+  total_plans: 3
+  completed_plans: 3
+  percent: 33
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a meeting where something was said, with a citation. Milestone v8.0 is archived.
+See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 53 (Ticket 141 - Close milestone v8.0)
-Current Plan: 2
-Total Plans in Phase: 2
-Status: Awaiting next milestone
-Progress: 100% (26 plans across 12 phases)
-Last activity: 2026-12-25 — Archived v8.0. Strict OpenSpec validation passed all 19 items.
+Phase: 55 — Retrieval evals and comparison
+Current Plan: Not started
+Total Plans in Phase: 0
+Status: Ready to plan
+Progress: [███░░░░░░░] 33%
+Last activity: 2026-12-25 — Phase 54 complete, transitioned to Phase 55
 
 ## Segment language follow-up
 
@@ -188,6 +188,8 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 
 ### Roadmap Evolution
 
+- Phase 54 added: Ticket 143 - Answer mode and cited responses
+
 - Phase 53 added: Ticket 141 - Close milestone v8.0
 
 - Phase 52 added: Ticket 137 - Short segment phrase validation and replay
@@ -341,10 +343,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T14:10:44.189121+00:00
-Stopped at: Milestone v8.0 archived. Strict OpenSpec validation passed.
-Resume file: .planning/milestones/v8.0-phases/53-ticket-141-close-milestone-v8-0/53-02-SUMMARY.md
+Last session: 2026-12-25T15:39:55.884Z
+Stopped at: Phase 54 complete, ready to plan Phase 55
+Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
-Review the milestone closeout in the [audit](milestones/v8.0-MILESTONE-AUDIT.md).
+Plan phase 55 for retrieval evals and comparison.

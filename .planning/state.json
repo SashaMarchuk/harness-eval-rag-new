@@ -1,73 +1,28 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v8.0 — Enrichment, shared access and MCP",
+  "milestone": "v9.0 — Answers with citations and per-stage evals",
   "phases": [
     {
-      "number": "42",
-      "name": "Enrichment",
+      "number": "54",
+      "name": "Ticket 143 - Answer mode and cited responses",
       "status": "complete"
     },
     {
-      "number": "43",
-      "name": "MCP tools on stdio",
-      "status": "complete"
+      "number": "55",
+      "name": "Retrieval evals and comparison",
+      "status": "pending"
     },
     {
-      "number": "44",
-      "name": "Catalog and admin commands",
-      "status": "complete"
-    },
-    {
-      "number": "45",
-      "name": "Shared HTTP server",
-      "status": "complete"
-    },
-    {
-      "number": "46",
-      "name": "Ticket 82 - Uvicorn access-log credential redaction",
-      "status": "complete"
-    },
-    {
-      "number": "47",
-      "name": "Ticket 120 - Command-provider cleanup on proc_environ failure",
-      "status": "complete"
-    },
-    {
-      "number": "48",
-      "name": "Ticket 123 - MCP query embedding prefix checks",
-      "status": "complete"
-    },
-    {
-      "number": "49",
-      "name": "Ticket 88 - Command-provider timeout containment",
-      "status": "complete"
-    },
-    {
-      "number": "50",
-      "name": "Ticket 127 - Enrichment cache replay after partial rejection",
-      "status": "complete"
-    },
-    {
-      "number": "51",
-      "name": "Ticket 105 - Duplicate links after Google Doc title changes to .txt",
-      "status": "complete"
-    },
-    {
-      "number": "52",
-      "name": "Ticket 137 - Short segment phrase validation and replay",
-      "status": "complete"
-    },
-    {
-      "number": "53",
-      "name": "Ticket 141 - Close milestone v8.0",
-      "status": "complete"
+      "number": "56",
+      "name": "Judged evals and replay",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-progress",
-    "label": "Review closeout",
-    "reason": "Strict OpenSpec validation passed all 19 items."
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step (plan phase 55)",
+    "reason": "Phase 2 of 3 — needs a plan"
   },
-  "updated_at": "2026-12-25T14:10:44.189121+00:00"
+  "updated_at": "2026-12-25T15:39:55.902Z"
 }

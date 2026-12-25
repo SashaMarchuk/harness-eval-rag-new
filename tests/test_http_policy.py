@@ -38,6 +38,9 @@ def test_host_origin_and_route_boundary(tmp_path):
         for headers in ({"Host": "localhost.example:8765"}, {"Host": "localhost:bad"},
                         {"Origin": "https://evil.example"}, {"Origin": "null"}):
             assert client.post("/mcp", json={}, headers=headers).status_code == 403
+            assert client.post("/api/ask", json={"question": "q"}, headers=headers).status_code == 403
+        response = client.post("/api/ask", json={"question": "q"})
+        assert response.status_code == 200 and response.json()["abstained"]
         for host in ("localhost", "localhost:8765", "127.0.0.1:80"):
             assert client.get("/api/search", headers={"Host": host}).status_code == 404
         for path in ("/", "/docs", "/openapi.json", "/users"):

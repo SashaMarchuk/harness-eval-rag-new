@@ -10,3 +10,38 @@
 - ✅ **v6.0 Providers and readers** — Phases 32–37 (shipped 2026-12-14) — [archive](milestones/v6.0-ROADMAP.md)
 - ✅ **v7.0 Collections, turn windows and hybrid search** — Phases 38–41 (shipped 2026-12-15) — [archive](milestones/v7.0-ROADMAP.md)
 - ✅ **v8.0 Enrichment, shared access and MCP** — Phases 42–53 (shipped 2026-12-25) — [archive](milestones/v8.0-ROADMAP.md)
+- 🚧 **v9.0 Answers with citations and per-stage evals** — Phases 54–56 — [change](../openspec/changes/add-answers-and-evals/proposal.md)
+
+## v9.0 Answers with citations and per-stage evals
+
+### Phase 54: Ticket 143 - Answer mode and cited responses
+
+**Goal:** Group 1 in openspec/changes/add-answers-and-evals/tasks.md
+**Requirements**: ANS-001, ANS-002, ANS-003, ANS-004, ANS-005, MCP-010, ACC-003
+**Depends on:** Nothing
+**Plans:** 3/3 plans complete
+
+Plans:
+- [x] 54-01-PLAN.md — CLI and shared answer path
+- [x] 54-02-PLAN.md — Ranking, support and documentation
+- [x] 54-03-PLAN.md — HTTP, access and verification
+
+### Phase 55: Retrieval evals and comparison
+
+**Goal:** Group 2 in openspec/changes/add-answers-and-evals/tasks.md
+**Requirements**: EVAL-002, EVAL-003, EVAL-007
+**Depends on:** Phase 54
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 55 to break down)
+
+### Phase 56: Judged evals and replay
+
+**Goal:** Group 3 in openspec/changes/add-answers-and-evals/tasks.md
+**Requirements**: EVAL-004, EVAL-005, EVAL-006, EVAL-007
+**Depends on:** Phase 55
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 56 to break down)

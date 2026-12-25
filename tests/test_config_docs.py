@@ -96,6 +96,10 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         assert getattr(defaults.enrich, name) is None
         expected[f"enrich.{name}", "Any"] = "Unlimited (`null`)"
 
+    for name, value in vars(defaults.answer).items():
+        default = "off" if value is None or value is False else value
+        expected[f"answer.{name}", "Any"] = f"`{default}`"
+
     for name in ("allowed_hosts", "allowed_origins"):
         values = getattr(defaults.server, name)
         expected[f"server.{name}", "Any"] = f"`[{', '.join(values)}]`"
@@ -123,6 +127,14 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
             documented[key] = default
 
     assert documented == expected
+
+
+def test_readme_answer_workflow():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.partition("\n## Ask a question\n")[2].split("\n## ", 1)[0]
+    assert "The support model must cover the languages of your transcripts." in section
+    assert "mnv ask" in section and "POST /api/ask" in section
+    assert "support_check: on" in section and "rerank: classify" in section
 
 
 def test_contributor_guidance_covers_offline_models():

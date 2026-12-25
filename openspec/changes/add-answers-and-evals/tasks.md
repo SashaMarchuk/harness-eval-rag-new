@@ -3,7 +3,7 @@
 Built through GSD; see `.planning/`. Needs `add-enrichment-and-access` (milestone 8) merged and archived first. One ticket per group below, in this order.
 
 ## 1. Answer mode
-- [ ] ANS-001 to ANS-005, `mnv ask`, `POST /api/ask`; MCP-010 and ACC-003 (modified)
+- [x] ANS-001 to ANS-005, `mnv ask`, `POST /api/ask`; MCP-010 and ACC-003 (modified)
 
 ## 2. Retrieval evals and comparison
 - [ ] EVAL-002, EVAL-003; EVAL-007 `--compare`, "Compare two embedders", "Missing stores" and the retrieval part of "CI gates"
