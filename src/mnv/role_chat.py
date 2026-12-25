@@ -33,6 +33,22 @@ def _unique_fields(pairs):
     return fields
 
 
+def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
+    if contains_credential(content, secrets):
+        return True
+    # Inspect each string independently, including overwritten fields and keys.
+    start = content.find('"')
+    while start != -1:
+        try:
+            value, end = json.decoder.scanstring(content, start + 1)
+        except ValueError:
+            break
+        if contains_credential(value, secrets):
+            return True
+        start = content.find('"', end)
+    return False
+
+
 class _Replay:
     def __init__(self, directory: Path, record: bool):
         self.path = directory / "replies.jsonl"
@@ -65,11 +81,7 @@ class _Replay:
     def save(self, key: str, reply: str | bytes, config: Config) -> None:
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         content = reply.decode("utf-8", errors="replace") if isinstance(reply, bytes) else reply
-        try:
-            decoded = json.dumps(json.loads(content), ensure_ascii=False)
-        except (ValueError, RecursionError):
-            decoded = content
-        if contains_credential(content, secrets) or contains_credential(decoded, secrets):
+        if secrets and _contains_reply_credential(content, secrets):
             raise ProviderError("cannot record a reply containing a credential")
         stored = reply if isinstance(reply, str) else {
             "base64": base64.b64encode(reply).decode("ascii")

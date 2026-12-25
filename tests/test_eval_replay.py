@@ -169,14 +169,20 @@ def test_invalid_records(tmp_path, bad):
         pytest.fail("conflicting key accepted")
 
 
-def test_scope_reset_and_secret_guard(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("secret", "reply"), [
+    ("synthetic-private-value", '{"ok":"synthetic-private-value"}'),
+    ("synthetic", r'{"ok":"\u0073ynthetic","ok":true}'),
+    ('test"value', r'{"ok":["test\"value"]}'),
+    ("synthetic", r'{"\u0073ynthetic":true}'),
+])
+def test_scope_reset_and_secret_guard(tmp_path, monkeypatch, secret, reply):
     path = tmp_path / "settings.yaml"
     path.write_text(
         "models: {judge: {type: openai, model: fake, base_url: http://localhost, api_key_env: KEY}}"
     )
-    monkeypatch.setenv("KEY", "synthetic-private-value")
+    monkeypatch.setenv("KEY", secret)
     config = load_config(path)
-    monkeypatch.setattr(role_chat, "request_json", lambda *args: '{"ok":"synthetic-private-value"}')
+    monkeypatch.setattr(role_chat, "request_json", lambda *args: reply)
     with pytest.raises(ProviderError, match="credential"), role_chat.replay(tmp_path, record=True):
         role_chat.chat_role_json(config, "judge", MESSAGES, SCHEMA)
     assert not (tmp_path / "replies.jsonl").exists()
