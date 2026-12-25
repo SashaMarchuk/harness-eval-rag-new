@@ -120,11 +120,10 @@ def _large_frequency(code: str, words: tuple[str, ...]) -> float:
     return 0.0
 
 
-def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | None:
+def _short_text_match(text: str, expected: set[str], ranked: list, transcript: str) -> bool | None:
     # Character n-grams give little evidence for short headings. Compare the
     # least frequent word in each language's bundled dictionary.
-    tokens = re.findall(r"[^\W\d_]+", text)
-    words = tuple(token.lower() for token in tokens)
+    words = tuple(re.findall(r"[^\W\d_]+", text.lower()))
     if not 1 <= len(words) <= 4 or not expected <= _wordlists("small").keys():
         return None
 
@@ -147,13 +146,12 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
         if size == "large" and local and not expected.isdisjoint(_plausible_languages(ranked)):
             return True
         if size == "large" and not local:
-            # A mixed-case product name can occur in unrelated dictionaries.
-            # Require the detector and at least two familiar words to agree.
+            # A name copied from the transcript can occur in unrelated dictionaries.
+            # Require the detector and the surrounding vocabulary to agree.
             best = ranked[0][0]
-            if best in expected and len(words) >= 3:
+            if best in expected and len(words) >= 2 and f" {' '.join(words)} " in transcript:
                 common = get_frequency_dict(best, "small")
-                unknown = [token for token in tokens if token.lower() not in common]
-                if len(unknown) == 1 and re.search(r"[a-z][A-Z]", unknown[0]):
+                if sum(word not in common for word in words) == 1:
                     return True
             # Short compounds can rank far below the detector's first guesses.
             # Check the remaining dictionaries before falling back to it.
@@ -174,6 +172,7 @@ def _short_text_match(text: str, expected: set[str], ranked: list) -> bool | Non
 class MeetingLanguage:
     codes: set[str]
     scripts: set[str]
+    transcript: str
 
     @classmethod
     def infer(cls, meeting: Meeting):
@@ -181,7 +180,9 @@ class MeetingLanguage:
         counts = _scripts(transcript)
         # Include commonly used scripts in multilingual and mixed-script text.
         scripts = {name for name, count in counts.items() if count >= counts.total() * 0.05}
-        return cls(_plausible_languages(_detector().rank(transcript)), scripts)
+        # Pad the normalized transcript so phrase matches respect word boundaries.
+        words = " ".join(re.findall(r"[^\W\d_]+", transcript.lower()))
+        return cls(_plausible_languages(_detector().rank(transcript)), scripts, f" {words} ")
 
     def accepts(self, text: str) -> bool:
         scripts = _scripts(text)
@@ -190,7 +191,7 @@ class MeetingLanguage:
         if not scripts or not self.scripts:
             return True
         ranked = _detector().rank(text.lower())
-        lexical_match = _short_text_match(text, self.codes, ranked)
+        lexical_match = _short_text_match(text, self.codes, ranked, self.transcript)
         if lexical_match is not None:
             return lexical_match
         return not self.codes.isdisjoint(_plausible_languages(ranked))

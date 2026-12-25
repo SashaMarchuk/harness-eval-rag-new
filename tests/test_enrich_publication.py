@@ -357,12 +357,19 @@ def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch
     assert cached_replies(tmp_path) == new_cache
 
 
-@pytest.mark.parametrize("title", ["Status", "Summary", "Finalisation", "WireGuard is ready"])
-def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title):
+@pytest.mark.parametrize(("title", "transcript_line"), [
+    ("Status", "The launch is ready"),
+    ("Summary", "The launch is ready"),
+    ("Finalisation", "The launch is ready"),
+    ("WireGuard is ready", "WireGuard is ready"),
+    ("Proxmox is ready", "Proxmox is ready"),
+    ("Vuex is ready", "Vuex is ready"),
+    ("WireGuard update", "WireGuard update"),
+])
+def test_short_english_title_is_published(tmp_path, monkeypatch, capsys, offline_network, title, transcript_line):
     reply = {**REPLIES["segment"], "title": title}
     transcript = (FIXTURES / "meeting.txt").read_text()
-    if title == "WireGuard is ready":
-        transcript = transcript.replace("The launch is ready.", f"{title}.")
+    transcript = transcript.replace("The launch is ready.", f"{transcript_line}.")
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript}, [reply, REPLIES["meeting"]])
     assert main(["enrich"]) == 0
     assert len(calls(tmp_path)) == 2
