@@ -348,6 +348,17 @@ def _build_locked(
         embedders = _Embedders(alias, backend, remote_role, resources)
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
+            # Retire a reused digest before publication so a retry sees the new reader.
+            # An insert replaces a different digest or has no old row in this collection.
+            for meeting_id in plan.inserts:
+                digest = file_rows[meeting_id].legacy_sha256
+                if digest is not None and digest == run.files[meeting_id].sha256:
+                    manifest.execute(
+                        "UPDATE drive_file_provenance SET legacy_sha256 = NULL"
+                        " WHERE legacy_sha256 = ? AND (source, source_file_id) ="
+                        " (SELECT source, source_file_id FROM files WHERE meeting_id = ?)",
+                        (digest, meeting_id),
+                    )
             try:
                 _apply_plan(plan, result, run.files, embedders, config, remote_role)
             except StoreError as exc:
@@ -636,13 +647,6 @@ def _save_pairs(manifest: sqlite3.Connection, plan: _Plan) -> None:
             "INSERT INTO duplicate_pairs (collection, meeting_a, meeting_b, similarity)"
             " VALUES (?, ?, ?, ?)",
             [(plan.name, a, b, similarity) for a, b, similarity in plan.links.review_pairs],
-        )
-        # A successful insert replaces any legacy reader output, even if the bytes recur.
-        manifest.executemany(
-            "UPDATE drive_file_provenance SET legacy_sha256 = NULL"
-            " WHERE (source, source_file_id) ="
-            " (SELECT source, source_file_id FROM files WHERE meeting_id = ?)",
-            [(meeting_id,) for meeting_id in plan.inserts],
         )
         manifest.execute("COMMIT")
     except BaseException:

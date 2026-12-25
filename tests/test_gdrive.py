@@ -978,6 +978,28 @@ def test_p9_reused_legacy_bytes_keep_doc_undated(fake_drive, tmp_path, capsys, m
         assert _p9_results(tmp_path) == ({agenda: None, peer: None, other: None}, [])
 
 
+def test_p9_retry_after_publication_keeps_doc_undated(fake_drive, tmp_path, capsys, monkeypatch):
+    _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
+    _sync_ok(capsys)
+    agenda, peer, other = [row["meeting_id"] for row in _rows(tmp_path)]
+    with closing(sqlite3.connect(tmp_path / ".mnv" / "manifest.sqlite")) as conn:
+        conn.execute("DROP TABLE drive_file_provenance")
+    _sync_ok(capsys)
+
+    def interrupt(*args):
+        raise RuntimeError("interrupted before saving pairs")
+
+    expected = ({agenda: None, peer: None, other: None}, [])
+    with monkeypatch.context() as patch:
+        patch.setattr(mnv.build, "_save_pairs", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted before saving pairs"):
+            _build(capsys)
+    assert _p9_results(tmp_path) == expected
+    assert _build(capsys)[0] == 0
+    assert dates[agenda] is None
+    assert _p9_results(tmp_path) == expected
+
+
 def test_p9_unchanged_sync_preserves_legacy_doc_link(fake_drive, tmp_path, capsys, monkeypatch):
     _, dates = _p9_pair(fake_drive, tmp_path, monkeypatch, "2026-11-03 agenda.txt", DOC)
     _sync_ok(capsys)
