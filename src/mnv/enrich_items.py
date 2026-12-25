@@ -11,6 +11,10 @@ from datetime import date
 class ItemRejected(ValueError):
     """An extracted item that cannot be attributed to the meeting."""
 
+    def __init__(self, message: str, *, permanent: bool = False):
+        super().__init__(message)
+        self.permanent = permanent
+
 
 @dataclass(frozen=True)
 class Item:
@@ -71,14 +75,16 @@ def validate_item(
 ) -> Item:
     """Return a validated item or raise ItemRejected with a safe rejection reason."""
     if not isinstance(raw, dict):
-        raise ItemRejected("item must be an object")
+        raise ItemRejected("item must be an object", permanent=True)
     kind = raw.get("type")
     if kind not in ("decision", "commitment", "quote"):
-        raise ItemRejected("unknown item type")
+        raise ItemRejected("unknown item type", permanent=True)
     first, last = raw.get("first_utterance"), raw.get("last_utterance")
     if type(first) is not int or type(last) is not int:
-        raise ItemRejected("missing or invalid utterance range")
-    if first > last or first not in utterances or last not in utterances:
+        raise ItemRejected("missing or invalid utterance range", permanent=True)
+    if first > last:
+        raise ItemRejected("utterance range outside meeting", permanent=True)
+    if first not in utterances or last not in utterances:
         raise ItemRejected("utterance range outside meeting")
     cited = [utterances[position][1] for position in range(first, last + 1)
              if position in utterances]
@@ -87,25 +93,29 @@ def validate_item(
 
     text = raw.get("what" if kind == "commitment" else "text")
     if not _string(text):
-        raise ItemRejected("missing or invalid item text")
+        raise ItemRejected("missing or invalid item text", permanent=True)
     speaker = None
     fields = {"text": text}
     if kind == "quote":
         speaker = raw.get("speaker")
-        if not _string(speaker) or not _person_occurs(speaker, utterances):
+        if not _string(speaker):
+            raise ItemRejected("quote speaker does not occur in meeting", permanent=True)
+        if not _person_occurs(speaker, utterances):
             raise ItemRejected("quote speaker does not occur in meeting")
         if normalize(text) not in normalize(" ".join(cited)):
             raise ItemRejected("quote is not in cited utterances")
         fields = {"speaker": speaker, "text": text}
     elif kind == "commitment":
         speaker = raw.get("who")
-        if not _string(speaker) or not _person_occurs(speaker, utterances):
+        if not _string(speaker):
+            raise ItemRejected("commitment who does not occur in meeting", permanent=True)
+        if not _person_occurs(speaker, utterances):
             raise ItemRejected("commitment who does not occur in meeting")
         to_whom = raw.get("to_whom")
         due_phrase = raw.get("due_phrase")
         if any(value is not None and not _string(value)
                for value in (to_whom, due_phrase)):
-            raise ItemRejected("invalid commitment fields")
+            raise ItemRejected("invalid commitment fields", permanent=True)
         fields = {"who": speaker, "to_whom": to_whom, "what": text,
                   "due_phrase": due_phrase, "due_date": _due_date(raw.get("due_date"), meeting_date)}
     identity = json.dumps([meeting_id, kind, first, last, normalize(text)], ensure_ascii=False)

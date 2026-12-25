@@ -184,26 +184,37 @@ def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
     return digest(["meeting", meeting.date, [segment_source(meeting, s, legacy=legacy) for s in meeting.segments]])
 
 
-def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> tuple[dict, list[Item], list[str]]:
+@dataclass
+class ValidatedSegment:
+    note: dict
+    items: list[Item]
+    drops: list[str]
+    has_transcript_dependent_drop: bool
+
+
+def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> ValidatedSegment:
     items, drops, accepted = [], [], []
+    has_transcript_dependent_drop = False
     utterances = _utterances(meeting)
     for index, raw in enumerate(note["items"], 1):
         try:
             item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
         except ItemRejected as exc:
             drops.append(f"{segment.segment_id} item {index}: {exc}")
+            if not exc.permanent:
+                has_transcript_dependent_drop = True
         else:
             items.append(item)
             accepted.append({"type": item.type, "first_utterance": item.first,
                              "last_utterance": item.last, **item.fields})
-    return {**note, "items": accepted}, items, drops
+    return ValidatedSegment({**note, "items": accepted}, items, drops, has_transcript_dependent_drop)
 
 
 def _cached_segment_valid(note: dict, meeting: Meeting, segment: Segment, language: MeetingLanguage) -> bool:
     if not segment_check(note, language):
         return False
-    validated, _, drops = _validated_segment(note, meeting, segment)
-    return not drops and validated == note
+    validated = _validated_segment(note, meeting, segment)
+    return not validated.drops and validated.note == note
 
 
 @dataclass(frozen=True)
@@ -426,12 +437,12 @@ def _enrich_locked(
                             note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, check)
                     except ProviderError as exc:
                         raise StoreError(f"{segment.segment_id}: {exc}") from exc
-                    note, segment_items, segment_drops = _validated_segment(note, meeting, segment)
+                    validated = _validated_segment(note, meeting, segment)
+                    note = validated.note
                     if not cached or segment_work.promote_cached_note:
-                        # A dropped item can become valid if another segment changes.
-                        cache.write(segment_work.filtered_key if segment_drops else key, note)
-                    items.extend(segment_items)
-                    drops.extend(segment_drops)
+                        cache.write(segment_work.filtered_key if validated.has_transcript_dependent_drop else key, note)
+                    items.extend(validated.items)
+                    drops.extend(validated.drops)
                     notes.append(note)
                     # Keep publication markers compatible with existing stores.
                     identities.append([segment_work.normalized_key.key, note])
