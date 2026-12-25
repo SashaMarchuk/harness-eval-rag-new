@@ -1,10 +1,10 @@
 ---
 phase: 54-ticket-143-answer-mode-and-cited-responses
-verified: 2026-12-25T17:15:14Z
+verified: 2026-12-25T17:32:47Z
 status: passed
 score: 9/9 must-haves verified
 covered_files: [".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-01-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-01-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-02-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-02-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-03-PLAN.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-03-SUMMARY.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-REVIEW-FIX.md",".planning/phases/54-ticket-143-answer-mode-and-cited-responses/54-VALIDATION.md","README.md","openspec/changes/add-answers-and-evals/specs/access/spec.md","openspec/changes/add-answers-and-evals/specs/answer/spec.md","openspec/changes/add-answers-and-evals/specs/eval/spec.md","openspec/changes/add-answers-and-evals/specs/mcp/spec.md","openspec/changes/add-answers-and-evals/tasks.md","src/mnv/answer.py","src/mnv/audit.py","src/mnv/catalog_keys.py","src/mnv/cli.py","src/mnv/command_cleanup.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/read_budget.py","src/mnv/role_chat.py","src/mnv/role_contracts.py","tests/conftest.py","tests/test_answer.py","tests/test_cli_answer.py","tests/test_command_provider.py","tests/test_config.py","tests/test_config_docs.py","tests/test_http_access.py","tests/test_http_answer.py","tests/test_http_audit.py","tests/test_http_limits.py","tests/test_http_policy.py","tests/test_http_server.py"]
-covered_digest: "v4:sha256:3f2229be8c92155f645054bc5e7e8c61160a389094f5ba6fff1354c5bd601542"
+covered_digest: "v4:sha256:503d61101d28d928d97cc5664576fb214f066211af55d899d01e2ee2b61354f1"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -17,7 +17,7 @@ re_verification:
 
 # Phase 54 — Answer mode verification
 
-Verification covered the command deadline correction and the reviewed code. Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [validation record](54-VALIDATION.md) maps all nine tasks to 13 scenarios and five gates. The 13 delta IDs, titles and paths match the milestone index. All seven group 1 IDs appear in the plans. Phases 55 and 56 cover the remaining groups. Only group 1 is checked in the task list.
+Verification covered the command deadline and request body corrections. Group 1 in `openspec/changes/add-answers-and-evals/tasks.md` passed. The [validation record](54-VALIDATION.md) maps all nine tasks to 13 scenarios and five gates. The 13 delta IDs, titles and paths match the milestone index. All seven group 1 IDs appear in the plans. Phases 55 and 56 cover the remaining groups. Only group 1 is checked in the task list.
 
 ## Observable truths and requirements coverage
 
@@ -69,13 +69,15 @@ The CLI fixture indexed transcripts with the hash embedder and replayed a fixed 
 |---|---|---:|---:|---:|---|
 | test_cli_answer.py | ANS-001, ANS-002, ANS-003, ANS-004, ANS-005 | 10 | 0 | 0 | Output, prompt and reply values |
 | test_answer.py | ANS-001, ANS-002, ANS-003, ANS-004, ANS-005 | 14 | 0 | 0 | Call counts, ordering and rejection |
-| test_http_answer.py | ANS-001, MCP-010 | 7 | 0 | 0 | Request and response values |
+| test_http_answer.py | ANS-001, MCP-010 | 14 | 0 | 0 | Request and response values, stream boundaries and shared deadline |
 | test_http_access.py | ACC-003, MCP-010 | 9 | 0 | 0 | Scope, store and prompt traces |
 | test_http_server.py | MCP-010 | 3 | 0 | 0 | Session ownership and status headers |
 | test_http_policy.py | MCP-010 | 3 | 0 | 0 | Origin and host checks |
 | test_http_audit.py | ANS-001 | 7 | 0 | 0 | Audit output and request outcomes |
 
 The nine additional HTTP limit cases passed. Six command provider cases and one HTTP case verified the [deadline correction](54-REVIEW-FIX.md#command-deadline-correction). The full suite also exercised the defaults and documentation in `test_config.py` and `test_config_docs.py`. No disabled requirement tests, circular proofs or missing assertions surfaced.
+
+Seven new HTTP cases checked the request body correction. Three streams crossed the byte limit with an absent length, a short declared length or chunked framing. Each returned 413 before reading the last chunk. Both field violations returned 400. A slow upload returned 504. These failures returned empty responses and never entered answer generation. A request at all three limits reached the offline provider. A delayed upload reduced the time available to that provider.
 
 ### Decision Coverage
 
@@ -89,8 +91,8 @@ None.
 
 | Command | Exit | Result |
 |---|---|---|
-| `uv run --offline pytest -q tests/test_command_provider.py tests/test_http_answer.py tests/test_http_limits.py` | 0 | 83 passed in 31.04 seconds |
-| `uv run --offline pytest -q` | 0 | 2,487 passed in 314.24 seconds. The project default deselected five model tests. |
+| `uv run --offline pytest -q tests/test_http_answer.py tests/test_http_limits.py tests/test_http_access.py tests/test_http_policy.py tests/test_http_audit.py tests/test_config_docs.py` | 0 | 56 passed in 17.40 seconds |
+| `uv run --offline pytest -q` | 0 | 2,494 passed in 291.69 seconds. The project default deselected five model tests. |
 | `uv run --offline ruff check .` | 0 | All checks passed |
 | `openspec validate add-answers-and-evals --strict` | 0 | Change valid |
 | `git diff --check` | 0 | Clean |
