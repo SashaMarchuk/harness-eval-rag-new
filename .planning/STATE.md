@@ -2,21 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v9.0
 milestone_name: Answers with citations and per-stage evals
-current_phase: 55
-current_phase_name: Retrieval evals and comparison
-current_plan: 55-03
-status: completed
-stopped_at: Phase 56 context gathered
-last_updated: "2026-12-25T21:00:51.339Z"
+current_phase: 56
+current_phase_name: Judged evals and replay
+current_plan: null
+status: ready_to_execute
+stopped_at: Phase 56 planning complete
+last_updated: "2026-12-25T21:07:51.147Z"
 last_activity: 2026-12-26
-last_activity_desc: Verified retrieval evaluation and comparison
-state_head: a3b694138914cf129fdb63c290c574a2e8795bc3
+last_activity_desc: Planned judged evaluations and replay
+state_head: 5fc81e6350d2379d1168c66fac925f131ba6b8cf
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 7
+  total_plans: 12
   completed_plans: 7
-  percent: 67
+  percent: 58
 ---
 
 # Project State
@@ -27,12 +27,12 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 55 — Retrieval evals and comparison
-Current Plan: 55-03
-Total Plans in Phase: 3
-Status: Verified
-Progress: [███████░░░] 67%
-Last activity: 2026-12-26 — Verified retrieval evaluation and comparison
+Phase: 56 (Judged evals and replay) — READY TO EXECUTE
+Current Plan: None
+Total Plans in Phase: 5
+Status: Ready to execute
+Progress: [██████░░░░] 58%
+Last activity: 2026-12-26 — Planned judged evaluations and replay
 
 ## Segment language follow-up
 
@@ -343,10 +343,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T21:00:51.237Z
-Stopped at: Phase 56 context gathered
-Resume file: .planning/phases/56-judged-evals-and-replay/56-CONTEXT.md
+Last session: 2026-12-25T21:07:51.147Z
+Stopped at: Phase 56 planning complete
+Resume file: .planning/phases/56-judged-evals-and-replay/56-01-PLAN.md
 
 ## Operator Next Steps
 
-Ship phase 55 for retrieval evals and comparison.
+Execute phase 56 for judged evaluations and replay.
