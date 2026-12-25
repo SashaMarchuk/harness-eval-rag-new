@@ -56,3 +56,13 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 56-05-PLAN.md — CLI integration, CI and configuration table
+
+### Phase 57: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 56
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 57 to break down)

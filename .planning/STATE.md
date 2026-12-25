@@ -187,6 +187,8 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 
 ### Roadmap Evolution
 
+- Phase 57 added: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
+
 - Phase 54 added: Ticket 143 - Answer mode and cited responses
 
 - Phase 53 added: Ticket 141 - Close milestone v8.0

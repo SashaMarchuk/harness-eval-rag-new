@@ -17,12 +17,17 @@
       "number": "56",
       "name": "Judged evals and replay",
       "status": "complete"
+    },
+    {
+      "number": "57",
+      "name": "Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete \u2014 start a new milestone"
+    "command": "$gsd-plan-phase 57",
+    "label": "Plan phase 57",
+    "reason": "Phase 57 needs a plan"
   },
-  "updated_at": "2026-12-25T21:21:47.446Z"
+  "updated_at": "2026-12-25T22:35:50.704Z"
 }
