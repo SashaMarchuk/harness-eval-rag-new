@@ -116,7 +116,7 @@ Phase order and scope follow the [OpenSpec tasks](../openspec/changes/add-enrich
 
 | Phase | Plans Complete | Status | Completed |
 |---|---|---|---|
-| 42. Enrichment | 5/5 | In Progress | — |
+| 42. Enrichment | 5/5 | In Progress (verification pending) | — |
 | 43. MCP tools on stdio | 0/TBD | Not started | — |
 | 44. Catalog and admin commands | 2/2 | Complete | 2026-12-20 |
 | 45. Shared HTTP server | 0/TBD | Not started | — |

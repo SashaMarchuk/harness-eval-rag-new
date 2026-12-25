@@ -4,12 +4,12 @@ milestone: v8.0
 milestone_name: Enrichment, shared access and MCP
 current_phase: 42
 current_phase_name: Enrichment
-current_plan: 4
-status: verified
-stopped_at: Completed plan 42-06 (canonical enrichment decisions); ready for harness code review
-last_updated: "2026-12-25T10:24:07.376Z"
-last_activity: 2026-12-20
-last_activity_desc: Completed quick task 261220-bgm for ticket 131
+current_plan: 6
+status: in_progress
+stopped_at: Completed code review for plan 42-06 (canonical enrichment decisions). Next step is verification.
+last_updated: "2026-12-25T10:30:20Z"
+last_activity: 2026-12-25
+last_activity_desc: Completed code review for plan 42-06 (canonical enrichment decisions)
 state_head: 31d1ea06afac40a6e93a9cb5e5a0d3dde4b7487d
 progress:
   total_phases: 8
@@ -27,13 +27,13 @@ See [PROJECT.md](PROJECT.md). The core value is to find the exact moment in a me
 
 ## Current Position
 
-Phase: 42 (Enrichment) — READY TO EXECUTE
-Current Plan: 4
+Phase: 42 (Enrichment) — READY TO VERIFY
+Current Plan: 6
 Total Plans in Phase: 5
-Status: Verified and ready for pull request
+Status: In progress. Verification pending.
 Progress: [███░░░░░░░] 25%
-Completed phases: 42 (Enrichment, 4 plans) and 44 (Catalog and admin commands, 2 plans).
-Last activity: 2026-12-20 — Completed quick task 261220-bgm for ticket 131
+Completed phases: 44 (Catalog and admin commands, 2 plans).
+Last activity: 2026-12-25 — Completed code review for plan 42-06 (canonical enrichment decisions)
 Phase 42 plan 01 metrics: 6 minutes, 3 tasks, 10 files.
 
 ## Accumulated Context
@@ -330,13 +330,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-25T10:24:07.225Z
-Stopped at: Completed plan 42-06 (canonical enrichment decisions); ready for harness code review
+Last session: 2026-12-25T10:30:20Z
+Stopped at: Completed code review for plan 42-06 (canonical enrichment decisions). Next step is verification.
 Resume file: .planning/phases/42-enrichment/42-VERIFICATION.md
 
 ## Operator Next Steps
 
-These notes record the phase 44 handoff. See [Deferred Items](#deferred-items) for current ticket status.
+Verify phase 42 (Enrichment) through GSD. See [Deferred Items](#deferred-items) for current ticket status.
 
 - Continue the remaining v8.0 phases through GSD using the linked OpenSpec task groups.
 - A person may tag the v7.0 merge commit; the closeout created no tag.
