@@ -21,7 +21,8 @@ def _hit(key, text):
     )
 
 
-def test_invented_citation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("support", [False, True])
+def test_invented_citation(tmp_path, monkeypatch, support):
     calls = []
     text = "  API was down for 47 minutes.  "
     reply = {"claims": [
@@ -34,6 +35,9 @@ def test_invented_citation(tmp_path, monkeypatch):
 
     def recorded(config, role, messages, schema, **kwargs):
         calls.append(role)
+        if role == "classify":
+            assert f"Claim: {text}" in messages[0]["content"]
+            return {"p_yes": 0.9}
         assert "ID: sent" in messages[0]["content"]
         assert "excluded" not in messages[0]["content"]
         return reply
@@ -43,10 +47,13 @@ def test_invented_citation(tmp_path, monkeypatch):
         _hit("sent", "API outage"), _hit("excluded", "other meeting")
     ])
     path = tmp_path / "mnv.yaml"
-    path.write_text("answer: {context_k: 1}")
+    path.write_text(
+        "models: {classify: {type: command, argv: [fake]}}\n"
+        f"answer: {{context_k: 1, support_check: {str(support).lower()}}}"
+    )
     config = load_config(path, environ={})
     result = build_answer(config, [], "How long?")
-    assert calls == ["answer"]
+    assert calls == (["answer", "classify"] if support else ["answer"])
     valid, *invalid = result["claims"]
     assert valid["text"] == text and not valid["uncited"]
     assert [citation["id"] for citation in valid["citations"]] == ["sent"]
@@ -88,6 +95,37 @@ def test_ranking_boundaries(tmp_path, monkeypatch):
     hits.clear()
     assert build_answer(config, [], "Q")["closest_hits"] == []
     assert len(sent) == 2
+
+
+@pytest.mark.parametrize("enabled,provider", [(True, "command"), (False, "command"), (True, "off")])
+def test_support_boundaries(tmp_path, monkeypatch, enabled, provider):
+    config = _command_config(tmp_path, json.dumps({"claims": []}))
+    config.models["classify"] = replace(config.models["answer"], provider=provider)
+    config = replace(config, answer=replace(config.answer, support_check=enabled))
+    hits = [_hit("a", "first"), _hit("b", "second"), _hit("c", "unrelated")]
+    monkeypatch.setattr("mnv.answer.find", lambda *a, **kw: hits)
+    calls = []
+
+    def recorded(config, role, messages, schema, **kwargs):
+        calls.append((role, messages[0]["content"]))
+        if role == "classify":
+            return {"p_yes": 0.5}
+        return {"claims": [
+            {"text": "combined", "citations": ["b", "a", "b"]},
+            {"text": "invented", "citations": ["missing"]},
+            {"text": "mixed", "citations": ["a", "missing"]},
+        ]}
+
+    monkeypatch.setattr(role_contracts, "chat_role_json", recorded)
+    valid, *invalid = build_answer(config, [], "Q")["claims"]
+    assert all(claim["uncited"] and "support_score" not in claim for claim in invalid)
+    if enabled and provider == "command":
+        assert [role for role, _ in calls] == ["answer", "classify"]
+        assert "second\nfirst" in calls[1][1] and "unrelated" not in calls[1][1]
+        assert valid["support_score"] == 0.5 and not valid["unsupported"]
+    else:
+        assert [role for role, _ in calls] == ["answer"]
+        assert "support_score" not in valid
 
 
 def _command_config(tmp_path: Path, reply: str):

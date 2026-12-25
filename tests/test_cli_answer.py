@@ -153,3 +153,49 @@ def test_nothing_relevant(recorded_answer, monkeypatch, capsys):
     assert result["abstained"] and not result["claims"]
     assert [hit["id"] for hit in result["closest_hits"]] == [hit.item_id for hit in hits]
     assert not recorded_answer.exists()
+
+
+def _reply(claims):
+    path = Path("mnv.yaml")
+    config = yaml.safe_load(path.read_text())
+    config["models"]["answer"]["argv"][-1] = json.dumps({"claims": claims})
+    path.write_text(yaml.safe_dump(config))
+
+
+def test_two_claims(recorded_answer, monkeypatch, capsys):
+    _reply([
+        {"text": "The outage lasted an hour.", "citations": [WINDOW]},
+        {"text": "The outage lasted 47 minutes.", "citations": [WINDOW]},
+    ])
+    _record_scores(0.2, 0.9, 0.2, 0.9)
+    monkeypatch.setenv("MNV_ANSWER__SUPPORT_CHECK", "on")
+    args = ["ask", QUESTION, "--store", "index"]
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert "The outage lasted an hour. [unsupported] [support: 0.20]" in output
+    assert "The outage lasted 47 minutes. [support: 0.90]" in output
+    assert main([*args, "--json"]) == 0
+    claims = json.loads(capsys.readouterr().out)["claims"]
+    assert [(c["support_score"], c["unsupported"]) for c in claims] == [(0.2, True), (0.9, False)]
+    prompts = json.loads(Path("scores").read_text())
+    assert len(prompts) == 4
+    for prompt, claim in zip(prompts, claims * 2, strict=True):
+        assert f"Is this claim fully supported by the passage? Claim: {claim['text']}\n" in prompt
+        assert "The API was down for 47 minutes." in prompt
+        assert "weekly-sync" not in prompt
+
+
+def test_nothing_cited(recorded_answer, monkeypatch, capsys):
+    _reply([{"text": "No evidence", "citations": []}])
+    _record_scores()
+    monkeypatch.setenv("MNV_ANSWER__SUPPORT_CHECK", "on")
+    args = ["ask", QUESTION, "--store", "index"]
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert "available meetings do not contain" in output
+    assert "No evidence [uncited]" in output and "Closest hits" in output
+    assert main([*args, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["abstained"] and result["claims"][0]["uncited"]
+    assert result["closest_hits"][0]["id"] == WINDOW
+    assert recorded_answer.exists() and not Path("scores").exists()
