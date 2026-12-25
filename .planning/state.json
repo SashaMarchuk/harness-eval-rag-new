@@ -27,6 +27,11 @@
       "number": "50",
       "name": "Ticket 127 - Enrichment cache replay after partial rejection",
       "status": "complete"
+    },
+    {
+      "number": "52",
+      "name": "Ticket 137 - Short segment phrase validation and replay",
+      "status": "complete"
     }
   ],
   "next": {
@@ -34,5 +39,5 @@
     "label": "Review phase 45",
     "reason": "All five shared HTTP server plans executed. The harness owns review and verification."
   },
-  "updated_at": "2026-12-25T12:31:56Z"
+  "updated_at": "2026-12-25T13:28:36.631653Z"
 }
