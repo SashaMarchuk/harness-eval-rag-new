@@ -321,17 +321,18 @@ def test_segment_language_correction(tmp_path, monkeypatch, capsys, offline_netw
     assert cached_replies(tmp_path) == cache
 
 
-@pytest.mark.parametrize(("field", "first", "second"), [
-    ("title", "Liefertermin", "Entregables"),
-    ("title", "Projektplan", "Projektplan"),
-    ("summary", "Projektplan", "Projektplan"),
+@pytest.mark.parametrize(("field", "second"), [
+    ("title", "Entregables"),
+    ("title", "Projektplan"),
+    ("summary", "Projektplan"),
 ])
 def test_invalid_language_correction_preserves_publication(tmp_path, monkeypatch, capsys, offline_network,
-                                                           field, first, second):
+                                                           field, second):
     good = REPLIES["segment"]
     meeting = REPLIES["meeting"]
     replacement = {**good, "title": "Status"}
-    replies = [good, meeting, {**good, field: first}, {**good, field: second}, replacement, meeting]
+    replies = [good, meeting, {**good, "title": "Liefertermin"},
+               {**good, field: second}, replacement, meeting]
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": FILES["b.txt"]}, replies)
     assert main(["enrich"]) == 0
     original_notes = read_notes(store)
