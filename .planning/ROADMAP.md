@@ -19,12 +19,13 @@
 **Goal:** Group 1 in openspec/changes/add-answers-and-evals/tasks.md
 **Requirements**: ANS-001, ANS-002, ANS-003, ANS-004, ANS-005, MCP-010, ACC-003
 **Depends on:** Nothing
-**Plans:** 3/3 plans complete
+**Plans:** 4/4 plans complete
 
 Plans:
 - [x] 54-01-PLAN.md — CLI and shared answer path
 - [x] 54-02-PLAN.md — Ranking, support and documentation
 - [x] 54-03-PLAN.md — HTTP, access and verification
+- [x] 54-04-PLAN.md — Ticket 147 HTTP command isolation
 
 ### Phase 55: Retrieval evals and comparison
 
