@@ -6,7 +6,7 @@
     {
       "number": "42",
       "name": "Enrichment",
-      "status": "in-progress"
+      "status": "complete"
     },
     {
       "number": "43",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-code-review 42",
-    "label": "Review segment language validation",
-    "reason": "All five enrichment plans have execution summaries"
+    "command": "$gsd-progress --next",
+    "label": "Plan phase 43",
+    "reason": "Phases 42 and 44 are verified. Phase 43 is the next pending phase."
   },
-  "updated_at": "2026-12-25T10:14:08.517822+00:00"
+  "updated_at": "2026-12-19T19:50:38.270Z"
 }

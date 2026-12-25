@@ -13,11 +13,11 @@ iteration: 2
 
 ## Ticket 121 segment language checks
 
-Both fixes require human verification of the language logic. The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
+The [follow-up review](42-REVIEW.md) closed both findings. See the [offline verification results](42-121-VERIFICATION.md). The isolated worktree passed all 24 focused CLI tests, Python syntax checks and Ruff.
 
 ### CR-01 shared month name
 
-**Status:** fixed: requires human verification
+**Status:** fixed and verified by offline CLI tests
 
 Commit `54d187d` ranks rare words separately when the meeting dictionaries lack the full title. The live correction and both cache repair tests failed before the fix. Each now stores the corrected note and replays without another call.
 
@@ -25,7 +25,7 @@ Files changed include `src/mnv/enrich.py`, `tests/test_enrich_publication.py` an
 
 ### CR-02 British spelling
 
-**Status:** fixed: requires human verification
+**Status:** fixed and verified by offline CLI tests
 
 Commit `37cd852` accepts rare spellings when the large dictionary and detector support the meeting language. The CLI previously rejected Finalisation. It now publishes in two calls and replays without another call.
 
