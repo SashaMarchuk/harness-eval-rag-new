@@ -159,6 +159,8 @@ def test_invalid_cached_reply_is_replaced(tmp_path, monkeypatch, capsys, offline
     ("summary", "Lieferstatus November", False),
     ("title", "Projektplan in Arbeit", False),
     ("summary", "Projektplan in Arbeit", False),
+    ("title", "Projektplan in Papierform", False),
+    ("summary", "Projektplan in Papierform", False),
     ("title", "Projektplan", False),
     ("summary", "Projektplan", False),
     ("title", "Entregables", False),
@@ -169,7 +171,9 @@ def test_segment_language_cache_replay(tmp_path, monkeypatch, capsys, offline_ne
                                        field, value, valid):
     good = {**REPLIES["segment"], "title": "Status"}
     transcript = TRANSCRIPT
-    if value in {"Releasetermin November", "Lieferstatus November", "Projektplan in Arbeit"}:
+    if value in {
+        "Releasetermin November", "Lieferstatus November", "Projektplan in Arbeit", "Projektplan in Papierform",
+    }:
         transcript = transcript.replace("The launch is ready.", f"The German slide says {value}.")
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": transcript},
                           [good, REPLIES["meeting"], good])

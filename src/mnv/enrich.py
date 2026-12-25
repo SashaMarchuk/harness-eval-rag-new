@@ -108,6 +108,12 @@ def _wordlists(size: str) -> dict[str, str]:
     return available_languages(size)
 
 
+def _compound_splits(word: str):
+    if 8 <= len(word) <= 64:
+        for i in range(4, len(word) - 3):
+            yield word[:i], word[i:]
+
+
 @lru_cache(maxsize=1024)
 def _large_scores(code: str, words: tuple[str, ...]) -> tuple[float, float]:
     """Return whole-word and compound scores in one dictionary scan."""
@@ -116,8 +122,7 @@ def _large_scores(code: str, words: tuple[str, ...]) -> tuple[float, float]:
     remaining = set(words)
     # A productive compound may be missing even when both roots are
     # attested. Ignore short fragments that match by chance.
-    splits = {word: [(word[:i], word[i:]) for i in range(4, len(word) - 3)]
-              for word in remaining if 8 <= len(word) <= 64}
+    splits = {word: list(_compound_splits(word)) for word in remaining}
     roots = {root for pairs in splits.values() for pair in pairs for root in pair}
     seen = set()
     compound = 0.0
@@ -153,7 +158,14 @@ def _short_text_match(text: str, expected: set[str], ranked: list, transcript_wo
         for language, (context, unknown) in contexts.items():
             # A common word in the competing language may be a quotation.
             # Require stronger evidence before treating it as a name.
-            threshold = 1 if unknown.isdisjoint(competing) else 10
+            # Quoted compounds can be rare even when both roots are common.
+            # Shared roots alone do not distinguish a name like WireGuard.
+            common = get_frequency_dict(language, "small")
+            foreign_compound = any(
+                left in competing and right in competing and (left not in common or right not in common)
+                for word in unknown for left, right in _compound_splits(word)
+            )
+            threshold = 10 if foreign_compound or not unknown.isdisjoint(competing) else 1
             if _large_scores(language, context)[0] > threshold * _large_scores(code, context)[0]:
                 return True
         return False
