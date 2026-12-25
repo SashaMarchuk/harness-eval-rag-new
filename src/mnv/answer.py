@@ -11,15 +11,20 @@ from mnv.windows import token_count
 
 def _context(hits: list[FindHit], settings: AnswerSettings) -> dict[str, FindHit]:
     remaining = settings.max_context_tokens
-    selected = {}
+    selected = []
     for hit in hits:
         if len(selected) == settings.context_k:
             break
         cost = token_count(hit.text)
         if cost <= remaining:
-            selected[hit.item_id] = hit
+            selected.append(hit)
             remaining -= cost
-    return selected
+    # A window ID is only unique inside its store. Use a separate key space
+    # for the entire prompt when any two windows share an ID.
+    ids = {hit.item_id for hit in selected}
+    if len(ids) != len(selected) or any(not key.isprintable() for key in ids):
+        return {f"hit-{i}": hit for i, hit in enumerate(selected, 1)}
+    return {hit.item_id: hit for hit in selected}
 
 
 def _citation(hit: FindHit) -> dict:
@@ -52,6 +57,7 @@ def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> d
     abstained = not any(not claim["uncited"] for claim in claims)
     return {
         "abstained": abstained,
+        "message": "The available meetings do not contain this information." if abstained else None,
         "claims": claims,
-        "closest_hits": [_citation(hit) for hit in hits] if abstained else [],
+        "closest_hits": [{**_citation(hit), "text": hit.text} for hit in hits] if abstained else [],
     }

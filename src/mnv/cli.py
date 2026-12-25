@@ -644,7 +644,7 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
         return 0
     lines = []
     if result["abstained"]:
-        lines.append("The available meetings do not contain this information.")
+        lines.append(result["message"])
     for claim in result["claims"]:
         label = " [uncited]" if claim["uncited"] else ""
         lines.append(_field(claim["text"]) + label)

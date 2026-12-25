@@ -51,8 +51,9 @@ def test_cited_answer(recorded_answer, capsys):
 def test_collection_selection(recorded_answer, capsys):
     config = yaml.safe_load(Path("mnv.yaml").read_text())
     config["collections"] = {"a": {}, "b": {}, "unused": {}}
+    Path("index").rename("original")
     for name in ("a", "b"):
-        shutil.copytree("index", Path("index") / name, ignore=shutil.ignore_patterns("a", "b"))
+        shutil.copytree("original", Path("index") / name)
     Path("mnv.yaml").write_text(yaml.safe_dump(config))
     args = ["ask", QUESTION, "--collection", "b", "--collection", "a", "--collection", "a"]
     assert main([*args, "--json"]) == 0
@@ -89,6 +90,9 @@ def test_context_budget(recorded_answer, capsys, monkeypatch):
         assert main(["ask", QUESTION, "--store", "index", "--json"]) == 0
         result = json.loads(capsys.readouterr().out)
         assert result["abstained"] is not expected
+        if not expected:
+            assert "do not contain" in result["message"]
+            assert result["closest_hits"][0]["id"] == WINDOW
         assert recorded_answer.exists() is expected
         if expected:
             recorded_answer.unlink()
