@@ -183,6 +183,7 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 58 added: Ticket 162 - Benchmark set and baseline
 
 - Phase 57 added: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
 
