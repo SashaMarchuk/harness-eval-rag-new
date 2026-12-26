@@ -92,7 +92,7 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 65-01-PLAN.md — Retrieval metrics cross-check and audit decision
+- [x] 65-01-PLAN.md — Retrieval metrics cross-check and audit decision
 
 ### Phase 66: Readers and packaging audit
 
