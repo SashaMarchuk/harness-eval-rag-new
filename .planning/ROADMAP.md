@@ -86,10 +86,11 @@ Plans:
 **Goal:** Reranking audit
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 64 to break down)
+- [x] 64-01-PLAN.md — Baselines and CPU adapters
+- [x] 64-02-PLAN.md — Measurements, recommendation and replay
 
 ### Phase 65: Eval metrics cross-check
 
