@@ -2,7 +2,7 @@
 
 **Replace with convex.** Eligible in order: convex.
 
-Convex improved recall@5 from 0.562500 to 0.670833. Its gain of 0.108333 has a lower bound of +0.066667. Cross-language recall@5 stayed at 0.018519. FTS5 and bm25s each had a lower bound of −0.029167. Tantivy reduced p95 latency by 30.16%, but its lower bound was −0.033333. All three fell below the cost threshold.
+Convex improved recall@5 from 0.562500 to 0.670833. Its gain of 0.108333 has a lower bound of +0.066667. Cross-language recall@5 stayed at 0.018519. FTS5 and bm25s each had a lower bound of −0.029167. Tantivy reduced p95 latency by 30.16%, but its lower bound was −0.033333. All three missed the −0.02 quality cutoff for a cost win.
 
 The decision uses the lower 95% bound for recall@5 gain. A positive bound wins on quality. A bound above −0.02 also qualifies with at least 30% savings in build time, p95 latency, peak resident memory or extra install size. Rank by highest lower bound, then largest qualifying reduction, then ascending candidate name.
 
@@ -17,6 +17,8 @@ The decision uses the lower 95% bound for recall@5 gain. A positive bound wins o
 | convex | [Local adapter](../../bench/candidates/lexical-fusion/convex.py) | 0.1.0 | MIT | Current BM25 | Weighted sum |
 
 The shared pipeline uses the same windows and dense vectors. Each lexical backend receives lowercase alphanumeric tokens after accent folding. Current BM25 and bm25s use k1 1.5 and b 0.75. bm25s indexes token lists in memory. FTS5 uses unicode61 with diacritic removal disabled, quoted OR terms and negated SQLite scores. Tantivy uses whitespace tokenization and literal term disjunctions. Both disk indexes store the window mapping through row IDs or stored keys.
+
+The scorers handle repeated query tokens differently. bm25s counts each occurrence. Current BM25, FTS5 and Tantivy count each distinct term once. This difference can affect 36 of the 240 questions.
 
 Reciprocal rank fusion sums 1/(60 + rank) from each top 50 list. Lexical scores must be positive. Ties use ascending item IDs. The convex adapter scales each list to [0,1] by its minimum and maximum. Constant lists get 1 and missing entries get 0.
 
@@ -76,7 +78,7 @@ All 240 synthetic questions were scored with zero exclusions. Tags overlap. All 
 | convex | speaker | 25 | 1.000000 | 1.000000 | 0.980000 | 0.985237 |
 | convex | time | 19 | 0.526316 | 0.736842 | 0.424332 | 0.496391 |
 
-Costs cover the full pipeline. Index size includes the shared store and any persistent lexical index. Extra bytes count installed files for the declared additional packages. Zero means no extra package. A zero reference makes the relative change undefined.
+Costs cover the full pipeline. The current adapter loads candidates and vectors on each query. The alternatives load them once during index build and reuse them. This difference can affect build time, latency and memory. Index size includes the shared store and any persistent lexical index. Extra bytes count installed files for the declared additional packages. Zero means no extra package. A zero reference makes the relative change undefined.
 
 | Candidate | Build (s) | p50 (ms) | p95 (ms) | Peak RSS (B) | Index (B) | Extra (B) |
 |---|---:|---:|---:|---:|---:|---:|
