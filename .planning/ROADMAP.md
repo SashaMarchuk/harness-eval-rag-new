@@ -138,4 +138,4 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 68-01 — Trace evidence, reproduce affected results and review the decision report.
+- [x] 68-01 — Trace evidence, reproduce affected results and review the decision report.
