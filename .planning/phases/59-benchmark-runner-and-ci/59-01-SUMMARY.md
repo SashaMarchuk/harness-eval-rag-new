@@ -31,7 +31,7 @@ The workflow selectors covered all 2,684 offline tests once. Local pytest durati
 
 ## Hosted evidence
 
-Pull request 183 has one [CI run](https://github.com/SashaMarchuk/harness-eval-rag-new/actions/runs/51937815335) at revision `47f0cda`. The workflow at that revision sets a 20-minute timeout for each job. All four jobs passed on 2026-12-26. Two more runs are pending for BEN-006.
+Pull request 183 [first CI run](https://github.com/SashaMarchuk/harness-eval-rag-new/actions/runs/51937815335) at revision `47f0cda`. All four jobs passed on 2026-12-26 with a 20-minute timeout per job.
 
 | Matrix selector | Start (UTC) | Finish (UTC) | Duration | Timeout | Spare |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -39,3 +39,12 @@ Pull request 183 has one [CI run](https://github.com/SashaMarchuk/harness-eval-r
 | HTTP, web and eval | 10:57:34 | 10:58:39 | 1:05 | 20:00 | 18:55 |
 | Build, enrich, store, retrieval and find | 10:57:34 | 11:00:27 | 2:53 | 20:00 | 17:07 |
 | Remaining tests | 10:57:34 | 11:00:18 | 2:44 | 20:00 | 17:16 |
+
+The [second CI run](https://github.com/SashaMarchuk/harness-eval-rag-new/actions/runs/51938494972) at revision `0f2eb33` passed all four jobs on 2026-12-26. The third run remains pending for BEN-006.
+
+| Matrix selector | Start (UTC) | Finish (UTC) | Duration | Timeout | Spare |
+| --- | --- | --- | ---: | ---: | ---: |
+| CLI and MCP | 11:03:43 | 11:07:07 | 3:24 | 20:00 | 16:36 |
+| HTTP, web and eval | 11:03:44 | 11:04:37 | 0:53 | 20:00 | 19:07 |
+| Build, enrich, store, retrieval and find | 11:03:45 | 11:06:46 | 3:01 | 20:00 | 16:59 |
+| Remaining tests | 11:03:44 | 11:07:02 | 3:18 | 20:00 | 16:42 |
