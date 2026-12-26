@@ -39,20 +39,20 @@ Plans:
 **Goal:** Chunking audit
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 1/1 plans executed
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 60 to break down)
+- [x] 60-01-PLAN.md — Ticket 154 chunking audit
 
 ### Phase 61: Embedding audit
 
 **Goal:** Embedding audit
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 61 to break down)
+- [x] 61-01-PLAN.md — Compare CPU encoders and verify the embedding recommendation
 
 ### Phase 62: Vector store audit
 
