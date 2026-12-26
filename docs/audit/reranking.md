@@ -83,7 +83,7 @@ Query percentiles cover all 240 rows. Added latency subtracts the corresponding 
 
 ## Reproduce
 
-Set `AUDIT_CACHE` to the prepared Hugging Face cache root and run from the repository root.
+Run from a clean checkout with no local `mnv.yaml` or `MNV_*` environment overrides. Set `AUDIT_CACHE` to the prepared Hugging Face cache root. The default configuration leaves `answer.min_similarity` unset. Setting it can bypass classification for some queries while MiniLM still scores them.
 
 ```sh
 mkdir -p bench/results/reranking
