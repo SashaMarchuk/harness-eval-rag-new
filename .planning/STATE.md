@@ -38,7 +38,7 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 
 Phase 64 (Reranking audit) also completed. See [plan 64-02](milestones/v10.0-phases/64-reranking-audit/64-02-SUMMARY.md).
 Phase 60 (Chunking audit), plan 60-01, passed [verification](milestones/v10.0-phases/60-chunking-audit/60-VERIFICATION.md).
-Phase 63 (Lexical search and fusion audit) — Plan 63-03 ready for review.
+Phase 63 (Lexical search and fusion audit) passed [verification](milestones/v10.0-phases/63-lexical-search-and-fusion-audit/63-VERIFICATION.md).
 Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0-phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
 ### Decisions
