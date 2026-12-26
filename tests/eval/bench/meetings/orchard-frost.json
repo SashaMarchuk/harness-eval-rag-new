@@ -1,0 +1,34 @@
+{
+  "segments": [
+    {
+      "start": 0,
+      "end": 8,
+      "text": "We covered the peach trees with fleece.",
+      "speaker": "Ruth"
+    },
+    {
+      "start": 10,
+      "end": 18,
+      "text": "The frost alarm rang at midnight.",
+      "speaker": "Sam"
+    },
+    {
+      "start": 20,
+      "end": 28,
+      "text": "A pump failed beside the pond.",
+      "speaker": "Ruth"
+    },
+    {
+      "start": 30,
+      "end": 38,
+      "text": "The farmer brought a portable generator.",
+      "speaker": "Sam"
+    },
+    {
+      "start": 40,
+      "end": 48,
+      "text": "The orchard lost nine saplings.",
+      "speaker": "Ruth"
+    }
+  ]
+}

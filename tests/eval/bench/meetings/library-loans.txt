@@ -1,0 +1,5 @@
+Mira: Readers may borrow novels for three weeks.
+Lena: We printed green return slips.
+Mira: The scanner misses faded barcodes.
+Lena: Staff will enter codes manually.
+Mira: The library closes at five.

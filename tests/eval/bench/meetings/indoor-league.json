@@ -1,0 +1,34 @@
+{
+  "segments": [
+    {
+      "start": 0,
+      "end": 8,
+      "text": "The goalkeeper hurt her wrist, so our captain will cover the net.",
+      "speaker": "Iris"
+    },
+    {
+      "start": 10,
+      "end": 18,
+      "text": "We'll shorten each half to fifteen minutes.",
+      "speaker": "Kai"
+    },
+    {
+      "start": 20,
+      "end": 28,
+      "text": "The referee wants both teams in numbered shirts.",
+      "speaker": "Iris"
+    },
+    {
+      "start": 30,
+      "end": 38,
+      "text": "Let's put the water station beside the benches.",
+      "speaker": "Kai"
+    },
+    {
+      "start": 40,
+      "end": 48,
+      "text": "The league final will take place in Hall B.",
+      "speaker": "Iris"
+    }
+  ]
+}

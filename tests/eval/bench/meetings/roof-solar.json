@@ -1,0 +1,34 @@
+{
+  "segments": [
+    {
+      "start": 0,
+      "end": 8,
+      "text": "The panels face the river to catch afternoon light.",
+      "speaker": "Rosa"
+    },
+    {
+      "start": 10,
+      "end": 18,
+      "text": "We hired a crane for Thursday.",
+      "speaker": "Max"
+    },
+    {
+      "start": 20,
+      "end": 28,
+      "text": "The inverter overheated during testing.",
+      "speaker": "Rosa"
+    },
+    {
+      "start": 30,
+      "end": 38,
+      "text": "The electrician opened the vents.",
+      "speaker": "Max"
+    },
+    {
+      "start": 40,
+      "end": 48,
+      "text": "The roof holds eight panels.",
+      "speaker": "Rosa"
+    }
+  ]
+}
