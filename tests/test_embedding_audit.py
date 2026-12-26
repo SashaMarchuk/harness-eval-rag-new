@@ -75,3 +75,35 @@ def test_local_encoder(monkeypatch, tmp_path, candidate, width):
         adapter.build(meetings, tmp_path / "missing")
     assert original == (store.select_embedder, store.get_embedder, semantic.get_embedder,
                         semantic._BACKENDS)
+
+
+@pytest.mark.parametrize("name", [
+    "current", "potion_retrieval_32m", "potion_base_32m", "potion_multilingual_128m",
+])
+def test_saved_measurements(name):
+    from mnv.retrieval_eval import aggregate, read_gold
+
+    report = json.loads(Path(f"bench/results/embeddings/{name}.json").read_text())
+    gold = read_gold(BENCH / "retrieval-gold.jsonl")
+    scores = {row["qid"]: row["metrics"] for row in report["rows"]}
+    assert len(scores) == len(report["rows"]) == report["n"] == len(gold) == 240
+    assert scores.keys() == {row["qid"] for row in gold}
+    keys = {"recall@5", "recall@10", "mrr@10", "ndcg@10"}
+    assert all(row.keys() == keys for row in scores.values())
+    assert aggregate(scores.values()) == (report["metrics"], report["excluded"])
+    assert report["excluded"] == dict.fromkeys(keys, 0)
+    tags = {tag for row in gold for tag in row["tags"]}
+    assert report["tags"].keys() == tags
+    for tag in tags:
+        members = [scores[row["qid"]] for row in gold if tag in row["tags"]]
+        assert aggregate(members)[0] == report["tags"][tag]
+    costs = report["costs"]
+    assert costs.keys() == {
+        "build_seconds", "query_p50_ms", "query_p95_ms", "peak_rss_bytes",
+        "index_bytes", "extra_bytes",
+    }
+    assert costs["extra_bytes"] == 0
+    assert all(np.isfinite(value) and value >= 0 for value in costs.values())
+    if name == "current":
+        baseline = json.loads(Path("docs/audit/baseline.json").read_text())["default"]
+        assert report["metrics"] == {key: baseline["metrics"][key] for key in keys}
