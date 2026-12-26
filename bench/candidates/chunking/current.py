@@ -1,3 +1,4 @@
-from candidates.embeddings.current import Adapter as Adapter
+from candidates.embeddings.current import Adapter
 
+__all__ = ["Adapter"]
 PACKAGES = {}
