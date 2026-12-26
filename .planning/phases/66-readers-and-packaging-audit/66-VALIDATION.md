@@ -1,9 +1,9 @@
 ---
 phase: "66"
 slug: readers-and-packaging-audit
-status: planned
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-26"
 ---
 
@@ -35,5 +35,5 @@ Compare src/mnv, pyproject.toml and uv.lock against the starting revision. Verif
 
 ## Sign-off
 
-- [ ] Focused checks and phase gate passed.
-- [ ] Manual evidence recorded for both areas.
+- [x] Focused checks and phase gate passed.
+- [x] Manual evidence recorded for both areas.
