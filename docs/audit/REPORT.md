@@ -1,6 +1,6 @@
 # Component decisions
 
-Each comparison uses the area's committed `current.json` and 240 paired questions. Run the commands from the repository root. We applied the [design rule (D4)](../../openspec/changes/audit-open-alternatives/design.md#d4-a-number-not-an-opinion) with 10,000 bootstrap resamples and seed 0.
+Each comparison uses the area's committed `current.json` and 240 paired questions. Run the commands from the repository root. We applied the [design rule (D4)](../../openspec/changes/archive/2026-12-27-audit-open-alternatives/design.md#d4-a-number-not-an-opinion) with 10,000 bootstrap resamples and seed 0.
 
 Costs show candidate changes relative to current. Negative means cheaper. Peak memory is peak resident memory. The comparator reports `extra_bytes` as undefined throughout because every baseline has zero extra bytes. Full installed size was measured only for packaging. Index size and median latency fall outside the rule.
 
