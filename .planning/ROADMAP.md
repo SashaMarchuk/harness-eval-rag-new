@@ -69,10 +69,17 @@ Plans:
 **Goal:** Lexical search and fusion audit
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 3 plans
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 63 to break down)
+**Wave 1**
+- [ ] 63-01 — Trace a reference query and freeze the fusion weight on the older corpus.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 63-02 — Run three lexical scorers through the same ranking path.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 63-03 — Measure the five configurations and verify the area recommendation.
 
 ### Phase 64: Reranking audit
 
