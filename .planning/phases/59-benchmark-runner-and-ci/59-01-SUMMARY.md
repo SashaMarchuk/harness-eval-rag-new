@@ -29,6 +29,13 @@ The workflow selectors covered all 2,684 offline tests once. Local pytest durati
 | 3 | 315 | 100.69 |
 | 4 | 1493 | 120.42 |
 
-## Pending hosted evidence
+## Hosted evidence
 
-BEN-006 remains pending publication. Use `gh run list` for the pull request branch, CI workflow and pull_request event. Inspect jobs and headSha with `gh run view` for the last three runs. Match each timeout to the workflow at that revision. Record each run link, job, start, finish, duration, timeout and remaining seconds. Flag missing runs and any margin below 180 seconds.
+Pull request 183 has one [CI run](https://github.com/SashaMarchuk/harness-eval-rag-new/actions/runs/51937815335) at revision `47f0cda`. The workflow at that revision sets a 20-minute timeout for each job. All four jobs passed on 2026-12-26. Two more runs are pending for BEN-006.
+
+| Matrix selector | Start (UTC) | Finish (UTC) | Duration | Timeout | Spare |
+| --- | --- | --- | ---: | ---: | ---: |
+| CLI and MCP | 10:57:34 | 11:01:51 | 4:17 | 20:00 | 15:43 |
+| HTTP, web and eval | 10:57:34 | 10:58:39 | 1:05 | 20:00 | 18:55 |
+| Build, enrich, store, retrieval and find | 10:57:34 | 11:00:27 | 2:53 | 20:00 | 17:07 |
+| Remaining tests | 10:57:34 | 11:00:18 | 2:44 | 20:00 | 17:16 |
