@@ -188,6 +188,8 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
+
 - Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit
 
 - Phase 68 added: Ticket 194 - Cross-language retrieval audit correction
