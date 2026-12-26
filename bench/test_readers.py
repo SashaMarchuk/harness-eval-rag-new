@@ -89,3 +89,53 @@ def test_unknown_candidate():
         check=False,
     )
     assert result.returncode == 2
+
+
+def test_saved_results():
+    from readers_report import read, render
+    from run import METRICS
+
+    data = readers.fixtures()
+    report = read("comparison.json")
+    timings = read("timings.json")
+    manifest = read("manifest.json")
+    gold = [json.loads(line) for line in (
+        readers.ROOT / "tests/eval/bench/retrieval-gold.jsonl"
+    ).read_text().splitlines()]
+    assert (readers.ROOT / "docs/audit/readers.md").read_text() == render()
+    assert set(report) == set(manifest["candidates"]) == set(readers.SUPPORT)
+    assert report["current"] == readers.compare(current, data)
+    for name, entry in data.items():
+        assert entry["source"].startswith("https://")
+        assert timings["bytes"][name] == (readers.EXPORTS / name).stat().st_size
+    for name, info in manifest["candidates"].items():
+        assert info["version"] and info["license"] and info["source"]
+        assert f"--candidate {name} " in info["command"]
+        result = read(info["result"])
+        assert result["n"] == len(gold)
+        assert [row["qid"] for row in result["rows"]] == [row["qid"] for row in gold]
+        assert set(result["tags"]) == {tag for row in gold for tag in row["tags"]}
+        assert set(result["metrics"]) == set(METRICS)
+        assert all(set(scores) == set(METRICS) for scores in result["tags"].values())
+        assert all(cost >= 0 for cost in result["costs"].values())
+        files = report[name]["files"]
+        expected = {f for f in data if f.split(".")[-1] in readers.SUPPORT[name]}
+        assert set(files) == set(timings["elapsed_ns"][name]) == expected
+        for kind in readers.SUPPORT[name]:
+            selected = [row for f, row in files.items() if f.endswith("." + kind)]
+            passed = sum(row["passed"] for row in selected)
+            assert report[name]["formats"][kind] == {
+                "passed": passed, "attempted": len(selected), "share": passed / len(selected)
+            }
+
+
+def test_check_rejects_drift(monkeypatch, tmp_path):
+    saved = tmp_path / "comparison.json"
+    saved.write_text("{}")
+    monkeypatch.setattr(readers, "RESULTS", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["readers.py", "--check"])
+    monkeypatch.setattr(readers, "CANDIDATES", ("current",))
+    with pytest.raises(SystemExit) as error:
+        readers.main()
+    assert error.value.code == 2
+    assert saved.read_text() == "{}"
