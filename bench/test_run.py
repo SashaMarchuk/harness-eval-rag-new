@@ -79,9 +79,9 @@ def test_measurements(tmp_path, monkeypatch):
 
     span = {"meeting_id": "a", "first": 1, "last": 1}
     rows = [
-        dict(qid="1", query="hit", relevant=[span], tags=["one", "two"]),
-        dict(qid="2", query="miss", relevant=[span], tags=["two"]),
-        dict(qid="3", query="empty", relevant=[]),
+        {"qid": "1", "query": "hit", "relevant": [span], "tags": ["one", "two"]},
+        {"qid": "2", "query": "miss", "relevant": [span], "tags": ["two"]},
+        {"qid": "3", "query": "empty", "relevant": []},
     ]
     monkeypatch.setattr(run, "perf_counter", iter([0, 2, 2, 3, 3, 5, 5, 9]).__next__)
     report = run.evaluate(Adapter(), tmp_path, tmp_path / "index", rows, [])
