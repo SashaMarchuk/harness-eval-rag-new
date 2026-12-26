@@ -1,7 +1,7 @@
 ---
 phase: "61"
 slug: embedding-audit
-status: planned
+status: passed
 nyquist_compliant: false
 wave_0_complete: false
 created: "2026-12-26"
@@ -19,5 +19,7 @@ created: "2026-12-26"
 
 Use the focused checks before each relevant commit. Run `uv run pytest`, `uv run ruff check .` and `openspec validate --all --strict` before sign-off. Compare the production tree and dependency files with the starting revision.
 
-- [ ] Offline checks passed.
-- [ ] Manual evidence reviewed.
+- [x] Offline checks passed.
+- [x] Manual evidence reviewed.
+
+See [verification results](61-VERIFICATION.md) for the checks and replay evidence.
