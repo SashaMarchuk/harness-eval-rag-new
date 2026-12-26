@@ -175,3 +175,13 @@ peak_rss_bytes +106.14%
 query_p50_ms -76.02%
 query_p95_ms -70.16%
 ```
+
+## Replay
+
+I repeated the L2 command on the same machine and date with a temporary output path. All 240 unique question IDs matched on all four metrics. Counts, exclusions, overall scores and every tag matched exactly. Both runs had zero exclusions. Each of the four comparisons reproduced twice from the original files.
+
+| Run | Build (s) | p50 (ms) | p95 (ms) | Peak memory (bytes) | Index (bytes) | Extra (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| L2 replay | 4.060 | 199.569 | 263.451 | 578076672 | 3420160 | 381769749 |
+
+Build and query times vary with filesystem caching and CPU scheduling. Peak memory depends on allocation and page residency. The replay measured these costs afresh. Index and package sizes matched.
