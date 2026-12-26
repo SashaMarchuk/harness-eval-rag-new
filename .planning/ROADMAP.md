@@ -82,8 +82,8 @@ Plans:
 **Plans:** 2 plans
 
 Plans:
-- [ ] 64-01-PLAN.md — Baselines and CPU adapters
-- [ ] 64-02-PLAN.md — Measurements, recommendation and replay
+- [x] 64-01-PLAN.md — Baselines and CPU adapters
+- [x] 64-02-PLAN.md — Measurements, recommendation and replay
 
 ### Phase 65: Eval metrics cross-check
 
