@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 from runpy import run_path
@@ -5,6 +6,8 @@ from runpy import run_path
 import pytest
 
 audit = run_path(str(Path(__file__).with_name("packaging.py")))
+ROOT = audit["ROOT"]
+RESULTS = ROOT / "bench/results/packaging"
 run_to_hit = audit["run_to_hit"]
 
 
@@ -57,3 +60,34 @@ def test_localize_lock_preserves_hash_and_unavailable_wheels(tmp_path):
     lock.write_text(original + f'\nurl = "{other}"')
     audit["localize_lock"](lock, tmp_path)
     assert lock.read_text() == f'url = "{wheel.as_uri()}", hash = "sha256:abc"\nurl = "{other}"'
+
+
+def test_packaging_evidence():
+    from packaging_report import METRICS, TOOLS, render
+
+    assert (ROOT / "docs/audit/packaging.md").read_text() == render()
+    gold = [json.loads(row) for row in (ROOT / "tests/eval/bench/retrieval-gold.jsonl")
+            .read_text().splitlines()]
+    commands = json.loads((RESULTS / "manifest.json").read_text())
+    assert set(commands) == set(TOOLS)
+    for name in TOOLS:
+        assert f"--candidate {name} " in commands[name] or f"{name} --benchmark" in commands[name]
+        report = json.loads((RESULTS / f"{name}.json").read_text())
+        assert report["n"] == len(gold)
+        assert set(report["metrics"]) == set(METRICS)
+        assert all(set(scores) == set(METRICS) for scores in report["tags"].values())
+        assert [r["qid"] for r in report["rows"]] == [r["qid"] for r in gold]
+        assert set(report["tags"]) == {tag for row in gold for tag in row["tags"]}
+        for platform in ("Darwin", "Linux"):
+            path = RESULTS / f"install-{platform}-{name}.json"
+            record = json.loads(path.read_text())
+            assert (record["platform"], record["candidate"]) == (platform, name)
+            assert record["installer_version"] == TOOLS[name][2]
+            assert record["commands"] and all(record["commands"])
+            assert any(cmd.startswith(TOOLS[name][0].lower()) for cmd in record["commands"])
+            assert record["commands"][-2].endswith(" index input")
+            assert record["commands"][-1].endswith(" search quartz --limit 1")
+            assert record["hit"].startswith("1. probe, ")
+            assert record["transfer_bytes"] == sum(record["artifacts"].values()) > 0
+            assert record["elapsed_seconds"] > 0
+            assert record["installed_bytes"] > 0
