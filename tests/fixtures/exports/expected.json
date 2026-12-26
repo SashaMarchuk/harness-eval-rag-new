@@ -17,5 +17,81 @@
         "I will bring the key."
       ]
     ]
+  },
+  "teams.vtt": {
+    "tool": "Microsoft Teams",
+    "source": "https://learn.microsoft.com/en-us/graph/api/calltranscript-get",
+    "precision": "milliseconds",
+    "expected": [
+      [
+        "Mira Chen",
+        0.25,
+        2.5,
+        "The shelf is ready."
+      ],
+      [
+        "Omar",
+        4,
+        6,
+        "I can label the jars."
+      ]
+    ]
+  },
+  "otter.srt": {
+    "tool": "Otter",
+    "source": "https://help.otter.ai/hc/en-us/articles/11742706003735-Create-captions-subtitles-for-your-video",
+    "precision": "milliseconds",
+    "expected": [
+      [
+        "Lena",
+        3,
+        5,
+        "Order the blue tiles."
+      ],
+      [
+        "Ravi",
+        10,
+        13.5,
+        "We need just six."
+      ]
+    ]
+  },
+  "fireflies.srt": {
+    "tool": "Fireflies",
+    "source": "https://guide.fireflies.ai/articles/3319752033",
+    "precision": "milliseconds",
+    "expected": [
+      [
+        null,
+        0,
+        2.25,
+        "The bus leaves at eight."
+      ],
+      [
+        null,
+        7,
+        9,
+        "Meet by the fountain."
+      ]
+    ]
+  },
+  "webex.vtt": {
+    "tool": "Webex",
+    "source": "https://help.webex.com/en-us/article/ncqgl2y",
+    "precision": "milliseconds",
+    "expected": [
+      [
+        "Nia",
+        2,
+        5,
+        "Open the north doors."
+      ],
+      [
+        "Ivo",
+        6,
+        8,
+        "I have the map."
+      ]
+    ]
   }
 }
