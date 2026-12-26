@@ -50,6 +50,16 @@ def test_adapter(tmp_path, monkeypatch, capsys):
         "Missing extra-lib. Use uv run --with extra-lib python bench/run.py "
         "--area sample --candidate local\n"
     )
+    path.write_text("PACKAGES = {'absent_module_123.sub': 'extra-lib'}")
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--set", "my set", "--json"])
+    with pytest.raises(SystemExit) as error:
+        run.main()
+    assert error.value.code == 2
+    assert capsys.readouterr().err == (
+        "Missing extra-lib. Use uv run --with extra-lib python bench/run.py "
+        "--area sample --candidate local --set 'my set' --json\n"
+    )
+    monkeypatch.setattr(sys, "argv", sys.argv[:-3])
     path.write_text("PACKAGES = {}\nimport other_missing_module")
     with pytest.raises(ModuleNotFoundError, match="other_missing_module"):
         run.main()

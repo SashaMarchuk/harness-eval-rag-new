@@ -7,6 +7,7 @@ import ast
 import importlib.util
 import json
 import resource
+import shlex
 import sys
 import tempfile
 from collections import defaultdict
@@ -38,10 +39,16 @@ def load_adapter(args, parser):
         )
     )
     for name, package in packages.items():
-        if importlib.util.find_spec(name) is None:
-            options = " ".join(f"--with {pkg}" for pkg in packages.values())
-            parser.exit(2, f"Missing {package}. Use uv run {options} python bench/run.py "
-                        f"--area {args.area} --candidate {args.candidate}\n")
+        try:
+            missing = importlib.util.find_spec(name) is None
+        except ModuleNotFoundError as error:
+            if not error.name or not name.startswith(error.name + "."):
+                raise
+            missing = True
+        if missing:
+            options = " ".join(f"--with {shlex.quote(pkg)}" for pkg in packages.values())
+            command = shlex.join(["python", "bench/run.py", *sys.argv[1:]])
+            parser.exit(2, f"Missing {package}. Use uv run {options} {command}\n")
     spec = importlib.util.spec_from_file_location("candidate", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
