@@ -74,7 +74,9 @@ def evaluate(adapter, meetings, index, gold, packages, *, fingerprint=False):
         start = perf_counter()
         hits = list(adapter.query(row["query"]))
         times.append((perf_counter() - start) * 1000)
-        scores = scorer(row["relevant"], hits, (5, 10))
+        # Some libraries reject empty inputs or count unjudged rows as misses.
+        row_scorer = scorer if row["relevant"] and hits else score
+        scores = row_scorer(row["relevant"], hits, (5, 10))
         metrics = {key: scores[key] for key in METRICS}
         result = {"qid": row["qid"], "metrics": metrics}
         if fingerprint:
