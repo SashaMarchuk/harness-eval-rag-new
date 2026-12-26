@@ -43,7 +43,9 @@ def render():
                      f"[{data['tool']}]({data['source']}) | {timing['bytes'][name]} | {times} |")
     lines.extend([
         "",
-        "One pass per reader includes the first parser import and field comparison.",
+        "Each reader processes each supported file once. Timing covers parsing and field",
+        "comparison. The current reader loads before timing starts. Each alternative",
+        "imports its parser library during the first timed call.",
         "The webvtt adapter skips SRT. The pysrt and srt adapters skip WebVTT.",
         "A dash marks an unsupported format. Retrieval used the current reader for",
         "those formats and for plain text, Word and JSON when unsupported.",

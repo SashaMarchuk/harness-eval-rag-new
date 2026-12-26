@@ -18,7 +18,9 @@ See the [expected rows](../../tests/fixtures/exports/expected.json), [comparison
 | [webex.vtt](../../tests/fixtures/exports/webex.vtt) | [Webex](https://help.webex.com/en-us/article/ncqgl2y) | 117 | 30917 | 49541 | — | — |
 | [zoom.vtt](../../tests/fixtures/exports/zoom.vtt) | [Zoom](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064927) | 129 | 90625 | 37792 | — | — |
 
-One pass per reader includes the first parser import and field comparison.
+Each reader processes each supported file once. Timing covers parsing and field
+comparison. The current reader loads before timing starts. Each alternative
+imports its parser library during the first timed call.
 The webvtt adapter skips SRT. The pysrt and srt adapters skip WebVTT.
 A dash marks an unsupported format. Retrieval used the current reader for
 those formats and for plain text, Word and JSON when unsupported.
