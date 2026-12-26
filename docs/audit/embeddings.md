@@ -1,16 +1,16 @@
 # Embedding audit
 
-**Replace potion-base-8M with potion-base-32M in a later milestone.**
+**Keep potion-base-8M.** No alternative qualified.
 
-The larger base model cut build time from 7.983 to 4.746 seconds (40.55%). Its recall@5 rose from 56.25% to 57.50%, with a 95% gain interval from −1.25 to +3.75 percentage points. It qualified on build time. Query p95 rose from 176 to 1,798 ms and peak memory rose 114.47%.
+The 32M base model raised recall@5 from 56.25% to 57.50%. The 95% gain interval ran from −1.25 to +3.75 percentage points. Build time rose 14.05% and query p95 rose 140.37%. Peak memory also rose. The other two models had lower bounds of −2.92 and −5.42 percentage points. Neither cleared the cost test's quality margin.
 
-The recall@5 gain lower bounds were potion-retrieval-32M -0.029167, potion-base-32M -0.012500, potion-multilingual-128M -0.054167. Qualifiers in rank order were potion-base-32M. We used full precision. A positive lower bound wins on quality. A bound above −0.02 also qualifies with a reduction of at least 30% in build time, query p95, peak memory or extra package size. We rank by highest lower bound, then largest qualifying cost reduction, then name.
+The first comparison charged dependency startup to the reference alone. We moved the alternative imports into encoder initialization and repeated all four runs. Each build now includes the first imports of Hugging Face Hub and model2vec. The 32M base model's earlier 40.55% build saving disappeared. The decision uses the corrected measurements below.
 
 ## Models and measurements
 
-On 2026-12-26, we ran the 240 synthetic retrieval questions from `tests/eval/bench` on a Mac16,8 (arm64 CPU, macOS 26.5.2). Each run used a fresh process, default layers and the same search and ranking code. The index build and each query include model loading. The runner measured peak resident memory for the whole process.
+On 2026-12-27, we ran the 240 synthetic retrieval questions from `tests/eval/bench` on a Mac16,8 (arm64 CPU, macOS 26.5.2). Each run used a fresh process, default layers and the same search and ranking code. The index build and each query include model loading. The runner measured peak resident memory for the whole process.
 
-Versions used were Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The pinned MinishLab model cards list MIT for all four models. The original runs used the project's locked model2vec package. The candidate commands below explicitly select that same version. This adds zero bytes of extra packages.
+Versions used were Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The pinned MinishLab model cards list MIT for all four models. The alternatives explicitly select the project's locked model2vec version. This adds zero bytes of extra packages.
 
 | Model and source | Revision | License | Result |
 | --- | --- | --- | --- |
@@ -70,10 +70,10 @@ All questions are in English. Language groups use the relevant meeting IDs and t
 
 | Model | Build (s) | Query median (ms) | Query p95 (ms) | Peak RSS (bytes) | Index (bytes) | Extra packages (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| potion-base-8M | 7.983 | 103.199 | 176.297 | 277594112 | 3420160 | 0 |
-| potion-retrieval-32M | 2.740 | 403.634 | 1306.798 | 577601536 | 3682304 | 0 |
-| potion-base-32M | 4.746 | 348.451 | 1797.994 | 595361792 | 3682304 | 0 |
-| potion-multilingual-128M | 9.082 | 6897.530 | 11710.076 | 4041293824 | 3420160 | 0 |
+| potion-base-8M | 1.021 | 82.089 | 89.167 | 288964608 | 3420160 | 0 |
+| potion-retrieval-32M | 1.200 | 204.274 | 219.775 | 625704960 | 3682304 | 0 |
+| potion-base-32M | 1.165 | 201.052 | 214.333 | 620838912 | 3682304 | 0 |
+| potion-multilingual-128M | 5.118 | 3663.173 | 5926.794 | 4208852992 | 3420160 | 0 |
 
 ## Reproduction
 
@@ -100,12 +100,12 @@ mrr@10 -0.000141 (95% CI [-0.020638, +0.020100])
 ndcg@10 +0.000966 (95% CI [-0.019126, +0.020897])
 recall@10 +0.004167 (95% CI [-0.025000, +0.037500])
 recall@5 +0.004167 (95% CI [-0.029167, +0.037500])
-build_seconds -65.67%
+build_seconds +17.43%
 extra_bytes undefined
 index_bytes +7.66%
-peak_rss_bytes +108.07%
-query_p50_ms +291.12%
-query_p95_ms +641.25%
+peak_rss_bytes +116.53%
+query_p50_ms +148.84%
+query_p95_ms +146.48%
 ```
 
 ### potion-base-32M
@@ -116,12 +116,12 @@ mrr@10 +0.010458 (95% CI [-0.005713, +0.026635])
 ndcg@10 +0.014774 (95% CI [-0.000875, +0.030163])
 recall@10 +0.029167 (95% CI [+0.000000, +0.058333])
 recall@5 +0.012500 (95% CI [-0.012500, +0.037500])
-build_seconds -40.55%
+build_seconds +14.05%
 extra_bytes undefined
 index_bytes +7.66%
-peak_rss_bytes +114.47%
-query_p50_ms +237.65%
-query_p95_ms +919.87%
+peak_rss_bytes +114.85%
+query_p50_ms +144.92%
+query_p95_ms +140.37%
 ```
 
 ### potion-multilingual-128M
@@ -132,21 +132,14 @@ mrr@10 -0.000858 (95% CI [-0.020869, +0.019180])
 ndcg@10 -0.007333 (95% CI [-0.028155, +0.013189])
 recall@10 -0.025000 (95% CI [-0.066667, +0.012500])
 recall@5 -0.020833 (95% CI [-0.054167, +0.012500])
-build_seconds +13.77%
+build_seconds +401.01%
 extra_bytes undefined
 index_bytes +0.00%
-peak_rss_bytes +1355.83%
-query_p50_ms +6583.73%
-query_p95_ms +6542.25%
+peak_rss_bytes +1356.53%
+query_p50_ms +4362.43%
+query_p95_ms +6546.87%
 ```
 
 ## Offline replay
 
-On the same machine and date, we repeated the original potion-retrieval-32M command with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Exclusions also matched. The decision uses the original costs. Scheduling, filesystem caching and memory allocation can change timings and peak memory between processes.
-
-| Run | Build (s) | Query median (ms) | Query p95 (ms) | Peak RSS (bytes) | Index (bytes) | Extra packages (bytes) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Original replay | 2.398 | 251.053 | 409.229 | 615301120 | 3682304 | 0 |
-| Replay with `--with model2vec==0.12.1` | 1.382 | 209.927 | 240.090 | 613679104 | 3682304 | 0 |
-
-On 2026-12-26, we ran the corrected command on the same machine with the versions listed above. Both replays matched the saved quality scores and sizes.
+We repeated the potion-retrieval-32M command on the same machine on 2026-12-27 with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Counts, exclusions and both sizes matched. Build time was 1.247 s, median query time was 210.668 ms and p95 was 229.650 ms. Peak memory was 629899264 bytes. Scheduling, file caching and allocation can affect timings and peak memory. The decision uses the four corrected runs above.
