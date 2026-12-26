@@ -16,7 +16,7 @@ from pathlib import Path
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "a2b47caabedcc894f508d56b4cdc27d689a06955"
+PROJECT_FILES = ("pyproject.toml", "uv.lock", "LICENSE")
 TOOLS = ("uv==0.13.8", "pip==25.3", "pipx==1.8.0", "pex==2.75.0")
 VERSIONS = {"current": "0.13.8", "uv_tool": "0.13.8", "pipx": "1.8.0", "pex": "2.75.0"}
 
@@ -37,6 +37,21 @@ def size(path):
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())
 
 
+def source_revision(project):
+    if not (project / ".git").exists():
+        return "unavailable"
+    git = ["git", "--no-optional-locks", "-C", str(project)]
+    try:
+        head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        changes = subprocess.check_output([
+            *git, "status", "--porcelain", "--untracked-files=all", "--",
+            *PROJECT_FILES, "src", ":(exclude,glob)src/**/__pycache__/**",
+        ])
+    except (OSError, subprocess.CalledProcessError):
+        return "unavailable"
+    return f"{head} (modified)" if changes else head
+
+
 def measure(candidate, root, benchmark):
     if sys.version_info[:2] != (3, 12):
         raise ValueError("expected Python 3.12")
@@ -46,7 +61,8 @@ def measure(candidate, root, benchmark):
             raise ValueError(f"expected {spec}")
     source = root / "project"
     source.mkdir()
-    for name in ("pyproject.toml", "uv.lock", "LICENSE"):
+    revision = source_revision(ROOT)
+    for name in PROJECT_FILES:
         shutil.copyfile(ROOT / name, source / name)
     shutil.copytree(ROOT / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__"))
     (source / "input").mkdir()
@@ -116,7 +132,7 @@ def measure(candidate, root, benchmark):
     record = {
         "candidate": candidate, "platform": platform.system(), "architecture": platform.machine(),
         "python": platform.python_version(), "installer_version": VERSIONS[candidate],
-        "revision": REVISION, "date": date.today().isoformat(), "commands": commands,
+        "revision": revision, "date": date.today().isoformat(), "commands": commands,
         "transfer_bytes": sum(artifacts.values()), "installed_bytes": installed,
         "elapsed_seconds": seconds, "hit": hit, "artifacts": artifacts,
         "runtime": str(runtime.relative_to(root)), "prerequisites": list(TOOLS),

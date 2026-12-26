@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from runpy import run_path
@@ -9,6 +10,24 @@ audit = run_path(str(Path(__file__).with_name("packaging.py")))
 ROOT = audit["ROOT"]
 RESULTS = ROOT / "bench/results/packaging"
 run_to_hit = audit["run_to_hit"]
+
+
+def test_source_revision(tmp_path):
+    revision = audit["source_revision"]
+    assert revision(tmp_path) == "unavailable"
+    if not shutil.which("git"):
+        return
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    source = tmp_path / "pyproject.toml"
+    source.write_text("[project]\n")
+    subprocess.run([*git, "add", source.name], check=True)
+    subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "-qm", "fixture"], check=True)
+    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    assert revision(tmp_path) == head
+    source.write_text("[project]\nname = 'changed'\n")
+    assert revision(tmp_path) == f"{head} (modified)"
 
 
 @pytest.mark.parametrize("output", ["", "No matches", "1. other, Ada, 00:00\nquartz"])
