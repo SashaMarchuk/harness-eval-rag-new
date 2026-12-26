@@ -131,10 +131,11 @@ Plans:
 
 ### Phase 68: Ticket 194 - Cross-language retrieval audit correction
 
-**Goal:** [To be planned]
+**Goal:** Trace cross-language retrieval misses and reconcile the affected audit decisions.
 **Requirements**: BEN-001, BEN-003, BEN-004, BEN-005
-**Depends on:** Phase 67
-**Plans:** 0 plans
+**Depends on:** Phase 67 for report reconciliation only
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 68 to break down)
+**Wave 1**
+- [ ] 68-01 — Trace evidence, reproduce affected results and review the decision report.
