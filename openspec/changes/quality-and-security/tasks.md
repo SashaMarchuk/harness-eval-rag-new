@@ -1,6 +1,6 @@
 # Tasks
 
-Built through GSD; see `.planning/`. Needs `first-answer-in-minutes` (milestone 11) archived first. One ticket per group. Group 1 opens the GSD milestone; groups 2 to 5 depend on group 1; group 6 depends on group 5.
+Built through GSD; see `.planning/`. Needs `translate-to-english` (milestone 12) archived first. One ticket per group. Group 1 opens the GSD milestone; groups 2 to 5 depend on group 1; group 6 depends on group 5.
 
 ## 1. Reader limits
 - [ ] SEC-001

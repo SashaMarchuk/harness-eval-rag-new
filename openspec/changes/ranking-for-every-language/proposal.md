@@ -1,7 +1,9 @@
-# Ranking that works in every language (milestone 13)
+# Ranking that works in every language (milestone 14)
 
 ## Why
 The milestone 10 audit found that hybrid ranking fails on questions asked in another language than the meeting: every configuration scored 1 of 54 such questions in the top five. Reciprocal rank fusion gives an item found by both keyword and vector search two rank terms, so a meeting in another language, which never matches the question's keywords, loses to unrelated windows with a stray keyword match. With vectors alone the multilingual model finds 14 of 54. The audit also found a tuned score fusion and a small local reranker that win on quality, and one reader defect.
+
+This milestone is the `multilingual` language mode of the two-mode decision; the `english` mode (translate everything to English) is milestone 12, `translate-to-english`.
 
 ## What changes
 - Score fusion with a tuned keyword weight replaces reciprocal rank fusion as the default, and the keyword term is dropped when the question and the meeting are in different languages (SEM-003 modified).

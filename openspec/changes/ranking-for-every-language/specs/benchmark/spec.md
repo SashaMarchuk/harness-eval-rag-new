@@ -8,7 +8,7 @@
 - **THEN** both JSON files are identical
 
 ### Requirement: RNK-002 Ranking quality gate
-On the BEN-001 set with cached default weights, the held-out recall@5 of convex fusion with the language guard SHALL beat reciprocal rank fusion by the D4 quality rule, the `speaker` and `time` tags SHALL not lose (lower bound above -0.02), and the numbers SHALL be recorded in `docs/audit/ranking.md`. CI SHALL keep BEN-002 floors for the `hash` embedder, re-measured in the same pull request.
+On the BEN-001 set with cached default weights, the held-out recall@5 of convex fusion with the language guard SHALL beat reciprocal rank fusion by the D4 quality rule, the `speaker` and `time` tags SHALL not lose (lower bound above -0.02), and the numbers SHALL be recorded in `docs/audit/ranking.md`; both language modes SHALL then be measured again and `docs/audit/language-modes.json` updated (TRN-006). CI SHALL keep BEN-002 floors for the `hash` embedder, re-measured in the same pull request.
 
 #### Scenario: Gate
 - **WHEN** `bench/compare.py` compares the reciprocal rank fusion run with the convex run on held-out questions

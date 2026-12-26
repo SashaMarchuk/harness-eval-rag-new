@@ -1,6 +1,6 @@
 # Tasks
 
-Built through GSD; see `.planning/`. Needs `quality-and-security` (milestone 12) archived first. One ticket per group. Groups 1, 3 and 4 run in parallel after the milestone opens; group 2 depends on group 1.
+Built through GSD; see `.planning/`. Needs `quality-and-security` (milestone 13) archived first. One ticket per group. Groups 1, 3 and 4 run in parallel after the milestone opens; group 2 depends on group 1.
 
 ## 1. Score fusion and language guard
 - [ ] SEM-003 (modified), RNK-001, RNK-002

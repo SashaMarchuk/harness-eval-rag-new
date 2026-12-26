@@ -1,4 +1,4 @@
-# Quality at scale and security (milestone 12)
+# Quality at scale and security (milestone 13)
 
 ## Why
 The tool reads files from many sources and serves them over HTTP and MCP, yet readers have no input limits, no reader is fuzzed, dependencies are not audited, and nothing measures behaviour beyond a few dozen meetings. Users of comparable tools report slow indexing and hangs on bulk imports.
@@ -15,5 +15,5 @@ The tool reads files from many sources and serves them over HTTP and MCP, yet re
 - No change to ranking.
 
 ## Non-goals
-- No new reader formats (milestone 13 adds only formats that fail the milestone 10 readers audit, after this fuzzing exists).
+- No new reader formats (milestone 14 or later adds only formats that fail the milestone 10 readers audit, after this fuzzing exists).
 - No committed third-party data.
