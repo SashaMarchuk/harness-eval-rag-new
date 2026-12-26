@@ -36,6 +36,7 @@ def relevance(model, question, passage):
 if __name__ == "__main__":
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(sys.argv[1])
-        client.sendall(json.dumps(parse(sys.stdin.read())).encode())
+        prompt = sys.stdin.buffer.read().decode("utf-8")
+        client.sendall(json.dumps(parse(prompt)).encode())
         client.shutdown(socket.SHUT_WR)
         print(client.makefile().read())

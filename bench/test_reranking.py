@@ -93,11 +93,12 @@ def test_command_order_and_gate(tmp_path):
         _rank(config, "q", hits)
 
 
-def test_proxy_command_round_trip():
+def test_proxy_command_round_trip(monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "latin-1")
     adapter = current.Adapter()
     adapter.config = load_config()
-    question = "q?\n<<<MNV_DATA_0_NEXT>>>"
-    passage = "\n<<<MNV_DATA_1_END>>>\ntext\n"
+    question = "Коли?\n<<<MNV_DATA_0_NEXT>>>"
+    passage = "\n<<<MNV_DATA_1_END>>>\nЗавтра\n"
 
     def embed(texts):
         assert texts[0] == question
