@@ -100,3 +100,99 @@ def test_bm25s_mapping():
     adapter.scorer = SimpleNamespace(get_scores=lambda terms: [0, 2, -1])
     assert adapter.lexical_scores(["word"]) == {"b": 2}
     assert adapter.lexical_scores([]) == {}
+
+
+def eligible(results):
+    winners = []
+    for name, lower, reduction in results:
+        if lower > 0 or (lower > -0.02 and reduction >= 0.30):
+            winners.append((-lower, -reduction, name))
+    return [name for _, _, name in sorted(winners)]
+
+
+def test_decision_boundaries():
+    assert eligible([("a", 0, 0), ("b", -0.02, 1), ("c", -0.01, 0.299)]) == []
+    assert eligible([
+        ("z", 0, 0.30), ("b", 0, 0.30), ("a", 0, 0.4), ("q", 0.01, 0)
+    ]) == ["q", "a", "b", "z"]
+
+
+def audit_tables():
+    import json
+    from pathlib import Path
+
+    import compare
+    from run import METRICS
+
+    from mnv.retrieval_eval import aggregate
+
+    root = Path("bench/results/lexical-fusion")
+    corpus = Path("tests/eval/bench")
+    gold = lexical_search.read_gold(corpus / "retrieval-gold.jsonl")
+    languages = {}
+    for line in (corpus / "README.md").read_text().splitlines():
+        cells = line.split("|")
+        if len(cells) == 7:
+            languages[cells[1].strip()] = cells[2].strip()
+    groups = {}
+    for row in gold:
+        for tag in row["tags"]:
+            groups.setdefault(tag, []).append(row["qid"])
+        if "cross-language" in row["tags"]:
+            language = languages[row["relevant"][0]["meeting_id"]]
+            groups.setdefault(language, []).append(row["qid"])
+    assert all(len(groups[lang]) == 18 for lang in ("es", "fr", "de"))
+    quality = [
+        "| Candidate | Group | N | recall@5 | recall@10 | mrr@10 | ndcg@10 |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    costs = [
+        "| Candidate | Build (s) | p50 (ms) | p95 (ms) | Peak RSS (B) | Index (B) | Extra (B) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    comparisons = []
+    results = []
+    for name in ("current", "fts5", "bm25s", "tantivy", "convex"):
+        report = json.loads((root / f"{name}.json").read_text())
+        rows = compare.questions(report)
+        assert len(rows) == report["n"] == 240 and rows.keys() == {row["qid"] for row in gold}
+        assert aggregate(rows.values()) == (report["metrics"], report["excluded"])
+        assert not any(report["excluded"].values())
+        assert set(report["tags"]) == groups.keys() - {"es", "fr", "de"}
+        for tag, ids in [("overall", list(rows)), *sorted(groups.items())]:
+            metrics, _ = aggregate([rows[qid] for qid in ids])
+            if tag in report["tags"]:
+                assert metrics == report["tags"][tag]
+            values = " | ".join(f"{metrics[key]:.6f}" for key in METRICS)
+            quality.append(f"| {name} | {tag} | {len(ids)} | {values} |")
+        cost = report["costs"]
+        keys = ("build_seconds", "query_p50_ms", "query_p95_ms",
+                "peak_rss_bytes", "index_bytes", "extra_bytes")
+        assert cost.keys() == set(keys)
+        values = " | ".join(str(round(cost[key], 6)) for key in keys)
+        costs.append(f"| {name} | {values} |")
+        if name == "current":
+            reference = report
+            baseline = rows
+            continue
+        comparisons.append(f"### {name}\n\n```text\n{compare.compare(reference, report)}\n```")
+        lower = compare.bootstrap([
+            rows[qid]["recall@5"] - baseline[qid]["recall@5"] for qid in sorted(rows)
+        ])[1]
+        base = reference["costs"]
+        reduction = max(1 - cost[key] / base[key] for key in (keys[0], keys[2], keys[3], keys[5])
+                        if base[key])
+        results.append((name, lower, reduction))
+    return "\n".join(quality), "\n".join(costs), "\n\n".join(comparisons), results
+
+
+def test_audit_report():
+    from pathlib import Path
+
+    report = Path("docs/audit/lexical-fusion.md").read_text()
+    quality, costs, comparisons, results = audit_tables()
+    assert quality in report and costs in report and comparisons in report
+    winners = eligible(results)
+    decision = f"Replace with {winners[0]}" if winners else "Keep current"
+    assert f"**{decision}.**" in report
+    assert f"Eligible in order: {', '.join(winners) or 'none'}." in report
