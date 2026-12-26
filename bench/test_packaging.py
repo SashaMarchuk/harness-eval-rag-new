@@ -46,3 +46,14 @@ def test_runtime_must_come_from_install(tmp_path):
     audit["verify_runtime"](runtime, str(runtime / "site-packages/mnv/__init__.py"))
     with pytest.raises(ValueError, match="unexpected runtime"):
         audit["verify_runtime"](runtime, str(tmp_path / "outside/mnv/__init__.py"))
+
+
+def test_localize_lock_preserves_hash_and_unavailable_wheels(tmp_path):
+    lock = tmp_path / "uv.lock"
+    wheel = tmp_path / "pkg-1-py3-none-any.whl"
+    wheel.touch()
+    other = "https://files.pythonhosted.org/packages/pkg-1-cp312-win_amd64.whl"
+    original = f'url = "https://files.pythonhosted.org/packages/{wheel.name}", hash = "sha256:abc"'
+    lock.write_text(original + f'\nurl = "{other}"')
+    audit["localize_lock"](lock, tmp_path)
+    assert lock.read_text() == f'url = "{wheel.as_uri()}", hash = "sha256:abc"\nurl = "{other}"'

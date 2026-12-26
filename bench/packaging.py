@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -69,6 +70,8 @@ def measure(candidate, root, benchmark):
         commands.append(shlex.join(command))
         if command[0] == "pipx":
             env["PIP_NO_INDEX"] = "1"
+        if command[:2] == ["uv", "sync"]:
+            localize_lock(source / "uv.lock", wheels)
         try:
             return subprocess.check_output(command, cwd=source, env=env, text=True)
         except subprocess.CalledProcessError as exc:
@@ -83,17 +86,11 @@ def measure(candidate, root, benchmark):
                 "pathspec", "trove-classifiers", "pluggy"]
     if candidate == "pipx":
         download.append("pip==25.3")
+    if candidate == "current":
+        download.append("editables==0.5")
     install = [export, download]
     offline = ["--offline", "--no-index", "--find-links", "../wheels"]
-    if candidate == "current":
-        # Only the disposable copy needs a lock scoped to the available wheels.
-        marker = (
-            f"sys_platform == '{sys.platform}' and python_version == '3.12' and "
-            f"platform_machine == '{platform.machine()}' and platform_python_implementation == 'CPython'"
-        )
-        with (source / "pyproject.toml").open("a") as config:
-            config.write(f'\n[tool.uv]\nenvironments = ["{marker}"]\n')
-    install.append(["uv", "sync", *offline])
+    install.append(["uv", "sync", "--frozen", *offline])
     executable = [".venv/bin/mnv"]
     runtime = source / ".venv"
     if candidate == "uv_tool":
@@ -125,20 +122,34 @@ def measure(candidate, root, benchmark):
         "runtime": str(runtime.relative_to(root)), "prerequisites": list(TOOLS),
     }
     if candidate == "current":
-        record["local_scope"] = marker
+        record["local_scope"] = "Wheel URLs in the disposable lock point to the downloaded files."
     if benchmark:
         run_benchmark(candidate, runtime, env)
     return record
 
 
+def localize_lock(lock, wheels):
+    """Preserve locked versions and hashes while pointing at fetched wheel payloads."""
+    def replace(match):
+        wheel = wheels / Path(match.group()).name
+        return wheel.as_uri() if wheel.is_file() else match.group()
+
+    lock.write_text(re.sub(r'https://files\.pythonhosted\.org/[^"]+\.whl', replace, lock.read_text()))
+
+
 def run_benchmark(candidate, runtime, env):
-    if candidate == "pex":
-        (runtime,) = (path.parent for path in runtime.glob("venvs/**/pyvenv.cfg"))
     python = runtime / "bin/python"
+    if candidate == "pex":
+        env["PEX_INTERPRETER"] = "1"
+        env["PEX_EXTRA_SYS_PATH"] = str(ROOT / "bench")
+        python = runtime.parent / "project/mnv.pex"
     identity = subprocess.check_output(
-        [python, "-c", "import mnv; print(mnv.__file__)"], cwd=ROOT, env=env, text=True
+        [python, "-c", "import mnv, sys; print(sys.prefix); print(mnv.__file__)"],
+        cwd=ROOT, env=env, text=True
     )
-    verify_runtime(runtime, identity)
+    prefix, module = identity.splitlines()
+    verify_runtime(runtime, prefix)
+    verify_runtime(runtime.parent / "src" if candidate == "current" else runtime, module)
     args = [python, "bench/run.py", "--area", "packaging", "--candidate", candidate,
             "--set", "tests/eval/bench", "--json"]
     result = subprocess.check_output(args, cwd=ROOT, env=env, text=True)
