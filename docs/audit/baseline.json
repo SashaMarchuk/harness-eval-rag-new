@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-26",
+  "machine": {
+    "model": "Mac16,8",
+    "os": "macOS 26.5.2",
+    "architecture": "arm64"
+  },
+  "versions": {
+    "python": "3.13.18",
+    "uv": "0.13.8",
+    "mini-mnv": "0.1.0",
+    "model2vec": "0.12.1",
+    "duckdb": "2.0.1",
+    "numpy": "2.5.5",
+    "huggingface-hub": "2.6.0",
+    "tokenizers": "0.23.3"
+  },
+  "default": {
+    "embedder": "model2vec",
+    "config_hash": "d324b6446bcb32ab24e5b7225ff9a84d4fbc7adf0c847f3081bfe4b85c279015",
+    "metrics": {
+      "mrr@10": 0.4705357142857143,
+      "recall@5": 0.5625,
+      "ndcg@5": 0.43512513813986115,
+      "recall@10": 0.6625,
+      "ndcg@10": 0.46700266620387937
+    },
+    "n": 240,
+    "model": "minishlab/potion-base-8M",
+    "revision": "bf8b056651a2c21b8d2565580b8569da283cab23"
+  },
+  "hash": {
+    "embedder": "hash",
+    "config_hash": "55072d55ad4f4fcec5932b406c0d9c9ed6f61f96ca5a363351ba195a7776324b",
+    "metrics": {
+      "mrr@10": 0.3915839947089947,
+      "recall@5": 0.4666666666666667,
+      "ndcg@5": 0.3565914915920505,
+      "recall@10": 0.525,
+      "ndcg@10": 0.37536096994189183
+    },
+    "n": 240
+  },
+  "answer_metrics": "not measured (retrieval only)"
+}

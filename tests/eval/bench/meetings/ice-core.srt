@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:08,000
+Iris: The ice cores travel in insulated crates.
+
+2
+00:00:10,000 --> 00:00:18,000
+Kai: We packed three temperature probes.
+
+3
+00:00:20,000 --> 00:00:28,000
+Iris: A cable snapped during drilling.
+
+4
+00:00:30,000 --> 00:00:38,000
+Kai: The crew used a spare winch.
+
+5
+00:00:40,000 --> 00:00:48,000
+Iris: The samples reach Oslo tomorrow.

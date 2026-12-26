@@ -1,0 +1,34 @@
+{
+  "segments": [
+    {
+      "start": 0,
+      "end": 8,
+      "text": "The blue vase goes on the lowest shelf to keep it out of direct sunlight.",
+      "speaker": "Hugo"
+    },
+    {
+      "start": 10,
+      "end": 18,
+      "text": "I'll wrap each stem in tissue before the courier arrives.",
+      "speaker": "Theo"
+    },
+    {
+      "start": 20,
+      "end": 28,
+      "text": "Let's charge twelve dollars for the catalogue.",
+      "speaker": "Hugo"
+    },
+    {
+      "start": 30,
+      "end": 38,
+      "text": "The opening reception has moved to Friday evening.",
+      "speaker": "Theo"
+    },
+    {
+      "start": 40,
+      "end": 48,
+      "text": "The gallery needs a new padlock for the rear door.",
+      "speaker": "Hugo"
+    }
+  ]
+}

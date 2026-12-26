@@ -1,0 +1,34 @@
+{
+  "segments": [
+    {
+      "start": 0,
+      "end": 8,
+      "text": "Der Beobachtungsabend beginnt um acht Uhr.",
+      "speaker": "Dara"
+    },
+    {
+      "start": 10,
+      "end": 18,
+      "text": "Auf dem Dach ist die Sicht nach Westen versperrt.",
+      "speaker": "Finn"
+    },
+    {
+      "start": 20,
+      "end": 28,
+      "text": "Wir stellen das Fernrohr auf die Wiese hinter dem Haus.",
+      "speaker": "Dara"
+    },
+    {
+      "start": 30,
+      "end": 38,
+      "text": "Die Besucher brauchen warme Decken.",
+      "speaker": "Finn"
+    },
+    {
+      "start": 40,
+      "end": 48,
+      "text": "Bei Regen zeigen wir alte Mondaufnahmen.",
+      "speaker": "Dara"
+    }
+  ]
+}

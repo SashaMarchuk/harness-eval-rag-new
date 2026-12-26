@@ -1,33 +1,63 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v9.0 — Answers with citations and per-stage evals",
+  "milestone": "v10.0 \u2014 Audit every component against open alternatives",
   "phases": [
     {
-      "number": "54",
-      "name": "Ticket 143 - Answer mode and cited responses",
+      "number": "58",
+      "name": "Ticket 162 - Benchmark set and baseline",
       "status": "complete"
     },
     {
-      "number": "55",
-      "name": "Retrieval evals and comparison",
-      "status": "complete"
+      "number": "59",
+      "name": "Benchmark runner and CI",
+      "status": "pending"
     },
     {
-      "number": "56",
-      "name": "Judged evals and replay",
-      "status": "complete"
+      "number": "60",
+      "name": "Chunking audit",
+      "status": "pending"
     },
     {
-      "number": "57",
-      "name": "Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals",
-      "status": "complete"
+      "number": "61",
+      "name": "Embedding audit",
+      "status": "pending"
+    },
+    {
+      "number": "62",
+      "name": "Vector store audit",
+      "status": "pending"
+    },
+    {
+      "number": "63",
+      "name": "Lexical search and fusion audit",
+      "status": "pending"
+    },
+    {
+      "number": "64",
+      "name": "Reranking audit",
+      "status": "pending"
+    },
+    {
+      "number": "65",
+      "name": "Eval metrics cross-check",
+      "status": "pending"
+    },
+    {
+      "number": "66",
+      "name": "Readers and packaging audit",
+      "status": "pending"
+    },
+    {
+      "number": "67",
+      "name": "Decision report",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-progress",
-    "label": "Review closeout",
-    "reason": "Review the OpenSpec archive timing against the closeout plan."
+    "command": "$gsd-verify-work 58",
+    "label": "Benchmark set and baseline",
+    "reason": "Phase 58 execution complete"
   },
-  "updated_at": "2026-12-25T22:45:19.649Z"
+  "updated_at": "2026-12-26T08:20:08.657980+00:00"
 }
