@@ -139,3 +139,11 @@ peak_rss_bytes +1355.83%
 query_p50_ms +6583.73%
 query_p95_ms +6542.25%
 ```
+
+## Offline replay
+
+On the same machine and date, we repeated the potion-retrieval-32M command with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Exclusions also matched. The decision uses the original costs. Scheduling, filesystem caching and memory allocation can change timings and peak memory between processes.
+
+| Run | Build (s) | Query median (ms) | Query p95 (ms) | Peak RSS (bytes) | Index (bytes) | Extra packages (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Replay | 2.398 | 251.053 | 409.229 | 615301120 | 3682304 | 0 |
