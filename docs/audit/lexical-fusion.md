@@ -192,6 +192,17 @@ On 2026-12-27 we repeated the full 240-question run on a Mac16,8 CPU (macOS 26.5
 | [fts5](../../bench/results/lexical-fusion/cross-language/fts5.json) | 0.554167 | 1/54 | 0.018519 | [-0.008333 (95% CI [-0.029167, +0.012500])](../../bench/results/lexical-fusion/cross-language/fts5.txt) |
 | [tantivy](../../bench/results/lexical-fusion/cross-language/tantivy.json) | 0.545833 | 1/54 | 0.018519 | [-0.016667 (95% CI [-0.033333, -0.004167])](../../bench/results/lexical-fusion/cross-language/tantivy.txt) |
 
+Under SEM-003, a window with a keyword match earns a second rank contribution. With 40 windows, even the last match in both lists scores at least 2/100. The best vector-only result scores 1/61. English keyword matches therefore outrank foreign evidence with no keyword match.
+
+The [embedding audit](embeddings.md#cross-language-replay) compares all four encoders on the same 54 questions. The fused column uses the reference ranking. The embedding decision is provisional pending the milestone 13 ranking change.
+
+| Embedding model | Vector top 5 | Vector recall@5 | Fused top 5 |
+|---|---:|---:|---:|
+| potion-base-8M | 1/54 | 0.018519 | 1/54 |
+| potion-retrieval-32M | 4/54 | 0.074074 | 1/54 |
+| potion-base-32M | 1/54 | 0.018519 | 1/54 |
+| potion-multilingual-128M | 14/54 | 0.259259 | 1/54 |
+
 All five arms found the German stargazing answer. The base encoder alone ranked just one correct window in the first five. The zero lexical weight in convex preserved that single hit at rank four. Reciprocal rank fusion moved it to rank five in the reference. Only the French folding-table question had a positive lexical score for its evidence in the reference. Its vector rank was 27 and its fused rank was 18. The [embedding trace](embeddings.md#cross-language-replay) shows how the language mismatch limits keyword evidence. All 11 tuning weights scored 1.0 on the separate 20-question set, so the first weight won.
 
 Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.

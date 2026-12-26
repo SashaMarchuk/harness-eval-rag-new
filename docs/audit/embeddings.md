@@ -155,6 +155,17 @@ On 2026-12-27 we repeated the full 240-question run on a Mac16,8 CPU (macOS 26.5
 | [potion_multilingual_128m](../../bench/results/embeddings/cross-language/potion_multilingual_128m.json) | 0.541667 | 1/54 | 0.018519 | [-0.020833 (95% CI [-0.054167, +0.012500])](../../bench/results/embeddings/cross-language/potion_multilingual_128m.txt) |
 | [potion_retrieval_32m](../../bench/results/embeddings/cross-language/potion_retrieval_32m.json) | 0.566667 | 1/54 | 0.018519 | [+0.004167 (95% CI [-0.029167, +0.037500])](../../bench/results/embeddings/cross-language/potion_retrieval_32m.txt) |
 
+We ranked all 40 windows by query dot product for each of the 54 cross-language questions. We used the pinned encoders above and counted the gold meetings in the first five results before fusion.
+
+The D4 decision to keep potion-base-8M is provisional. Reassess it after the milestone 13 ranking change.
+
+| Embedding model | Vector top 5 | Vector recall@5 | Fused top 5 |
+|---|---:|---:|---:|
+| potion-base-8M | 1/54 | 0.018519 | 1/54 |
+| potion-retrieval-32M | 4/54 | 0.074074 | 1/54 |
+| potion-base-32M | 1/54 | 0.018519 | 1/54 |
+| potion-multilingual-128M | 14/54 | 0.259259 | 1/54 |
+
 The [rank trace](../../bench/results/embeddings/cross-language/ranks.csv) covers all 54 questions. Each of the 40 meetings has one window. Every gold range fell inside its window. We checked the stored encoder identity and re-encoded each header and window together with the same model used for the queries. All vectors matched within 0.000001. The default filters select windows across languages. Direct scoring agreed with the runner.
 
 The multilingual model placed 14 answers in the first five vector results. Reciprocal rank fusion kept only one in the first five. Both lists allow 50 candidates, so all 40 windows entered the vector list. Only one correct window had a positive BM25 score. Each window in both lists earns two terms of the form 1/(60 + rank). Even the last window in both lists earns at least 0.02, above the best vector-only score of 1/61. English lexical matches elsewhere displaced the foreign evidence.
