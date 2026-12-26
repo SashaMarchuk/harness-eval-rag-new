@@ -128,3 +128,13 @@ Plans:
 
 Plans:
 - [ ] TBD (run $gsd-plan-phase 67 to break down)
+
+### Phase 68: Ticket 194 - Cross-language retrieval audit correction
+
+**Goal:** [To be planned]
+**Requirements**: BEN-001, BEN-003, BEN-004, BEN-005
+**Depends on:** Phase 67
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 68 to break down)
