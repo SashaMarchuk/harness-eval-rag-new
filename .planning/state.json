@@ -55,9 +55,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-verify-work 58",
-    "label": "Benchmark set and baseline",
-    "reason": "Phase 58 execution complete"
+    "command": "$gsd-execute-phase 63",
+    "label": "Lexical search and fusion audit",
+    "reason": "Phase 63 planning complete"
   },
-  "updated_at": "2026-12-26T08:20:08.657980+00:00"
+  "updated_at": "2026-12-26T12:35:05.393Z"
 }

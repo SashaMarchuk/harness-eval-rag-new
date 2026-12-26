@@ -26,7 +26,8 @@ METRICS = ("recall@5", "recall@10", "mrr@10", "ndcg@10")
 
 
 def load_adapter(args, parser):
-    if not all(name.isidentifier() for name in (args.area, args.candidate)):
+    valid_area = args.area.isidentifier() or args.area == "lexical-fusion"
+    if not valid_area or not args.candidate.isidentifier():
         parser.error("expected local adapter identifiers")
     path = CANDIDATES / args.area / (args.candidate + ".py")
     if path.resolve() != path or not path.is_file():
