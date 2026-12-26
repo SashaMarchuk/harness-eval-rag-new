@@ -4,6 +4,7 @@ ranked (meeting_id, first, last) spans.
 """
 import argparse
 import ast
+import hashlib
 import importlib.util
 import json
 import resource
@@ -62,7 +63,8 @@ def installed_bytes(packages):
     return sum(path.stat().st_size for path in files if path.is_file())
 
 
-def evaluate(adapter, meetings, index, gold, packages):
+def evaluate(adapter, meetings, index, gold, packages, *, fingerprint=False):
+    scorer = getattr(adapter, "score", score)
     start = perf_counter()
     adapter.build(meetings, index)
     build = perf_counter() - start
@@ -72,9 +74,13 @@ def evaluate(adapter, meetings, index, gold, packages):
         start = perf_counter()
         hits = list(adapter.query(row["query"]))
         times.append((perf_counter() - start) * 1000)
-        scores = score(row["relevant"], hits, (5, 10))
+        scores = scorer(row["relevant"], hits, (5, 10))
         metrics = {key: scores[key] for key in METRICS}
-        rows.append({"qid": row["qid"], "metrics": metrics})
+        result = {"qid": row["qid"], "metrics": metrics}
+        if fingerprint:
+            inputs = json.dumps([row["relevant"], hits], sort_keys=True, separators=(",", ":"))
+            result["fingerprint"] = hashlib.sha256(inputs.encode()).hexdigest()
+        rows.append(result)
         for tag in set(row.get("tags", [])):
             tags[tag].append(metrics)
     overall, excluded = aggregate([row["metrics"] for row in rows])
@@ -107,7 +113,10 @@ def main():
     if not gold:
         parser.error("empty benchmark set")
     with tempfile.TemporaryDirectory() as temp:
-        report = evaluate(adapter, meetings, Path(temp) / "index", gold, packages)
+        report = evaluate(
+            adapter, meetings, Path(temp) / "index", gold, packages,
+            fingerprint=args.area == "metrics",
+        )
     if args.json:
         print(json.dumps(report, sort_keys=True, allow_nan=False))
     else:
