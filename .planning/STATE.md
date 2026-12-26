@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v10.0
 milestone_name: Audit every component against open alternatives
-current_phase: 64
+current_phase: 66
+current_phase_name: Readers and packaging audit
 status: Executed
-stopped_at: Phase 64 reranking audit executed
+stopped_at: Phase 66 plans executed
 last_updated: "2026-12-26T13:02:20.945Z"
-state_head: f5c4042
 progress:
   total_phases: 10
-  completed_phases: 4
-  total_plans: 5
-  completed_plans: 5
-  percent: 40
+  completed_phases: 7
+  total_plans: 9
+  completed_plans: 9
+  percent: 70
 last_activity: 2026-12-26
-last_activity_desc: Executed phase 64 reranking audit
+last_activity_desc: Executed phases 60, 62, 64, 65 and 66
 ---
 
 # Project State
@@ -25,11 +25,13 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 64
-Plan: 64-02
+Phase: 66 (Readers and packaging audit) — EXECUTED
+Plan: 66-02
 Status: Executed
 
 Phase 60 (Chunking audit), plan 60-01, passed [verification](phases/60-chunking-audit/60-VERIFICATION.md).
+
+Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
 ## Segment language follow-up
 
@@ -343,6 +345,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
+Vector store audit completed in [phase 62](phases/62-vector-store-audit/62-01-SUMMARY.md).
+
 Last session: 2026-12-26T13:02:20.945Z
-Stopped at: Phase 64 reranking audit executed
-Resume file: .planning/phases/64-reranking-audit/64-02-SUMMARY.md
+Stopped at: Phase 66 plans executed
+Resume file: .planning/phases/66-readers-and-packaging-audit/66-02-SUMMARY.md
+
+Also completed [phase 64 reranking audit](phases/64-reranking-audit/64-02-SUMMARY.md).
