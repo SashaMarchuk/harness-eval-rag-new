@@ -1,6 +1,6 @@
 # Component decisions
 
-Each comparison uses the area's committed `current.json` and 240 paired questions. Run the commands from the repository root. The [design rule (D4)](../../openspec/changes/audit-open-alternatives/design.md#d4-a-number-not-an-opinion) uses 10,000 bootstrap resamples with seed 0. A positive lower bound wins on quality. A lower bound above −0.02 and a reduction of at least 30% in one eligible cost win on cost.
+Each comparison uses the area's committed `current.json` and 240 paired questions. Run the commands from the repository root. We applied the [design rule (D4)](../../openspec/changes/audit-open-alternatives/design.md#d4-a-number-not-an-opinion) with 10,000 bootstrap resamples and seed 0.
 
 Costs show candidate changes relative to current. Negative means cheaper. Peak memory is peak resident memory. The comparator reports `extra_bytes` as undefined throughout because every baseline has zero extra bytes. Full installed size was measured only for packaging. Index size and median latency fall outside the rule.
 
