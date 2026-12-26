@@ -1,5 +1,7 @@
 import argparse
 import json
+import shlex
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +11,17 @@ import pytest
 from mnv import semantic, store
 
 BENCH = Path("tests/eval/bench")
+
+
+def test_candidate_reproduction_commands():
+    dependencies = tomllib.loads(Path("pyproject.toml").read_text())["project"]["dependencies"]
+    package = next(dep for dep in dependencies if dep.startswith("model2vec=="))
+    lines = Path("docs/audit/embeddings.md").read_text().splitlines()
+    commands = [shlex.split(line) for line in lines if "bench/run.py --area embeddings" in line]
+    for result in Path("bench/results/embeddings").glob("potion_*.json"):
+        command, = [args for args in commands if result.stem in args]
+        assert command[:5] == ["uv", "run", "--with", package, "python"]
+        assert command[-2:] == [">", str(result)]
 
 
 @pytest.mark.parametrize("candidate,width", [

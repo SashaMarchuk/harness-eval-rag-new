@@ -10,7 +10,7 @@ The recall@5 gain lower bounds were potion-retrieval-32M -0.029167, potion-base-
 
 On 2026-12-26, we ran the 240 synthetic retrieval questions from `tests/eval/bench` on a Mac16,8 (arm64 CPU, macOS 26.5.2). Each run used a fresh process, default layers and the same search and ranking code. The index build and each query include model loading. The runner measured peak resident memory for the whole process.
 
-Versions used were Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The pinned MinishLab model cards list MIT for all four models. All use the existing packages.
+Versions used were Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The pinned MinishLab model cards list MIT for all four models. The original runs used the project's locked model2vec package. The candidate commands below explicitly select that same version. This adds zero bytes of extra packages.
 
 | Model and source | Revision | License | Result |
 | --- | --- | --- | --- |
@@ -83,9 +83,9 @@ Set `CACHE` to the prepared Hugging Face cache root with the four pinned snapsho
 export HF_HOME="$CACHE" HF_HUB_CACHE="$CACHE/hub" HF_HUB_OFFLINE=1 MNV_EMBEDDER=model2vec
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=1
 uv run python bench/run.py --area embeddings --candidate current --set tests/eval/bench --json > bench/results/embeddings/current.json
-uv run python bench/run.py --area embeddings --candidate potion_retrieval_32m --set tests/eval/bench --json > bench/results/embeddings/potion_retrieval_32m.json
-uv run python bench/run.py --area embeddings --candidate potion_base_32m --set tests/eval/bench --json > bench/results/embeddings/potion_base_32m.json
-uv run python bench/run.py --area embeddings --candidate potion_multilingual_128m --set tests/eval/bench --json > bench/results/embeddings/potion_multilingual_128m.json
+uv run --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate potion_retrieval_32m --set tests/eval/bench --json > bench/results/embeddings/potion_retrieval_32m.json
+uv run --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate potion_base_32m --set tests/eval/bench --json > bench/results/embeddings/potion_base_32m.json
+uv run --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate potion_multilingual_128m --set tests/eval/bench --json > bench/results/embeddings/potion_multilingual_128m.json
 ```
 
 ## Paired comparisons
@@ -142,8 +142,11 @@ query_p95_ms +6542.25%
 
 ## Offline replay
 
-On the same machine and date, we repeated the potion-retrieval-32M command with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Exclusions also matched. The decision uses the original costs. Scheduling, filesystem caching and memory allocation can change timings and peak memory between processes.
+On the same machine and date, we repeated the original potion-retrieval-32M command with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Exclusions also matched. The decision uses the original costs. Scheduling, filesystem caching and memory allocation can change timings and peak memory between processes.
 
 | Run | Build (s) | Query median (ms) | Query p95 (ms) | Peak RSS (bytes) | Index (bytes) | Extra packages (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Replay | 2.398 | 251.053 | 409.229 | 615301120 | 3682304 | 0 |
+| Original replay | 2.398 | 251.053 | 409.229 | 615301120 | 3682304 | 0 |
+| Replay with `--with model2vec==0.12.1` | 1.382 | 209.927 | 240.090 | 613679104 | 3682304 | 0 |
+
+On 2026-12-26, we ran the corrected command on the same machine with the versions listed above. Both replays matched the saved quality scores and sizes.
