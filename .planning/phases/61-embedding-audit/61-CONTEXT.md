@@ -19,8 +19,8 @@ Ticket 155 covers the embeddings decision in task group 4. Group 10 owns the com
 
 ### Recommendation
 
-- **D-03:** Apply design D4 first. List every qualifier. Rank by highest lower confidence bound for recall@5 gain, then largest qualifying relative cost reduction, then candidate name. Name the first and state the tie-break. Keep the baseline if none qualify. Source for ordering is the operator's ranking guidance. See BEN-003, BEN-004 and BEN-005 (decision report).
-- **D-04:** Treat undefined cost changes as unavailable evidence. The current adapter declares no extra packages and `bench/compare.py` prints undefined for a zero baseline. See BEN-003 and design D4.
+- **D-03:** See design D4, BEN-005 (decision report) and the operator decision in the discussion log.
+- **D-04:** See BEN-003 (benchmark runner) and the zero-baseline output of bench/compare.py.
 
 ### Planner discretion
 
