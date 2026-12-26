@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v10.0 Audit every component against open alternatives** is open. See the [proposal](../openspec/changes/audit-open-alternatives/proposal.md) and [index](REQUIREMENTS.md).
+
 **v9.0 Answers with citations and per-stage evals** completed 2026-12-26. See the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md).
 
 **v8.0 Enrichment, shared access and MCP** shipped 2026-12-25. See the [milestone archive](milestones/v8.0-ROADMAP.md), [requirement index](milestones/v8.0-REQUIREMENTS.md) and [archived OpenSpec change](../openspec/changes/archive/2026-12-25-add-enrichment-and-access/proposal.md).
