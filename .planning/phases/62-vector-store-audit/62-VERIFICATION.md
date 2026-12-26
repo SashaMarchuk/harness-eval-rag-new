@@ -1,26 +1,24 @@
 ---
 phase: 62-vector-store-audit
-verified: 2026-12-26T13:19:51Z
-status: gaps_found
+verified: 2026-12-26T13:48:15Z
+status: passed
 score: 5/5 must-haves verified
-covered_files: [".planning/phases/62-vector-store-audit/62-01-PLAN.md", ".planning/phases/62-vector-store-audit/62-01-SUMMARY.md", "bench/candidates/embeddings/current.py", "bench/candidates/store/current.py", "bench/candidates/store/faiss.py", "bench/candidates/store/lancedb.py", "bench/candidates/store/usearch.py", "bench/compare.py", "bench/results/store/current.json", "bench/results/store/faiss.json", "bench/results/store/lancedb.json", "bench/results/store/usearch.json", "bench/run.py", "bench/store_common.py", "bench/test_store.py", "docs/audit/store.md"]
-covered_digest: "v4:sha256:430c32e257fa13fbe90006de65642bf135bdc9d63836bea780840450a2e17386"
+covered_files: [".planning/phases/62-vector-store-audit/62-01-PLAN.md", ".planning/phases/62-vector-store-audit/62-01-SUMMARY.md", "bench/candidates/embeddings/current.py", "bench/candidates/store/current.py", "bench/candidates/store/faiss.py", "bench/candidates/store/lancedb.py", "bench/candidates/store/usearch.py", "bench/compare.py", "bench/results/store/current.json", "bench/results/store/faiss.json", "bench/results/store/lancedb.json", "bench/results/store/usearch.json", "bench/run.py", "bench/store_common.py", "bench/test_store_bench.py", "docs/audit/store.md"]
+covered_digest: "v4:sha256:616b48a110bb49b82ad2bc34378312079ce4bf4212917ea0a87dcee3eeff7731"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "Offline pytest collection"
-    status: failed
-    reason: "Both test_store.py files resolve to the same module name."
-    artifacts:
-      - path: bench/test_store.py
-        issue: "Import file mismatch with tests/test_store.py."
-    missing:
-      - "Distinct module names and a passing combined suite."
+re_verification:
+  previous_status: gaps_found
+  previous_score: 5/5
+  gaps_closed:
+    - "Combined pytest collection after renaming the benchmark module."
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 62 — Vector store audit
 
-Initial verification of ticket 156 (vector store audit), plan 62-01. The roadmap lists no separate success criteria. The five plan checks passed. The ticket's offline test check failed.
+Re-verification of ticket 156 (vector store audit), plan 62-01. The roadmap lists no separate success criteria. All five plan checks passed. No new advisory findings.
 
 ## Evidence
 
@@ -42,11 +40,11 @@ D3 (isolated candidates) and D5 (offline measurements) passed. The documented co
 
 ## Execution checks
 
-- `HF_HUB_OFFLINE=1 MNV_EMBEDDER=hash uv run --offline --locked pytest -q bench/test_store.py::test_native_checks_metadata_before_opening_embedder` passed in 3.32 seconds. The metadata mismatch stopped the query before opening the embedder.
-- `uv run --locked ruff check .` passed.
-- `openspec validate --all --strict` passed all 23 items.
-- `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --locked pytest -q` passed 2673 tests with five model tests deselected in 404.47 seconds.
-- `HF_HUB_OFFLINE=1 MNV_EMBEDDER=hash UV_OFFLINE=1 uv run --locked pytest -q bench` yielded 21 passes and one failure in `bench/test_ci.py::test_shard_coverage`. The command `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --locked pytest --collect-only -q tests bench` exited 2. Both test files import as `test_store`, blocking combined collection. The default suite passed separately.
-- The documented USearch command (audit line 54, output redirected to a temporary file) matched every quality field. The rerun measured 2.081 s build, 97.578 ms p50, 147.626 ms p95 and 275513344 bytes peak RSS. Index and extras matched at 1894264 and 3699912 bytes.
+- `HF_HUB_OFFLINE=1 MNV_EMBEDDER=hash uv run --offline --locked pytest -q bench/test_store_bench.py::test_native_checks_metadata_before_opening_embedder` passed in 0.31 seconds.
+- `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --locked pytest --collect-only -q tests bench` collected 2,695 tests with five deselected. Both store modules collected under distinct names.
+- The worker ran `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --locked pytest -q bench`. All 22 passed in 33.41 seconds, including shard coverage.
+- The worker ran `uv run --offline ruff check .` and `openspec validate --all --strict`. Both passed, including all 23 OpenSpec items.
+- The worker's `uv run --offline pytest -q` exited 0. 2673 passed, 5 deselected in 370.45s (0:06:10)
+- I ran `HF_HUB_OFFLINE=1 MNV_EMBEDDER=model2vec uv run --locked --with usearch==2.26.6 python bench/run.py --area store --candidate usearch --set tests/eval/bench --json` and captured stdout in memory. The command exited 0. Every quality field matched the committed JSON exactly. Build took 1.639 s, p50 was 103.417 ms, p95 was 175.056 ms and peak RSS reached 277872640 bytes. Index and extras matched at 1894264 and 3699912 bytes.
 
-The combined suite cannot collect the new store tests alongside the existing store tests. No human decision is needed.
+The previous collection gap is closed.
