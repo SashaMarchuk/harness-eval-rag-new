@@ -9,7 +9,7 @@
 - **THEN** its fused score is `0.3 * 1.0 + 0.7 * 0.5 = 0.65`
 
 #### Scenario: Language guard
-- **GIVEN** an English question with a confident language detection, and an item from a Spanish meeting with a keyword match
+- **GIVEN** a multilingual-mode store, an English question with a confident language detection, and an item whose indexed text is Spanish with a keyword match
 - **WHEN** convex fusion scores it
 - **THEN** its keyword term is 0 and its fused score is `(1 - keyword_weight)` times its normalised vector score
 
