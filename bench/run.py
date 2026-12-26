@@ -59,7 +59,7 @@ def load_adapter(args, parser):
 
 def installed_bytes(packages):
     files = {entry.locate().resolve() for name in packages
-             for entry in distribution(name).files or ()}
+             for entry in distribution(name.partition("==")[0]).files or ()}
     return sum(path.stat().st_size for path in files if path.is_file())
 
 

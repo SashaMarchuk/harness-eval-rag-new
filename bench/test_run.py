@@ -151,3 +151,10 @@ def test_measurements(tmp_path, monkeypatch):
     entry = SimpleNamespace(locate=lambda: Path(tmp_path / "index/file"))
     monkeypatch.setattr(run, "distribution", lambda name: SimpleNamespace(files=[entry]))
     assert run.installed_bytes(["a", "b"]) == 3
+
+
+def test_pinned_package_size(monkeypatch):
+    from importlib.metadata import distribution
+
+    monkeypatch.setattr(run, "distribution", distribution)
+    assert run.installed_bytes(["numpy==2.5.5"]) == run.installed_bytes(["numpy"]) > 0
