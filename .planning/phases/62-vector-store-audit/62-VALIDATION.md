@@ -12,7 +12,7 @@ Run the focused checks after each task. Reserve cached model runs for manual exe
 
 | Task | Reference | Check | Status |
 |---|---|---|---|
-| 62-01-01 | BEN-003, SEM-001 | uv run pytest bench/test_store.py bench/test_run.py -x | pending |
+| 62-01-01 | BEN-003, SEM-001 | uv run pytest bench/test_store_bench.py bench/test_run.py -x | pending |
 | 62-01-02 | BEN-004, D3, D5 | Replay the commands in docs/audit/store.md and inspect each JSON | pending |
 | 62-01-03 | BEN-003, BEN-004, D4 | Repeat one command and recompute all comparisons | pending |
 
