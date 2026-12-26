@@ -1,34 +1,31 @@
 ---
 gsd_state_version: "1.0"
-milestone: v9.0
-milestone_name: Answers with citations and per-stage evals
-status: Awaiting next milestone
-stopped_at: Milestone v9.0 complete
-last_updated: "2026-12-25T22:45:19.636Z"
+milestone: v10.0
+milestone_name: Audit every component against open alternatives
+status: Executed
+last_updated: "2026-12-26T08:20:08.657980+00:00"
 last_activity: 2026-12-26
-last_activity_desc: Milestone v9.0 completed and archived
-state_head: 6134b5ac4f746a9114a0162ff23559b08fe7a742
+last_activity_desc: Executed phase 58 benchmark set and baseline
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 14
-  completed_plans: 14
+  total_phases: 10
+  completed_phases: 1
+  total_plans: 1
+  completed_plans: 1
   percent: 100
-current_phase: 57
+current_phase: 58
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](milestones/v9.0-REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: Milestone v9.0 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-26 — Milestone v9.0 completed and archived
+Phase: 58
+Plan: 58-01
+Status: Executed
 
 ## Segment language follow-up
 
@@ -183,6 +180,7 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 58 added: Ticket 162 - Benchmark set and baseline
 
 - Phase 57 added: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
 
@@ -342,9 +340,4 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-26
-Stopped at: Milestone v9.0 complete
-Resume file: [Milestone audit](milestones/v9.0-MILESTONE-AUDIT.md)
-
-## Operator Next Steps
-
-OpenSpec maintenance is complete. See the [archive checks](milestones/v9.0-MILESTONE-AUDIT.md#openspec-maintenance).
+Stopped at: Phase 58 executed

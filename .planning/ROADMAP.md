@@ -11,3 +11,105 @@
 - ✅ **v7.0 Collections, turn windows and hybrid search** — Phases 38–41 (shipped 2026-12-15) — [archive](milestones/v7.0-ROADMAP.md)
 - ✅ **v8.0 Enrichment, shared access and MCP** — Phases 42–53 (shipped 2026-12-25) — [archive](milestones/v8.0-ROADMAP.md)
 - ✅ **v9.0 Answers with citations and per-stage evals** — Phases 54–57 (shipped 2026-12-26) — [archive](milestones/v9.0-ROADMAP.md)
+
+## v10.0 Audit every component against open alternatives
+
+### Phase 58: Ticket 162 - Benchmark set and baseline
+
+**Goal:** Ticket 162 - Benchmark set and baseline
+**Requirements**: BEN-001, BEN-002
+**Depends on:** Nothing
+**Plans:** 1 plan
+
+Plans:
+- [x] 58-01-PLAN.md — Benchmark set and baseline
+
+### Phase 59: Benchmark runner and CI
+
+**Goal:** Benchmark runner and CI
+**Requirements**: BEN-003, BEN-006
+**Depends on:** Phase 58
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 59 to break down)
+
+### Phase 60: Chunking audit
+
+**Goal:** Chunking audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 60 to break down)
+
+### Phase 61: Embedding audit
+
+**Goal:** Embedding audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 61 to break down)
+
+### Phase 62: Vector store audit
+
+**Goal:** Vector store audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 62 to break down)
+
+### Phase 63: Lexical search and fusion audit
+
+**Goal:** Lexical search and fusion audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 63 to break down)
+
+### Phase 64: Reranking audit
+
+**Goal:** Reranking audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 64 to break down)
+
+### Phase 65: Eval metrics cross-check
+
+**Goal:** Eval metrics cross-check
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 65 to break down)
+
+### Phase 66: Readers and packaging audit
+
+**Goal:** Readers and packaging audit
+**Requirements**: BEN-004
+**Depends on:** Phases 58 and 59
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 66 to break down)
+
+### Phase 67: Decision report
+
+**Goal:** Decision report
+**Requirements**: BEN-005
+**Depends on:** Phases 58–66
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 67 to break down)

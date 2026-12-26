@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:08,000
+Hugo: The eastern ferry leaves after sunset.
+
+2
+00:00:10,000 --> 00:00:18,000
+Theo: We chose the Lark for the pilot.
+
+3
+00:00:20,000 --> 00:00:28,000
+Hugo: The floating dock needs fresh paint.
+
+4
+00:00:30,000 --> 00:00:38,000
+Theo: Riders must scan a ticket.
+
+5
+00:00:40,000 --> 00:00:48,000
+Hugo: The first crossing costs six pounds.

@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:08,000
+Rosa: La visita al faro comienza en el muelle viejo.
+
+2
+00:00:10,000 --> 00:00:18,000
+Max: El viento ha doblado la barandilla de la escalera.
+
+3
+00:00:20,000 --> 00:00:28,000
+Rosa: Por eso subiremos en grupos de cuatro personas.
+
+4
+00:00:30,000 --> 00:00:38,000
+Max: Yo llevaré las linternas de repuesto.
+
+5
+00:00:40,000 --> 00:00:48,000
+Rosa: El último barco sale a las seis.
