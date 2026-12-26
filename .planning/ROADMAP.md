@@ -127,4 +127,4 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 67-01-PLAN.md — Decision report
+- [x] 67-01-PLAN.md — Decision report
