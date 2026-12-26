@@ -15,6 +15,21 @@ Costs show candidate changes relative to current. Negative means cheaper. Peak m
 | [readers](readers.md) | Keep the current readers | **pysrt** +0.000000 [+0.000000, +0.000000]; +75.97%, +5.07%, -2.02% — insufficient savings<br>**srt** +0.000000 [+0.000000, +0.000000]; +71.56%, -1.92%, +2.48% — insufficient savings<br>**webvtt** +0.000000 [+0.000000, +0.000000]; +112.91%, +16.62%, +4.48% — insufficient savings | `uv run --offline python bench/compare.py bench/results/readers/current.json bench/results/readers/pysrt.json`<br>`uv run --offline python bench/compare.py bench/results/readers/current.json bench/results/readers/srt.json`<br>`uv run --offline python bench/compare.py bench/results/readers/current.json bench/results/readers/webvtt.json` |
 | [packaging](packaging.md) | Keep uv sync | **pex** +0.000000 [+0.000000, +0.000000]; +7.79%, +45.47%, +3.35%; installed +50.06%, +46.38% — insufficient savings<br>**pipx** +0.000000 [+0.000000, +0.000000]; +235.40%, +434.76%, -4.65%; installed +0.87%, +0.62% — insufficient savings<br>**uv_tool** +0.000000 [+0.000000, +0.000000]; -10.07%, +28.83%, +3.47%; installed -10.48%, -8.83% — insufficient savings | `uv run --offline python bench/compare.py bench/results/packaging/current.json bench/results/packaging/pex.json`<br>`uv run --offline python bench/compare.py bench/results/packaging/current.json bench/results/packaging/pipx.json`<br>`uv run --offline python bench/compare.py bench/results/packaging/current.json bench/results/packaging/uv_tool.json` |
 
+## Cross-language retrieval
+
+The decision to keep potion-base-8M is provisional. Reassess it after the ranking change in milestone 13. The decisions above use all 240 questions.
+
+On the 54 cross-language questions, each model found one answer in the top five after fusion. Under the current hybrid ranking rule (SEM-003), a window with a keyword match earns a second rank contribution. With 40 windows, even the last window on both lists scores at least 2/100. The best vector-only window scores at most 1/61. Unrelated English keyword matches therefore outrank answers in Spanish, French and German that appear only on the vector list.
+
+The [embedding audit](embeddings.md) gives the vector-only results before fusion.
+
+| Model | Answers in the top five | Recall@5 |
+| --- | ---: | ---: |
+| potion-base-8M | 1/54 | 0.018519 |
+| potion-retrieval-32M | 4/54 | 0.074074 |
+| potion-base-32M | 1/54 | 0.018519 |
+| potion-multilingual-128M | 14/54 | 0.259259 |
+
 ## Replacement work
 
 - **Chunking.** Fixed and semantic both qualify on build time. The rule leaves both eligible. This report selects fixed, the audit's recommendation, for its larger recorded build saving and smaller p95 increase. The committed build took 1.0032 s with fixed and 4.2371 s with current. On replay, fixed took 1.3780 s and current took 0.7489 s. Scores matched, but the speed advantage reversed. Startup and caching effects remain uncertain. Before rollout, repeat with alternating run order. Add semchunk 4.1.1, rebuild existing windows and their embeddings and indexes from source transcripts, and document the split rules, changed citations and rebuild steps.

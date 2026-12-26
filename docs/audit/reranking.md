@@ -185,3 +185,46 @@ I repeated the L2 command on the same machine and date with a temporary output p
 | L2 replay | 4.060 | 199.569 | 263.451 | 578076672 | 3420160 | 381769749 |
 
 Build and query times vary with filesystem caching and CPU scheduling. Peak memory depends on allocation and page residency. The replay measured these costs afresh. Index and package sizes matched.
+
+## Cross-language replay
+
+On 2026-12-27 we repeated the full 240-question run on a Mac16,8 CPU (macOS 26.5.2, Python 3.13.18, uv 0.13.8) with the pinned versions above. The original results at `144d956` remain available. All per-question metrics matched. We recomputed the 54 tagged rows by question ID and ran each paired comparison twice. The linked comparisons include the full cost changes. Concurrent runs can affect timing.
+
+| Candidate | Overall recall@5 | Hits | Cross-language recall@5 | Overall gain and 95% interval |
+|---|---:|---:|---:|---|
+| [current](../../bench/results/reranking/cross-language/current.json) | 0.666667 | 0/54 | 0.000000 | Reference |
+| [l2](../../bench/results/reranking/cross-language/l2.json) | 0.600000 | 0/54 | 0.000000 | [-0.066667 (95% CI [-0.116667, -0.016667])](../../bench/results/reranking/cross-language/l2.txt) |
+| [l4](../../bench/results/reranking/cross-language/l4.json) | 0.691667 | 0/54 | 0.000000 | [+0.025000 (95% CI [-0.020833, +0.070833])](../../bench/results/reranking/cross-language/l4.txt) |
+| [l6](../../bench/results/reranking/cross-language/l6.json) | 0.720833 | 1/54 | 0.018519 | [+0.054167 (95% CI [+0.012500, +0.095937])](../../bench/results/reranking/cross-language/l6.txt) |
+| [off](../../bench/results/reranking/cross-language/off.json) | 0.562500 | 1/54 | 0.018519 | [-0.104167 (95% CI [-0.150000, -0.062500])](../../bench/results/reranking/cross-language/off.txt) |
+
+Only three correct windows reached the shared pool of 20. The other 51 questions had no answer available to rerank. The classifier moved the German stargazing answer from fifth to sixth. MiniLM L6 promoted the French folding-table answer from eighteenth to fourth. These changes explain the different hits at the cutoff.
+
+| Question | Pool rank | Classify | L2 | L4 | L6 |
+|---|---:|---:|---:|---:|---:|
+| Lighthouse tour, r-faros-3 | 20 | 15 | 6 | 10 | 9 |
+| Folding tables, r-velos-5 | 18 | 20 | 7 | 6 | 4 |
+| Stargazing, r-sternwarte-1 | 5 | 6 | 20 | 14 | 7 |
+
+The MiniLM commands load packaging 26.4 before adding the bench directory. Otherwise Python resolves the local packaging audit script and Transformers fails at `version.parse`. The wrapper runs the same runner and adapters with the pinned packages.
+
+Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
+
+```sh
+(
+set -e
+export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
+uv run --offline python bench/run.py --area reranking --candidate off --set tests/eval/bench --json > "$out/off.json"
+uv run --offline python bench/run.py --area reranking --candidate current --set tests/eval/bench --json > "$out/current.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l2 --set tests/eval/bench --json > "$out/l2.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l4 --set tests/eval/bench --json > "$out/l4.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l6 --set tests/eval/bench --json > "$out/l6.json"
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
+  fi
+done
+)
+```

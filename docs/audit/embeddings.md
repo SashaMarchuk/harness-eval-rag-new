@@ -143,3 +143,61 @@ query_p95_ms +6546.87%
 ## Offline replay
 
 We repeated the potion-retrieval-32M command on the same machine on 2026-12-27 with stdout redirected to a temporary file. All four scores matched exactly for each of the 240 question IDs, overall, by tag and by language. Counts, exclusions and both sizes matched. Build time was 1.247 s, median query time was 210.668 ms and p95 was 229.650 ms. Peak memory was 629899264 bytes. Scheduling, file caching and allocation can affect timings and peak memory. The decision uses the four corrected runs above.
+
+## Cross-language replay
+
+On 2026-12-27 we repeated the full 240-question run on a Mac16,8 CPU (macOS 26.5.2, Python 3.13.18, uv 0.13.8) with the pinned versions above. The original results at `144d956` remain available. All per-question metrics matched. We recomputed the 54 tagged rows by question ID and ran each paired comparison twice. The linked comparisons include the full cost changes. Concurrent runs can affect timing.
+
+| Candidate | Overall recall@5 | Hits | Cross-language recall@5 | Overall gain and 95% interval |
+|---|---:|---:|---:|---|
+| [current](../../bench/results/embeddings/cross-language/current.json) | 0.562500 | 1/54 | 0.018519 | Reference |
+| [potion_base_32m](../../bench/results/embeddings/cross-language/potion_base_32m.json) | 0.575000 | 1/54 | 0.018519 | [+0.012500 (95% CI [-0.012500, +0.037500])](../../bench/results/embeddings/cross-language/potion_base_32m.txt) |
+| [potion_multilingual_128m](../../bench/results/embeddings/cross-language/potion_multilingual_128m.json) | 0.541667 | 1/54 | 0.018519 | [-0.020833 (95% CI [-0.054167, +0.012500])](../../bench/results/embeddings/cross-language/potion_multilingual_128m.txt) |
+| [potion_retrieval_32m](../../bench/results/embeddings/cross-language/potion_retrieval_32m.json) | 0.566667 | 1/54 | 0.018519 | [+0.004167 (95% CI [-0.029167, +0.037500])](../../bench/results/embeddings/cross-language/potion_retrieval_32m.txt) |
+
+We ranked all 40 windows by query dot product for each of the 54 cross-language questions. We used the pinned encoders above and counted the gold meetings in the first five results before fusion.
+
+The D4 decision to keep potion-base-8M is provisional. Reassess it after the milestone 13 ranking change.
+
+| Embedding model | Vector top 5 | Vector recall@5 | Fused top 5 |
+|---|---:|---:|---:|
+| potion-base-8M | 1/54 | 0.018519 | 1/54 |
+| potion-retrieval-32M | 4/54 | 0.074074 | 1/54 |
+| potion-base-32M | 1/54 | 0.018519 | 1/54 |
+| potion-multilingual-128M | 14/54 | 0.259259 | 1/54 |
+
+The [rank trace](../../bench/results/embeddings/cross-language/ranks.csv) covers all 54 questions. Each of the 40 meetings has one window. Every gold range fell inside its window. We checked the stored encoder identity and re-encoded each header and window together with the same model used for the queries. All vectors matched within 0.000001. The default filters select windows across languages. Direct scoring agreed with the runner.
+
+The multilingual model placed 14 answers in the first five vector results. Reciprocal rank fusion kept only one in the first five. Both lists allow 50 candidates, so all 40 windows entered the vector list. Only one correct window had a positive BM25 score. Each window in both lists earns two terms of the form 1/(60 + rank). Even the last window in both lists earns at least 0.02, above the best vector-only score of 1/61. English lexical matches elsewhere displaced the foreign evidence.
+
+| Evidence language | Questions | Vector top 5 | Vector top 20 | Fused top 5 | Fused top 10 | Fused top 20 |
+|---|---:|---:|---:|---:|---:|---:|
+| Spanish | 18 | 3 | 13 | 0 | 0 | 0 |
+| French | 18 | 5 | 14 | 1 | 1 | 3 |
+| German | 18 | 6 | 13 | 0 | 1 | 2 |
+
+For the two lighthouse questions, the Spanish window contains the old pier and the wind damage. Its vector ranks were 15 and 32. Fusion moved them to 33 and 36. The French bicycle clinic question about folding tables was the sole hit. Its window ranked fifth in both lists and third after fusion. The base model found the German stargazing question instead. The trace uses the same scores with the encoder reused across queries and checks the first ten spans against the adapter.
+
+The first parallel replay omitted the single-thread settings above. The 32M base model built in 1.309 s against 3.363 s for the reference. That saving would qualify under the cost rule. We repeated both full runs in alternating order with the documented thread settings. The reference took 1.456 s and 0.807 s. The candidate took 1.403 s and 1.549 s. Neither controlled comparison met the cost threshold. The decision uses these controlled runs. The lower bound stayed at −0.012500. The other models failed the recall margin.
+
+To repeat the two checks, run the current and base-32M commands below in order 32M, current, current, 32M. Set `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=1` for each run. Save each pair in its own directory. Compare current first in both cases. [First pair](../../bench/results/embeddings/cross-language/pair-1/potion_base_32m.txt) and [second pair](../../bench/results/embeddings/cross-language/pair-2/potion_base_32m.txt).
+
+Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
+
+```sh
+(
+set -e
+export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
+uv run --offline python bench/run.py --area embeddings --candidate current --set tests/eval/bench --json > "$out/current.json"
+for candidate in potion_retrieval_32m potion_base_32m potion_multilingual_128m; do
+  uv run --offline --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate "$candidate" --set tests/eval/bench --json > "$out/$candidate.json"
+done
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
+  fi
+done
+)
+```

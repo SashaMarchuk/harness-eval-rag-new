@@ -52,6 +52,11 @@
       "number": "67",
       "name": "Decision report",
       "status": "pending"
+    },
+    {
+      "number": "68",
+      "name": "Ticket 194 - Cross-language retrieval audit correction",
+      "status": "complete"
     }
   ],
   "next": {
@@ -59,5 +64,5 @@
     "label": "Lexical search and fusion audit",
     "reason": "Phase 63 planning complete"
   },
-  "updated_at": "2026-12-26T12:35:05.393Z"
+  "updated_at": "2026-12-26T18:43:52.123Z"
 }

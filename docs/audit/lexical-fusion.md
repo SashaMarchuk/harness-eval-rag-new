@@ -179,3 +179,50 @@ The committed command ran again on the same machine and date with a fresh output
 | query_p95_ms | 191.812592 | 285.9572 |
 
 The fresh process rebuilt the index. Timings and peak memory can vary with CPU scheduling, cache state and allocation. The replay measures one run, so it cannot isolate their contributions.
+
+## Cross-language replay
+
+On 2026-12-27 we repeated the full 240-question run on a Mac16,8 CPU (macOS 26.5.2, Python 3.13.18, uv 0.13.8) with the pinned versions above. The original results at `144d956` remain available. All per-question metrics matched. We recomputed the 54 tagged rows by question ID and ran each paired comparison twice. The linked comparisons include the full cost changes. Concurrent runs can affect timing.
+
+| Candidate | Overall recall@5 | Hits | Cross-language recall@5 | Overall gain and 95% interval |
+|---|---:|---:|---:|---|
+| [bm25s](../../bench/results/lexical-fusion/cross-language/bm25s.json) | 0.550000 | 1/54 | 0.018519 | [-0.012500 (95% CI [-0.029167, +0.000000])](../../bench/results/lexical-fusion/cross-language/bm25s.txt) |
+| [convex](../../bench/results/lexical-fusion/cross-language/convex.json) | 0.670833 | 1/54 | 0.018519 | [+0.108333 (95% CI [+0.066667, +0.154167])](../../bench/results/lexical-fusion/cross-language/convex.txt) |
+| [current](../../bench/results/lexical-fusion/cross-language/current.json) | 0.562500 | 1/54 | 0.018519 | Reference |
+| [fts5](../../bench/results/lexical-fusion/cross-language/fts5.json) | 0.554167 | 1/54 | 0.018519 | [-0.008333 (95% CI [-0.029167, +0.012500])](../../bench/results/lexical-fusion/cross-language/fts5.txt) |
+| [tantivy](../../bench/results/lexical-fusion/cross-language/tantivy.json) | 0.545833 | 1/54 | 0.018519 | [-0.016667 (95% CI [-0.033333, -0.004167])](../../bench/results/lexical-fusion/cross-language/tantivy.txt) |
+
+Under SEM-003, a window with a keyword match earns a second rank contribution. With 40 windows, even the last match in both lists scores at least 2/100. The best vector-only result scores 1/61. English keyword matches therefore outrank foreign evidence with no keyword match.
+
+The [embedding audit](embeddings.md#cross-language-replay) compares all four encoders on the same 54 questions. The fused column uses the reference ranking. The embedding decision is provisional pending the milestone 13 ranking change.
+
+| Embedding model | Vector top 5 | Vector recall@5 | Fused top 5 |
+|---|---:|---:|---:|
+| potion-base-8M | 1/54 | 0.018519 | 1/54 |
+| potion-retrieval-32M | 4/54 | 0.074074 | 1/54 |
+| potion-base-32M | 1/54 | 0.018519 | 1/54 |
+| potion-multilingual-128M | 14/54 | 0.259259 | 1/54 |
+
+All five arms found the German stargazing answer. The base encoder alone ranked just one correct window in the first five. The zero lexical weight in convex preserved that single hit at rank four. Reciprocal rank fusion moved it to rank five in the reference. Only the French folding-table question had a positive lexical score for its evidence in the reference. Its vector rank was 27 and its fused rank was 18. The [embedding trace](embeddings.md#cross-language-replay) shows how the language mismatch limits keyword evidence. All 11 tuning weights scored 1.0 on the separate 20-question set, so the first weight won.
+
+Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
+
+```sh
+(
+set -e
+export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
+uv run --offline python bench/lexical_search.py
+uv run --offline python bench/run.py --area lexical-fusion --candidate current --set tests/eval/bench --json > "$out/current.json"
+uv run --offline python bench/run.py --area lexical-fusion --candidate fts5 --set tests/eval/bench --json > "$out/fts5.json"
+uv run --offline --with bm25s==0.3.17 python bench/run.py --area lexical-fusion --candidate bm25s --set tests/eval/bench --json > "$out/bm25s.json"
+uv run --offline --with tantivy==0.27.0 python bench/run.py --area lexical-fusion --candidate tantivy --set tests/eval/bench --json > "$out/tantivy.json"
+uv run --offline python bench/run.py --area lexical-fusion --candidate convex --set tests/eval/bench --json > "$out/convex.json"
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
+  fi
+done
+)
+```
