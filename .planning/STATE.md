@@ -9,12 +9,12 @@ stopped_at: Phase 66 plans executed
 last_updated: "2026-12-26T13:02:20.945Z"
 progress:
   total_phases: 10
-  completed_phases: 4
-  total_plans: 8
-  completed_plans: 8
-  percent: 40
+  completed_phases: 7
+  total_plans: 9
+  completed_plans: 9
+  percent: 70
 last_activity: 2026-12-26
-last_activity_desc: Executed phases 62, 64, 65 and 66
+last_activity_desc: Executed phases 60, 62, 64, 65 and 66
 ---
 
 # Project State
@@ -28,6 +28,8 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 Phase: 66 (Readers and packaging audit) — EXECUTED
 Plan: 66-02
 Status: Executed
+
+Phase 60 (Chunking audit), plan 60-01, passed [verification](phases/60-chunking-audit/60-VERIFICATION.md).
 
 Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
