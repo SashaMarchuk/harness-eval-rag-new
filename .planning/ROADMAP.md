@@ -52,7 +52,7 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 61-01-PLAN.md — Compare CPU encoders and verify the embedding recommendation
+- [x] 61-01-PLAN.md — Compare CPU encoders and verify the embedding recommendation
 
 ### Phase 62: Vector store audit
 
