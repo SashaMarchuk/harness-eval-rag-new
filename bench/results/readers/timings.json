@@ -1,0 +1,31 @@
+{
+  "bytes": {
+    "fireflies.srt": 112,
+    "otter.srt": 117,
+    "teams.vtt": 140,
+    "webex.vtt": 117,
+    "zoom.vtt": 129
+  },
+  "elapsed_ns": {
+    "current": {
+      "fireflies.srt": 76500,
+      "otter.srt": 49125,
+      "teams.vtt": 37709,
+      "webex.vtt": 30917,
+      "zoom.vtt": 90625
+    },
+    "pysrt": {
+      "fireflies.srt": 2704500,
+      "otter.srt": 31417
+    },
+    "srt": {
+      "fireflies.srt": 1424500,
+      "otter.srt": 24834
+    },
+    "webvtt": {
+      "teams.vtt": 3346541,
+      "webex.vtt": 49541,
+      "zoom.vtt": 37792
+    }
+  }
+}

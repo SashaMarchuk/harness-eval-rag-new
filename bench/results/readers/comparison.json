@@ -1,0 +1,106 @@
+{
+  "current": {
+    "files": {
+      "fireflies.srt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "otter.srt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "teams.vtt": {
+        "mismatches": [
+          {
+            "actual": 0,
+            "expected": 0.25,
+            "field": "start_seconds",
+            "row": 1
+          }
+        ],
+        "passed": false
+      },
+      "webex.vtt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "zoom.vtt": {
+        "mismatches": [],
+        "passed": true
+      }
+    },
+    "formats": {
+      "srt": {
+        "attempted": 2,
+        "passed": 2,
+        "share": 1.0
+      },
+      "vtt": {
+        "attempted": 3,
+        "passed": 2,
+        "share": 0.6666666666666666
+      }
+    }
+  },
+  "pysrt": {
+    "files": {
+      "fireflies.srt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "otter.srt": {
+        "mismatches": [],
+        "passed": true
+      }
+    },
+    "formats": {
+      "srt": {
+        "attempted": 2,
+        "passed": 2,
+        "share": 1.0
+      }
+    }
+  },
+  "srt": {
+    "files": {
+      "fireflies.srt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "otter.srt": {
+        "mismatches": [],
+        "passed": true
+      }
+    },
+    "formats": {
+      "srt": {
+        "attempted": 2,
+        "passed": 2,
+        "share": 1.0
+      }
+    }
+  },
+  "webvtt": {
+    "files": {
+      "teams.vtt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "webex.vtt": {
+        "mismatches": [],
+        "passed": true
+      },
+      "zoom.vtt": {
+        "mismatches": [],
+        "passed": true
+      }
+    },
+    "formats": {
+      "vtt": {
+        "attempted": 3,
+        "passed": 3,
+        "share": 1.0
+      }
+    }
+  }
+}

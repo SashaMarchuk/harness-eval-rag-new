@@ -1,0 +1,6 @@
+{
+  "current": "MNV_EMBEDDER=hash uv run python bench/run.py --area packaging --candidate current --set tests/eval/bench --json",
+  "uv_tool": "uv run --no-project --python 3.12 --with uv==0.13.8 --with pip==25.3 --with pipx==1.8.0 --with pex==2.75.0 python bench/packaging.py uv_tool --benchmark",
+  "pipx": "uv run --no-project --python 3.12 --with uv==0.13.8 --with pip==25.3 --with pipx==1.8.0 --with pex==2.75.0 python bench/packaging.py pipx --benchmark",
+  "pex": "uv run --no-project --python 3.12 --with uv==0.13.8 --with pip==25.3 --with pipx==1.8.0 --with pex==2.75.0 python bench/packaging.py pex --benchmark"
+}

@@ -100,10 +100,17 @@ Plans:
 **Goal:** Readers and packaging audit
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 2/2 plans executed
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 66 to break down)
+**Wave 1**
+- [x] 66-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 66-02-PLAN.md
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- Each candidate's table links to committed evidence with source, license, version, BEN-003 quality and cost on BEN-001 and reasons for missing values (BEN-004 Area audits).
 
 ### Phase 67: Decision report
 
