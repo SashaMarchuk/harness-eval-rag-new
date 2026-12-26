@@ -15,7 +15,7 @@ progress:
   completed_plans: 9
   percent: 70
 last_activity: 2026-12-26
-last_activity_desc: Completed phase 61 embedding audit
+last_activity_desc: Executed phases 60, 61, 62, 64, 65 and 66, including the phase 61 embedding audit
 ---
 
 # Project State
@@ -31,6 +31,8 @@ Plan: 61-01
 Status: Complete
 
 Phase 64 (Reranking audit) also completed. See [plan 64-02](phases/64-reranking-audit/64-02-SUMMARY.md).
+
+Phase 60 (Chunking audit), plan 60-01, passed [verification](phases/60-chunking-audit/60-VERIFICATION.md).
 
 Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
