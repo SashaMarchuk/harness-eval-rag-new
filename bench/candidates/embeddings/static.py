@@ -1,8 +1,5 @@
 from unittest.mock import patch
 
-import huggingface_hub
-from model2vec import StaticModel
-
 from mnv import semantic, store
 from mnv.embeddings import Model2VecEmbedder
 
@@ -13,6 +10,9 @@ PACKAGES = {}
 
 class Encoder(Model2VecEmbedder):
     def __init__(self, model, revision):
+        import huggingface_hub
+        from model2vec import StaticModel
+
         self.name = f"model2vec:{model}@{revision}"
         path = huggingface_hub.snapshot_download(
             repo_id=model, revision=revision, local_files_only=True,

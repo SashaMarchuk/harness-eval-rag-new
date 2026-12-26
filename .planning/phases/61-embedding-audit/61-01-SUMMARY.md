@@ -6,6 +6,8 @@ completed: 2026-12-26
 requirements-completed: [BEN-004]
 ---
 
+> **Timing correction, 2026-12-27.** This record describes the earlier run. The [corrected audit](../../../docs/audit/embeddings.md) supersedes its cost figures and recommendation. After aligning dependency imports, the 32M base build took 14.05% longer than the reference. Keep potion-base-8M. All quality scores and size measurements matched.
+
 # Embedding audit
 
 Ticket 155 completed the embeddings portion of BEN-004 (area audits). The [audit](../../../docs/audit/embeddings.md) recommends potion-base-32M for a later milestone. Its build took 40.55% less time. Its recall@5 gain interval started at −0.0125. Query p95 rose 919.87%.
