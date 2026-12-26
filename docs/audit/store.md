@@ -17,6 +17,8 @@ Windows support comes from published wheels. Windows execution was unmeasured be
 
 Each alternative matched DuckDB on every question, all four metrics, exclusions, overall scores and each tag before rounding. All 240 questions counted for every metric. The table applies to all four stores.
 
+An untimed replay compared the ordered meeting IDs and utterance ranges returned by each adapter. Faiss, LanceDB and USearch each differed on 0 of 240 questions. With the first window vector and a zero vector as queries, all 40 scores matched direct dot products within an absolute tolerance of 0.000001.
+
 | Group | Recall@5 | Recall@10 | MRR@10 | NDCG@10 |
 | --- | ---: | ---: | ---: | ---: |
 | Overall | 0.562500 | 0.662500 | 0.470536 | 0.467003 |
@@ -51,3 +53,61 @@ HF_HUB_OFFLINE=1 MNV_EMBEDDER=model2vec uv run --locked --with faiss-cpu==1.16.1
 HF_HUB_OFFLINE=1 MNV_EMBEDDER=model2vec uv run --locked --with lancedb==0.42.1 python bench/run.py --area store --candidate lancedb --set tests/eval/bench --json > bench/results/store/lancedb.json
 HF_HUB_OFFLINE=1 MNV_EMBEDDER=model2vec uv run --locked --with usearch==2.26.6 python bench/run.py --area store --candidate usearch --set tests/eval/bench --json > bench/results/store/usearch.json
 ```
+
+## Paired comparisons
+
+Each gain uses 10,000 paired bootstrap resamples with seed 0. Changes are relative to DuckDB. Its zero extra bytes make the relative install change undefined.
+
+```sh
+uv run python bench/compare.py bench/results/store/current.json bench/results/store/faiss.json
+mrr@10 +0.000000 (95% CI [+0.000000, +0.000000])
+ndcg@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@5 +0.000000 (95% CI [+0.000000, +0.000000])
+build_seconds +4.01%
+extra_bytes undefined
+index_bytes -44.79%
+peak_rss_bytes +7.51%
+query_p50_ms -9.33%
+query_p95_ms +56.56%
+```
+
+```sh
+uv run python bench/compare.py bench/results/store/current.json bench/results/store/lancedb.json
+mrr@10 +0.000000 (95% CI [+0.000000, +0.000000])
+ndcg@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@5 +0.000000 (95% CI [+0.000000, +0.000000])
+build_seconds +169.07%
+extra_bytes undefined
+index_bytes -44.74%
+peak_rss_bytes +22.42%
+query_p50_ms -27.81%
+query_p95_ms -40.07%
+```
+
+```sh
+uv run python bench/compare.py bench/results/store/current.json bench/results/store/usearch.json
+mrr@10 +0.000000 (95% CI [+0.000000, +0.000000])
+ndcg@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@10 +0.000000 (95% CI [+0.000000, +0.000000])
+recall@5 +0.000000 (95% CI [+0.000000, +0.000000])
+build_seconds -50.73%
+extra_bytes undefined
+index_bytes -44.61%
+peak_rss_bytes +2.44%
+query_p50_ms -39.43%
+query_p95_ms -62.57%
+```
+
+## Decision
+
+Recommend USearch for a separate replacement task. Its p95 fell from 383.941 ms to 143.701 ms (62.57% lower). Build time fell 50.73%. LanceDB also qualified with a 40.07% p95 reduction. Faiss missed the cost threshold.
+
+All three recall@5 lower bounds were zero. None exceeded zero for a quality win. All exceeded -0.02 for the cost test. We ranked exact matches by highest lower bound, then largest qualifying reduction of at least 30% in build time, p95, peak memory or extra install size, then ascending candidate name. We used unrounded values and omitted undefined ratios.
+
+## Repeat run
+
+The USearch command above reproduced every question score, exclusion count, aggregate and tag. The fresh build took 5.842 s. Query p50 was 112.586 ms and p95 was 415.327 ms. Peak RSS reached 268500992 bytes. The index used 1894264 bytes and extras used 3699912 bytes.
+
+The repeat missed the cost threshold. Both build time and p95 exceeded DuckDB's committed measurements. The shared machine ran other workloads during the audit. Scheduling, filesystem caching and allocation can affect elapsed time and peak memory. The decision uses the committed samples. The repeat shows that the measured speedup was unstable.
