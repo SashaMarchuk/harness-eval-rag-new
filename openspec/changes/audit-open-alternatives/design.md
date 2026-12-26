@@ -10,7 +10,7 @@ Meetings are written for this project (no real data), spread over the readers th
 A candidate runs through `uv run --with <package>` from `bench/`, so `pyproject.toml` and `uv.lock` do not change during the audit. A winning candidate becomes a later ticket that adds it properly.
 
 ## D4. A number, not an opinion
-Quality differences are judged with a paired bootstrap over questions (10,000 resamples, fixed seed). A candidate wins on quality only when the 95% interval of its gain in recall@5 excludes zero. It wins on cost only when its quality interval includes zero (no loss) and it is at least 30% better on build time, query p95, peak memory or install size. Everything else keeps the current component.
+Quality differences are judged with a paired bootstrap over questions (10,000 resamples, fixed seed) on the gain in recall@5 over the current component. A candidate wins on quality only when the lower bound of the 95% interval is above zero. It wins on cost only when it is non-inferior, meaning the lower bound is above -0.02, and it is at least 30% better on build time, query p95, peak memory or install size. Everything else keeps the current component.
 
 ## D5. Offline and honest
 Tests and CI never download weights. Real-model benchmark runs are manual, on cached weights, and their machine, versions and date are recorded next to each number. What was not measured is written as not measured.
