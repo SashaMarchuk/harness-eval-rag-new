@@ -75,3 +75,28 @@ def test_tune(meetings, monkeypatch):
     monkeypatch.setattr(lexical_search, "read_gold", read_tuning)
     with pytest.raises(SystemExit, match="20 distinct"):
         lexical_search.main()
+
+
+@pytest.mark.parametrize("name", ["bm25s", "tantivy"])
+def test_missing_package(name, monkeypatch, capsys):
+    import argparse
+    import importlib.util
+
+    import run
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda module: None)
+    args = argparse.Namespace(area="lexical-fusion", candidate=name)
+    with pytest.raises(SystemExit, match="2"):
+        run.load_adapter(args, argparse.ArgumentParser())
+    package = import_module("candidates.lexical-fusion." + name).PACKAGES[name]
+    assert f"uv run --with {package}" in capsys.readouterr().err
+
+
+def test_bm25s_mapping():
+    from types import SimpleNamespace
+
+    adapter = import_module("candidates.lexical-fusion.bm25s").Adapter()
+    adapter.ids = ["a", "b", "c"]
+    adapter.scorer = SimpleNamespace(get_scores=lambda terms: [0, 2, -1])
+    assert adapter.lexical_scores(["word"]) == {"b": 2}
+    assert adapter.lexical_scores([]) == {}
