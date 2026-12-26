@@ -2,20 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v10.0
 milestone_name: Audit every component against open alternatives
-current_phase: 68
-current_phase_name: Cross-language retrieval audit
-status: Complete
-stopped_at: Phase 68 cross-language retrieval audit executed
-last_updated: "2026-12-26T18:43:52.123Z"
-state_head: a6feffe
-progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 15
-  completed_plans: 15
-  percent: 100
+status: completed
+stopped_at: Phase 69 complete — all phases complete
+last_updated: "2026-12-26T22:23:29.987Z"
 last_activity: 2026-12-27
-last_activity_desc: Completed the cross-language retrieval audit
+last_activity_desc: Milestone v10.0 completed and archived
+state_head: cfa05139d8805bf4333c60d4ce8c8cc18b783cd0
+progress:
+  total_phases: 12
+  completed_phases: 12
+  total_plans: 16
+  completed_plans: 16
+  percent: 100
+current_phase: 69
 ---
 
 # Project State
@@ -26,23 +25,21 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 68 (Cross-language retrieval audit) — COMPLETE
-Plan: 68-01
-Status: Complete
-
-Phase 64 (Reranking audit) also completed. See [plan 64-02](phases/64-reranking-audit/64-02-SUMMARY.md).
-
-Phase 60 (Chunking audit), plan 60-01, passed [verification](phases/60-chunking-audit/60-VERIFICATION.md).
-
-Phase 63 (Lexical search and fusion audit) — Plan 63-03 ready for review.
-
-Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
+Phase: Milestone v10.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-27 — Milestone v10.0 completed and archived
 
 ## Segment language follow-up
 
 Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
 
 ## Accumulated Context
+
+Phase 64 (Reranking audit) also completed. See [plan 64-02](milestones/v10.0-phases/64-reranking-audit/64-02-SUMMARY.md).
+Phase 60 (Chunking audit), plan 60-01, passed [verification](milestones/v10.0-phases/60-chunking-audit/60-VERIFICATION.md).
+Phase 63 (Lexical search and fusion audit) passed [verification](milestones/v10.0-phases/63-lexical-search-and-fusion-audit/63-VERIFICATION.md).
+Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0-phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
 ### Decisions
 - Requirements in OpenSpec; GSD plans and builds (see CLAUDE.md).
@@ -191,6 +188,8 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit
+
 - Phase 68 added: Ticket 194 - Cross-language retrieval audit correction
 
 - Phase 58 added: Ticket 162 - Benchmark set and baseline
@@ -352,20 +351,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-[Decision report execution](phases/67-decision-report/67-01-SUMMARY.md) completed.
+Stopped at: Phase 69 complete — all phases complete
 
-Vector store audit completed in [phase 62](phases/62-vector-store-audit/62-01-SUMMARY.md).
-
-Readers and packaging audit executed in [phase 66](phases/66-readers-and-packaging-audit/66-02-SUMMARY.md).
-
-Last session: 2026-12-26T13:22:05.547Z
-Stopped at: Phase 61 embedding audit executed
-Resume file: .planning/phases/68-ticket-194-cross-language-retrieval-audit-correction/68-01-SUMMARY.md
-
-Also completed [phase 64 reranking audit](phases/64-reranking-audit/64-02-SUMMARY.md).
-
-### Lexical search and fusion audit
-
-Last session: 2026-12-26T12:21:04.010Z
-Stopped at: Phase 63 execution complete
-Resume file: .planning/phases/63-lexical-search-and-fusion-audit/63-CONTEXT.md
+See the [roadmap](milestones/v10.0-ROADMAP.md), [index](milestones/v10.0-REQUIREMENTS.md) and [audit](milestones/v10.0-MILESTONE-AUDIT.md).

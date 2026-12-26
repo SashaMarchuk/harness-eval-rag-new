@@ -1,5 +1,17 @@
 # Milestones
 
+## v10.0 Audit every component against open alternatives (Shipped: 2026-12-27)
+
+**Phases completed:** 12 phases (58–69), 16 plans, 10 OpenSpec tasks and one investigation
+
+**Key accomplishments:**
+- The [decision report](../docs/audit/REPORT.md) covers eight areas.
+- The cross-language investigation traced the ranking defect. Ranking remains queued for milestone 14.
+
+**Closeout:** Ticket 163 preserved the [roadmap](milestones/v10.0-ROADMAP.md), [index](milestones/v10.0-REQUIREMENTS.md) and [audit](milestones/v10.0-MILESTONE-AUDIT.md). See the [OpenSpec archive](../openspec/changes/archive/2026-12-27-audit-open-alternatives/proposal.md).
+
+---
+
 ## v9.0 Answers with citations and per-stage evals (Shipped: 2026-12-26)
 
 **Phases completed:** 4 phases (54–57), 14 plans, 7 OpenSpec tasks
