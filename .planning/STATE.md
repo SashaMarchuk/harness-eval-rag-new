@@ -10,10 +10,10 @@ last_updated: "2026-12-26T13:22:05.547Z"
 state_head: 8ddc46f
 progress:
   total_phases: 10
-  completed_phases: 4
-  total_plans: 5
-  completed_plans: 5
-  percent: 40
+  completed_phases: 7
+  total_plans: 9
+  completed_plans: 9
+  percent: 70
 last_activity: 2026-12-26
 last_activity_desc: Completed phase 61 embedding audit
 ---
@@ -31,6 +31,8 @@ Plan: 61-01
 Status: Complete
 
 Phase 64 (Reranking audit) also completed. See [plan 64-02](phases/64-reranking-audit/64-02-SUMMARY.md).
+
+Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
 ## Segment language follow-up
 
@@ -344,6 +346,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-26T13:02:20.945Z
-Stopped at: Phase 64 reranking audit executed
-Resume file: .planning/phases/64-reranking-audit/64-02-SUMMARY.md
+Vector store audit completed in [phase 62](phases/62-vector-store-audit/62-01-SUMMARY.md).
+
+Readers and packaging audit executed in [phase 66](phases/66-readers-and-packaging-audit/66-02-SUMMARY.md).
+
+Last session: 2026-12-26T13:22:05.547Z
+Stopped at: Phase 61 embedding audit executed
+Resume file: .planning/phases/61-embedding-audit/61-01-SUMMARY.md
+
+Also completed [phase 64 reranking audit](phases/64-reranking-audit/64-02-SUMMARY.md).
