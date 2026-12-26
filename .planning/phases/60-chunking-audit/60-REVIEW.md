@@ -1,6 +1,6 @@
 ---
 phase: 60-chunking-audit
-reviewed: 2026-12-26T12:52:32Z
+reviewed: 2026-12-26T13:17:59.819Z
 depth: standard
 files_reviewed: 11
 files_reviewed_list:
@@ -29,6 +29,10 @@ status: clean
 ## Summary
 
 The current, fixed and semantic reports match across all 240 question rows. The fixes preserve the documented model2vec selection. No findings remain open.
+
+The follow-up review reproduced all three comparisons. Fixed and semantic qualified on the original build times. The audit records the timing reversal on repeat.
+
+The fixed rerun matched every quality field. It took 1.8075 seconds to build. Median and 95th percentile query times were 101.62 and 176.83 ms. Peak resident memory was 260816896 bytes. Index and extra package sizes matched exactly.
 
 ## Narrative Findings (AI reviewer)
 
