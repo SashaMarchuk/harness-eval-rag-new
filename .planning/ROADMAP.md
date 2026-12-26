@@ -90,10 +90,10 @@ Plans:
 **Goal:** Eval metrics cross-check
 **Requirements**: BEN-004
 **Depends on:** Phases 58 and 59
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 65 to break down)
+- [x] 65-01-PLAN.md — Retrieval metrics cross-check and audit decision
 
 ### Phase 66: Readers and packaging audit
 
