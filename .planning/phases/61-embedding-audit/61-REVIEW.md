@@ -1,13 +1,20 @@
 ---
 phase: 61-embedding-audit
+reviewed: 2026-12-26T15:19:18Z
 depth: standard
 iteration: 1
-files_reviewed: 5
+files_reviewed: 11
 files_reviewed_list:
+  - bench/candidates/embeddings/current.py
   - bench/candidates/embeddings/potion_base_32m.py
   - bench/candidates/embeddings/potion_multilingual_128m.py
   - bench/candidates/embeddings/potion_retrieval_32m.py
   - bench/candidates/embeddings/static.py
+  - bench/results/embeddings/current.json
+  - bench/results/embeddings/potion_base_32m.json
+  - bench/results/embeddings/potion_multilingual_128m.json
+  - bench/results/embeddings/potion_retrieval_32m.json
+  - docs/audit/embeddings.md
   - tests/test_embedding_audit.py
 findings:
   critical: 0
@@ -20,8 +27,14 @@ status: clean
 
 # Phase 61 embedding audit review
 
-Reviewed the changes from the plan commit `ce9fa36` through the execution commit `fe13cb9` against BEN-003 (benchmark runner), BEN-004 (area audits) and design decisions D3 through D5. No findings needed a fix or a decision.
+## Summary
 
-The adapters use pinned local snapshots. The shared encoder retains the baseline normalization and loads a fresh model for each query. The temporary patches cover both indexing and search. The tests check restoration after a cache miss.
+Reviewed the embedding audit through the package pin and replay update in `fef673f`. No findings.
 
-I checked the four result files against the audit. All 40 rows matched after grouping the questions by tag and meeting language. All queries were in English. The three comparison outputs matched the report. Only potion-base-32M qualified under D4 (decision rule). Its recall@5 gain interval started at −0.0125 and build time fell 40.55%.
+## Narrative Findings (AI reviewer)
+
+The three candidate commands select the project's model2vec version. Each command names the adapter and output file for the same model. The adapters resolve pinned snapshots locally and share the production normalization logic. The indexing and search patches restore the original functions on exit.
+
+I grouped the 240 saved scores for each model using the gold tags and meeting languages. All 40 quality rows and four cost rows match the audit at the displayed precision. The benchmark guide identifies English as the query language. The report labels the evidence language groups accordingly.
+
+The reported lower bound for potion-base-32M is −0.0125. Its build time fell 40.55%. Only this candidate qualified under D4 (decision rule).
