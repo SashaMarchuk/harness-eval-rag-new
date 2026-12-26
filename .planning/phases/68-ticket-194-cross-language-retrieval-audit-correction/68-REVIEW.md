@@ -1,8 +1,8 @@
 ---
 phase: 68-ticket-194-cross-language-retrieval-audit-correction
-reviewed: 2026-12-26T18:48:35Z
+reviewed: 2026-12-26T20:29:36Z
 depth: standard
-files_reviewed: 36
+files_reviewed: 37
 files_reviewed_list:
   - bench/results/embeddings/cross-language/current.json
   - bench/results/embeddings/cross-language/pair-1/current.json
@@ -36,33 +36,36 @@ files_reviewed_list:
   - bench/results/reranking/cross-language/l6.txt
   - bench/results/reranking/cross-language/off.json
   - bench/results/reranking/cross-language/off.txt
+  - docs/audit/REPORT.md
   - docs/audit/embeddings.md
   - docs/audit/lexical-fusion.md
   - docs/audit/reranking.md
   - tests/test_cross_language.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 68 cross-language retrieval review
 
 ## Summary
 
-All 18 replay files match the original 240 question scores. The rank trace covers all 54 tagged questions per model. The multilingual vector list found 14 answers in the top five. Fusion kept one. The offline test isolates this ranking effect and checks the scorer. The controlled comparisons support the decisions in the phase 67 integration report.
+All 18 replay files match the original 240 question rows. The 13 saved comparisons match fresh comparator output. The merged report's gains, intervals and three cost changes match the original comparisons. The embedding decision remains provisional.
+
+The rank trace covers all 54 tagged questions for the reference and multilingual models. The reference found one answer before fusion. The multilingual model found 14. Both retained one after fusion. The two 32M vector counts agree across the three documents. The trace contains no individual ranks for those models, so this review could only check their reported totals for consistency.
+
+The active test checks the current SEM-003 ordering before disabling keyword scoring. The strict expected failure cites the lead decision on ticket 194. The prior replay warning is resolved. All three replay blocks use fresh temporary directories and stop on error.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
+No open findings.
 
-### WR-01: Replay commands overwrite the audit evidence
+---
 
-**File:** `docs/audit/embeddings.md:179-185`, `docs/audit/lexical-fusion.md:203-210`, `docs/audit/reranking.md:216-223`
-
-**Issue:** Each block redirects output into the committed result files. The shell truncates each file before the runner checks the offline cache. A missing model can leave empty evidence. A successful run replaces the measured costs that the linked comparison files describe.
-
-**Fix:** Run each block in a subshell with `set -e`. Create a fresh directory with `out=$(mktemp -d)` and use `"$out"` for all output paths and comparison inputs.
+_Reviewed: 2026-12-26T20:29:36Z_
+_Reviewer: the agent (gsd-code-reviewer)_
+_Depth: standard_
