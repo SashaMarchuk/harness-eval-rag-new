@@ -162,3 +162,18 @@ peak_rss_bytes -1.39%
 query_p50_ms -0.83%
 query_p95_ms -26.79%
 ```
+
+## FTS5 replay
+
+The committed command ran again on the same machine and date with a fresh output file. All 240 rows, counts, exclusions, overall scores and tagged scores matched exactly.
+
+| Cost | Original | Replay |
+|---|---:|---:|
+| build_seconds | 1.829813 | 2.63245 |
+| extra_bytes | 0 | 0 |
+| index_bytes | 3473408 | 3473408 |
+| peak_rss_bytes | 245743616 | 243597312 |
+| query_p50_ms | 105.20877 | 108.299605 |
+| query_p95_ms | 191.812592 | 285.9572 |
+
+The fresh process rebuilt the index. Timings and peak memory can vary with CPU scheduling, cache state and allocation. The replay measures one run, so it cannot isolate their contributions.

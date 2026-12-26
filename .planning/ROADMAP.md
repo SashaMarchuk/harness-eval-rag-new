@@ -73,13 +73,13 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 63-01 — Trace a reference query and freeze the fusion weight on the older corpus.
+- [x] 63-01 — Trace a reference query and freeze the fusion weight on the older corpus.
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 63-02 — Run three lexical scorers through the same ranking path.
+**Wave 2**
+- [x] 63-02 — Run three lexical scorers through the same ranking path.
 
-**Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 63-03 — Measure the five configurations and verify the area recommendation.
+**Wave 3**
+- [x] 63-03 — Measure the five configurations and verify the area recommendation.
 
 ### Phase 64: Reranking audit
 
