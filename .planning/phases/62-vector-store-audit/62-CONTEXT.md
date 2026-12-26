@@ -14,17 +14,15 @@ Ticket 156 (vector store audit) covers task group 5 under BEN-004 (area audits).
 
 ### Exact search
 
-- [auto] Quality match — Q: Which comparison decides eligibility? → Selected: exact equality by question ID for all four scores, including missing values, exclusions, overall results and each tag. Report ordered hit differences when available. Source: operator guidance for the store audit, ticket comment 2, BEN-003 (benchmark runner), BEN-004 and EVAL-003 (retrieval metrics).
-- Use the current DuckDB pipeline as reference. Keep the same vectors, lexical ranking, fusion and scoring. Compare stored values before display rounding. Apply the same checks to the repeat run and explain fresh cost differences. Source: operator guidance, comments 2–3 and SEM-001 (semantic search).
+See ticket 156, comments 2–3, BEN-003 (benchmark runner), BEN-004 (area audits), EVAL-003 (retrieval metrics) and SEM-001 (semantic search). The discussion log records the comparison options.
 
 ### Recommendation
 
-- [auto] Multiple winners — Q: Which candidate leads? → Selected: report all eligible winners and name one. Rank by highest recall@5 lower confidence bound, then largest qualifying relative cost reduction, then candidate name in ascending order. State this order in the report. Source: operator guidance, design D4 (decision rule), BEN-003 and BEN-005 (decision report).
-- Apply D4 after the quality check. Equal scores yield zero gain, leaving the cost route. Ignore undefined changes for ranking. Keep DuckDB if there is no winner.
+See design D4 and BEN-005 (decision report). The discussion log records the operator decision. The audit in `docs/audit/store.md` reports the measured outcome.
 
 ### Agent discretion
 
-Choose any three qualifying alternatives under BEN-004. See ticket comment 2.
+See ticket comment 2 and BEN-004 for candidate selection.
 </decisions>
 
 <canonical_refs>
