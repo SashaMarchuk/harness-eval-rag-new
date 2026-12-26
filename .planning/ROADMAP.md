@@ -124,10 +124,10 @@ Plans:
 **Goal:** Decision report
 **Requirements**: BEN-005
 **Depends on:** Phases 58–66
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 67 to break down)
+- [x] 67-01-PLAN.md — Decision report
 
 ### Phase 68: Ticket 194 - Cross-language retrieval audit correction
 
