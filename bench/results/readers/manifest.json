@@ -1,0 +1,38 @@
+{
+  "measurement": "uv run --with webvtt-py==0.5.1 --with pysrt==1.1.2 --with srt==3.5.3 python bench/readers.py --measure",
+  "replay": "uv run --with webvtt-py==0.5.1 --with pysrt==1.1.2 --with srt==3.5.3 python bench/readers.py --check",
+  "candidates": {
+    "current": {
+      "command": "MNV_EMBEDDER=hash uv run python bench/run.py --area readers --candidate current --set tests/eval/bench --json",
+      "result": "current.json",
+      "fallbacks": 0,
+      "source": "../../src/mnv/ingest.py",
+      "version": "0.1.0",
+      "license": "MIT"
+    },
+    "webvtt": {
+      "command": "MNV_EMBEDDER=hash uv run --with webvtt-py==0.5.1 python bench/run.py --area readers --candidate webvtt --set tests/eval/bench --json",
+      "result": "webvtt.json",
+      "fallbacks": 32,
+      "source": "https://github.com/glut23/webvtt-py",
+      "version": "0.5.1",
+      "license": "MIT"
+    },
+    "pysrt": {
+      "command": "MNV_EMBEDDER=hash uv run --with pysrt==1.1.2 python bench/run.py --area readers --candidate pysrt --set tests/eval/bench --json",
+      "result": "pysrt.json",
+      "fallbacks": 32,
+      "source": "https://github.com/byroot/pysrt",
+      "version": "1.1.2",
+      "license": "GPL-3.0"
+    },
+    "srt": {
+      "command": "MNV_EMBEDDER=hash uv run --with srt==3.5.3 python bench/run.py --area readers --candidate srt --set tests/eval/bench --json",
+      "result": "srt.json",
+      "fallbacks": 32,
+      "source": "https://github.com/cdown/srt",
+      "version": "3.5.3",
+      "license": "MIT"
+    }
+  }
+}
