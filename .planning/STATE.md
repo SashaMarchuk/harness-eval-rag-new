@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v10.0
 milestone_name: Audit every component against open alternatives
-current_phase: 67
-current_phase_name: Decision report
-status: executing
-stopped_at: Phase 67 decision report executed
-last_updated: "2026-12-26T18:23:56.079421+00:00"
-state_head: 51e281fa631a3f40e97a1e2ceeed94f78bc641cd
+current_phase: 68
+current_phase_name: Cross-language retrieval audit
+status: Complete
+stopped_at: Phase 68 cross-language retrieval audit executed
+last_updated: "2026-12-26T18:43:52.123Z"
+state_head: a6feffe
 progress:
-  total_phases: 10
-  completed_phases: 8
-  total_plans: 14
-  completed_plans: 14
-  percent: 80
+  total_phases: 11
+  completed_phases: 11
+  total_plans: 15
+  completed_plans: 15
+  percent: 100
 last_activity: 2026-12-27
-last_activity_desc: Completed the decision report in phase 67
+last_activity_desc: Completed the cross-language retrieval audit
 ---
 
 # Project State
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 67 (Decision report) — EXECUTED
-Plan: 67-01
-Status: Execution complete
+Phase: 68 (Cross-language retrieval audit) — COMPLETE
+Plan: 68-01
+Status: Complete
 
 Phase 64 (Reranking audit) also completed. See [plan 64-02](phases/64-reranking-audit/64-02-SUMMARY.md).
 
@@ -191,6 +191,8 @@ Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 68 added: Ticket 194 - Cross-language retrieval audit correction
+
 - Phase 58 added: Ticket 162 - Benchmark set and baseline
 
 - Phase 57 added: Ticket 150 - Close milestone v9.0 and archive add-answers-and-evals
@@ -358,7 +360,7 @@ Readers and packaging audit executed in [phase 66](phases/66-readers-and-packagi
 
 Last session: 2026-12-26T13:22:05.547Z
 Stopped at: Phase 61 embedding audit executed
-Resume file: .planning/phases/61-embedding-audit/61-01-SUMMARY.md
+Resume file: .planning/phases/68-ticket-194-cross-language-retrieval-audit-correction/68-01-SUMMARY.md
 
 Also completed [phase 64 reranking audit](phases/64-reranking-audit/64-02-SUMMARY.md).
 

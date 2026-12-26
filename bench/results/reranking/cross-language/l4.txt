@@ -1,0 +1,10 @@
+mrr@10 +0.017616 (95% CI [-0.016527, +0.053028])
+ndcg@10 +0.019480 (95% CI [-0.009507, +0.049354])
+recall@10 +0.025000 (95% CI [-0.004167, +0.058333])
+recall@5 +0.025000 (95% CI [-0.020833, +0.070833])
+build_seconds +285.84%
+extra_bytes undefined
+index_bytes +0.00%
+peak_rss_bytes +86.49%
+query_p50_ms -76.93%
+query_p95_ms -77.26%
