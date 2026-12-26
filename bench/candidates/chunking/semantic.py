@@ -1,5 +1,5 @@
 import numpy as np
-from candidates.chunking.common import Alternative
+from chunking_common import Alternative
 
 from mnv.embeddings import get_embedder
 from mnv.windows import token_count
@@ -18,7 +18,7 @@ class Adapter(Alternative):
         from chonkie.embeddings.base import BaseEmbeddings
 
         if not hasattr(self, "embedder"):
-            self.embedder = get_embedder(local_files_only=True, quiet=True)
+            self.embedder = get_embedder(role=self.role, local_files_only=True, quiet=True)
         backend = self.embedder
 
         class Local(BaseEmbeddings):

@@ -61,12 +61,21 @@ import argparse
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import numpy as np
 import pytest
 from candidates.chunking import fixed, semantic, sentence
 
-from mnv import layers
+from mnv import embeddings, layers
+from mnv.config import RoleConfig
 from mnv.windows import Record, token_count
+
+
+def test_helper_is_not_a_candidate(capsys):
+    with pytest.raises(SystemExit) as error:
+        run.load_adapter(
+            SimpleNamespace(area="chunking", candidate="common"), argparse.ArgumentParser()
+        )
+    assert error.value.code == 2
+    assert "unknown candidate" in capsys.readouterr().err
 
 
 @pytest.fixture
@@ -97,11 +106,8 @@ def optional(monkeypatch):
     monkeypatch.setitem(
         sys.modules, "chonkie.embeddings.base", SimpleNamespace(BaseEmbeddings=object)
     )
-    monkeypatch.setattr(
-        semantic,
-        "get_embedder",
-        lambda **kw: SimpleNamespace(dimension=2, embed=lambda texts: np.eye(2)),
-    )
+    monkeypatch.delenv("MNV_EMBEDDER", raising=False)
+    monkeypatch.setattr(embeddings, "Model2VecEmbedder", Mock(side_effect=AssertionError))
 
 
 @pytest.mark.parametrize(
@@ -114,7 +120,9 @@ def optional(monkeypatch):
 )
 def test_boundaries(optional, module, expected):
     records = [Record(0, "A", "Yes. Yes. 你好！"), Record(1, "B", "one two three four five")]
-    build = module.Adapter().build_windows
+    adapter = module.Adapter()
+    adapter.role = RoleConfig("hash")
+    build = adapter.build_windows
     assert build([], max_tokens=5, overlap_max_tokens=0) == []
     windows = build(records, max_tokens=5, overlap_max_tokens=0)
     assert windows[0].text == expected

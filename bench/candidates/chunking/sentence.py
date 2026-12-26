@@ -1,4 +1,4 @@
-from candidates.chunking.common import Alternative
+from chunking_common import Alternative
 
 PACKAGES = {"pysbd": "pysbd"}
 
