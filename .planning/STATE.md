@@ -9,10 +9,10 @@ last_updated: "2026-12-26T13:02:20.945Z"
 state_head: f5c4042
 progress:
   total_phases: 10
-  completed_phases: 3
-  total_plans: 4
-  completed_plans: 4
-  percent: 30
+  completed_phases: 4
+  total_plans: 5
+  completed_plans: 5
+  percent: 40
 last_activity: 2026-12-26
 last_activity_desc: Executed phase 64 reranking audit
 ---
@@ -25,9 +25,11 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 64
+Phase: 64 (Reranking audit)
 Plan: 64-02
 Status: Executed
+
+Phase 65 (Eval metrics cross-check) also completed [plan 65-01](phases/65-eval-metrics-cross-check/65-01-SUMMARY.md).
 
 ## Segment language follow-up
 
