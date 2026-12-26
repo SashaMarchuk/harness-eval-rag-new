@@ -15,7 +15,7 @@ from mnv.find import (
     open_find_store,
     store_ref,
 )
-from mnv.semantic import open_store_embedder
+from mnv.semantic import check_store_embedder, open_store_embedder
 from mnv.store import STORE_FILE
 from mnv.terms import keyword_tokens
 
@@ -55,7 +55,9 @@ class NativeAdapter(Adapter):
 
     def query(self, text):
         with closing(open_find_store(self.ref)) as conn:
-            with open_store_embedder(conn, role=self.role) as backend:
+            label = f"store {self.ref.store_dir.as_posix()}"
+            check_store_embedder(conn, role=self.role, label=label)
+            with open_store_embedder(conn, role=self.role, label=label) as backend:
                 query = backend.embed_query(text)
             loaded = load_candidates(conn, self.filters)
             items = {key: item for key, (item, _) in loaded.items()}

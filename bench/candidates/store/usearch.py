@@ -1,4 +1,4 @@
-from candidates.store.common import NativeAdapter
+from store_common import NativeAdapter
 
 PACKAGES = {"usearch": "usearch", "numkong": "numkong"}
 

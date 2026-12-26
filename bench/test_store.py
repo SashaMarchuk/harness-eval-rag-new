@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import run
-from candidates.store.common import NativeAdapter, matches_reference
+import store_common
+from store_common import NativeAdapter, matches_reference
 
 
 def test_reference(monkeypatch):
@@ -30,7 +31,15 @@ def test_missing_extra(monkeypatch, capsys):
     assert "uv run --with faiss-cpu " in capsys.readouterr().err
 
 
-def test_native_path(tmp_path, monkeypatch):
+def test_helper_is_not_a_candidate(capsys):
+    with pytest.raises(SystemExit) as error:
+        run.load_adapter(SimpleNamespace(area="store", candidate="common"), argparse.ArgumentParser())
+    assert error.value.code == 2
+    assert "unknown candidate" in capsys.readouterr().err
+
+
+@pytest.fixture
+def native_adapter(tmp_path, monkeypatch):
     monkeypatch.setenv("MNV_EMBEDDER", "hash")
     monkeypatch.delenv("MNV_CONFIG", raising=False)
 
@@ -43,6 +52,21 @@ def test_native_path(tmp_path, monkeypatch):
 
     adapter = Fixture()
     adapter.build(run.ROOT / "data", tmp_path / "index")
+    return adapter
+
+
+def test_native_checks_metadata_before_opening_embedder(native_adapter, monkeypatch):
+    def reject(conn, *, role, label):
+        raise ValueError("metadata mismatch")
+
+    monkeypatch.setattr(store_common, "check_store_embedder", reject)
+    monkeypatch.setattr(store_common, "open_store_embedder", lambda *args, **kwargs: pytest.fail())
+    with pytest.raises(ValueError, match="metadata mismatch"):
+        native_adapter.query("database")
+
+
+def test_native_path(native_adapter):
+    adapter = native_adapter
     assert adapter.query("database")
     assert adapter.query("") == [
         (key.split("#")[0], *adapter.positions["window", key])
