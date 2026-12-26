@@ -1,6 +1,8 @@
 import argparse
 import json
 import shlex
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +13,23 @@ import pytest
 from mnv import semantic, store
 
 BENCH = Path("tests/eval/bench")
+
+
+def test_loading_adapters_defers_model_imports_until_build():
+    probe = """
+import argparse
+import sys
+
+sys.path.insert(0, "bench")
+import run
+
+for name in ("current", "potion_base_32m", "potion_retrieval_32m", "potion_multilingual_128m"):
+    args = argparse.Namespace(area="embeddings", candidate=name)
+    run.load_adapter(args, argparse.ArgumentParser())
+    assert "huggingface_hub" not in sys.modules, name
+    assert "model2vec" not in sys.modules, name
+"""
+    subprocess.run([sys.executable, "-c", probe], check=True)
 
 
 def test_candidate_reproduction_commands():
