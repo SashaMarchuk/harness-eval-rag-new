@@ -1,26 +1,18 @@
 ---
 phase: 65-eval-metrics-cross-check
 verified: 2026-12-26T13:28:34Z
-status: gaps_found
+status: passed
 score: 5/5 must-haves verified
 covered_files: [".planning/phases/65-eval-metrics-cross-check/65-01-PLAN.md",".planning/phases/65-eval-metrics-cross-check/65-01-SUMMARY.md","bench/candidates/embeddings/current.py","bench/candidates/metrics/current.py","bench/candidates/metrics/measures.py","bench/candidates/metrics/projection.py","bench/candidates/metrics/rx.py","bench/candidates/metrics/trec.py","bench/compare.py","bench/results/metrics/current.json","bench/results/metrics/measures.json","bench/results/metrics/rx.json","bench/results/metrics/trec.json","bench/run.py","bench/test_metrics.py","bench/test_run.py","docs/audit/metrics.md","src/mnv/retrieval_eval.py"]
-covered_digest: "v4:sha256:3a4aa517bd2c07832e63f5192c2d3b934765cc6341d7bdbd933b3bb110b0de35"
+covered_digest: "v4:sha256:d03c25162b21dfc1d3f0a49ad8e22b0f95eaca7d3ae5e77e7841b2472b428b41"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "Plan link to bench/candidates/metrics/ranx.py"
-    status: partial
-    reason: "The plan names ranx.py. The runner loads rx.py for ranx."
-    artifacts:
-      - path: bench/candidates/metrics/rx.py
-        issue: "The filename differs from the plan link."
-    missing:
-      - "A plan link naming the actual adapter."
+gaps: []
 ---
 
 # Phase 65 verification
 
-The retrieval metrics audit supports keeping the current scorer. The plan has one stale filename. This affects the literal link check only.
+The retrieval metrics audit supports keeping the current scorer. The shipping review corrected the plan paths and refreshed the verification digest.
 
 ## Observable results
 
@@ -38,7 +30,7 @@ The GSD artifact command accepts files only. It flagged both directory entries. 
 
 The runner resolves the candidate name at runtime in `bench/run.py` and calls the selected scorer. The current adapter imports the shared retrieval path. The three library adapters inherit that path and apply `projection.py` to the same ranked spans. The projection merges ranges at one rank. The current scorer in `src/mnv/retrieval_eval.py` counts each range separately in the ideal ranking.
 
-The GSD link checker confirmed the audit reference to current.json. Its second check failed on the literal ranx.py path. The audit command selects rx.py, which imports ranx and calls ranx.evaluate. The other library filenames are trec.py and measures.py. The ticket specifies the adapter directory.
+The original link check found a stale adapter name. The corrected plan now links to rx.py for ranx and current.json for the reference results.
 
 ## Runtime evidence
 
