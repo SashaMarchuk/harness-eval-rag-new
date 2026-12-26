@@ -19,7 +19,7 @@ Ticket 157 covers the lexical-fusion audit in task group 6. Phase 67 owns the co
 
 ### Recommendation
 
-- Apply design D4 first. The operator's update ranks qualifying candidates by highest recall@5 lower confidence bound, then largest qualifying relative cost reduction, then candidate name. List all qualifiers and explain the tie-break.
+See design D4, BEN-005 (decision report) and the operator decision in the discussion log.
 
 ### Runner integration
 
