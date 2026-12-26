@@ -29,10 +29,10 @@ Plans:
 **Goal:** Benchmark runner and CI
 **Requirements**: BEN-003, BEN-006
 **Depends on:** Phase 58
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 59 to break down)
+- [x] 59-01-PLAN.md — Ticket 153 benchmark runner, paired comparison and CI
 
 ### Phase 60: Chunking audit
 

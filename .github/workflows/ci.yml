@@ -12,6 +12,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - "test_cli or test_mcp"
+          - "(test_http or test_web or test_eval) and not (test_cli or test_mcp)"
+          - "(test_build or test_enrich or test_store or test_retrieval or test_find) and not (test_cli or test_mcp or test_http or test_web or test_eval)"
+          - "not (test_cli or test_mcp or test_http or test_web or test_eval or test_build or test_enrich or test_store or test_retrieval or test_find)"
+    env:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      PYTEST_ADDOPTS: tests bench -k '${{ matrix.shard }}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
