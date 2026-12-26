@@ -22,7 +22,7 @@
 **Plans:** 1 plan
 
 Plans:
-- [ ] 58-01-PLAN.md — Benchmark set and baseline
+- [x] 58-01-PLAN.md — Benchmark set and baseline
 
 ### Phase 59: Benchmark runner and CI
 
