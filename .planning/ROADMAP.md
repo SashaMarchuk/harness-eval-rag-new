@@ -32,7 +32,7 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 59-01-PLAN.md — Ticket 153 benchmark runner, paired comparison and CI
+- [x] 59-01-PLAN.md — Ticket 153 benchmark runner, paired comparison and CI
 
 ### Phase 60: Chunking audit
 

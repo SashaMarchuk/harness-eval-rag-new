@@ -1,9 +1,9 @@
 ---
 phase: "59"
 slug: benchmark-runner-and-ci
-status: draft
+status: local_checks_passed
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-26"
 ---
 
@@ -24,5 +24,5 @@ Run Ruff and strict OpenSpec validation. Check both dependency files against the
 
 ## Sign-off
 
-- [ ] Focused and full checks pass.
+- [x] Focused and full checks pass. See 59-01-SUMMARY.md.
 - [ ] All scenarios have evidence.
