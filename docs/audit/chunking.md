@@ -130,3 +130,14 @@ peak_rss_bytes +7.82%
 query_p50_ms +5.72%
 query_p95_ms +50.53%
 ```
+
+## Repeat runs
+
+I reran fixed and current on the same machine and date, redirecting the commands above to temporary files. All 240 question IDs and scores, counts, exclusions, overall metrics and tag metrics matched exactly. The three comparisons reproduced verbatim from the committed files.
+
+| Candidate | Build (s) | Median (ms) | P95 (ms) | Peak memory (bytes) | Index (bytes) | Extras (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| fixed | 1.3780 | 86.8540 | 112.0440 | 286130176 | 3420160 | 65405 |
+| current | 0.7489 | 88.7573 | 116.3146 | 286818304 | 3420160 | 0 |
+
+The build advantage reversed. The initial reference ran first and included model startup. A warmer file cache can shorten later loads. System load and allocation timing can also change query latency and peak memory. These runs did not isolate those effects. The ranking uses the original measurements. The repeats leave the build advantage uncertain.
