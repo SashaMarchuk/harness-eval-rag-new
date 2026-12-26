@@ -1,6 +1,6 @@
 from candidates.chunking.common import Alternative
 
-PACKAGES = {"pysbd": "pysbd==0.3.4"}
+PACKAGES = {"pysbd": "pysbd"}
 
 
 class Adapter(Alternative):

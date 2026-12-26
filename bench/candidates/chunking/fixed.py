@@ -2,7 +2,7 @@ from candidates.chunking.common import Alternative
 
 from mnv.windows import token_count
 
-PACKAGES = {"semchunk": "semchunk==4.1.1"}
+PACKAGES = {"semchunk": "semchunk"}
 
 
 class Adapter(Alternative):

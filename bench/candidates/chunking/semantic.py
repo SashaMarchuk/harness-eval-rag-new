@@ -5,10 +5,10 @@ from mnv.embeddings import get_embedder
 from mnv.windows import token_count
 
 PACKAGES = {
-    "chonkie": "chonkie==1.7.0",
-    "chonkie_core": "chonkie-core==0.10.2",
-    "tokie": "tokie==0.3.0",
-    "tenacity": "tenacity==9.2.1",
+    "chonkie": "chonkie",
+    "chonkie_core": "chonkie-core",
+    "tokie": "tokie",
+    "tenacity": "tenacity",
 }
 
 
