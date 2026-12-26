@@ -2,11 +2,12 @@
 gsd_state_version: "1.0"
 milestone: v10.0
 milestone_name: Audit every component against open alternatives
-current_phase: 66
-current_phase_name: Readers and packaging audit
-status: Executed
-stopped_at: Phase 66 plans executed
-last_updated: "2026-12-26T13:02:20.945Z"
+current_phase: 61
+current_phase_name: Embedding audit
+status: Complete
+stopped_at: Phase 61 embedding audit executed
+last_updated: "2026-12-26T13:22:05.547Z"
+state_head: 8ddc46f
 progress:
   total_phases: 10
   completed_phases: 7
@@ -14,7 +15,7 @@ progress:
   completed_plans: 9
   percent: 70
 last_activity: 2026-12-26
-last_activity_desc: Executed phases 60, 62, 64, 65 and 66
+last_activity_desc: Executed phases 60, 61, 62, 64, 65 and 66, including the phase 61 embedding audit
 ---
 
 # Project State
@@ -25,9 +26,11 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 66 (Readers and packaging audit) — EXECUTED
-Plan: 66-02
-Status: Executed
+Phase: 61 (Embedding audit) — COMPLETE
+Plan: 61-01
+Status: Complete
+
+Phase 64 (Reranking audit) also completed. See [plan 64-02](phases/64-reranking-audit/64-02-SUMMARY.md).
 
 Phase 60 (Chunking audit), plan 60-01, passed [verification](phases/60-chunking-audit/60-VERIFICATION.md).
 
@@ -347,8 +350,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 Vector store audit completed in [phase 62](phases/62-vector-store-audit/62-01-SUMMARY.md).
 
-Last session: 2026-12-26T13:02:20.945Z
-Stopped at: Phase 66 plans executed
-Resume file: .planning/phases/66-readers-and-packaging-audit/66-02-SUMMARY.md
+Readers and packaging audit executed in [phase 66](phases/66-readers-and-packaging-audit/66-02-SUMMARY.md).
+
+Last session: 2026-12-26T13:22:05.547Z
+Stopped at: Phase 61 embedding audit executed
+Resume file: .planning/phases/61-embedding-audit/61-01-SUMMARY.md
 
 Also completed [phase 64 reranking audit](phases/64-reranking-audit/64-02-SUMMARY.md).
