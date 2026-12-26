@@ -62,7 +62,7 @@ Plans:
 **Plans:** 1 plan
 
 Plans:
-- [ ] 62-01-PLAN.md — Vector store audit
+- [x] 62-01-PLAN.md — Vector store audit
 
 ### Phase 63: Lexical search and fusion audit
 
