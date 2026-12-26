@@ -139,3 +139,13 @@ Plans:
 Plans:
 **Wave 1**
 - [x] 68-01 — Trace evidence, reproduce affected results and review the decision report.
+
+### Phase 69: Ticket 163 - Close milestone v10.0 and archive the component audit
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 68
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 69 to break down)
