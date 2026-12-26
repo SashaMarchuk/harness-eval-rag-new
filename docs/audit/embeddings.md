@@ -174,15 +174,19 @@ To repeat the two checks, run the current and base-32M commands below in order 3
 Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
 
 ```sh
+(
+set -e
 export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
-mkdir -p bench/results/embeddings/cross-language
-uv run --offline python bench/run.py --area embeddings --candidate current --set tests/eval/bench --json > bench/results/embeddings/cross-language/current.json
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
+uv run --offline python bench/run.py --area embeddings --candidate current --set tests/eval/bench --json > "$out/current.json"
 for candidate in potion_retrieval_32m potion_base_32m potion_multilingual_128m; do
-  uv run --offline --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate "$candidate" --set tests/eval/bench --json > bench/results/embeddings/cross-language/"$candidate".json
+  uv run --offline --with model2vec==0.12.1 python bench/run.py --area embeddings --candidate "$candidate" --set tests/eval/bench --json > "$out/$candidate.json"
 done
-for file in bench/results/embeddings/cross-language/*.json; do
-  if [ "$file" != "bench/results/embeddings/cross-language/current.json" ]; then
-    uv run --offline python bench/compare.py bench/results/embeddings/cross-language/current.json "$file"
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
   fi
 done
+)
 ```

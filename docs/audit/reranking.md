@@ -211,16 +211,20 @@ The MiniLM commands load packaging 26.4 before adding the bench directory. Other
 Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
 
 ```sh
+(
+set -e
 export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
-mkdir -p bench/results/reranking/cross-language
-uv run --offline python bench/run.py --area reranking --candidate off --set tests/eval/bench --json > bench/results/reranking/cross-language/off.json
-uv run --offline python bench/run.py --area reranking --candidate current --set tests/eval/bench --json > bench/results/reranking/cross-language/current.json
-uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l2 --set tests/eval/bench --json > bench/results/reranking/cross-language/l2.json
-uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l4 --set tests/eval/bench --json > bench/results/reranking/cross-language/l4.json
-uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l6 --set tests/eval/bench --json > bench/results/reranking/cross-language/l6.json
-for file in bench/results/reranking/cross-language/*.json; do
-  if [ "$file" != "bench/results/reranking/cross-language/current.json" ]; then
-    uv run --offline python bench/compare.py bench/results/reranking/cross-language/current.json "$file"
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
+uv run --offline python bench/run.py --area reranking --candidate off --set tests/eval/bench --json > "$out/off.json"
+uv run --offline python bench/run.py --area reranking --candidate current --set tests/eval/bench --json > "$out/current.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l2 --set tests/eval/bench --json > "$out/l2.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l4 --set tests/eval/bench --json > "$out/l4.json"
+uv run --offline --with torch==2.9.1 --with transformers==4.57.3 python -c 'import packaging.version,runpy,sys;sys.path.insert(0,"bench");runpy.run_path("bench/run.py",run_name="__main__")' --area reranking --candidate l6 --set tests/eval/bench --json > "$out/l6.json"
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
   fi
 done
+)
 ```

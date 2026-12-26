@@ -197,17 +197,21 @@ All five arms found the German stargazing answer. The base encoder alone ranked 
 Set `AUDIT_CACHE` to the prepared cache root. Run from the repository root.
 
 ```sh
+(
+set -e
 export HF_HOME="$AUDIT_CACHE" HF_HUB_CACHE="$AUDIT_CACHE/hub" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MNV_EMBEDDER=model2vec
-mkdir -p bench/results/lexical-fusion/cross-language
+out=$(mktemp -d)
+printf 'Results directory: %s\n' "$out"
 uv run --offline python bench/lexical_search.py
-uv run --offline python bench/run.py --area lexical-fusion --candidate current --set tests/eval/bench --json > bench/results/lexical-fusion/cross-language/current.json
-uv run --offline python bench/run.py --area lexical-fusion --candidate fts5 --set tests/eval/bench --json > bench/results/lexical-fusion/cross-language/fts5.json
-uv run --offline --with bm25s==0.3.17 python bench/run.py --area lexical-fusion --candidate bm25s --set tests/eval/bench --json > bench/results/lexical-fusion/cross-language/bm25s.json
-uv run --offline --with tantivy==0.27.0 python bench/run.py --area lexical-fusion --candidate tantivy --set tests/eval/bench --json > bench/results/lexical-fusion/cross-language/tantivy.json
-uv run --offline python bench/run.py --area lexical-fusion --candidate convex --set tests/eval/bench --json > bench/results/lexical-fusion/cross-language/convex.json
-for file in bench/results/lexical-fusion/cross-language/*.json; do
-  if [ "$file" != "bench/results/lexical-fusion/cross-language/current.json" ]; then
-    uv run --offline python bench/compare.py bench/results/lexical-fusion/cross-language/current.json "$file"
+uv run --offline python bench/run.py --area lexical-fusion --candidate current --set tests/eval/bench --json > "$out/current.json"
+uv run --offline python bench/run.py --area lexical-fusion --candidate fts5 --set tests/eval/bench --json > "$out/fts5.json"
+uv run --offline --with bm25s==0.3.17 python bench/run.py --area lexical-fusion --candidate bm25s --set tests/eval/bench --json > "$out/bm25s.json"
+uv run --offline --with tantivy==0.27.0 python bench/run.py --area lexical-fusion --candidate tantivy --set tests/eval/bench --json > "$out/tantivy.json"
+uv run --offline python bench/run.py --area lexical-fusion --candidate convex --set tests/eval/bench --json > "$out/convex.json"
+for file in "$out"/*.json; do
+  if [ "$file" != "$out/current.json" ]; then
+    uv run --offline python bench/compare.py "$out/current.json" "$file"
   fi
 done
+)
 ```
