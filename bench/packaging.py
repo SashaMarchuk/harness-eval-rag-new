@@ -1,0 +1,169 @@
+"""Run cold installs on fresh local source copies. Bootstrap tools are prerequisites."""
+
+import argparse
+import json
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import date
+from importlib.metadata import version
+from pathlib import Path
+from time import perf_counter
+
+ROOT = Path(__file__).resolve().parents[1]
+REVISION = "a2b47caabedcc894f508d56b4cdc27d689a06955"
+TOOLS = ("uv==0.13.8", "pip==25.3", "pipx==1.8.0", "pex==2.75.0")
+VERSIONS = {"current": "0.13.8", "uv_tool": "0.13.8", "pipx": "1.8.0", "pex": "2.75.0"}
+
+
+def run_to_hit(run, install, executable):
+    start = perf_counter()
+    for command in install:
+        run(command)
+    run([*executable, "index", "input"])
+    output = run([*executable, "search", "quartz", "--limit", "1"])
+    elapsed = perf_counter() - start
+    if not output.startswith("1. probe, ") or "quartz" not in output:
+        raise ValueError("expected ranked hit for probe")
+    return output.splitlines()[0], elapsed
+
+
+def size(path):
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())
+
+
+def measure(candidate, root, benchmark):
+    if sys.version_info[:2] != (3, 12):
+        raise ValueError("expected Python 3.12")
+    for spec in TOOLS:
+        name, required = spec.split("==")
+        if version(name) != required:
+            raise ValueError(f"expected {spec}")
+    source = root / "project"
+    source.mkdir()
+    for name in ("pyproject.toml", "uv.lock", "LICENSE"):
+        shutil.copyfile(ROOT / name, source / name)
+    shutil.copytree(ROOT / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    (source / "input").mkdir()
+    (source / "input/probe.txt").write_text("Ada: quartz\n")
+    wheels = root / "wheels"
+    wheels.mkdir()
+    home = root / "home"
+    home.mkdir()
+    env = {
+        "HOME": str(home), "TMPDIR": str(root), "PATH": os.environ["PATH"],
+        "UV_CACHE_DIR": str(root / "uv-cache"), "UV_TOOL_DIR": str(root / "tools"),
+        "UV_TOOL_BIN_DIR": str(root / "bin"), "PIPX_HOME": str(root / "pipx"),
+        "PIPX_BIN_DIR": str(root / "bin"), "PEX_ROOT": str(root / "pex"),
+        "UV_PYTHON_DOWNLOADS": "never", "UV_PYTHON": sys._base_executable,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_FIND_LINKS": str(wheels),
+        "MNV_EMBEDDER": "hash", "HF_HUB_OFFLINE": "1", "PYTHONNOUSERSITE": "1",
+    }
+    commands = []
+
+    def run(command):
+        commands.append(shlex.join(command))
+        if command[0] == "pipx":
+            env["PIP_NO_INDEX"] = "1"
+        try:
+            return subprocess.check_output(command, cwd=source, env=env, text=True)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f"failed stage {commands[-1]}: {exc.returncode}") from exc
+
+    export = ["uv", "export", "--frozen", "--no-emit-project", "--no-hashes",
+              "--no-header", "--no-annotate", "--output-file", "requirements.txt"]
+    if candidate != "current":
+        export.append("--no-dev")
+    download = ["python", "-m", "pip", "download", "--no-cache-dir", "--only-binary=:all:",
+                "--no-deps", "--dest", "../wheels", "-r", "requirements.txt", "hatchling==1.28.0",
+                "pathspec", "trove-classifiers", "pluggy"]
+    if candidate == "pipx":
+        download.append("pip==25.3")
+    install = [export, download]
+    offline = ["--offline", "--no-index", "--find-links", "../wheels"]
+    if candidate == "current":
+        # Only the disposable copy needs a lock scoped to the available wheels.
+        marker = (
+            f"sys_platform == '{sys.platform}' and python_version == '3.12' and "
+            f"platform_machine == '{platform.machine()}' and platform_python_implementation == 'CPython'"
+        )
+        with (source / "pyproject.toml").open("a") as config:
+            config.write(f'\n[tool.uv]\nenvironments = ["{marker}"]\n')
+    install.append(["uv", "sync", *offline])
+    executable = [".venv/bin/mnv"]
+    runtime = source / ".venv"
+    if candidate == "uv_tool":
+        install[-1] = ["uv", "tool", "install", *offline, "."]
+        executable = ["../bin/mnv"]
+        runtime = root / "tools/mini-mnv"
+    elif candidate == "pipx":
+        install[-1] = ["pipx", "install", "--python", "python", "."]
+        executable = ["../bin/mnv"]
+        runtime = root / "pipx/venvs/mini-mnv"
+    elif candidate == "pex":
+        install[-1] = ["uv", "build", "--wheel", *offline]
+        install.append(["pex", "mini-mnv", "--no-index", "--find-links", "../wheels",
+                        "--find-links", "dist", "--no-build", "--venv", "-c", "mnv",
+                        "-o", "mnv.pex"])
+        executable = ["./mnv.pex"]
+        runtime = root / "pex"
+    hit, seconds = run_to_hit(run, install, executable)
+    artifacts = {p.name: p.stat().st_size for p in sorted(wheels.iterdir())}
+    installed = size(runtime)
+    if candidate == "pex":
+        installed += (source / "mnv.pex").stat().st_size
+    record = {
+        "candidate": candidate, "platform": platform.system(), "architecture": platform.machine(),
+        "python": platform.python_version(), "installer_version": VERSIONS[candidate],
+        "revision": REVISION, "date": date.today().isoformat(), "commands": commands,
+        "transfer_bytes": sum(artifacts.values()), "installed_bytes": installed,
+        "elapsed_seconds": seconds, "hit": hit, "artifacts": artifacts,
+        "runtime": str(runtime.relative_to(root)), "prerequisites": list(TOOLS),
+    }
+    if candidate == "current":
+        record["local_scope"] = marker
+    if benchmark:
+        run_benchmark(candidate, runtime, env)
+    return record
+
+
+def run_benchmark(candidate, runtime, env):
+    if candidate == "pex":
+        (runtime,) = (path.parent for path in runtime.glob("venvs/**/pyvenv.cfg"))
+    python = runtime / "bin/python"
+    identity = subprocess.check_output(
+        [python, "-c", "import mnv; print(mnv.__file__)"], cwd=ROOT, env=env, text=True
+    )
+    verify_runtime(runtime, identity)
+    args = [python, "bench/run.py", "--area", "packaging", "--candidate", candidate,
+            "--set", "tests/eval/bench", "--json"]
+    result = subprocess.check_output(args, cwd=ROOT, env=env, text=True)
+    path = ROOT / "bench/results/packaging" / f"{candidate}.json"
+    if candidate == "current" and path.exists():
+        if json.loads(path.read_text())["rows"] != json.loads(result)["rows"]:
+            raise ValueError("baseline disagrees with installed runtime")
+    else:
+        path.write_text(result)
+
+
+def verify_runtime(runtime, identity):
+    if not Path(identity.strip()).resolve().is_relative_to(runtime.resolve()):
+        raise ValueError("unexpected runtime")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("candidate", choices=VERSIONS)
+    parser.add_argument("--benchmark", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        record = measure(args.candidate, Path(tmp), args.benchmark)
+    print(json.dumps(record, indent=2))
+
+
+if __name__ == "__main__":
+    main()
