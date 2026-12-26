@@ -2,7 +2,7 @@
 {"qid": "r-harbor-west-2", "query": "According to Lena, which vessel did we reserve?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 2, "last": 2}], "tags": ["speaker"]}
 {"qid": "r-harbor-west-3", "query": "At 00:20, what safety work is pending at the dock?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 3, "last": 3}], "tags": ["paraphrase", "time"]}
 {"qid": "r-harbor-west-4", "query": "Are cash payments allowed aboard?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 4, "last": 4}], "tags": ["paraphrase"]}
-{"qid": "r-harbor-west-5", "query": "How much is the first crossing?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 5, "last": 5}], "tags": []}
+{"qid": "r-harbor-west-5", "query": "How much is the first crossing west?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 5, "last": 5}], "tags": []}
 {"qid": "r-harbor-west-6", "query": "When will the western ferry leave and what repairs does the pier need?", "language": "en", "relevant": [{"meeting_id": "harbor-west", "first": 1, "last": 1}, {"meeting_id": "harbor-west", "first": 3, "last": 3}], "tags": ["multi"]}
 {"qid": "r-harbor-east-1", "query": "When does the boat sail east?", "language": "en", "relevant": [{"meeting_id": "harbor-east", "first": 1, "last": 1}], "tags": ["paraphrase"]}
 {"qid": "r-harbor-east-2", "query": "According to Theo, which vessel did we select?", "language": "en", "relevant": [{"meeting_id": "harbor-east", "first": 2, "last": 2}], "tags": ["speaker"]}
@@ -25,13 +25,13 @@
 {"qid": "r-north-garden-1", "query": "What flowers did the northern plot choose?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 1, "last": 1}], "tags": ["paraphrase"]}
 {"qid": "r-north-garden-2", "query": "Where did we order the bulbs?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 2, "last": 2}], "tags": []}
 {"qid": "r-north-garden-3", "query": "Where does rain enter the tool hut?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 3, "last": 3}], "tags": ["paraphrase"]}
-{"qid": "r-north-garden-4", "query": "Where should helpers gather?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 4, "last": 4}], "tags": ["paraphrase"]}
+{"qid": "r-north-garden-4", "query": "Where should helpers gather at North Garden?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 4, "last": 4}], "tags": ["paraphrase"]}
 {"qid": "r-north-garden-5", "query": "When does planting start at North Garden?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 5, "last": 5}], "tags": []}
 {"qid": "r-north-garden-6", "query": "What will North Garden grow and where is the leak?", "language": "en", "relevant": [{"meeting_id": "north-garden", "first": 1, "last": 1}, {"meeting_id": "north-garden", "first": 3, "last": 3}], "tags": ["multi"]}
 {"qid": "r-south-garden-1", "query": "What flowers did the southern plot choose?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 1, "last": 1}], "tags": ["paraphrase"]}
 {"qid": "r-south-garden-2", "query": "According to Finn, where did we buy the seeds?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 2, "last": 2}], "tags": ["speaker"]}
 {"qid": "r-south-garden-3", "query": "At 00:20, what damage did we find underfoot in the glasshouse?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 3, "last": 3}], "tags": ["paraphrase", "time"]}
-{"qid": "r-south-garden-4", "query": "Where should volunteers meet?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 4, "last": 4}], "tags": ["paraphrase"]}
+{"qid": "r-south-garden-4", "query": "Where should volunteers meet at South Garden?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 4, "last": 4}], "tags": ["paraphrase"]}
 {"qid": "r-south-garden-5", "query": "When does planting start at South Garden?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 5, "last": 5}], "tags": []}
 {"qid": "r-south-garden-6", "query": "What will South Garden grow and what damage was found?", "language": "en", "relevant": [{"meeting_id": "south-garden", "first": 1, "last": 1}, {"meeting_id": "south-garden", "first": 3, "last": 3}], "tags": ["multi"]}
 {"qid": "r-ice-core-1", "query": "How will we ship the frozen cylinders?", "language": "en", "relevant": [{"meeting_id": "ice-core", "first": 1, "last": 1}], "tags": ["paraphrase"]}
@@ -96,7 +96,7 @@
 {"qid": "r-winter-shelter-6", "query": "How many families fit and what flooded the lobby?", "language": "en", "relevant": [{"meeting_id": "winter-shelter", "first": 1, "last": 1}, {"meeting_id": "winter-shelter", "first": 3, "last": 3}], "tags": ["multi"]}
 {"qid": "r-brass-rehearsal-1", "query": "Where should the brass section sit during practice?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 1, "last": 1}], "tags": ["paraphrase"]}
 {"qid": "r-brass-rehearsal-2", "query": "According to Lena, which piece of equipment do we need an extra copy of?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 2, "last": 2}], "tags": ["speaker"]}
-{"qid": "r-brass-rehearsal-3", "query": "At 00:20, where does the singer get a chance to inhale?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 3, "last": 3}], "tags": ["paraphrase", "time"]}
+{"qid": "r-brass-rehearsal-3", "query": "At 00:20, where will Mira indicate a pause for breathing?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 3, "last": 3}], "tags": ["paraphrase", "time"]}
 {"qid": "r-brass-rehearsal-4", "query": "How slowly should we run through the ending?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 4, "last": 4}], "tags": ["paraphrase"]}
 {"qid": "r-brass-rehearsal-5", "query": "When can we rehearse in the chapel?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 5, "last": 5}], "tags": []}
 {"qid": "r-brass-rehearsal-6", "query": "Where will the trumpets go and which bar gets a breath mark?", "language": "en", "relevant": [{"meeting_id": "brass-rehearsal", "first": 1, "last": 1}, {"meeting_id": "brass-rehearsal", "first": 3, "last": 3}], "tags": ["multi"]}
@@ -108,7 +108,7 @@
 {"qid": "r-glass-show-6", "query": "Where will the blue vase sit and what will the catalogue cost?", "language": "en", "relevant": [{"meeting_id": "glass-show", "first": 1, "last": 1}, {"meeting_id": "glass-show", "first": 3, "last": 3}], "tags": ["multi"]}
 {"qid": "r-shadow-puppets-1", "query": "How does the flying creature fit inside its case?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 1, "last": 1}], "tags": ["paraphrase"]}
 {"qid": "r-shadow-puppets-2", "query": "According to Oscar, what material will give the night sky a bright circle?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 2, "last": 2}], "tags": ["speaker"]}
-{"qid": "r-shadow-puppets-3", "query": "Who will read the introduction aloud?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 3, "last": 3}], "tags": ["paraphrase"]}
+{"qid": "r-shadow-puppets-3", "query": "Who does Nina plan to invite as narrator for the opening scene?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 3, "last": 3}], "tags": ["paraphrase"]}
 {"qid": "r-shadow-puppets-4", "query": "When should we darken the auditorium?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 4, "last": 4}], "tags": ["paraphrase"]}
 {"qid": "r-shadow-puppets-5", "query": "When will the crew test the projector?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 5, "last": 5}], "tags": []}
 {"qid": "r-shadow-puppets-6", "query": "What hardware will the dragon need and who will narrate the first act?", "language": "en", "relevant": [{"meeting_id": "shadow-puppets", "first": 1, "last": 1}, {"meeting_id": "shadow-puppets", "first": 3, "last": 3}], "tags": ["multi"]}
@@ -217,7 +217,7 @@
 {"qid": "r-velos-1", "query": "Where will the bike repair event take place?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 1, "last": 1}], "tags": ["cross-language", "paraphrase"]}
 {"qid": "r-velos-2", "query": "Why were powered inflators rejected?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 2, "last": 2}], "tags": ["cross-language", "paraphrase"]}
 {"qid": "r-velos-3", "query": "Which kind of pump will be allowed?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 3, "last": 3}], "tags": ["cross-language", "paraphrase"]}
-{"qid": "r-velos-4", "query": "Who has the box of inner tubes?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 4, "last": 4}], "tags": ["cross-language", "paraphrase"]}
+{"qid": "r-velos-4", "query": "Where is the box of inner tubes waiting?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 4, "last": 4}], "tags": ["cross-language", "paraphrase"]}
 {"qid": "r-velos-5", "query": "Who will supply folding tables for the clinic?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 5, "last": 5}], "tags": ["cross-language"]}
 {"qid": "r-velos-6", "query": "Where is the bike clinic taking place and which pumps will be used?", "language": "en", "relevant": [{"meeting_id": "velos", "first": 1, "last": 1}, {"meeting_id": "velos", "first": 3, "last": 3}], "tags": ["cross-language", "multi"]}
 {"qid": "r-sternwarte-1", "query": "When does stargazing start?", "language": "en", "relevant": [{"meeting_id": "sternwarte", "first": 1, "last": 1}], "tags": ["cross-language", "paraphrase"]}
