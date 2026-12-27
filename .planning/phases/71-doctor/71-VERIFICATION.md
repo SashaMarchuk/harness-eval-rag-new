@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-verified: 2026-12-27T02:56:31Z
+verified: 2026-12-27T03:19:40Z
 status: passed
 score: 5/5 must-haves verified
 covered_files: [
@@ -11,28 +11,28 @@ covered_files: [
     "src/mnv/doctor.py",
     "tests/test_cli_doctor.py"
   ]
-covered_digest: "v4:sha256:0e84a92c4b409ba516f000977c2eea047111f0f2c92d18425011d0d035d682cd"
+covered_digest: "v4:sha256:31d2458f44efea64d6b9c8b5992ad8ceb9be9a5359d15ef290bc6245f706b57f"
 behavior_unverified: 0
 overrides_applied: 0
 ---
 
 # Phase 71 Doctor verification
 
-Initial verification covered the five checks in plan 71-01 against ONB-002 (Doctor). The roadmap lists Doctor as the goal.
+Verification covered the five checks in plan 71-01 against ONB-002 (Doctor). The roadmap lists Doctor as the goal. This run checked the code after review.
 
 ## Observable truths
 
 | Plan item | Status | Evidence |
 | --- | --- | --- |
-| 1 | Verified | The synthetic indexed folder produced four successes and one warning. The CLI returned 0. |
-| 2 | Verified | The configuration failure named the unknown key and returned 1. |
-| 3 | Verified | The simulated refusal produced a failure with the loopback URL. The synthetic credential was absent from both streams. |
+| 1 | Verified | The default configuration produced three successes and two warnings. Each warning had one fix. The CLI returned 0. |
+| 2 | Verified | The CLI printed `fail configuration` followed by `fix: Correct your configuration: unknown key models.embed.typo` and returned 1. |
+| 3 | Verified | The CLI printed `fail provider summarize` followed by `fix: Check the endpoint http://127.0.0.1:61930/v1, model and API key.` It returned 1. Both streams passed the synthetic credential check. |
 | 4 | Verified | The test helper at tests/test_cli_doctor.py:27–41 checked line order, each remedy, exhaustion of output and exit status. |
-| 5 | Verified | The transport counter observed three attempts for four roles in each replay. The offline run omitted provider output. |
+| 5 | Verified | The transport counter observed three attempts for four roles in each replay. Two roles shared one endpoint and credential. The offline test rejected provider construction. The offline CLI run with the same endpoint omitted provider output and returned 0. |
 
 ## Artifacts and links
 
-The GSD artifact check passed all four files. The CLI registers Doctor at src/mnv/cli.py:366–367 and dispatches it at lines 470–473. The command uses the shared validator at src/mnv/doctor.py:26–32 and the provider client at lines 112–129. The tests invoke the CLI entry point. README.md:94–100 includes usage and examples.
+The GSD artifact check passed all four files. The CLI registers Doctor at src/mnv/cli.py:366–367 and dispatches it at lines 470–473. The config command at line 488 and Doctor at src/mnv/doctor.py:154–161 call the same validator. The provider probe at lines 112–129 sets zero retries. The tests invoke the CLI entry point. README.md:94–100 explains usage, the offline flag, remedies and exit codes.
 
 The automated key-link check reported two unresolved paths. Python imports use dotted names. Direct inspection and a Python identity check confirmed both links. The CLI imports the same validator defined by Doctor. Doctor imports the same OpenAIProvider class defined by the provider module. Named tests exercised the calls.
 
@@ -48,7 +48,7 @@ The automated key-link check reported two unresolved paths. Python imports use d
 
 ## Behavioral spot checks
 
-Each command used the prefix `uv run pytest -q tests/test_cli_doctor.py::`.
+Each command used the prefix `uv run --offline pytest -q tests/test_cli_doctor.py::`.
 
 | Test | Result |
 | --- | --- |
@@ -58,7 +58,18 @@ Each command used the prefix `uv run pytest -q tests/test_cli_doctor.py::`.
 | test_one_request_per_provider | 2 passed |
 | test_skip_provider_construction | 1 passed |
 
-The installed `uv run mnv doctor --help` command displayed the offline option. The plan uses Python tests for probes. No shell probes were declared.
+The installed `uv run --offline mnv doctor --help` command displayed the offline option. The plan uses Python tests for probes. No shell probes were declared.
+
+The installed CLI ran in a temporary directory with an empty model cache. `mnv ingest sample.txt --embedder hash` indexed one synthetic utterance. I ran `mnv doctor --offline` with defaults, then `mnv doctor` with the unknown key. I replaced the file with a summarize configuration and ran `mnv doctor` against a bound loopback socket with no listener. The final `mnv doctor --offline` used the same file. All four runs had empty stderr.
+
+## Repository checks
+
+| Command | Result |
+| --- | --- |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q` | 2706 passed, 5 deselected, 1 expected failure |
+| `uv run --offline ruff check .` | Passed |
+| `openspec validate --all --strict` | 25 passed |
+| `git diff --stat 36ceb9a..HEAD` | Only the four planned files and planning records changed. |
 
 ## Coverage and findings
 
