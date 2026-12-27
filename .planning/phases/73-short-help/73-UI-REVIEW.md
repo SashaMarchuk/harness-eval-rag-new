@@ -1,8 +1,8 @@
 # Phase 73 — Short help UI review
 
-**Audited** 2026-12-27  
-**Baseline** ONB-004 (short help) and terminal readability  
-**Screenshots** No browser screens changed. The audit used live terminal output.  
+**Audited** 2026-12-27
+**Baseline** ONB-004 (short help) and terminal readability
+**Screenshots** No browser screens changed. The audit used live terminal output.
 **Interaction captures** Off
 
 | Pillar | Score | Observation |
