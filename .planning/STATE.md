@@ -8,7 +8,7 @@ last_updated: "2026-12-27T00:00:37.209Z"
 last_activity: 2026-12-27
 last_activity_desc: Opened milestone v11.0
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -24,7 +24,7 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 70 of 76 (Demo)
+Phase: 70 of 77 (Demo)
 Plan: —
 Status: Ready to plan
 Last activity: 2026-12-27 — Opened milestone v11.0
@@ -187,6 +187,8 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 77 added: Ticket 214 - macOS access control test maintenance
+
 - Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
 
 - Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit

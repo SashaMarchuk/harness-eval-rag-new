@@ -37,6 +37,11 @@
       "number": "76",
       "name": "Provider presets",
       "status": "pending"
+    },
+    {
+      "number": "77",
+      "name": "Ticket 214 - macOS access control test maintenance",
+      "status": "pending"
     }
   ],
   "next": {
@@ -44,5 +49,5 @@
     "label": "Plan Phase 70",
     "reason": "Phase 70 has no plans"
   },
-  "updated_at": "2026-12-27T00:00:37.209Z"
+  "updated_at": "2026-12-27T02:32:13.322Z"
 }
