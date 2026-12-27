@@ -126,3 +126,25 @@ I started `mnv serve` on loopback and searched for “budget” in Playwright. T
 Playwright timed out twice waiting for the Search button to stabilize. Direct mouse clicks on the button and result link worked. Enter also worked for both actions.
 
 `.venv/bin/pytest -q tests/test_cli_doctor.py tests/test_cli_serve.py tests/test_web.py` passed all 105 tests.
+
+## December 28 follow-up after diagnostics integration
+
+The unattended phase review reused the existing scores. I checked the terminal with a fresh synthetic transcript and an empty model cache. Doctor help described the offline flag.
+
+After `mnv index data`, offline Doctor exited 1. It reported `fail store` and `fail MCP server`. The store remedy named `mnv ingest`.
+
+After `mnv ingest data --embedder hash`, offline Doctor exited 0.
+
+```text
+ok configuration
+warn data folder
+fix: Run mnv sync after configuring sources to create .mnv.
+ok store
+warn cached weights
+fix: Run mnv ingest online to cache model2vec.
+ok MCP server
+```
+
+The missing folder remedy showed `café` in UTF-8 and `caf\xe9` in ASCII. Both runs exited 1. An unknown key produced `fail configuration` and a correction naming the key.
+
+The branch changed no web pages. I checked the shared launcher with Chrome and Playwright. I searched for “budget” and opened the “sample” result using Enter. The meeting page showed “00:00:01 Ada Check the budget.” Both pages returned HTTP 200.
