@@ -1,6 +1,6 @@
 ---
 phase: 70-demo
-reviewed: 2026-12-27T03:18:43Z
+reviewed: 2026-12-27T03:20:17Z
 depth: standard
 files_reviewed: 9
 files_reviewed_list:
@@ -14,38 +14,31 @@ files_reviewed_list:
   - tests/test_cli_errors.py
   - tests/test_demo.py
 findings:
-  critical: 1
+  critical: 0
   warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 70 Code Review Report
 
-**Reviewed:** 2026-12-27T03:18:43Z
+**Reviewed:** 2026-12-27T03:20:17Z
 **Depth:** standard
 **Files Reviewed:** 9
-**Status:** issues_found
+**Status:** clean
 
 ## Summary
 
-I traced the demo's two search paths, checked the bundled meetings and reviewed the tests. The command parser accepts a shortened flag that can trigger a model download.
+I reviewed the demo's two search paths, bundled meetings, documentation and tests. The follow-up review found no open issues.
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
-
-### CR-01: A partial option enables downloads
-
-**Severity:** BLOCKER
-**File:** `src/mnv/cli.py:369-370`
-**Issue:** The demo subparser inherits argparse's default option abbreviation. With a stub for `run_demo`, calling `cli.main(["demo", "--d"])` passed `download=True`. The real command then sets `local_files_only=False` in `src/mnv/demo.py:62`, which allows network access. This violates ONB-001 (demo).
-**Fix:** Pass `allow_abbrev=False` when creating the demo subparser. Add `["demo", "--d"]` to the error table in `tests/test_cli_errors.py:4`.
+The parser fix resolved CR-01 (abbreviated download flag). With a stub for `run_demo`, `mnv demo --d` returned 1 before dispatch. The default command passed `download=False` and the full flag passed `download=True`. The new error-table row checks that the abbreviated option never starts the demo.
 
 ---
 
-_Reviewed: 2026-12-27T03:18:43Z_
+_Reviewed: 2026-12-27T03:20:17Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
