@@ -1,6 +1,6 @@
 # Requirements: v11.0 First useful answer within minutes
 
-- [ ] **ONB-001**: Demo — openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md
+- [x] **ONB-001**: Demo — openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md
 - [ ] **ONB-002**: Doctor — openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md
 - [ ] **ONB-003**: Error contract — openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md
 - [x] **ONB-004**: Short help — openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md

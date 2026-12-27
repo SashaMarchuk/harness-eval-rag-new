@@ -1,0 +1,2 @@
+# Design review
+[00:02:05] Lin: The checkout page needs a larger button for mobile screens.
