@@ -266,7 +266,7 @@ def test_invalid_arguments_before_store(tmp_path, monkeypatch, capsys, args):
     assert error.value.code == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "usage: mnv semantic" in err
+    assert "Check mnv semantic --help." in err
     assert not list(tmp_path.iterdir())
 
 

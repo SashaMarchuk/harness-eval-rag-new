@@ -317,7 +317,9 @@ def test_drive_cache_write_failure_does_not_stop_the_others(
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: Meetings/Q3 plan v2.1: No space left on device. Check the source file and retry.",
+    ]
     assert out == [
         "error\tdrive\tMeetings/Q3 plan v2.1\tNo space left on device",
         "new\tdrive\tcall.vtt\tcall",
@@ -454,7 +456,9 @@ def test_drive_download_error_is_an_error_line(fake_drive, tmp_path, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: call.vtt: boom. Check the source file and retry.",
+    ]
     assert out == [
         "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
         f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
@@ -521,7 +525,9 @@ def test_drive_damaged_docx_file_is_an_error_line(fake_drive, tmp_path, capsys, 
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: bad.docx: cannot read the file as DOCX. Check the source file and retry.",
+    ]
     assert out == [
         "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
         f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
@@ -541,7 +547,9 @@ def test_drive_file_without_utterances_is_an_error_line(fake_drive, tmp_path, ca
 
     # SRC-009: the file is named in an error line, never recorded as an empty meeting.
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: call.vtt: transcript contains no utterances. Check the source file and retry.",
+    ]
     assert out == [
         "new\tdrive\tMeetings/Q3 plan v2.1\tq3-plan-v2-1",
         f"parsed\tdrive\tMeetings/Q3 plan v2.1\t{SPEAKER_ONE}",
@@ -568,7 +576,9 @@ def test_drive_file_without_utterances_is_an_error_line(fake_drive, tmp_path, ca
     fake_drive.blobs["v1"] = b"WEBVTT\n"
     code, out, err = _sync(capsys)
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: call.vtt: transcript contains no utterances. Check the source file and retry.",
+    ]
     assert "error\tdrive\tcall.vtt\ttranscript contains no utterances" in out
     assert not any(line.startswith("removed") for line in out)
     row = {row["source_file_id"]: row for row in _rows(tmp_path)}["v1"]
@@ -605,7 +615,10 @@ def test_drive_transport_errors_are_error_lines(fake_drive, tmp_path, capsys):
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [
+        "mnv: error: source drive: Meetings/Q3 plan v2.1: unknown api. Check the source file and retry.",
+        "mnv: error: source drive: call.vtt: Unable to find the server. Check the source file and retry.",
+    ]
     assert out == [
         "error\tdrive\tMeetings/Q3 plan v2.1\tunknown api",
         "error\tdrive\tcall.vtt\tUnable to find the server",
@@ -616,7 +629,7 @@ def test_drive_transport_errors_are_error_lines(fake_drive, tmp_path, capsys):
 
     assert code == 1
     assert out == []
-    assert err == ["mnv: error: source drive: cannot list folder root1: Unable to find the server"]
+    assert err == ["mnv: error: source drive: cannot list folder root1: Unable to find the server. Check the source settings and access."]
 
 
 def test_drive_client_build_failure_is_one_error_line(fake_drive, tmp_path, capsys):
@@ -630,7 +643,7 @@ def test_drive_client_build_failure_is_one_error_line(fake_drive, tmp_path, caps
 
     assert code == 1
     assert out == []
-    assert err == ["mnv: error: source drive: cannot open the Drive client"]
+    assert err == ["mnv: error: source drive: cannot open the Drive client. Check the source settings and access."]
 
 def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
     _meeting_tree(fake_drive)
@@ -642,7 +655,7 @@ def test_drive_listing_failure_removes_nothing(fake_drive, tmp_path, capsys):
 
     assert code == 1
     assert out == ["unchanged\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}"]
-    assert err == ["mnv: error: source drive: cannot list folder sub1: boom"]
+    assert err == ["mnv: error: source drive: cannot list folder sub1: boom. Check the source settings and access."]
     # The Doc was not listed this time: its row keeps the status of the last full sync.
     assert {row["source_file_id"]: row["status"] for row in _rows(tmp_path)} == {
         "d1": "new",
@@ -696,7 +709,7 @@ def test_drive_folder_id_outside_the_id_alphabet_is_never_queried(fake_drive, tm
 
     assert code == 1
     assert out == ["unchanged\tdrive\tcall.vtt\tcall", f"parsed\tdrive\tcall.vtt\t{VTT_ANNA}"]
-    assert err == ["mnv: error: source drive: folder Meetings/ has an invalid id"]
+    assert err == ["mnv: error: source drive: folder Meetings/ has an invalid id. Check the source settings and access."]
     listed = [kwargs["q"] for method, kwargs in fake_drive.calls if method == "list"]
     assert listed == ["'root1' in parents and trashed = false"]
     assert "removed" not in {row["status"] for row in _rows(tmp_path)}
@@ -731,7 +744,7 @@ def test_drive_unset_credentials_variable_is_one_error_line(
 
     assert code == 1
     assert out == []
-    assert err == ["mnv: error: source drive: environment variable TEST_DRIVE_KEY is not set"]
+    assert err == ["mnv: error: source drive: environment variable TEST_DRIVE_KEY is not set. Check the source settings and access."]
     assert fake_drive.scopes == []
 
 
@@ -754,7 +767,7 @@ def test_drive_bad_credentials_file_never_prints_its_path(
 
     assert code == 1
     assert out == []
-    assert err == [f"mnv: error: source drive: {message}"]
+    assert err == [f"mnv: error: source drive: {message}. Check the source settings and access."]
     assert str(fake_drive.key) not in "\n".join(out + err)
     assert fake_drive.calls == []
 

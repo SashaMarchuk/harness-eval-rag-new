@@ -36,6 +36,7 @@ from typing import NamedTuple
 import duckdb
 
 from mnv.config import Config, ConfigError, RoleConfig
+from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.ingest import Transcript, Utterance, reader_date
@@ -135,9 +136,9 @@ def embedder_name(config: Config) -> str:
     if name is None:
         name = config.models["embed"].provider
         if name is None:
-            raise ConfigError("missing required key models.embed.type")
+            raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if name == "off":
-            raise ConfigError("build requires the embed role, which is off")
+            raise ConfigError(Diagnostic("build requires the embed role, which is off"))
     return name
 
 
@@ -160,8 +161,7 @@ class _Embedders:
             )
         elif stored_width is not None and self.embedder.dimension != stored_width:
             raise StoreError(
-                f"store uses dimension {stored_width}, "
-                f"but provider returned dimension {self.embedder.dimension}"
+                Diagnostic("store uses dimension {}, but provider returned dimension {}", stored_width, self.embedder.dimension)
             )
         return self.embedder
 
@@ -172,14 +172,14 @@ class _Embedders:
 def build(config: Config, collection: str | None = None) -> BuildResult:
     """Route every manifest file and bring each collection's store up to date."""
     if not config.collections:
-        raise ConfigError("no collections configured")
+        raise ConfigError(Diagnostic("no collections configured"))
     if collection is not None and collection not in config.collections:
-        raise ConfigError(f"unknown collection {collection}")
+        raise ConfigError(Diagnostic("unknown collection {}", collection))
     role = config.models["embed"]
     try:
         alias, backend = select_embedder(embedder_name(config), role=role)
     except (ValueError, ProviderError) as exc:
-        raise StoreError(str(exc)) from exc
+        raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
 
     with build_lock(config.index_dir):
@@ -194,7 +194,7 @@ def build_lock(index_dir: Path) -> Iterator[None]:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise BuildError("a build is running") from None
+            raise BuildError(Diagnostic("a build is running")) from None
         yield
     finally:
         # Closing the descriptor releases the lock; the file stays (D-15).
@@ -215,7 +215,7 @@ def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None) ->
                 "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
             ).fetchall()
     except duckdb.Error as exc:
-        raise StoreError(f"cannot read layer store {label}") from exc
+        raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
     return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width)
 
 
@@ -367,7 +367,7 @@ def _build_locked(
             except StoreError as exc:
                 # One failed store does not stop the others (COL-003, COL-006): the error
                 # is recorded and the next collection is handled.
-                result.errors.append(str(exc))
+                result.errors.append(Diagnostic("{}", exc))
                 if plan.removal_only or not plan.removals:
                     continue
                 # Held, excluded, moved and removed meetings must still leave this store,
@@ -382,7 +382,7 @@ def _build_locked(
                     )
                 except StoreError as again:
                     result.errors.append(
-                        f"cannot remove meetings from {plan.store.as_posix()}: {again}"
+                        Diagnostic("cannot remove meetings from {}: {}", plan.store.as_posix(), again)
                     )
                     continue
                 plan = _removal_plan(
@@ -398,7 +398,7 @@ def _build_locked(
                     _apply_plan(plan, result, run.files, embedders, config, remote_role)
                 except StoreError as again:
                     result.errors.append(
-                        f"cannot remove meetings from {plan.store.as_posix()}: {again}"
+                        Diagnostic("cannot remove meetings from {}: {}", plan.store.as_posix(), again)
                     )
                     continue
             # Only a plan that was written replaces the collection's pairs.
@@ -547,7 +547,7 @@ def _stored_dates(
                 [DOC_DATE_PREFIX, *ids],
             ).fetchall()
     except duckdb.Error as exc:
-        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+        raise StoreError(Diagnostic("cannot read layer store {}", path.as_posix())) from exc
     dates = {}
     for meeting_id, value, header, source_file, digest, recorded in rows:
         try:
@@ -557,7 +557,7 @@ def _stored_dates(
             day = None if value is None else datetime.date.fromisoformat(value)
         except ValueError:
             raise StoreError(
-                f"cannot read layer store {path.as_posix()}: {meeting_id} has an invalid date"
+                Diagnostic("cannot read layer store {}: {} has an invalid date", path.as_posix(), meeting_id)
             ) from None
         if day is not None and value == meeting_id_date(meeting_id):
             row = file_rows[meeting_id]
@@ -581,8 +581,7 @@ def _stored_dates(
                     created = datetime.datetime.fromisoformat(created_time)
                 except ValueError:
                     raise ManifestError(
-                        f"manifest has an invalid created time for {meeting_id}: "
-                        f"{created_time!r}"
+                        Diagnostic("manifest has an invalid created time for {}: {}", meeting_id, repr(created_time))
                     ) from None
                 found = reader_date((), None, created)
             if found is None or (known_export and found != day):
@@ -611,7 +610,7 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
                 ids,
             ).fetchall()
     except duckdb.Error as exc:
-        raise StoreError(f"cannot read layer store {path.as_posix()}") from exc
+        raise StoreError(Diagnostic("cannot read layer store {}", path.as_posix())) from exc
     utterances: dict[str, list[Utterance]] = {}
     for meeting_id, start, text in rows:
         utterances.setdefault(meeting_id, []).append(Utterance(None, start, text))
@@ -620,7 +619,7 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
     for meeting_id in ids:
         if meeting_id not in utterances:
             raise StoreError(
-                f"cannot read layer store {path.as_posix()}: {meeting_id} has no utterances"
+                Diagnostic("cannot read layer store {}: {} has no utterances", path.as_posix(), meeting_id)
             )
     return {
         meeting_id: Transcript(title=None, utterances=utterances[meeting_id]) for meeting_id in ids
@@ -739,7 +738,8 @@ def _recover_staging(staging: Path) -> None:
 
 
 @contextmanager
-def _private_staging(parent: Path) -> Iterator[Path]:
+def _private_staging(store: Path) -> Iterator[Path]:
+    parent = store.parent
     staging = parent / ".layers-staging"
     _recover_staging(staging)
     for fallback in parent.glob(".layers-staging-*"):
@@ -753,7 +753,7 @@ def _private_staging(parent: Path) -> Iterator[Path]:
             # Mode 0700 alone does not remove inherited Darwin ACL grants.
             result = subprocess.run(["/bin/chmod", "-N", staging], check=False, capture_output=True)
             if result.returncode:
-                raise OSError(errno.EACCES, "cannot secure staging directory")
+                raise StoreError(Diagnostic("cannot save {}: cannot secure staging directory", store.as_posix()))
         _cleanup_marker(staging).mkdir(mode=0o700)
         yield staging
     finally:
@@ -774,7 +774,7 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
         # including the adjacent temp files created by older versions.
         for suffix in (".tmp", ".tmp.wal"):
             store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
-        with _private_staging(store.parent) as staging:
+        with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists:
                 tmp.touch(mode=0o600, exist_ok=False)
@@ -794,11 +794,11 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
             os.replace(tmp, store)
     except BaseException as exc:
         if isinstance(exc, (ProviderError, ModelLoadError)):
-            raise StoreError(str(exc)) from exc
+            raise StoreError(Diagnostic("{}", exc)) from exc
         if isinstance(exc, duckdb.Error):
-            raise StoreError(f"cannot write layer store {store.as_posix()}") from exc
+            raise StoreError(Diagnostic("cannot write layer store {}", store.as_posix())) from exc
         if isinstance(exc, OSError):
-            raise StoreError(f"cannot save {store.as_posix()}: {exc.strerror}") from exc
+            raise StoreError(Diagnostic("cannot save {}: {}", store.as_posix(), exc.strerror)) from exc
         raise
 
 

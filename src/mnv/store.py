@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import duckdb
 
 from mnv.config import DEFAULT_SUFFIXES, RoleConfig, provider_fields
+from mnv.diagnostics import Diagnostic
 from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
@@ -52,22 +53,22 @@ def parse_openai_identity(name: str) -> tuple[str, int] | None:
 def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | None) -> int:
     """Check stored metadata against the configured role without contacting the provider."""
     if role is None or role.provider != "openai":
-        raise StoreError("store requires an openai embed role")
+        raise StoreError(Diagnostic("store requires an openai embed role"))
     fields = provider_fields("embed", "openai")
     for field in ("model", "base_url"):
         if not fields[field].accepts(role.options.get(field)):
-            raise StoreError(f"embed configuration: invalid {field}")
+            raise StoreError(Diagnostic("embed configuration: invalid {}", Diagnostic(field)))
     model = role.options["model"]
     stored = parse_openai_identity(name)
     if stored is None or stored[0] != model:
-        raise StoreError(f"store uses {name}, but selected openai:{model}")
+        raise StoreError(Diagnostic("store uses {}, but selected openai:{}", name, model))
     stored_width = stored[1]
     if str(stored_width) != dimension:
-        raise StoreError(f"inconsistent dimension metadata for {name}")
+        raise StoreError(Diagnostic("inconsistent dimension metadata for {}", name))
     requested_width = role.options.get("dimensions")
     if requested_width is not None and requested_width != stored_width:
         raise StoreError(
-            f"store uses dimension {stored_width}, but configuration requests dimension {requested_width}"
+            Diagnostic("store uses dimension {}, but configuration requests dimension {}", stored_width, requested_width)
         )
     return stored_width
 
@@ -212,7 +213,7 @@ def check_store_identity(
     found = metadata.get("format_version", "unknown")
     if found != FORMAT_VERSION:
         raise StoreError(
-            f"unsupported layer store format {found}: delete {label} and rebuild it with {command}"
+            Diagnostic("unsupported layer store format {}: delete {} and rebuild it with {}", found, label, Diagnostic(command))
         )
     stored_name = metadata.get("embedder", "unknown")
     stored_width = None
@@ -226,16 +227,14 @@ def check_store_identity(
             configured = remote_role.options.get(key, "")
             if stored != configured:
                 raise StoreError(
-                    f"store uses {key} {stored!r}, but configuration sets "
-                    f"{key} {configured!r}. delete the store to rebuild"
+                    Diagnostic("store uses {} {}, but configuration sets {} {}. delete the store to rebuild", Diagnostic(key), repr(stored), Diagnostic(key), repr(configured))
                 )
     elif stored_name != backend.name:
         raise StoreError(
-            f"store uses {stored_name}, but selected {backend.name}. "
-            "delete the store to rebuild"
+            Diagnostic("store uses {}, but selected {}. delete the store to rebuild", stored_name, backend.name)
         )
     if remote_role is None and metadata.get("dimension") != str(backend.dimension):
-        raise StoreError(f"cannot add layers for {backend.name} to this store")
+        raise StoreError(Diagnostic("cannot add layers for {} to this store", backend.name))
     return stored_width
 
 
@@ -252,8 +251,7 @@ def load_embedder(
     embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
     if stored_width is not None and embedder.dimension != stored_width:
         raise StoreError(
-            f"store uses dimension {stored_width}, "
-            f"but provider returned dimension {embedder.dimension}"
+            Diagnostic("store uses dimension {}, but provider returned dimension {}", stored_width, embedder.dimension)
         )
     return embedder
 
@@ -295,11 +293,11 @@ def _insert_transcript(
     try:
         transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
     except EmptyTranscriptError as exc:
-        raise StoreError(f"cannot read {source.name}: no utterances") from exc
+        raise StoreError(Diagnostic("cannot read {}: no utterances", source.name)) from exc
     except UnicodeError as exc:
-        raise StoreError(f"cannot read {source.name}: invalid UTF-8") from exc
+        raise StoreError(Diagnostic("cannot read {}: invalid UTF-8", source.name)) from exc
     except ValueError as exc:
-        raise StoreError(f"cannot read {source.name}: invalid transcript data") from exc
+        raise StoreError(Diagnostic("cannot read {}: invalid transcript data", source.name)) from exc
     return insert_meeting(
         conn,
         source.stem,
@@ -328,7 +326,7 @@ def insert_meeting(
     except (ValueError, RuntimeError) as exc:
         # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
         # layer build failure.
-        raise StoreError(f"{source_file}: cannot build layers") from exc
+        raise StoreError(Diagnostic("{}: cannot build layers", source_file)) from exc
 
     meeting = layers.meeting
     conn.execute(
@@ -434,22 +432,21 @@ def _find_sources(path: Path) -> list[Path]:
             )
             if not sources:
                 raise StoreError(
-                    f"no transcripts of an accepted type ({', '.join(DEFAULT_SUFFIXES)}) "
-                    f"in {path}"
+                    Diagnostic("no transcripts of an accepted type ({}) in {}", Diagnostic(', '.join(DEFAULT_SUFFIXES)), path)
                 )
             seen = set()
             for source in sources:
                 if source.stem in seen:
-                    raise StoreError(f"duplicate meeting id: {source.stem}")
+                    raise StoreError(Diagnostic("duplicate meeting id: {}", source.stem))
                 seen.add(source.stem)
             return sources
         if path.is_file():
             if not accepted(path.name, DEFAULT_SUFFIXES):
-                raise StoreError(f"not an accepted transcript type: {path}")
+                raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
     except OSError as exc:
-        raise StoreError(f"cannot access transcripts at {path}: {exc.strerror}") from exc
-    raise StoreError(f"transcript file or directory not found: {path}")
+        raise StoreError(Diagnostic("cannot access transcripts at {}: {}", path, exc.strerror)) from exc
+    raise StoreError(Diagnostic("transcript file or directory not found: {}", path))
 
 
 def _write_store(
@@ -464,7 +461,7 @@ def _write_store(
     try:
         alias, backend = select_embedder(embedder_name, role=role)
     except ValueError as exc:
-        raise StoreError(str(exc)) from exc
+        raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
     # Closing the connection rolls back any unfinished transaction.
     with ExitStack() as resources:
@@ -488,7 +485,7 @@ def _write_store(
             try:
                 raw = source.read_bytes()
             except OSError as exc:
-                raise StoreError(f"cannot read {source.name}: {exc.strerror}") from exc
+                raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
             digest = sha256(raw).hexdigest()
             previous = conn.execute(
                 "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
@@ -536,13 +533,13 @@ def ingest(
                     os.link(staged, destination)
                 except FileExistsError as exc:
                     raise StoreError(
-                        f"cannot publish {destination}: destination already exists"
+                        Diagnostic("cannot publish {}: destination already exists", destination)
                     ) from exc
     except (ModelLoadError, ProviderError) as exc:
-        raise StoreError(str(exc)) from exc
+        raise StoreError(Diagnostic("{}", exc)) from exc
     except OSError as exc:
-        raise StoreError(f"cannot save {destination}: {exc.strerror}") from exc
+        raise StoreError(Diagnostic("cannot save {}: {}", destination, exc.strerror)) from exc
     except duckdb.Error as exc:
-        raise StoreError(f"cannot write layer store {destination}") from exc
+        raise StoreError(Diagnostic("cannot write layer store {}", destination)) from exc
 
     return [*lines, f"saved: {destination.as_posix()}"]

@@ -6,6 +6,7 @@ from datetime import date
 from mnv.audit import audit_change
 from mnv.catalog import CatalogError, change_user, open_catalog
 from mnv.catalog_keys import create_key, revoke_key
+from mnv.diagnostics import Diagnostic
 
 
 def register_admin_commands(subparsers):
@@ -92,13 +93,13 @@ def _teams(db, args):
         if args.operation == "add":
             db.execute("INSERT INTO teams(name) VALUES (?)", (args.name,))
         elif not db.execute("DELETE FROM teams WHERE name=?", (args.name,)).rowcount:
-            raise CatalogError("team does not exist")
+            raise CatalogError(Diagnostic("team does not exist"))
     elif args.operation == "add":
         db.execute("INSERT INTO memberships(team,user) VALUES (?,?)", (args.name, args.user))
     elif not db.execute(
         "DELETE FROM memberships WHERE team=? AND user=?", (args.name, args.user)
     ).rowcount:
-        raise CatalogError("membership does not exist")
+        raise CatalogError(Diagnostic("membership does not exist"))
     return None, args.name
 
 
@@ -122,7 +123,7 @@ def _grants(db, args):
     elif not db.execute(
         "DELETE FROM grants WHERE collection=? AND user IS ? AND team IS ?", values
     ).rowcount:
-        raise CatalogError("grant does not exist")
+        raise CatalogError(Diagnostic("grant does not exist"))
     return None, args.collection
 
 

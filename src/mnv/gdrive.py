@@ -15,6 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from mnv.diagnostics import Diagnostic
+from mnv.search import strip_control_chars
+
 SCOPES = ("https://www.googleapis.com/auth/drive.readonly",)
 FOLDER_MIME = "application/vnd.google-apps.folder"
 DOC_MIME = "application/vnd.google-apps.document"
@@ -51,7 +54,8 @@ class DriveListing:
 
 def _reason(exc: BaseException) -> str:
     """One line for an output field or a diagnostic."""
-    return " ".join(str(exc).split()) or type(exc).__name__
+    reason = " ".join(str(exc).split()) or type(exc).__name__
+    return strip_control_chars(reason)
 
 
 def _call_errors() -> tuple[type[BaseException], ...]:
@@ -77,13 +81,13 @@ def open_drive(credentials_path: str) -> Any:
 
         errors = _call_errors()
     except ImportError:
-        raise DriveError("needs the gdrive extra (uv sync --extra gdrive)") from None
+        raise DriveError(Diagnostic("needs the gdrive extra (uv sync --extra gdrive)")) from None
 
     # Fixed texts only: a loader or parser message can quote the path or the key.
     try:
         info = json.loads(Path(credentials_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise DriveError("cannot read the credentials file") from None
+        raise DriveError(Diagnostic("cannot read the credentials file")) from None
     kind = info.get("type") if isinstance(info, dict) else None
     try:
         if kind == "service_account":
@@ -95,13 +99,13 @@ def open_drive(credentials_path: str) -> Any:
                 credentials_path, scopes=list(SCOPES)
             )
         else:
-            raise DriveError("credentials type must be service_account or authorized_user")
+            raise DriveError(Diagnostic("credentials type must be service_account or authorized_user"))
     except (GoogleAuthError, ValueError, OSError):
-        raise DriveError("cannot load the credentials") from None
+        raise DriveError(Diagnostic("cannot load the credentials")) from None
     try:
         return build("drive", "v3", credentials=creds)
     except errors:
-        raise DriveError("cannot open the Drive client") from None
+        raise DriveError(Diagnostic("cannot open the Drive client")) from None
 
 
 def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveListing:
@@ -121,7 +125,7 @@ def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveLis
         visited.add(folder_id)
         if not DRIVE_ID.fullmatch(folder_id):
             listing.complete = False
-            listing.problems.append(f"folder {prefix or 'root'} has an invalid id")
+            listing.problems.append(Diagnostic("folder {} has an invalid id", prefix or Diagnostic("root")))
             return
         subfolders = []
         token = None
@@ -141,11 +145,11 @@ def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveLis
                 )
             except errors as exc:
                 listing.complete = False
-                listing.problems.append(f"cannot list folder {folder_id}: {_reason(exc)}")
+                listing.problems.append(Diagnostic("cannot list folder {}: {}", folder_id, _reason(exc)))
                 break
             if page.get("incompleteSearch"):
                 listing.complete = False
-                listing.problems.append(f"incomplete listing of folder {folder_id}")
+                listing.problems.append(Diagnostic("incomplete listing of folder {}", folder_id))
             for child in page.get("files", []):
                 name = child["name"]
                 mime_type = child.get("mimeType", "")
@@ -188,4 +192,4 @@ def fetch(service: Any, item: DriveFile) -> bytes:
             return files.export_media(fileId=item.id, mimeType="text/plain").execute()
         return files.get_media(fileId=item.id, supportsAllDrives=True).execute()
     except errors as exc:
-        raise DriveError(_reason(exc)) from None
+        raise DriveError(Diagnostic("{}", _reason(exc))) from None

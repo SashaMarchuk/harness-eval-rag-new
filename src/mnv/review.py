@@ -12,6 +12,7 @@ import json
 import sqlite3
 
 from mnv.config import Config
+from mnv.diagnostics import Diagnostic
 from mnv.manifest import now_utc
 from mnv.routing import Decision, decision_line
 from mnv.search import strip_control_chars
@@ -74,7 +75,7 @@ def review_lines(conn: sqlite3.Connection) -> list[str]:
 def check_collection(config: Config, collection: str | None) -> None:
     """D-03: NAME must be a configured collection; None (exclude) always passes."""
     if collection is not None and collection not in config.collections:
-        raise ReviewError(f"unknown collection {collection}")
+        raise ReviewError(Diagnostic("unknown collection {}", collection))
 
 
 def record_decision(
@@ -84,9 +85,9 @@ def record_decision(
     check_collection(config, collection)
     row = conn.execute("SELECT status FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
     if row is None:
-        raise ReviewError(f"unknown meeting id {meeting_id}")
+        raise ReviewError(Diagnostic("unknown meeting id {}", meeting_id))
     if row["status"] == "removed":
-        raise ReviewError(f"meeting {meeting_id} is removed")
+        raise ReviewError(Diagnostic("meeting {} is removed", meeting_id))
     if collection is None:
         decision = Decision("exclude", None, "person", "person")
     else:

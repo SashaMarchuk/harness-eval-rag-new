@@ -119,7 +119,7 @@ def test_remote_eval_reuses_checked_query_backend(
             assert "inconsistent dimension metadata" in diagnostic
             expected_inputs = []
         else:
-            assert diagnostic == "mnv: error: embed embeddings: HTTP 401"
+            assert diagnostic == "mnv: error: embed embeddings: HTTP 401. Check the evaluation files and options."
             expected_inputs = expected_inputs[:3]
     assert [request["body"]["input"] for request in fake.requests[7:]] == expected_inputs
     assert len(closed) == (2 if expected_inputs else 1)
@@ -351,4 +351,4 @@ def test_model2vec_console_streams(tmp_path):
                        "HUGGINGFACE_HUB_CACHE": empty_cache})
     assert failed.returncode == 1
     assert failed.stdout == b""
-    assert failed.stderr == b"mnv: error: Could not load minishlab/potion-base-8M\n"
+    assert failed.stderr == b"mnv: error: Could not load minishlab/potion-base-8M. Check the model cache and retry.\n"

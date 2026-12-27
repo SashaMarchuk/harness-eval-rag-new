@@ -21,6 +21,7 @@ import duckdb
 import numpy as np
 
 from mnv.config import Config, ConfigError, RoleConfig
+from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.semantic import check_store_embedder, open_store_embedder
 from mnv.store import FORMAT_VERSION, STORE_FILE, StoreError, open_store_reader
@@ -149,12 +150,12 @@ def resolve_stores(
         names = sorted(set(collections))
         for name in names:
             if name not in config.collections:
-                raise ConfigError(f"unknown collection {name}")
+                raise ConfigError(Diagnostic("unknown collection {}", name))
     else:
         names = sorted(config.collections)
         if not names:
             raise ConfigError(
-                "no collections configured; add collections to the configuration or pass --store DIR"
+                Diagnostic("no collections configured; add collections to the configuration or pass --store DIR")
             )
     base = config.index_dir if index_dir is None else index_dir
     return [StoreRef(name, base / name, configured=True) for name in names]
@@ -383,11 +384,10 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
     if not path.is_file():
         if ref.configured:
             raise StoreError(
-                f"collection {ref.collection} has no store at {path.as_posix()}; "
-                "run mnv build first"
+                Diagnostic("collection {} has no store at {}; run mnv build first", ref.collection, path.as_posix())
             )
         raise StoreError(
-            f"layer store missing at {path.as_posix()}; run mnv ingest or mnv build first"
+            Diagnostic("layer store missing at {}; run mnv ingest or mnv build first", path.as_posix())
         )
     conn = open_store_reader(ref.store_dir, guarded=True)
     try:
@@ -400,8 +400,7 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
     if found != FORMAT_VERSION:
         conn.close()
         raise StoreError(
-            f"unsupported layer store format {found}: "
-            f"rebuild {path.as_posix()} with mnv build or mnv ingest"
+            Diagnostic("unsupported layer store format {}: rebuild {} with mnv build or mnv ingest", found, path.as_posix())
         )
     return conn
 

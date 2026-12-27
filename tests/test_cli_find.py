@@ -243,7 +243,7 @@ def test_find_usage_errors(
     assert error.value.code == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "usage: mnv find" in err
+    assert "Check mnv find --help." in err
     assert message in err
     assert not list(tmp_path.iterdir())
 
@@ -462,7 +462,7 @@ def test_store_and_collection_are_exclusive(
     assert error.value.code == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "usage: mnv find" in err
+    assert "Check mnv find --help." in err
     assert "argument --collection: not allowed with argument --store" in err
 
 

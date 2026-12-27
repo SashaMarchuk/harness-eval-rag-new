@@ -100,14 +100,14 @@ def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
 
 
 @pytest.mark.parametrize("command", [("config", "check"), ("find", "budget")])
-def test_other_command_usage_preserves_tab(capsys, command):
+def test_other_command_usage_formats_tab(capsys, command):
     capsys.readouterr()
     with pytest.raises(SystemExit) as exc:
         main([*command, "bad\targ"])
     assert exc.value.code == 2
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err.endswith("mnv: error: unrecognized arguments: bad\targ\n")
+    assert output.err == f"mnv: error: unrecognized arguments: bad arg. Check mnv {command[0]} --help.\n"
 
 
 def test_mask_after_terminal_encoding(monkeypatch):

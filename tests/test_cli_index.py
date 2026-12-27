@@ -230,7 +230,7 @@ def test_zero_utterance_file_is_refused_by_name(tmp_path, monkeypatch, capsys, c
 
     assert main(["index", str(folder)]) == 1
     captured = capsys.readouterr()
-    assert captured.err == "mnv: error: cannot read empty.txt: no utterances\n"
+    assert captured.err == "mnv: error: cannot read empty.txt: no utterances. Check the input path and file permissions.\n"
     assert captured.out == ""
     assert not (work / "index").exists()
 
@@ -308,7 +308,7 @@ def test_missing_subcommand_is_a_usage_error(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc_info:
         main([])
     assert exc_info.value.code == 2
-    assert "usage: mnv" in capsys.readouterr().err
+    assert "Check mnv --help." in capsys.readouterr().err
 
 
 def test_failed_build_keeps_existing_index(tmp_path, monkeypatch, capsys):
@@ -374,14 +374,14 @@ def test_index_validates_config_precedence_before_overwriting_storage(tmp_path):
     before = {path.name: path.read_bytes() for path in index_dir.iterdir()}
     (data / "extra.txt").write_text("[00:00:01] Ava: New transcript\n", encoding="utf-8")
 
-    for result, key in (
-        (run_index("--config", "selected.yaml", env=env), "explicit_typo"),
-        (run_index(env=env), "environment_typo"),
-        (run_index(), "default_typo"),
+    for result, key, selected in (
+        (run_index("--config", "selected.yaml", env=env), "explicit_typo", "the file selected by --config"),
+        (run_index(env=env), "environment_typo", "the file selected by MNV_CONFIG"),
+        (run_index(), "default_typo", "mnv.yaml"),
     ):
         assert result.returncode == 1
         assert result.stdout == ""
-        assert result.stderr.splitlines() == [f"mnv: error: unknown key models.summarize.{key}"]
+        assert result.stderr.splitlines() == [f"mnv: error: unknown key models.summarize.{key}. Check {selected} and retry."]
 
     assert {path.name: path.read_bytes() for path in index_dir.iterdir()} == before
     assert not (tmp_path / "provider-ran").exists()

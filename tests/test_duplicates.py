@@ -688,7 +688,7 @@ def test_failed_write_links_use_stored_content(tmp_path, monkeypatch, capsys):
 
     assert _links(tmp_path, "eng") == {a: None, b: None}
     assert code == 1
-    assert err == ["mnv: error: injected failure"]
+    assert err == ["mnv: error: injected failure. Check the meeting and configuration."]
     assert f"{c}: removed" in out
     assert not any("duplicate of" in line for line in out)
     assert _content(tmp_path, "eng", a) == before
@@ -763,8 +763,8 @@ def test_damaged_fallback_text_fails_only_its_collection(tmp_path, monkeypatch, 
     damage = f"cannot read layer store {store}: {recorder} has no utterances"
     assert code == 1
     assert err == [
-        "mnv: error: injected failure",
-        f"mnv: error: cannot remove meetings from {store}: {damage}",
+        "mnv: error: injected failure. Check the meeting and configuration.",
+        f"mnv: error: cannot remove meetings from {store}: {damage}. Check the meeting and configuration.",
     ]
     assert _file_state(_store(tmp_path, "eng")) == before
     assert _links(tmp_path, "finance") == {budget: None}
@@ -909,7 +909,7 @@ def test_unapplied_header_date_keeps_the_stored_link(tmp_path, monkeypatch, caps
         with monkeypatch.context() as patch:
             patch.setattr(mnv.build, "insert_meeting", failing_insert)
             code, out, err = _run(capsys, "build")
-        assert (code, err) == (1, ["mnv: error: injected failure"])
+        assert (code, err) == (1, ["mnv: error: injected failure. Check the meeting and configuration."])
 
     assert _links(tmp_path, "eng") == {k: v for k, v in before.items() if k != other}
     assert f"{other}: removed" in out
@@ -1121,7 +1121,7 @@ def test_malformed_created_time_is_a_command_error(tmp_path, monkeypatch, capsys
     code, out, err = _run(capsys, "build")
 
     assert code == 1
-    assert err == [f"mnv: error: manifest has an invalid created time for {recorder}: 'not a date'"]
+    assert err == [f"mnv: error: manifest has an invalid created time for {recorder}: 'not a date'. Check the meeting and configuration."]
     assert out == []
     assert _file_state(_store(tmp_path, "eng")) == before
 
@@ -1317,7 +1317,7 @@ def test_suffix_rename_to_txt_keeps_the_stored_link(
     code, out, err = _build_after_exclusion(tmp_path, monkeypatch, capsys, variant, other, fail)
 
     if variant == "failed_write":
-        assert (code, err) == (1, ["mnv: error: injected failure"])
+        assert (code, err) == (1, ["mnv: error: injected failure. Check the meeting and configuration."])
     else:
         assert (code, err) == (0, [])
     assert f"{other}: removed" in out
