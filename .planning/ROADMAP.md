@@ -48,7 +48,9 @@
 **Goal:** MCP client config
 **Requirements**: MCP-012
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 74-01-PLAN.md — MCP client configuration
 
 ### Phase 75: Markdown transcripts
 
