@@ -76,7 +76,8 @@ def separate_headings(
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """Keep source spelling and physical lines, including nested list and quote markers."""
     lines = re.split(r"\r\n|\r|\n", text)[offset:]
-    tokens = MarkdownIt("commonmark").parse("\n".join(lines))
+    # Bracketed speaker labels have the same syntax as link definitions.
+    tokens = MarkdownIt("commonmark").disable("reference").parse("\n".join(lines))
     headings = []
     body = []
     for index, token in enumerate(tokens):

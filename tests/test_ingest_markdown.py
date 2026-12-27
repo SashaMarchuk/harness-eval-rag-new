@@ -276,3 +276,13 @@ def test_speech_after_heading_and_literal_code():
         ("Ben", "hi", 8),
     ]
     assert meeting.report.appended_lines == (4, 5)
+
+
+@pytest.mark.parametrize("label", ["Ben", "[Ben]"])
+def test_bracketed_speakers(label):
+    raw = f"# Notes\n[Ana]: hello\n{label}: hi".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 2),
+        ("Ben", "hi", 3),
+    ]
