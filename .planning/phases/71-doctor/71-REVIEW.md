@@ -1,0 +1,106 @@
+---
+phase: 71-doctor
+reviewed: 2026-12-27T09:31:29Z
+depth: standard
+files_reviewed: 2
+files_reviewed_list:
+  - src/mnv/doctor.py
+  - tests/test_cli_doctor.py
+findings:
+  critical: 0
+  warning: 0
+  info: 0
+  total: 0
+  necessity: 0
+status: clean
+---
+
+# Phase 71 Doctor follow-up review
+
+## Summary
+
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The hostname fix passed re-review. No findings remain open.
+
+## Narrative Findings (AI reviewer)
+
+### CR-05 (Blocker, fixed) — Masking a path changes the hostname
+
+**File:** `src/mnv/doctor.py:99-110`
+
+**Issue:** A direct call to `_printable_endpoint` with `http://café.local/v1/test` and the synthetic value `test` returned `http://caf%C3%A9.local/v1/<redacted>`. The provider parser returned `http://xn--caf-dma.local/v1/test`. A match in the path sends the entire URL through path quoting, which produces a different hostname.
+
+**Fix:** Preserve the original printable hostname or use the provider's ASCII hostname when it contains no matching value. Keep unsafe characters escaped and check for matches again after formatting. Test a Unicode host with a masked path.
+
+**Re-review:** Doctor uses the provider's ASCII hostname when the original host survives masking. It checks the formatted endpoint again for credential matches. The new mocked failure test failed before the fix and passed afterward. It checks the hostname, port, masked path, variable output and exit code. All 51 Doctor tests passed.
+
+## Prior review at 2026-12-27T08:16:34Z
+
+### CR-04 (Blocker, fixed) — The fallback marker can crash Doctor
+
+**File:** `src/mnv/doctor.py:82-86,107`
+
+**Issue:** With strict ASCII stdout, a direct renderer call for the loopback endpoint ending in `/aPATHb` raised `UnicodeEncodeError` on the ellipsis. The synthetic inputs were `ab`, `PATH`, `a<redacted>b`, `a<hidden>b`, `a***b` and `a[masked]b`. Configuration can collect source credentials alongside the five provider values. The test at `tests/test_cli_doctor.py:312-339` stops at the preceding marker.
+
+**Fix:** Prefer printable ASCII fallback characters and check the output encoding before using other characters. Exercise the fallback with a strict ASCII stream.
+
+**Re-review:** Doctor now tries printable ASCII first and checks each candidate against the output encoding. The strict ASCII regression checks the full endpoint outside the masked span, the failure status, the remedy and exit code 1. It checks every synthetic value against the variable text.
+
+## Prior review at 2026-12-27T07:12:00Z
+
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. No findings remain open.
+
+### CR-01 (Blocker, fixed) — A match in the surrounding prose removes the URL scheme
+
+**File:** `src/mnv/doctor.py:91-94`
+
+**Issue:** The renderer passes the entire remedy to `_mask_spans`. A synthetic value formed from the final word of the introduction, a space and the first four URL characters removes the scheme from an otherwise safe loopback URL. A direct call returned zero occurrences of the full URL. The current cases in `tests/test_cli_doctor.py:304-315` cover matches inside the URL only.
+
+**Fix:** Mask matches inside the URL and handle boundary matches on the prose side. Check the resulting variable field for newly formed matches. Add a regression case that checks the complete URL and the absence of the synthetic value.
+
+**Re-review:** The URL boundary fix in commit `9693b5d` masks each part separately. The renderer checks the joined remedy and uses the masked endpoint alone when a match crosses either boundary. The two new tests check the full URL and the variable output on both sides. The original collision tests still check the complete provider remedy.
+
+## Earlier review evidence
+
+The review at 2026-12-27T04:22:59Z covered the two files above, `src/mnv/cli.py`, `src/mnv/output.py` and `README.md`. It closed with no open findings.
+
+# Phase 71 Doctor code review
+
+## Summary
+
+The review covered the Doctor command, shared CLI changes, tests and documentation for ONB-002. The review found incorrect provider results, unsafe terminal output and a crash on an escaped path.
+
+The follow-up review confirmed all three fixes and checked the shared output guard. No findings remain open.
+
+## Resolved findings
+
+### CR-03 Fixed — An unpaired surrogate crashes the diagnostic renderer
+
+**File:** `src/mnv/doctor.py:38-49`, `src/mnv/output.py:11`
+
+**Issue:** With `data_dir: "bad\uD800"` in a temporary `mnv.yaml`, running `mnv doctor --offline` raised `UnicodeEncodeError` at stdout.write on UTF-8 stdout. The YAML escape passes the nonempty string check in `src/mnv/config.py:787-809`. The folder check puts that path into its fix. Control character filtering leaves the surrogate intact, so the entire report fails to print.
+
+**Fix:** The diagnostic formatter escapes unpaired surrogates before the final credential check. The regression test reproduced the crash before the fix and now confirms the full report, escaped path and exit code.
+
+### CR-01 Fixed — Invalid embedding responses passed the probe
+
+**File:** `src/mnv/doctor.py:122-124`
+
+**Issue:** A mocked response of `{"data":[{}]}` returns `ok` for the embed provider. The probe also omits the configured dimensions. The regular provider sends the requested dimensions and checks the returned vector in `src/mnv/openai_embeddings.py:83-105`.
+
+**Fix:** Doctor closes the existing embedder after its single dimension probe. The constructor closes the client on failure. Both regression cases verify the request count and dimensions.
+
+### CR-02 Fixed — Configuration paths could inject terminal commands
+
+**File:** `src/mnv/doctor.py:35-44`, `src/mnv/doctor.py:61`
+
+**Issue:** A missing data directory named `bad\x1b[2J` produces a fix containing the raw screen-clear sequence. The configuration accepts this path and splitting lines leaves the escape intact. Store paths and unknown keys also reach this renderer.
+
+**Fix:** The shared diagnostic formatter replaces control characters before final redaction. The path regression test confirms the output contains no escape character.
+
+## Integration review of the third correction
+
+GSD phase 71, standard depth, automatic fixes enabled. Reviewed the Doctor changes against the approved Markdown baseline (496eba1). Checked src/mnv/cli.py, src/mnv/doctor.py, src/mnv/output.py, tests/test_cli_doctor.py and tests/test_doctor.py against ONB-002, CFG-003 and SRC-012.
+
+One warning fixed in 0fd384e. The unread Markdown notice passed its full message to diagnostic(). A one-letter match in the advice replaced the entire message. The renderer now masks matching spans first and checks the variable text again before printing.
+
+Re-review found no open issues. Both collision fixtures retained the provider failure and endpoint. The new offline cases retained the notice and store failure. All 54 Doctor tests passed. The dispatcher calls run_doctor once and the shared output guard stays outside the Doctor path.

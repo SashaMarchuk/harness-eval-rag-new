@@ -46,8 +46,9 @@ from mnv.config import (
     load_config,
     redact_diagnostic,
     redaction_marker,
-    redaction_markers,
 )
+from mnv.doctor import config_problems
+from mnv.doctor import diagnostic as _diagnostic
 from mnv.eval import EvalError
 from mnv.find import (
     BUILT_TYPES,
@@ -65,6 +66,7 @@ from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
+from mnv.output import print_output as _print_output
 from mnv.providers import ProviderError
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import (
@@ -154,11 +156,6 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
     return selected
 
 
-def _diagnostic(message: str, secrets: set[str]) -> str:
-    safe = redact_diagnostic(message, secrets)
-    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
-
-
 def _field(value: str) -> str:
     return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
@@ -176,28 +173,6 @@ def _mcp_config_error(message: str, debug: bool) -> int:
         traceback.print_tb(sys.exc_info()[2])
         print(message, file=sys.stderr)
     return status
-
-
-def _print_output(secrets: set[str], *lines: str) -> None:
-    output = "\n".join(lines) + "\n"
-    if redact_diagnostic(output, secrets) == output:
-        sys.stdout.write(output)
-        return
-
-    masked = [redact_diagnostic(line, secrets) != line for line in lines]
-    multiline = sorted((value for value in secrets if "\n" in value), key=lambda s: (-len(s), s))
-    for marker in (*redaction_markers(secrets), ""):
-        summary = "\n".join(marker if hide else line for line, hide in zip(lines, masked)) + "\n"
-        for value in multiline:
-            replacement = marker + ("\n" if value.endswith("\n") else "")
-            summary = summary.replace(value, replacement)
-        # Recheck after replacement: the marker plus adjacent text might form
-        # another credential. Check the final newline before writing as well.
-        if redact_diagnostic(summary, secrets) == summary:
-            sys.stdout.write(summary)
-            return
-
-    sys.stdout.write(redact_diagnostic(redaction_marker(secrets) + "\n", secrets))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -382,12 +357,13 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
-    subparsers.add_parser("doctor", help="check your setup")
     demo_parser = subparsers.add_parser(
         "demo", help="search bundled sample meetings", allow_abbrev=False
     )
     demo_parser.add_argument("--download", action="store_true", help="allow model download")
     help_parser = register_help(subparsers)
+    doctor_parser = subparsers.add_parser("doctor", help="diagnose setup problems")
+    doctor_parser.add_argument("--offline", action="store_true", help="skip provider checks")
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
@@ -425,6 +401,9 @@ def main(argv: list[str] | None = None) -> int:
             return _command_error("invalid demo arguments. Use mnv demo [--download].", set())
         if exc.parser is help_parser or (exc.parser is parser and getattr(args, "command", None) == "help"):
             return _command_error("invalid help arguments. Run mnv help --all.", set())
+        if getattr(args, "command", None) == "doctor":
+            print("mnv: error: invalid doctor arguments. Use mnv doctor [--offline].", file=sys.stderr)
+            raise SystemExit(2) from None
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
@@ -453,7 +432,14 @@ def main(argv: list[str] | None = None) -> int:
             return run_demo(download=args.download)
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
-        config = load_config(args.config)
+        try:
+            config = load_config(args.config, diagnostic_secrets=secrets)
+        except ConfigError as exc:
+            if args.command == "doctor":
+                from mnv.doctor import configuration_failure
+
+                return configuration_failure(str(exc), secrets)
+            raise
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         return _dispatch(args, config, secrets)
     except (
@@ -466,12 +452,6 @@ def main(argv: list[str] | None = None) -> int:
 def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if hasattr(args, "admin_handler"):
         return run_admin(args, config)
-    if args.command == "doctor":
-        from mnv.doctor import markdown_notices
-
-        for notice in markdown_notices(config):
-            _print_output(secrets, notice)
-        return 0
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
@@ -509,6 +489,10 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_route(args, config, secrets)
     if args.command == "review":
         return _run_review(args, config, secrets)
+    if args.command == "doctor":
+        from mnv.doctor import run_doctor
+
+        return run_doctor(config, secrets, offline=args.offline)
     return _run_index(args, secrets)
 
 
@@ -523,16 +507,10 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
         summaries.append(f"{role}: {provider}{suffix}")
     _print_output(secrets, *summaries)
 
-    missing = config.missing_environment(os.environ)
-    if not missing:
-        config.validate_complete()
-        config.validate_sources()
-        return 0
-
-    for path, name in missing:
-        name = redact_diagnostic(name, secrets)
-        _command_error(f"{path} requires environment variable {name}", secrets)
-    return 1
+    problems = config_problems(config)
+    for problem in problems:
+        _command_error(problem, secrets)
+    return int(bool(problems))
 
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
