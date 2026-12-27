@@ -215,6 +215,24 @@ def test_bad_embedding_response(capsys, monkeypatch, row):
     assert requests[0]["dimensions"] == 2
 
 
+@pytest.mark.parametrize("value", [
+    "warn data folder",
+    "fix: Run mnv sync",
+    "data folder\nfix: Run",
+    "create .mnv.\nok store\n",
+])
+def test_doctor_guards_rendered_output(capsys, monkeypatch, value):
+    configure_provider(monkeypatch)
+    monkeypatch.setenv("TEST_KEY", value)
+    capsys.readouterr()
+    assert main(["doctor", "--offline"]) == 0
+    output = capsys.readouterr()
+    assert value not in output.out
+    assert "ok configuration\n" in output.out
+    assert "ok MCP server\n" in output.out
+    assert output.err == ""
+
+
 def test_path_with_terminal_escape(capsys):
     Path("mnv.yaml").write_text(r'data_dir: "bad\x1b[2J"')
     output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")

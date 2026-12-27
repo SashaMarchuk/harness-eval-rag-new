@@ -13,6 +13,7 @@ from mnv import embeddings
 from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, RoleConfig, redact_diagnostic
 from mnv.find import open_find_store, resolve_stores
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.output import print_output
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
@@ -40,10 +41,12 @@ def diagnostic(message: str, secrets: set[str]) -> str:
 
 
 def _render(checks: list[Check], secrets: set[str]) -> int:
+    lines = []
     for check in checks:
-        print(check.status, diagnostic(check.name, secrets))
+        lines.append(f"{check.status} {diagnostic(check.name, secrets)}")
         if check.fix:
-            print("fix:", diagnostic(check.fix, secrets))
+            lines.append(f"fix: {diagnostic(check.fix, secrets)}")
+    print_output(secrets, *lines)
     return int(any(check.status == "fail" for check in checks))
 
 

@@ -45,7 +45,6 @@ from mnv.config import (
     load_config,
     redact_diagnostic,
     redaction_marker,
-    redaction_markers,
 )
 from mnv.doctor import config_problems
 from mnv.doctor import diagnostic as _diagnostic
@@ -65,6 +64,7 @@ from mnv.find import (
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
+from mnv.output import print_output as _print_output
 from mnv.providers import ProviderError
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import (
@@ -161,28 +161,6 @@ def _field(value: str) -> str:
 def _command_error(message: str, secrets: set[str]) -> int:
     print(f"mnv: error: {_diagnostic(message, secrets)}", file=sys.stderr)
     return 1
-
-
-def _print_output(secrets: set[str], *lines: str) -> None:
-    output = "\n".join(lines) + "\n"
-    if redact_diagnostic(output, secrets) == output:
-        sys.stdout.write(output)
-        return
-
-    masked = [redact_diagnostic(line, secrets) != line for line in lines]
-    multiline = sorted((value for value in secrets if "\n" in value), key=lambda s: (-len(s), s))
-    for marker in (*redaction_markers(secrets), ""):
-        summary = "\n".join(marker if hide else line for line, hide in zip(lines, masked)) + "\n"
-        for value in multiline:
-            replacement = marker + ("\n" if value.endswith("\n") else "")
-            summary = summary.replace(value, replacement)
-        # Recheck after replacement: the marker plus adjacent text might form
-        # another credential. Check the final newline before writing as well.
-        if redact_diagnostic(summary, secrets) == summary:
-            sys.stdout.write(summary)
-            return
-
-    sys.stdout.write(redact_diagnostic(redaction_marker(secrets) + "\n", secrets))
 
 
 def main(argv: list[str] | None = None) -> int:
