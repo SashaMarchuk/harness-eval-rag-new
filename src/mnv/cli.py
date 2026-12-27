@@ -366,7 +366,9 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
-    demo_parser = subparsers.add_parser("demo", help="search bundled sample meetings")
+    demo_parser = subparsers.add_parser(
+        "demo", help="search bundled sample meetings", allow_abbrev=False
+    )
     demo_parser.add_argument("--download", action="store_true", help="allow model download")
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
