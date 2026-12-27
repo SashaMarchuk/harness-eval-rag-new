@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T20:22:20Z
+reviewed: 2026-12-27T21:34:57Z
 depth: standard
 files_reviewed: 6
 files_reviewed_list:
@@ -26,6 +26,12 @@ status: clean
 Reviewed the Doctor changes against the integration branch and the lead's decisions for ticket 236. The findings concern ONB-002 (Doctor checks) and CFG-003 (secret protection). The Markdown notice covers SRC-012 (Markdown opt-in).
 
 ## Narrative Findings (AI reviewer)
+
+Rechecked all six files at `cef8972` against the integration branch. No open findings. The lead's store decision resolves the earlier question about ONB-002. With a synthetic transcript and empty model cache, `mnv index data` left the store and MCP checks failing. Doctor recommended ingestion and exited 1. After `mnv ingest data --embedder hash`, both checks passed. Doctor printed the cache warning and remedy and exited 0.
+
+All 67 Doctor cases passed, including the fixed-line comparison, variable masking, terminal encodings and SRC-012 notice. The literal-tab probes for `config check` and `find` matched main byte for byte on both streams and returned 2. Automatic fixes had no findings to address.
+
+## Prior review at 2026-12-27T20:22:20Z
 
 No open findings. The only change since the validated Doctor revision (`69237f6`) is the regression test at `tests/test_cli_doctor.py:288-295`. It checks the baseline prefix before configuring the synthetic credential, then compares the complete output. Both calls check the exit code and empty stderr.
 
