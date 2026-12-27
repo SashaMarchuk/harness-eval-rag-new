@@ -87,3 +87,13 @@
 **Depends on:** Nothing
 **Plans:** 1 plan
 - [x] 77-01-PLAN.md — macOS access control test maintenance
+
+### Phase 78: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 77
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 78 to break down)

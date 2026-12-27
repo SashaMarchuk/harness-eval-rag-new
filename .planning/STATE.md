@@ -200,6 +200,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 78 added: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
 - Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
 - Phase 77 added: Ticket 214 - macOS access control test maintenance
 - Phase 77 planned: 77-01-PLAN.md
