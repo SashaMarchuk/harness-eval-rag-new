@@ -18,7 +18,8 @@ def test_short_help(capsys):
     output = capsys.readouterr()
     assert output.err == ""
     assert command_rows(output.out) == EVERYDAY
-    assert output.out.splitlines()[0] == "usage: mnv [-h] [--config FILE] COMMAND ..."
+    usage = output.out.split("\n\n", 1)[0]
+    assert " ".join(usage.split()) == "usage: mnv [-h] [--config FILE] COMMAND ..."
     assert [line for line in output.out.splitlines() if "mnv help --all" in line] == [
         "Run mnv help --all to list the remaining commands."
     ]
