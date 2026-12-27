@@ -78,3 +78,23 @@ info: team: add .md to suffixes to read Markdown files
 ```
 
 `uv run --offline pytest -q tests/test_cli_doctor.py tests/test_doctor.py` passed all 54 tests. The review covered `src/mnv/cli.py`, `src/mnv/doctor.py` and `src/mnv/output.py`. No issues found.
+
+## December 28 follow-up
+
+The unattended GSD review reused the existing scores. I checked the installed command again against ONB-002 (Doctor), SRC-012 (Markdown notice) and CFG-003 (secret protection). The branch diff contains no changed browser screens.
+
+I indexed one synthetic transcript with `mnv ingest sample.txt --embedder hash`. With an empty model cache, `mnv doctor --offline` exited 0. Both warnings had an adjacent remedy.
+
+```text
+ok configuration
+warn data folder
+fix: Run mnv sync after configuring sources to create .mnv.
+ok store
+warn cached weights
+fix: Run mnv ingest online to cache model2vec.
+ok MCP server
+```
+
+With the missing folder, both runs exited 1. The remedy ended with `repair caf\xe9.` under ASCII and `repair café.` under UTF-8. All three runs had empty stderr.
+
+`uv run --no-sync pytest -q tests/test_cli_doctor.py` passed all 63 tests.
