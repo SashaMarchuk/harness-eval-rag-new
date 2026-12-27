@@ -1,6 +1,6 @@
 ---
 phase: 75-markdown-transcripts
-reviewed: 2026-12-27T05:45:02Z
+reviewed: 2026-12-27T05:46:42Z
 depth: standard
 files_reviewed: 8
 files_reviewed_list:
@@ -14,9 +14,9 @@ files_reviewed_list:
   - tests/test_ingest_markdown.py
 findings:
   critical: 0
-  warning: 2
+  warning: 1
   info: 0
-  total: 2
+  total: 1
   necessity: 0
 status: issues_found
 ---
@@ -25,24 +25,16 @@ status: issues_found
 
 ## Summary
 
-The review covered the Markdown reader, file selection and command tests through the latest execution commit. Two probes exposed errors in the handling of blank lines around YAML metadata and thematic breaks.
+The second review confirmed both fixes. All 26 Markdown reader tests passed. A separate probe found that YAML converts some spoken words into typed values and the reader loses the first speaker.
 
 ## Narrative Findings (AI reviewer)
 
 ## Warnings
 
-### WR-01 — A blank line turns metadata into a speaker
+### WR-03 — YAML scalar conversion drops an utterance
 
-**File:** `src/mnv/markdown.py:26-42`
+**File:** `src/mnv/markdown.py:30-43`
 
-**Issue:** The reader discards a valid mapping whenever the opening delimiter precedes a blank line and both override keys are absent. With `---\n\nauthor: Alice\n---\nFirst point\n`, the result is one utterance by `author` saying `Alice First point`. Replacing the key with `tags: [work]` produces a speaker named `tags`.
+**Issue:** The input `---\n\nAna: yes\n\n---\n\nBen: hi\n` returns only Ben. The same happens with `Ana: 42`. YAML converts the replies to a boolean or integer. The string check then treats the entire opening block as metadata.
 
-**Fix:** Apply the existing mapping checks to the first nonblank line. Keep lowercase keys and structured values as metadata. Test both examples with and without the blank line.
-
-### WR-02 — YAML parsing rejects a speaker between thematic breaks
-
-**File:** `src/mnv/markdown.py:26-29,53-54`
-
-**Issue:** The reader tries YAML before it can recognize a speaker block. The input `---\n\nAna: status: ok\n\n---\n\nBen: hi\n` raises `invalid Markdown front matter` because the second colon is invalid YAML. The existing thematic break test uses a simpler utterance that happens to parse as YAML.
-
-**Fix:** Preserve the body when YAML parsing fails for a blank-delimited speaker block without explicit metadata. Test the two utterances and retain the invalid metadata tests.
+**Fix:** Check the original speaker lines before relying on YAML scalar types for blank-delimited blocks. Keep structured values and lowercase metadata keys separate. Add cases for `yes` and `42` to the thematic break test.
