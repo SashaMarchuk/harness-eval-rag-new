@@ -1,8 +1,8 @@
 ---
 phase: 74-mcp-client-config
-verified: 2026-12-27T03:23:20Z
-status: gaps_found
-score: 3/4 must-haves verified
+verified: 2026-12-27T03:51:07Z
+status: passed
+score: 4/4 must-haves verified
 covered_files: [
     ".planning/phases/74-mcp-client-config/74-01-PLAN.md",
     ".planning/phases/74-mcp-client-config/74-01-SUMMARY.md",
@@ -11,51 +11,50 @@ covered_files: [
     "src/mnv/mcp_config.py",
     "tests/test_mcp_config.py"
   ]
-covered_digest: "v4:sha256:957c4dba03fdf7eb8299251089f84ed04a8a97a5d04011146a60c3db5f038312"
+covered_digest: "v4:sha256:28ac8e5d2b5b13a756e4f92d5bd8f84ba80bef18cea29ca8299ef256930c6c28"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "MCP-012, scenario 1, initialize"
-    status: failed
-    reason: "The test negotiated server/discover. Its SDK session had initialize_result=None."
-    artifacts:
-      - path: tests/test_mcp_config.py
-        issue: "Line 56 uses the SDK auto mode."
-    missing:
-      - "Use mode='legacy' for the snippet test and assert session.session.initialize_result is present."
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/4
+  gaps_closed:
+    - "MCP-012, scenario 1, initialize"
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 74 verification
 
-Initial verification of ticket 169 (client configuration). The server passed an independent `initialize` probe for all ten cases. The committed test used a different handshake.
+Ticket 169 (MCP client configuration), plan 74-01. I checked the proposal, design and task group 5 against the linked OpenSpec files. The earlier SDK auto mode used discovery. The current test calls the session directly and observes each outbound method.
 
 ## Evidence
 
-| Check | Verdict | Observed |
+| Check | Verdict | Observation |
 | --- | --- | --- |
-| MCP-012, formats and paths | Verified | `tests/test_mcp_config.py:21-53` parses ten outputs. The four JSON clients and one TOML client matched the expected launcher and config paths for both settings. Lines 67–75 check environment and root option precedence. |
-| MCP-012, MCP-001 (local server), MCP-007 through MCP-009 (tools) | Failed | Lines 56–62 list the three tools and read the seeded collection. The SDK selected `server/discover` in the actual Codex default test. |
-| MCP-012, ONB-003 (error handling) | Verified | Lines 89–118 checked exit 1, empty stdout and exact stderr including all five choices. Both debug placements printed a traceback. The synthetic marker stayed hidden. |
-| MCP-012, documentation | Verified | README lines 325–333 gave the command, file selection and five official links. The linked examples matched the renderer. |
+| MCP-012, format and paths | Verified | `tests/test_mcp_config.py:21-53` parsed JSON for claude-desktop, claude-code, cursor and vscode, and TOML for codex. All ten outputs matched the installed launcher and temporary file paths exactly. Both paths were absolute. Each client used `mnv.yaml` once and a relative filename with spaces and Unicode once. Lines 79–87 checked environment and root option precedence. |
+| MCP-012, MCP-001 and MCP-007 through MCP-009 | Verified | Lines 53–76 launched each parsed entry from another directory. All ten sessions returned tool capabilities and sent `initialize`, `notifications/initialized`, `tools/list` in that order. The returned names were exactly `describe`, `search`, `get`. Each `describe` returned one meeting in the seeded collection. |
+| MCP-012, ONB-003 | Verified | Lines 101–130 checked exit 1, empty stdout and exactly one stderr line for an unknown name. The line was `mnv: error: unknown client. Choose claude-desktop, claude-code, cursor, codex, vscode`. Both debug positions added a traceback and hid the synthetic marker. Lines 90–98 checked the missing default file. |
+| MCP-012, documentation | Verified | README lines 325–333 show the invocation, selection rules and five links. I opened each reference. [Claude Desktop](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server), [Claude Code](https://code.claude.com/docs/en/mcp) and [Cursor](https://cursor.com/guides/coding-agent-mcp) use `mcpServers`. [Codex](https://developers.openai.com/codex/mcp) uses TOML `mcp_servers`. [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) documents `servers` and `type: stdio` for the workspace file. |
 
 ## Artifacts and wiring
 
-GSD `verify.artifacts` passed 3/3. The literal `verify.key-links` scan missed both indirect links. Manual tracing confirmed both.
+GSD `verify.artifacts` passed 3/3. The literal path scan in `verify.key-links` missed both indirect links. Manual tracing and subprocess tests verified both.
 
-- `src/mnv/cli.py:318-322,428-432` imports the module, registers the subcommand and prints the renderer output. `src/mnv/mcp_config.py:21-43` uses the interpreter directory and the selected file, then serializes the argument list. Lines 164–177 in the CLI handle errors.
-- `tests/test_mcp_config.py:12-18,40-62` invokes the installed command and passes parsed parameters to the SDK. `pyproject.toml:28` links the executable to `mnv.cli:main`. The server path reaches `src/mnv/cli.py:537` over stdio.
-- The README links showed `mcpServers` for [Claude Desktop](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server), [Claude Code](https://code.claude.com/docs/en/mcp) and [Cursor](https://cursor.com/guides/coding-agent-mcp). [Codex](https://developers.openai.com/codex/mcp) uses `mcp_servers` in TOML. The [VS Code workspace format](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) uses `servers` with `type: stdio`.
-- The diff from the classification baseline touched only the CLI and renderer under `src/`. No phase context decisions or shell probes were present.
+- `src/mnv/cli.py:318–322,428–432` imports, registers and calls the renderer. `src/mnv/mcp_config.py:21–43` derives paths from the interpreter and selected file. The CLI prints the serialized result. Lines 166–177 handle diagnostics.
+- `tests/test_mcp_config.py:12–18,40–70` runs the installed entry point mapped by `pyproject.toml:28` to `mnv.cli:main`. The decoded arguments reach the stdio server through `src/mnv/cli.py:468–469,534–537`.
+- The diff from the classification baseline touched only the CLI and renderer under `src/`. The README adds the client table. No phase context decisions, shell probes, deferred checks or unresolved debt markers appeared.
 
-## Behavioral checks
+## Test quality and checks
 
-- `uv run --offline pytest -q tests/test_mcp_config.py::test_bad_input tests/test_mcp_config.py::test_debug` passed all six cases.
-- With `uv run --offline python -c`, I wrapped `mcp.Client.__aenter__` in memory to print whether each result was present after entry. Pytest ran `tests/test_mcp_config.py::test_snippet[False-codex]` and passed. The observed flags were `initialize_result=False` and `discover_result=True`. SDK 2.3.0 uses `mode="auto"` by default in `mcp/client/client.py:335,462-465`. Its `_probe.py:54-112` can adopt discovery without calling `initialize`.
-- A separate `uv run --offline python -c` probe generated all five snippets with and without `--config mnv.yaml` in a temporary directory. It parsed each entry, checked both paths, launched the decoded command and checked the tool set. With `mcp.Client(params)`, zero of ten sessions had an initialization result. With `mcp.Client(params, mode="legacy")`, ten of ten did. Both runs listed `describe`, `get` and `search`.
-- The tests use independent expected values and real subprocesses. No disabled cases or unresolved debt markers appeared. The handshake gap is reproducible without human review.
+The 18 active cases use independent expected values and real subprocesses with the hash embedder. No disabled or circular cases appeared. The test records messages and forwards them unchanged.
 
-## Repository checks
-
+- `uv run --offline pytest -q tests/test_mcp_config.py` passed 18 cases.
+- `uv run --offline pytest -q 'tests/test_mcp_config.py::test_snippet[False-codex]'` and `uv run --offline pytest -q 'tests/test_mcp_config.py::test_bad_input[args1-unknown client.]'` each passed.
 - `uv run --offline ruff check .` passed.
 - `openspec validate --all --strict` passed all 25 checks.
-- `uv run --offline pytest -q` exited 0 with 2701 passed, 5 deselected and 1 expected failure in 424.14 seconds.
+- `uv run --offline pytest -q` exited 0 in 341.65 seconds with 2701 passed, 5 deselected and 1 expected failure.
+- `git diff --check a8c3eec HEAD` passed against the classification baseline.
+
+## Advisory
+
+None. No human checks remain.
