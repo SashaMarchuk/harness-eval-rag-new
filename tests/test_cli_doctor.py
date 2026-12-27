@@ -1,9 +1,10 @@
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 
-from mnv import embeddings, mcp_server
+from mnv import embeddings, mcp_server, providers
 from mnv.cli import main
 
 
@@ -33,7 +34,7 @@ def check(capsys, expected, *args):
     assert output.err == ""
     lines = iter(output.out.splitlines())
     for name, status in expected.items():
-        assert next(lines) == f"{status} {name}"
+        assert next(lines, None) == f"{status} {name}"
         if status != "ok":
             assert next(lines).startswith("fix: ")
     assert list(lines) == []
@@ -111,3 +112,78 @@ def test_no_local_weights(capsys, role, monkeypatch):
         declaration = "{type: openai, model: sample, base_url: 'http://127.0.0.1:1/v1'}"
     Path("mnv.yaml").write_text(f"models: {{embed: {declaration}}}")
     check(capsys, LOCAL, "--offline")
+
+
+URL = "http://127.0.0.1:1/v1"
+SECRET = "synthetic-test-credential"
+
+
+def configure_provider(monkeypatch, extra=""):
+    monkeypatch.setenv("TEST_KEY", SECRET)
+    Path("mnv.yaml").write_text(f"""models:
+  summarize: {{type: openai, base_url: '{URL}', model: sample, api_key_env: TEST_KEY, max_retries: 3}}
+{extra}""")
+
+
+def replay(monkeypatch, handler):
+    client = httpx.Client
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(**{**kwargs, "transport": transport}))
+
+
+def test_unreachable_provider(capsys, monkeypatch):
+    configure_provider(monkeypatch)
+    requests = []
+
+    def refused(request):
+        requests.append(request)
+        raise httpx.ConnectError(SECRET)
+
+    replay(monkeypatch, refused)
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert len(requests) == 1
+    assert URL in output and SECRET not in output
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+def test_one_request_per_provider(capsys, monkeypatch, timeout):
+    configure_provider(monkeypatch, f"""
+  answer: {{type: openai, base_url: '{URL}/', model: other, api_key_env: TEST_KEY}}
+  judge: {{type: openai, base_url: 'http://127.0.0.1:2/v1', model: judge}}
+  classify: {{type: openai, base_url: '{URL}', model: sample}}
+""")
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if timeout:
+            raise httpx.ReadTimeout(SECRET)
+        return httpx.Response(503, text=SECRET)
+
+    replay(monkeypatch, respond)
+    output = check(capsys, {
+        **LOCAL, "provider summarize, answer": "fail", "provider judge": "fail",
+        "provider classify": "fail",
+    })
+    assert [request.url.port for request in requests] == [1, 2, 1]
+    assert all(request.extensions["timeout"]["read"] <= 5 for request in requests)
+    assert SECRET not in output
+
+
+def test_skip_provider_construction(capsys, monkeypatch):
+    configure_provider(monkeypatch)
+    monkeypatch.setattr(providers, "OpenAIProvider", lambda *a, **kw: pytest.fail("provider built"))
+    check(capsys, LOCAL, "--offline")
+
+
+def test_invalid_provider_url(capsys, monkeypatch):
+    configure_provider(monkeypatch)
+    config = Path("mnv.yaml")
+    config.write_text(config.read_text().replace(URL, "http://user:private@127.0.0.1:1/v1"))
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert "private" not in output
+
+
+def test_command_lookup(capsys):
+    Path("mnv.yaml").write_text("models: {answer: {type: command, argv: [missing-mnv-command]}}")
+    check(capsys, {**LOCAL, "provider answer": "fail"})
