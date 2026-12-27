@@ -11,11 +11,11 @@ last_activity: 2026-12-27
 last_activity_desc: Verified Phase 70 demo
 state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
-  total_phases: 7
-  completed_phases: 2
-  total_plans: 2
-  completed_plans: 2
-  percent: 29
+  total_phases: 8
+  completed_phases: 3
+  total_plans: 3
+  completed_plans: 3
+  percent: 38
 ---
 
 # Project State
@@ -26,10 +26,12 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 70 of 76 (Demo) — COMPLETE
+Phase: 70 of 77 (Demo) — COMPLETE
 Plan: 1 of 1
 Status: Verified
 Last activity: 2026-12-27 — Verified Phase 70 demo
+
+Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 
 ## Segment language follow-up
 
@@ -190,6 +192,9 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 
 ### Roadmap Evolution
 - Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
+- Phase 77 added: Ticket 214 - macOS access control test maintenance
+- Phase 77 planned: 77-01-PLAN.md
+
 - Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
 
 - Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit

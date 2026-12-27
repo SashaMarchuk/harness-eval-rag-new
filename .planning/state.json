@@ -37,6 +37,11 @@
       "number": "76",
       "name": "Provider presets",
       "status": "pending"
+    },
+    {
+      "number": "77",
+      "name": "Ticket 214 - macOS access control test maintenance",
+      "status": "completed"
     }
   ],
   "next": {
