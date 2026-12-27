@@ -1,5 +1,88 @@
 ---
 phase: 71-doctor
+verified: 2026-12-27T07:26:12Z
+status: passed
+score: 6/6 must-haves verified
+covered_files: [
+    ".planning/phases/71-doctor/71-01-PLAN.md",
+    ".planning/phases/71-doctor/71-01-SUMMARY.md",
+    ".planning/phases/71-doctor/71-02-PLAN.md",
+    ".planning/phases/71-doctor/71-02-SUMMARY.md",
+    "README.md",
+    "src/mnv/cli.py",
+    "src/mnv/doctor.py",
+    "src/mnv/output.py",
+    "tests/test_cli_doctor.py"
+  ]
+covered_digest: "v4:sha256:b543ce639d533f4e994d4ade1d4dc41f13ab401551e31c0bf3fcbf555d7cfa4b"
+behavior_unverified: 0
+overrides_applied: 0
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/5
+  gaps_closed:
+    - "Both closed-port checks retained the provider row and endpoint."
+    - "Both variable-output scans found zero matches under the ticket 219 decision."
+  gaps_remaining: []
+  regressions: []
+---
+
+# Phase 71 Doctor verification for ticket 219
+
+**Verified 2026-12-27T07:26:12Z at 8e939e8 (Doctor review closeout).** The five original checks and the added collision check passed. Plan 71-02 repeats the healthy and unknown-key checks from plan 71-01. The roadmap lists no separate success criteria.
+
+## Results
+
+| Plan item | Status | Evidence from tests/test_cli_doctor.py |
+| --- | --- | --- |
+| 71-01 item 1 and 71-02 item 2 | Verified | `test_healthy_offline` observed three successes, one warning with a remedy and exit 0. `test_missing_cache` covered the uncached case. |
+| 71-01 item 2 and 71-02 item 2 | Verified | `test_unknown_key` checked the configuration failure, the remedy naming `models.embed.typo` and exit 1. |
+| 71-01 item 3 | Verified | `test_unreachable_provider` recorded one request, a named provider failure, the exact URL and no credential in stdout. The CLI returned 1 with empty stderr. |
+| 71-01 item 4 | Verified | The shared `check` helper at lines 41–56 compared each status and name in order, consumed one adjacent `fix: ` line per problem and rejected extra lines. It checked the exit code and stderr in every case. |
+| 71-01 item 5 | Verified | `test_one_request_per_provider` recorded ports 1, 2, 1 for four roles on timeout and HTTP 503. `test_skip_provider_construction` found no provider rows offline. `test_provider_success` checked both provider types and exit 0. |
+| 71-02 item 1 | Verified | `test_status_collision` used a bound loopback port without a listener for each case from e3770c6 (prior closed-port report). Both cases passed. |
+
+## Closed-port results
+
+The test at lines 162–179 checked the entire output. The status and name comparisons covered all rows. The test then scanned every remedy after removing the literal prefix. The fixture had no variable status details. A separate collection test checked detail masking.
+
+| Synthetic case | Provider row | Next line | Variable matches | Stderr | Exit |
+| --- | --- | --- | --- | --- | --- |
+| First character of the remedy prefix | `fail provider summarize` | Exact `fix: Check the endpoint` remedy with the full bound URL and advice | 0 | Empty | 1 |
+| Failure word with trailing space | `fail provider summarize` | Exact `fix: Check the endpoint` remedy with the full bound URL and advice | 0 | Empty | 1 |
+
+The lead decision in ticket 219 comment 1 settled both cases. The tests compared the literal labels separately from the variable fields. `test_status_collision_configuration_failure` also passed. The eight `test_doctor_guards_rendered_output` cases and five `test_remedy_prefix_survives_redaction` cases passed.
+
+## Artifacts and data flow
+
+GSD `verify.artifacts` passed 4/4 for plan 71-01 and 2/2 for plan 71-02. The `verify.key-links` query missed three dotted Python imports. I traced each link directly and checked the corresponding CLI behavior.
+
+- `src/mnv/cli.py` lines 365–366, 436–443 and 492–495 register Doctor, handle configuration failures and pass the loaded configuration and environment values into `run_doctor`.
+- `src/mnv/doctor.py` lines 107–220 read the directory, query the store, inspect cached weights and list MCP tools. The provider path calls `OpenAIProvider` or `OpenAIEmbedder` with zero retries. The failed probe passes the configured endpoint into `Check`.
+- `src/mnv/doctor.py` lines 30–103 separate status, name, detail, remedy and endpoint. The renderer calls `diagnostic` on details and remedies before adding fixed labels. It uses `redact_diagnostic` from `src/mnv/config.py` lines 489–520. The renderer prints directly. The shared guard in `src/mnv/output.py` stays outside this path.
+- `test_collection_detail_is_masked` checked a masked collection value. Three `test_partial_url_mask` cases retained the surrounding URL and masked the matching span, including overlapping matches. Both `test_url_boundary_mask` cases retained the entire safe URL.
+- `README.md` line 100 documents the command and offline flag. `git diff --name-only d1865b5..HEAD` showed only Doctor, its tests and phase records since the handoff. `git diff --check d1865b5..HEAD` passed.
+
+## Repository checks
+
+| Command | Result |
+| --- | --- |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q tests/test_cli_doctor.py` | 46 passed in 13.19 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q` | 2761 passed, 5 deselected, 1 expected failure in 356.19 seconds |
+| `uv run --offline ruff check .` | All checks passed |
+| `openspec validate --all --strict --json` | 25 passed, 0 failed |
+
+## Coverage
+
+ONB-002 (Doctor) passed against `openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md`. CFG-003 (Secrets) passed for this change against `openspec/specs/providers/spec.md` under the lead decision. The original plan covers the only phase requirement. The follow-up plan adds the masking check.
+
+The scan found no unresolved debt markers or stubs. No shell probes or deferred human checks appeared in either plan. No gaps, advisory findings or human verification items remain.
+
+## Earlier verification preserved verbatim
+
+
+---
+phase: 71-doctor
 verified: 2026-12-27T06:07:34Z
 status: gaps_found
 score: 3/5 must-haves verified
