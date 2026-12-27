@@ -208,3 +208,17 @@ def test_invalid_provider_url(capsys, monkeypatch):
 def test_command_lookup(capsys):
     Path("mnv.yaml").write_text("models: {answer: {type: command, argv: [missing-mnv-command]}}")
     check(capsys, {**LOCAL, "provider answer": "fail"})
+
+
+@pytest.mark.parametrize(("args", "code"), [
+    (["doctor", "--invalid"], 2),
+    (["doctor", "--offline=true"], 2),
+])
+def test_doctor_usage_error(capsys, args, code):
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == code
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "mnv: error: invalid doctor arguments. Use mnv doctor [--offline].\n"

@@ -390,6 +390,9 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        if getattr(args, "command", None) == "doctor":
+            print("mnv: error: invalid doctor arguments. Use mnv doctor [--offline].", file=sys.stderr)
+            raise SystemExit(2) from None
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
