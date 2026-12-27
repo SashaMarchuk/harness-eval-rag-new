@@ -13,42 +13,18 @@ files_reviewed_list:
   - tests/test_cli_sync.py
   - tests/test_ingest_markdown.py
 findings:
-  critical: 3
+  critical: 0
   warning: 0
   info: 0
   necessity: 0
-  total: 3
-status: issues_found
+  total: 0
+status: clean
 ---
 
 # Phase 75 (Markdown transcripts) code review
 
 ## Summary
 
-The review covered the Markdown reader, its callers, documentation and tests through the latest execution. Direct probes reproduced three failures. The empty metadata block preserved the body.
+The follow-up review checked the fixes in 4b2c6dd (Markdown parsing fixes). All 30 focused tests passed. The three original findings are recorded in 4192e2c (initial review) and their resolutions in 75-REVIEW-FIX.md.
 
-## Narrative Findings (AI reviewer)
-
-### CR-01 — Blocker in heading detection
-
-**File** `src/mnv/markdown.py:58-73`
-
-Between speakers, `Project: planning` followed by `===` produced a third speaker named Project. The loop stops at a speaker match before it can remove the heading.
-
-**Fix** Give equals underlines priority over speaker detection. Keep the speaker exception for dash separators.
-
-### CR-02 — Blocker in metadata detection
-
-**File** `src/mnv/markdown.py:32-36`
-
-A block with only `tags: [work]` became a speaker named tags. The first-line check treats a valid YAML field as dialogue.
-
-**Fix** Recognize structured YAML values before checking for dialogue. Test metadata with neither override.
-
-### CR-03 — Blocker in separator handling
-
-**File** `src/mnv/markdown.py:19-36`
-
-A leading rule, blank line, First point, blank line, another rule and Second point raised `invalid Markdown front matter`. The parser rejected the scalar before checking the blank line.
-
-**Fix** Treat blank-led prose between rules as body text before rejecting non-mapping YAML. Test both paragraphs.
+The regression tests cover headings with colons, list-valued metadata and prose between horizontal rules. The existing tests still cover speaker lines between separators and independent title and date fallbacks.
