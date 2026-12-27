@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-verified: 2026-12-27T21:54:40Z
+verified: 2026-12-27T22:40:21Z
 status: passed
 score: 10/10 must-haves verified
 covered_files: [
@@ -20,7 +20,7 @@ covered_files: [
     "tests/test_cli_doctor.py",
     "tests/test_doctor.py"
   ]
-covered_digest: "v4:sha256:99edb976bdd3eac31f9f31024a0729d2a48897fe3581cdcdf9dd657c8f291820"
+covered_digest: "v4:sha256:613bcfb7b8ff096007ef6597e11e6bcf45e025ae6dff0c8d3915ddd8bd3203ab"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -34,6 +34,44 @@ re_verification:
 # Phase 71 Doctor verification
 
 ## Current verification
+
+I verified 786b05f (reviewed integration) against cef8972 (Doctor baseline) and ac842a0 (main). The roadmap adds no checks. I read the three plans, the linked OpenSpec sections and the decisions in ticket 236. All ten plan items passed.
+
+## Launcher results
+
+I ran uv run --offline python -c with the installed mnv launcher, a temporary home, empty HF_HOME and HF_HUB_OFFLINE=1. I captured both streams and exit codes. Every Doctor run had empty stderr. Each warning or failure had one adjacent fix: line. Only runs with a failure returned 1.
+
+- ONB-002 (Doctor), items 01.1, 01.4, 02.2 and 03.1. I ran mnv index data on a synthetic transcript. mnv doctor --offline returned 1 with fail store and fail MCP server. The store remedy read “fix: Check index and rebuild with mnv ingest.” After mnv ingest data --embedder hash, the default offline run returned 0. The five rows were ok configuration, warn data folder, ok store, warn cached weights and ok MCP server. The remedies named mnv sync and mnv ingest respectively. This matches comment 36.
+- ONB-002, items 01.2, 02.2 and 03.1. With models.embed.typo the output was fail configuration followed by “fix: Correct your configuration: unknown key models.embed.typo”. Exit 1.
+- ONB-002 and CFG-003 (Secrets), items 01.3, 01.5, 02.1, 03.1 and 03.3. I configured summarize with a bound loopback port without a listener. Both UTF-8 and ASCII runs returned 1 with fail provider summarize and the complete /v1 endpoint, model and API key advice. The generated credential exceeded eight characters. It was absent from both streams and generated files. Both offline runs omitted the provider row and exited 0. My first probe assumed the same cache row after changing the configuration. I specified model2vec explicitly to compare the entire output with the default run.
+- SRC-012 (Markdown opt-in), item 03.2. With .mnv present and a folder source named team containing notes.md, the run returned 0. It printed exactly one notice, “info: team: add .md to suffixes to read Markdown files”.
+- With data_dir set to café, exit 1 followed fail data folder in both encodings. The full remedy read “fix: Set data_dir to a readable directory or repair café.” UTF-8 preserved the name. PYTHONIOENCODING=ascii printed caf\xe9. The remaining lines matched the default run.
+- I used git archive main src and switched PYTHONPATH between the two trees with the same launcher. Both config check and find budget received a final argument containing a literal tab between bad and arg. Each exited 2 with empty stdout and identical stderr on both trees. Main now formats the tab as a space. The exact line was “mnv: error: unrecognized arguments: bad arg. Check mnv config --help.” For find it ended with “Check mnv find --help.” The regression test follows this baseline.
+
+## Regression checks
+
+I ran HF_HUB_OFFLINE=1 uv run --offline pytest -q with individual named nodes in tests/test_cli_doctor.py and tests/test_doctor.py. All 33 cases passed.
+
+- test_one_request_per_provider counted three requests for three groups across four roles in both failure cases. test_skip_provider_construction passed with construction forbidden.
+- Both test_status_collision parameters passed, as did test_status_collision_configuration_failure and both test_unread_markdown_with_status_collision cases. Short ordinary matches are remarks under comment 1.
+- test_credential_equal_to_two_fixed_lines_leaves_output_unchanged passed. I also compared the full launcher output with and without the matching value. The bytes matched. I applied comments 21 and 28 to fixed text and formatting.
+- test_masked_path_preserves_unicode_host, test_partial_url_mask, test_combined_url_mask_collisions, test_url_boundary_mask, test_invalid_provider_url and test_provider_line_separator passed. The safe URL parts survived.
+- test_render_masks_credential_across_boundaries, test_mask_after_terminal_encoding, test_ascii_path_collision_preserves_remedy, test_missing_folder_preserves_safe_remedy and test_fallback_marker_on_ascii_stdout passed. I found no exposed credential or excessive masking for values of eight or more characters.
+- test_missing_folder_terminal_encoding passed three encodings. test_doctor_reports_unread_markdown_once_per_folder and both test_other_command_usage_formats_tab cases passed.
+
+## Artifacts and wiring
+
+GSD verify.artifacts returned 4/4, 2/2 and 2/2. The key-link scanner found run_doctor in plan 03. I verified the other three Python links directly. main calls _dispatch at cli.py:628 and dispatch calls run_doctor at line 644. Invalid configuration reaches configuration_failure at line 626. doctor.py:269 calls OpenAIProvider and client.chat. diagnostic calls redact_diagnostic at lines 52–53. The store query, cache, MCP tools, provider results and folder walk feed the rendered lines. The launcher and request tests exercised those paths.
+
+The onboarding delta matched d66f47d (lead revision). git diff --check cef8972 HEAD and git diff --check passed. No unresolved debt markers, deferred checks or human decisions surfaced.
+
+## Repository checks
+
+The coordinating worker ran uv run --offline ruff check . and openspec validate --all --strict. Ruff passed and all 26 OpenSpec items passed.
+
+The coordinating worker ran uv run pytest -q with the default offline selection. Exit 0 in 391.63 seconds. 3745 passed, 5 model tests deselected and 1 expected failure.
+
+## Prior verification at 52810e5 (Doctor review)
 
 I verified 52810e5 (reviewed Doctor tree) against cef8972 (execution baseline). Only the review changed. The roadmap adds no criteria. I read the three plans, the linked specs and the lead's decisions in ticket 236. I reran all ten checks.
 
