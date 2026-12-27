@@ -1,5 +1,101 @@
 ---
 phase: 76-provider-presets
+verified: 2026-12-27T17:53:48Z
+status: gaps_found
+score: 4/4 must-haves verified
+behavior_unverified: 0
+overrides_applied: 0
+covered_files: [
+    ".planning/phases/76-provider-presets/76-01-PLAN.md",
+    ".planning/phases/76-provider-presets/76-01-SUMMARY.md",
+    ".planning/phases/76-provider-presets/76-02-PLAN.md",
+    ".planning/phases/76-provider-presets/76-02-SUMMARY.md",
+    "README.md",
+    "openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md",
+    "openspec/changes/first-answer-in-minutes/specs/providers/spec.md",
+    "src/mnv/config.py",
+    "src/mnv/openai_embeddings.py",
+    "src/mnv/provider_presets.py",
+    "src/mnv/providers.py",
+    "tests/fixtures/provider_presets.json",
+    "tests/test_config_docs.py",
+    "tests/test_provider_presets.py"
+]
+covered_digest: "v4:sha256:0c426c75d16cd22b3aaa47229fc3ca13a28aaeea333937f539da5461c7268471"
+re_verification:
+  previous_status: passed
+  previous_score: 4/4
+  gaps_closed: []
+  gaps_remaining: []
+  regressions:
+    - "Unrelated onboarding change against current main"
+gaps:
+  - truth: "Ticket 224 final diff against main"
+    status: failed
+    reason: "The branch reverses the Healthy setup scenario update from main."
+    artifacts:
+      - path: openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md
+        issue: "Line 36 removes the allowance for fix and info lines."
+    missing:
+      - "Restore the onboarding specification from main."
+---
+
+# Phase 76 — Provider presets
+
+Ticket 224 (provider fixture verification) fails the scope check. The four [CFG-010 (provider presets)](../../../openspec/changes/first-answer-in-minutes/specs/providers/spec.md) scenarios passed at `baeb2b0` (provider review). The current main tip `d66f47d` (Doctor output merge) includes a change missing from this branch.
+
+## Branch scope
+
+`git diff --name-only main HEAD` lists six provider files, phase 76 records, roadmap and progress counts, and the unrelated onboarding specification. `git diff main HEAD -- openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md` shows a single reversal of the Healthy setup change from `2d01932` (Doctor output rules). The Markdown reader, its tests and phase 75 records match main. The README and configuration hunks concern presets. `git diff --check main HEAD` passed.
+
+The merge-base comparison (`git diff --name-only main...HEAD`) lists eight one-store files already present on main. The direct comparison confirms identical contents. The Doctor update landed on main after the shared base.
+
+## Current evidence
+
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Defaults | Verified | `test_ollama_defaults` loaded a two-field llama3.2 summarize role with an empty environment. The effective URL was http://localhost:11434/v1. No key or missing environment variable appeared. |
+| README table | Verified | `test_readme_and_defaults` matched seven unique rows to effective defaults, documentation hosts, embedding flags, source links and seven No entries for live testing. `test_openai_options` matched explicit OpenAI configurations for each supported role with file and environment overrides. The options cover every field in `config.py:126–141`. A separate `uv run python` check passed 198 combinations of role, preset, file or environment and URL or key overrides alone or together. |
+| Embed role refused | Verified | `test_openai_options`, `test_contract` and `test_chat_only_embed_cli` rejected Anthropic and OpenRouter during loading. Both commands returned 1 with one error line each. Anthropic produced `mnv: error: models.embed does not accept anthropic`. |
+| Recorded contract | Verified | `test_contract` replayed seven chats and five embeddings on loopback. `check_request` matched POST paths, application headers with the key normalized and full JSON bodies. The clients returned the recorded assistant messages and normalized vectors. The embedding cases checked the original payloads, probes and batches separately. |
+
+## Source checks
+
+I compared the public examples with `tests/fixtures/provider_presets.json` and the links in README lines 233–239. Ticket 224 comment 1 (source decision) gives priority to provider examples. `git diff b7fce69 HEAD -- tests/fixtures/provider_presets.json` shows ten unchanged exchanges. The LM Studio chat request and source note changed. Both sides of the vLLM embedding exchange changed.
+
+| Preset | Request evidence | Reply evidence |
+| --- | --- | --- |
+| Ollama | The linked OpenAPI schema contains the gemma4:31b chat and embeddinggemma input. | Both objects equal the YAML examples under the corresponding POST routes. |
+| LM Studio | The [chat SDK](https://lmstudio.ai/docs/developer/openai-compat/chat-completions) uses model-identifier, the rhyme instruction, the introduction prompt and temperature 0.7. The [embedding SDK](https://lmstudio.ai/docs/developer/openai-compat/embeddings) wraps the cat sentence in a list. | Both pages print results without showing a response object. Both replies match OpenAI. |
+| vLLM | The Step-5-Preview tutorial shows the step chat call with temperature zero. The [embedding example](https://docs.vllm.ai/en/latest/models/pooling_models/embed/#openai-compatible-embeddings-api) shows both JSON headers and the scalar input for jinaai/jina-embeddings-v3 with 32 dimensions. | Both JSON objects match, including all 32 values and usage fields. The raw tutorial Markdown confirms the chat whitespace. |
+| llama.cpp | The server README shows the limerick chat and the GPT-4 string embedding requests. | The timings illustration has empty choices. Both usable replies come from OpenAI. |
+| OpenRouter | The chat request uses openai/gpt-4, a question about France, 150 tokens and temperature 0.7. | The Paris response matches. The published embedding example requests 1536 dimensions and shows three values. |
+| Gemini | The compatibility page shows gemini-helium chat and gemini-embedding-2 input. | Both examples read results without providing sample objects. Both replies match OpenAI. |
+| Anthropic | The compatibility SDK uses claude-opus-5-6 with system and user messages. | The example prints the message. The reply matches OpenAI. |
+
+All seven fallback replies match the [OpenAI chat](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [embedding](https://developers.openai.com/api/reference/resources/embeddings/methods/create) objects. The earlier phase records describe the historical vLLM fallback. The current fixture and README both cite the provider example.
+
+## Wiring and checks
+
+- GSD `verify.artifacts` passed 4/4 and 3/3. The key-link matcher found both fixture links. Manual tracing confirmed the dotted imports. `config.py:23,1137–1140,1197` calls `expand_preset` after overrides. The registry merges declared options over defaults. The tests import the clients and exercise `providers.py:257` and `openai_embeddings.py:87` through the guarded loopback transport.
+- `uv run pytest -q tests/test_provider_presets.py tests/test_config_docs.py -k "provider_presets or command_readme_example"` passed 69 cases with 13 deselected. Both command examples loaded with the documented arguments and Claude output field.
+- `uv run pytest -q` passed 2,847 tests in 399.08 seconds. Five model tests were deselected and one test failed as expected.
+- `uv run ruff check .` passed.
+- `openspec validate --all --strict` exited 0. The JSON summary confirmed 26/26 items.
+
+The clean handoff `b7fce69` supplied the comparison baseline. The branch restored its files separately. The phase 76 plans, summaries, reviews and prior verification records remain available. The separate independent verdicts for ticket 171 (original provider review) retain their original status. No unresolved debt markers, disabled provider tests, separate probes, deferred checks or human checks surfaced. The phase has no rendered data.
+
+### Advisory
+
+None.
+
+## Earlier verification records
+
+### Previous metadata
+
+```yaml
+---
+phase: 76-provider-presets
 verified: 2026-12-27T16:45:34Z
 status: passed
 score: 4/4 must-haves verified
@@ -29,6 +125,7 @@ re_verification:
   gaps_remaining: []
   regressions: []
 ---
+```
 
 # Phase 76 — Provider presets
 
