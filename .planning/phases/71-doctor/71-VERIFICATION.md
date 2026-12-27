@@ -82,7 +82,7 @@ I used uv run --offline python -c with the installed mnv launcher, an isolated t
 - ONB-002 and CFG-003 (Secrets), items 01.3, 01.5, 02.1, 03.1 and 03.3. A bound loopback port without a listener produced fail provider summarize, the complete endpoint including /v1 and the model and API key advice. Exit 1 under ASCII and UTF-8. The synthetic credential exceeded eight characters. Both streams and all generated files were clear. The offline runs skipped the provider and exited 0 in both encodings.
 - SRC-012 (Markdown opt-in), item 03.2. With .mnv present, team/notes.md and a team folder source added exactly “info: team: add .md to suffixes to read Markdown files” to the previous output. Exit 0. The first probe had omitted .mnv and returned 1 with a configured source. I supplied the readable default folder for the notice comparison.
 - With data_dir set to café, both runs exited 1. The full remedy retained café under UTF-8 and printed caf\xe9 under PYTHONIOENCODING=ascii. Both matched Python backslashreplace.
-- I extracted git archive main src at 7bd6bf6 (main comparison) into the temporary directory. I switched PYTHONPATH between that tree and the candidate. With a trailing bad-tab-arg input containing a literal tab, config check and find budget both matched main byte for byte on both streams. Each exited 2 with empty stdout and the tab intact in stderr.
+- The shipping check compared the installed launcher against the current main branch and the handoff base using git archive and PYTHONPATH. For config check and find budget, a final argument containing a literal tab produced identical output on both streams and exit 2. Standard output was empty. The error replaced the tab with a space. The older baseline printed a literal tab and a usage line.
 
 I ran uv run --offline pytest -q with named nodes in tests/test_cli_doctor.py and tests/test_doctor.py. All 15 cases passed.
 
@@ -122,7 +122,7 @@ I ran the installed mnv launcher with a temporary home, empty HF_HOME and HF_HUB
 
 With data_dir set to café, both runs exited 1. The line after fail data folder was exactly “fix: Set data_dir to a readable directory or repair caf\xe9.” under PYTHONIOENCODING=ascii. UTF-8 printed café in the same position. The remaining lines matched the default run. test_missing_folder_terminal_encoding also exercises mixed Latin-1 and Japanese text.
 
-I extracted main at 7bd6bf6 (comparison baseline) with git archive main src into the temporary directory. I used the same launcher and switched PYTHONPATH between the two source trees. Both config check and find budget with a final argument containing a literal tab between bad and arg matched byte for byte on both streams. Each exited 2 with empty stdout and the tab preserved in stderr.
+The shipping check compared the installed launcher against the current main branch and the handoff base using git archive and PYTHONPATH. For config check and find budget, a final argument containing a literal tab produced identical output on both streams and exit 2. Standard output was empty. The error replaced the tab with a space. The older baseline printed a literal tab and a usage line.
 
 ## Artifacts and wiring
 
