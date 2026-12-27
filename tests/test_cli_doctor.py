@@ -285,6 +285,16 @@ def test_one_request_per_provider(capsys, monkeypatch, timeout):
     assert SECRET not in output
 
 
+def test_credential_equal_to_two_fixed_lines_leaves_output_unchanged(capsys, monkeypatch):
+    baseline = check(capsys, LOCAL, "--offline")
+
+    fixed_lines = "ok configuration\nwarn data folder"
+    assert baseline.startswith(fixed_lines + "\n")
+    configure_provider(monkeypatch)
+    monkeypatch.setenv("TEST_KEY", fixed_lines)
+    assert check(capsys, LOCAL, "--offline") == baseline
+
+
 def test_skip_provider_construction(capsys, monkeypatch):
     configure_provider(monkeypatch)
     monkeypatch.setattr(providers, "OpenAIProvider", lambda *a, **kw: pytest.fail("provider built"))
