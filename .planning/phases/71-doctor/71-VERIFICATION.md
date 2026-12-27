@@ -1,5 +1,96 @@
 ---
 phase: 71-doctor
+verified: 2026-12-27T16:57:11Z
+status: passed
+score: 6/6 must-haves verified
+covered_files: [
+  ".planning/phases/71-doctor/71-01-PLAN.md",
+  ".planning/phases/71-doctor/71-01-SUMMARY.md",
+  ".planning/phases/71-doctor/71-02-PLAN.md",
+  ".planning/phases/71-doctor/71-02-SUMMARY.md",
+  "README.md",
+  "src/mnv/cli.py",
+  "src/mnv/config.py",
+  "src/mnv/doctor.py",
+  "src/mnv/output.py",
+  "src/mnv/providers.py",
+  "src/mnv/sources.py",
+  "tests/test_cli_doctor.py",
+  "tests/test_doctor.py"
+]
+covered_digest: "v4:sha256:94fed76c132ef70bfdb8ea95d1692f40372f3a9566e6a7a0c7b783606035d637"
+behavior_unverified: 0
+overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 6/6
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+---
+
+## Phase 71 Doctor verification after Markdown integration
+
+I checked e9a4b01 (integration review) against 496eba1 (approved baseline). The roadmap lists no extra criteria. I read both plans, the onboarding delta for ONB-002 (Doctor), the providers specification for CFG-003 (Secrets), the sources delta for SRC-012 (Markdown opt-in) and the earlier evidence at e3770c6 (closed-port failures). The lead's decision in ticket 219 defines the fixed text exception.
+
+### Observable results
+
+| Plan check | Result | Evidence |
+| --- | --- | --- |
+| 71-01 item 1 and 71-02 item 2 | Verified | `test_healthy_offline` checked four successes, one warning, its remedy and exit 0. The installed launcher also exited 0 with an empty cache. |
+| 71-01 item 2 and 71-02 item 2 | Verified | `test_unknown_key` and the launcher found `fail configuration` and an adjacent remedy naming `models.embed.typo`. Exit 1. |
+| 71-01 item 3 | Verified | `test_unreachable_provider` observed one request, the full URL, no credential and exit 1. The ordinary closed-port launcher case matched. |
+| 71-01 item 4 | Verified | `tests/test_cli_doctor.py:42–56` checked every named row, exact status, one adjacent `fix: ` for each problem, no extras, empty stderr and the exit code. |
+| 71-01 item 5 | Verified | `test_one_request_per_provider` recorded ports 1, 2, 1 for four roles in each of two runs. Both `test_provider_success` cases exited 0. `test_skip_provider_construction` passed. All three configured offline launcher runs omitted providers and exited 0. |
+| 71-02 item 1 | Verified | Both `test_status_collision` cases and `test_status_collision_configuration_failure` passed. The installed launcher independently reproduced the cases below. |
+
+### Closed-port checks
+
+I ran `HF_HUB_OFFLINE=1 uv run --offline python -c` with a temporary home and cache, isolated environment and a synthetic transcript. I used the installed `mnv` entry point for `ingest sample.txt --embedder hash`, `doctor --offline` and `doctor`. Each provider run used a new bound loopback port without a listener. I captured both streams, compared the final two lines exactly and scanned every remedy after its fixed prefix. These runs had no variable status details.
+
+| Input | Status and name | Adjacent remedy | Variable matches | Stderr | Exit |
+| --- | --- | --- | --- | --- | --- |
+| Ordinary synthetic value | `fail provider summarize` | Exact | 0 | Empty | 1 |
+| First character of the remedy prefix | `fail provider summarize` | Exact | 0 | Empty | 1 |
+| Failure word followed by one space | `fail provider summarize` | Exact | 0 | Empty | 1 |
+
+Each remedy matched `fix: Check the endpoint {url}, model and API key.` with the complete configured URL including `/v1`. The two collision cases are also retained at `tests/test_cli_doctor.py:199–207`.
+
+### Data flow and integration
+
+The GSD artifact queries passed 4/4 and 2/2. The key-link queries missed three dotted Python imports. I traced each link in source and exercised it through the command.
+
+- `src/mnv/cli.py:365–366,435–444,492–495` registers Doctor once, handles configuration failures and passes the loaded configuration, credentials and offline flag to `run_doctor`. The launcher uses `mnv.cli:main` in `pyproject.toml:29`. The README covers usage and exit codes at lines 116–120.
+- `src/mnv/doctor.py:34–57,120–140` uses structured checks and configuration redaction. The renderer keeps the status, check name and prefix literal. It applies diagnostics to the details and remedies. The shared complete-output guard is outside the Doctor path. The renderer returns 1 if any check fails.
+- Lines 143–244 read the directory, store, local cache and MCP tools. The provider path groups roles by endpoint and credential, disables retries and calls the provider or embedding client. Lines 259–274 skip providers offline and keep the check result when printing Markdown notices.
+- Lines 59–117 mask matching URL spans before rendering. The final variable remedy check handles matches across URL boundaries. The partial URL, overlapping values, Unicode host, ASCII output and boundary tests preserved the safe portions. The collection detail test masked the dynamic name. The multiline and prefix tests checked all remedies and the fixed rows.
+- `tests/test_doctor.py:6–52` verified one notice for the eligible folder and no duplicates. Both collision cases preserved the notice and failure exit. `src/mnv/config.py:34` excludes Markdown from the default suffixes. `test_sync_mixed_markdown_folder` checked default skipping and explicit opt-in.
+
+### Test quality and scope
+
+The 149 focused cases included 51 CLI Doctor, 3 notice, 91 configuration and 4 launcher cases. I found no disabled or circular tests in these files. The checks compare independent expected values and exercise the command with temporary stores, synthetic inputs and controlled transports. No unresolved debt markers, stubs, shell probes, deferred findings or human checks surfaced. There was no phase context file with decisions to audit.
+
+The approved baseline comparison showed no OpenSpec changes. The integration added the notice to the existing Doctor path. The shared CLI helpers came from the phase handoff. The Doctor corrections left other command paths intact.
+
+### Commands and results
+
+| Command | Outcome |
+| --- | --- |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q tests/test_cli_doctor.py::NAME --tb=no` | 8 passed across six selections. I ran the two collision cases, configuration collision, healthy offline, unknown key, provider skipping and request count tests. |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q tests/test_cli_doctor.py tests/test_doctor.py tests/test_console_script.py tests/test_cli_config.py --tb=no` | 149 passed |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q` | 2833 passed, 5 deselected, 1 expected failure in 414.04 seconds |
+| `uv run --offline ruff check .` | All checks passed |
+| `openspec validate --all --strict` | 25 passed, 0 failed |
+| `git diff --check 496eba1..HEAD` | Passed |
+
+### Advisory
+
+None.
+
+## Earlier verification records
+
+---
+phase: 71-doctor
 verified: 2026-12-27T09:56:45Z
 status: passed
 score: 6/6 must-haves verified
