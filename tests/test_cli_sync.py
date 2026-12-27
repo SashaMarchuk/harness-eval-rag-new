@@ -527,6 +527,7 @@ def _not_accepted_folder(tmp_path: Path, monkeypatch) -> Path:
 
 def test_sync_skips_files_that_are_not_accepted(tmp_path, monkeypatch, capsys):
     _not_accepted_folder(tmp_path, monkeypatch)
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt]\n")
 
     code, out, err = _sync(capsys)
     assert code == 0
@@ -566,7 +567,7 @@ def test_sync_no_longer_accepted_file_is_removed(tmp_path, monkeypatch, capsys):
     readme_cache = tmp_path / ".mnv" / _rows(tmp_path)[0]["cache_path"]
     assert readme_cache.read_bytes() == b"# Notes\nfirst point\n"
 
-    _write_config(tmp_path, TEAM_CONFIG)
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt]\n")
     code, out, err = _sync(capsys)
 
     assert code == 0
@@ -1107,7 +1108,7 @@ def test_sync_name_that_is_not_utf8_gets_a_safe_label(tmp_path, monkeypatch, cap
     """Linux hands such a name over with surrogate escapes; APFS refuses it, so fake it."""
     source = _team_source(tmp_path, monkeypatch)
     (source / "cafe.txt").write_text("Anna: hi\n", encoding="utf-8")
-    (source / "cafe.md").write_text("# notes\n", encoding="utf-8")
+    (source / "cafe.pdf").write_text("# notes\n", encoding="utf-8")
     real_scandir = os.scandir
 
     class Renamed:
@@ -1132,7 +1133,7 @@ def test_sync_name_that_is_not_utf8_gets_a_safe_label(tmp_path, monkeypatch, cap
     assert code == 0
     assert err == []
     assert out == [
-        "skipped\tteam\tcaf\\xe9.md",
+        "skipped\tteam\tcaf\\xe9.pdf",
         "new\tteam\tcaf\\xe9.txt\tcaf-xe9",
         f"parsed\tteam\tcaf\\xe9.txt\t{SPEAKER_ONE}",
     ]
@@ -1331,3 +1332,36 @@ def test_sync_source_path_in_a_symlink_loop_is_one_error(tmp_path, monkeypatch, 
     assert _sync(capsys) == (
         1, [], ["mnv: error: source team: folder loop is not a readable directory"]
     )
+
+
+@pytest.mark.parametrize("restricted", [False, True])
+def test_sync_mixed_markdown_folder(tmp_path, monkeypatch, capsys, restricted):
+    source = _not_accepted_folder(tmp_path, monkeypatch)
+    (source / "README.md").rename(source / "notes.md")
+    if restricted:
+        _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt]\n")
+
+    code, out, err = _sync(capsys)
+    assert (code, err) == (0, [])
+    assert out[:3] == [
+        "skipped\tteam\t.DS_Store",
+        "new\tteam\ta.txt\ta",
+        f"parsed\tteam\ta.txt\t{SPEAKER_ONE}",
+    ]
+    names = ["a.txt"]
+    if restricted:
+        assert out[3:] == ["skipped\tteam\tnotes.md", "skipped\tteam\tnotes.pdf"]
+    else:
+        assert out[3:] == [
+            "new\tteam\tnotes.md\tnotes",
+            f"parsed\tteam\tnotes.md\t{PARAGRAPH_ONE}",
+            "skipped\tteam\tnotes.pdf",
+        ]
+        names.append("notes.md")
+    rows = _rows(tmp_path)
+    assert [row["source_file_id"] for row in rows] == names
+    assert len(_cache_files(tmp_path)) == len(names)
+    for row in rows:
+        assert row["status"] == "new"
+        cached = tmp_path / ".mnv" / row["cache_path"]
+        assert cached.read_bytes() == (source / row["source_file_id"]).read_bytes()

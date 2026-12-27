@@ -1,0 +1,79 @@
+"""Markdown transcripts (SRC-010)."""
+
+from datetime import date, datetime
+
+import pytest
+
+from mnv.ingest import read_transcript
+
+
+def test_front_matter_and_speakers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text(
+        "---\ntitle: Weekly sync\ndate: 2026-11-03\n---\n# Notes\nAna: hello\nBen: hi\n"
+    )
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("Weekly sync", date(2026, 11, 3))
+    assert meeting.report.reader == "speaker-lines"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 6),
+        ("Ben", "hi", 7),
+    ]
+
+
+def test_no_front_matter(tmp_path):
+    path = tmp_path / "Weekly notes.md"
+    path.write_text("First paragraph.\n\nSecond paragraph.\n")
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("weekly-notes", None)
+    assert meeting.report.reader == "paragraphs"
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [
+        (None, "First paragraph."),
+        (None, "Second paragraph."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "name", "title", "day"),
+    [
+        ("title: Sync", "2026-11-03-notes.md", "Sync", date(2026, 11, 3)),
+        ("title: Sync", "notes.md", "Sync", date(2026, 10, 1)),
+        ('date: "2026-11-03"', "notes.md", "Planning", date(2026, 11, 3)),
+    ],
+)
+def test_independent_fallbacks(tmp_path, metadata, name, title, day):
+    path = tmp_path / name
+    path.write_text(f"---\n{metadata}\n---\n# Planning\nFirst point\n")
+    meeting = read_transcript(path, drive_created_time=datetime(2026, 10, 1))
+    assert (meeting.title, meeting.date) == (title, day)
+    assert [u.text for u in meeting.utterances] == ["First point"]
+
+
+def test_sparse_speaker_and_headings_keep_line_numbers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("# Planning\nContext\nAna: hello\n## Next\nmore\ntext\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Planning"
+    assert meeting.header == ("# Planning", "Context")
+    assert meeting.report.reader == "speaker-lines"
+    assert meeting.report.appended_lines == (5, 6)
+    assert [u.text for u in meeting.utterances] == ["hello more text"]
+    assert read_transcript(path, format="paragraphs").report.reader == "paragraphs"
+
+
+def test_paragraph_headings(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Planning\n========\nFirst point\n## Next\nSecond point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Planning"
+    assert [u.text for u in meeting.utterances] == ["First point", "Second point"]
+
+
+@pytest.mark.parametrize(
+    "metadata", ["[a, b]", "title: 42", "date: invalid", "title: !!python/name:builtins.str"]
+)
+def test_invalid_front_matter(tmp_path, metadata):
+    path = tmp_path / "notes.md"
+    path.write_text(f"---\n{metadata}\n---\nAna: hello\n")
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        read_transcript(path)
