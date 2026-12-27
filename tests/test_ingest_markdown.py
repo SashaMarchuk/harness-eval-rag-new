@@ -151,6 +151,21 @@ def test_thematic_breaks_preserve_speakers(tmp_path):
     ]
 
 
+def test_colon_in_speech_between_thematic_breaks():
+    raw = b"---\n\nAna: status: ok\n\n---\n\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "status: ok", 3),
+        ("Ben", "hi", 7),
+    ]
+
+
+def test_explicit_metadata_with_invalid_yaml():
+    raw = b"---\n\nAna: status: ok\ntitle: Weekly\n---\nBen: hi\n"
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        parse_transcript_bytes(raw, filename="notes.md")
+
+
 def test_leading_hashtag_is_paragraph_text(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("#topic\n\nFirst point\n")

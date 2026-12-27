@@ -51,7 +51,14 @@ def front_matter(
             day = datetime.date.fromisoformat(day)
         if day is not None and type(day) is not datetime.date:
             raise ValueError
-    except (yaml.YAMLError, TypeError, ValueError, OverflowError, RecursionError):
+    except yaml.YAMLError:
+        # Speech between thematic breaks can contain colons that YAML rejects.
+        if starts_with_blank and is_speaker(first) and not any(
+            re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:end]
+        ):
+            return None, None, 0
+        raise ValueError("invalid Markdown front matter") from None
+    except (TypeError, ValueError, OverflowError, RecursionError):
         raise ValueError("invalid Markdown front matter") from None
     return title, day, end + 1
 
