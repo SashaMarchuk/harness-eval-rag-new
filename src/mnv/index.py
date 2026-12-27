@@ -7,7 +7,7 @@ import json
 import os
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -37,9 +37,11 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text.lower())
 
 
-def collect_transcripts(folder: Path) -> list[Path]:
+def collect_transcripts(
+    folder: Path, suffixes: Collection[str] = TRANSCRIPT_SUFFIXES
+) -> list[Path]:
     """List the transcripts at the top level of ``folder``, sorted by file name."""
-    paths = [p for p in folder.iterdir() if p.suffix in TRANSCRIPT_SUFFIXES and p.is_file()]
+    paths = [p for p in folder.iterdir() if p.suffix in suffixes and p.is_file()]
     return sorted(paths, key=lambda p: p.name)
 
 
@@ -135,7 +137,10 @@ def save_index(index: dict, directory: Path) -> Path:
 
 
 def index_folder(
-    folder: str | os.PathLike[str], out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR
+    folder: str | os.PathLike[str],
+    out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR,
+    *,
+    suffixes: Collection[str] = TRANSCRIPT_SUFFIXES,
 ) -> dict:
     """Read, chunk and index every transcript in ``folder``, then save the index.
 
@@ -146,7 +151,7 @@ def index_folder(
     try:
         if not folder.is_dir():
             raise IndexBuildError(f"not a folder: {folder}")
-        paths = collect_transcripts(folder)
+        paths = collect_transcripts(folder, suffixes)
     except OSError as exc:
         raise IndexBuildError(f"cannot list transcripts in {folder}: {exc}") from exc
     if not paths:

@@ -18,6 +18,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
+from mnv import markdown
+
 
 @dataclass(frozen=True)
 class Utterance:
@@ -246,6 +248,8 @@ def _numbered_lines(text: str) -> list[tuple[int, str]]:
 
 def _read_speaker_lines(
     lines: list[tuple[int, str]],
+    *,
+    literal_lines: set[int] | None = None,
 ) -> tuple[list[str], list[Utterance], list[int]]:
     """SRC-006, SRC-007, SRC-008, ING-001: header lines, utterances, appended line numbers.
 
@@ -256,7 +260,8 @@ def _read_speaker_lines(
     utterances: list[Utterance] = []
     appended: list[int] = []
     for number, line in lines:
-        parsed = _speaker_line(line)
+        literal = literal_lines is not None and number in literal_lines
+        parsed = None if literal else _speaker_line(line)
         if parsed is not None:
             # Consecutive lines by one speaker stay separate utterances (ING-001).
             utterances.append(Utterance(*parsed, source_line=number))
@@ -274,13 +279,15 @@ def _read_speaker_lines(
 
 def _read_paragraphs(
     numbered: list[tuple[int, str]],
+    *,
+    extract_title: bool = True,
 ) -> tuple[list[str], list[Utterance], list[int]]:
     """35-D19: a first # line is the header; each blank-line-separated block is one utterance.
 
     The blocks have no speaker and no time, and nothing is reported as appended.
     """
     header: list[str] = []
-    if numbered and numbered[0][1].startswith("#"):
+    if extract_title and numbered and numbered[0][1].startswith("#"):
         header.append(numbered[0][1])
         numbered = numbered[1:]
     utterances: list[Utterance] = []
@@ -868,7 +875,35 @@ def parse_transcript_bytes(
     """
     if format is not None and format not in READERS:
         raise ValueError(f"unknown reader {format!r}: expected one of {', '.join(READERS)}")
-    if format == "docx" or (format is None and _is_docx_name(filename)):
+    markdown_title = markdown_day = None
+    if format is None and filename is not None and filename.lower().endswith(".md"):
+        text = _decode(raw)
+
+        def is_speaker(line: str) -> bool:
+            return _speaker_line(line) is not None
+
+        markdown_title, markdown_day, offset, speaker_rule = markdown.front_matter(text, is_speaker)
+        headings, body, literal_lines = markdown.separate_headings(text, offset, speaker_rule)
+        first = next((n for n, line in body if n not in literal_lines and is_speaker(line)), None)
+        if first is not None:
+            reader = "speaker-lines"
+            # Keep preamble headings as metadata and omit later section headings.
+            body.extend((n, line) for n, line in headings if n < first)
+            # Keep literal preamble text as paragraphs outside the metadata header.
+            preamble = [(n, line) for n, line in body if n < first and n in literal_lines]
+            speech = [(n, line) for n, line in body if n >= first or n not in literal_lines]
+            header, utterances, appended = _read_speaker_lines(
+                sorted(speech), literal_lines=literal_lines
+            )
+            if preamble:
+                _, paragraphs, _ = _read_paragraphs(preamble, extract_title=False)
+                utterances[:0] = paragraphs
+        else:
+            reader = "paragraphs"
+            header, utterances, appended = _read_paragraphs(body, extract_title=False)
+            if headings and (not body or headings[0][0] < body[0][0]):
+                header.insert(0, headings[0][1])
+    elif format == "docx" or (format is None and _is_docx_name(filename)):
         # 35-D13: chosen by the name before any decoding; DOCX bytes are never read as text.
         reader = "docx"
         header, utterances, appended = _read_docx(raw)
@@ -892,7 +927,13 @@ def parse_transcript_bytes(
     if meeting_id is None and filename is not None:
         meeting_id = meeting_id_from_name(filename)
     title, day = _title_and_date(header, meeting_id, filename, drive_created_time)
-    return Transcript(title, utterances, tuple(header), day, _report(reader, utterances, appended))
+    return Transcript(
+        markdown_title or title,
+        utterances,
+        tuple(header),
+        markdown_day or day,
+        _report(reader, utterances, appended),
+    )
 
 
 def transcript_text(raw: bytes, *, filename: str | None = None, format: str | None = None) -> str:

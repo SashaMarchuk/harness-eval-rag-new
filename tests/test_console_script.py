@@ -27,6 +27,7 @@ def test_entry_point_declared():
         "jsonschema==4.26.0",
         # lxml: imported directly by mnv.docx_text (phase 35 review IN-05).
         "lxml>=6.2.1",
+        "markdown-it-py==4.4.0",
         "mcp>=2.3,<3",
         "model2vec==0.12.1",
         "numpy>=2.4.6",

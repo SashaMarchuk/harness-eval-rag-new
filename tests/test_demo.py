@@ -111,3 +111,17 @@ def test_package(tmp_path):
     with ZipFile(next(tmp_path.glob("*.whl"))) as wheel:
         for name in [*expected, "README.md"]:
             assert wheel.read(f"mnv/demo_data/{name}") == samples.joinpath(name).read_bytes()
+
+
+@pytest.mark.parametrize("hybrid", [False, True])
+def test_demo_markdown_sample(isolated, monkeypatch, capsys, hybrid):
+    samples = isolated / "demo_data"
+    samples.mkdir()
+    sample = samples / "Notes.md"
+    sample.write_text("# Planning\nAna: The launch date is June 18.\n")
+    monkeypatch.setattr(demo, "files", lambda _: isolated)
+    monkeypatch.setattr(demo, "SAMPLES", (sample.name,))
+    if hybrid:
+        monkeypatch.setattr(demo, "get_embedder", lambda *args, **kwargs: HashEmbedder())
+    assert cli.main(["demo"]) == 0
+    assert "The launch date is June 18." in capsys.readouterr().out

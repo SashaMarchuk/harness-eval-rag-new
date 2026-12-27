@@ -11,19 +11,20 @@ import numpy as np
 
 from mnv.embeddings import ModelLoadError, get_embedder
 from mnv.find import Filters, bm25_scores, hits_for_store, load_candidates, merge_hits
-from mnv.index import index_folder
+from mnv.index import collect_transcripts, index_folder
 from mnv.ingest import read_transcript
 from mnv.layers import DEFAULT_SETTINGS
 from mnv.search import display_speaker, format_time, make_snippet, search
 from mnv.store import create_store_schema, insert_meeting
 from mnv.terms import keyword_tokens
 
+DEMO_SUFFIXES = (".txt", ".vtt", ".md")
 QUESTION = "When is the launch date?"
 SAMPLES = ("Launch review.txt", "Support sync.vtt", "Design review.txt")
 
 
 def _keyword_hits(folder: Path):
-    index = index_folder(folder, folder.parent / "index")
+    index = index_folder(folder, folder.parent / "index", suffixes=DEMO_SUFFIXES)
     titles = {row["meeting_id"]: row["title"] for row in index["meetings"]}
     for hit in search(index, QUESTION, limit=3):
         yield titles[hit.meeting_id], hit.speaker, hit.start_seconds, hit.snippet
@@ -33,7 +34,7 @@ def _hybrid_hits(folder: Path, embedder):
     # Keep the loaded model for the query so a store reopen cannot trigger another load.
     with closing(duckdb.connect(str(folder.parent / "demo.duckdb"))) as conn:
         create_store_schema(conn, embedder, None)
-        for path in sorted(folder.iterdir()):
+        for path in collect_transcripts(folder, DEMO_SUFFIXES):
             insert_meeting(
                 conn, path.stem, read_transcript(path, meeting_id=path.stem),
                 source_file=path.name, digest=sha256(path.read_bytes()).hexdigest(),
