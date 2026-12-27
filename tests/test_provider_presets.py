@@ -64,14 +64,12 @@ def test_readme_and_defaults(tmp_path, name):
     ]
     assert len(rows) == 1
     link, base, env, embed, sources, status = rows[0].strip("|").split(" | ")
-    assert ("Rule 1" in sources) == (name == "vllm")
     for route, example in EXAMPLES[name].items():
         label = "Chat" if route == "chat" else "Embeddings"
         request = example.get("request_source", example["source"])
         response = example["response_source"]
         if request == response:
-            title = "Rule 1 (OpenAI reference)" if name == "vllm" and route == "embed" else "Provider"
-            assert f"{label} request and reply [{title}]({request})" in sources
+            assert f"{label} request and reply [Provider]({request})" in sources
         else:
             assert f"{label} request [Provider]({request})" in sources
             assert f"[response shape from OpenAI reference]({response})" in sources
@@ -244,7 +242,8 @@ def check_request(request, example, body):
         "accept-encoding",
         "connection",
     ):
-        headers.pop(transport_header, None)
+        if transport_header not in expected:
+            headers.pop(transport_header, None)
     assert headers == expected
 
 
@@ -276,9 +275,19 @@ def test_contract(tmp_path, monkeypatch, replay, name, role):
             "temperature": 0.7,
         }
     if (name, role) == ("vllm", "embed"):
-        reference = "https://developers.openai.com/api/reference/resources/embeddings/methods/create"
+        reference = "https://docs.vllm.ai/en/latest/models/pooling_models/embed/#openai-compatible-embeddings-api"
         assert example["request_source"] == reference
         assert example["response_source"] == reference
+        assert body == {
+            "input": "Follow the white rabbit.",
+            "model": "jinaai/jina-embeddings-v3",
+            "encoding_format": "float",
+            "dimensions": 32,
+        }
+        reply = example["response"]
+        assert reply["model"] == body["model"]
+        assert reply["usage"]["total_tokens"] == 8
+        assert len(reply["data"][0]["embedding"]) == body["dimensions"]
     if "Authorization" in example["headers"] and DEFAULTS[name][1] is None:
         options["api_key_env"] = "LOCAL_TEST_KEY"
     config = load(tmp_path, role, options).models[role]

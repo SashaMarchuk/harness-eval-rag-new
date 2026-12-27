@@ -232,39 +232,72 @@
     },
     "embed": {
       "source": "https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/#embeddings-api",
-      "response_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+      "response_source": "https://docs.vllm.ai/en/latest/models/pooling_models/embed/#openai-compatible-embeddings-api",
       "method": "POST",
       "path": "/v1/embeddings",
       "headers": {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer <key>"
+        "accept": "application/json",
+        "Content-Type": "application/json"
       },
       "body": {
-        "input": "Hello world",
-        "model": "text-embedding-3-small",
+        "input": "Follow the white rabbit.",
+        "model": "jinaai/jina-embeddings-v3",
         "encoding_format": "float",
-        "dimensions": 3
+        "dimensions": 32
       },
       "response": {
+        "id": "embd-5c21fc9a5c9d4384a1b021daccaf9f64",
         "object": "list",
+        "created": 1745476417,
+        "model": "jinaai/jina-embeddings-v3",
         "data": [
           {
+            "index": 0,
             "object": "embedding",
             "embedding": [
-              0.26726124,
-              0.53452248,
-              0.80178373
-            ],
-            "index": 0
+              -0.3828125,
+              -0.1357421875,
+              0.03759765625,
+              0.125,
+              0.21875,
+              0.09521484375,
+              -0.003662109375,
+              0.1591796875,
+              -0.130859375,
+              -0.0869140625,
+              -0.1982421875,
+              0.1689453125,
+              -0.220703125,
+              0.1728515625,
+              -0.2275390625,
+              -0.0712890625,
+              -0.162109375,
+              -0.283203125,
+              -0.055419921875,
+              -0.0693359375,
+              0.031982421875,
+              -0.04052734375,
+              -0.2734375,
+              0.1826171875,
+              -0.091796875,
+              0.220703125,
+              0.37890625,
+              -0.0888671875,
+              -0.12890625,
+              -0.021484375,
+              -0.0091552734375,
+              0.23046875
+            ]
           }
         ],
-        "model": "text-embedding-3-small",
         "usage": {
-          "prompt_tokens": 2,
-          "total_tokens": 2
+          "prompt_tokens": 8,
+          "total_tokens": 8,
+          "completion_tokens": 0,
+          "prompt_tokens_details": null
         }
       },
-      "request_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create"
+      "request_source": "https://docs.vllm.ai/en/latest/models/pooling_models/embed/#openai-compatible-embeddings-api"
     }
   },
   "llamacpp": {

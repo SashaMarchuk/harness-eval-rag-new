@@ -134,6 +134,7 @@ class OpenAIProvider:
         self._slots = role_slots(role, config)
         self._client = httpx.Client(
             base_url=url,
+            headers={"Accept": "application/json"},
             timeout=options.get("timeout_s", fields["timeout_s"].default),
             transport=transport,
             trust_env=False,
