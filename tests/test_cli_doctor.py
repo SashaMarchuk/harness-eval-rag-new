@@ -216,6 +216,7 @@ def test_bad_embedding_response(capsys, monkeypatch, row):
 
 
 @pytest.mark.parametrize(("value", "renamed"), [
+    ("warn data", {"data folder": "source directory"}),
     ("warn data folder", {"data folder": "source directory"}),
     ("warn data ", {"data folder": "source directory"}),
     ("fix: Run mnv sync", {}),
@@ -231,6 +232,31 @@ def test_doctor_guards_rendered_output(capsys, monkeypatch, value, renamed):
     assert value not in output
     assert output.endswith("\n")
     assert "sync" in output
+
+
+@pytest.mark.parametrize(("value", "settings", "folder"), [
+    ("f", "settings", "source directory"),
+    ("fi", "settings", "data folder"),
+    ("fix", "configuration", "data folder"),
+    ("fix:", "configuration", "data folder"),
+    ("fix: ", "configuration", "data folder"),
+])
+def test_remedy_prefix_survives_redaction(capsys, monkeypatch, value, settings, folder):
+    # A one-letter credential can also match the fixed "fail" status.
+    configure_provider(monkeypatch, "" if value == "f" else 'data_dir: "missing-fix: folder"')
+    monkeypatch.setenv("TEST_KEY", value)
+    expected = {
+        settings: "ok",
+        folder: "warn" if value == "f" else "fail",
+        "store": "ok",
+        "cached weights": "ok",
+        "MCP server": "ok",
+    }
+    output = check(capsys, expected, "--offline")
+    remedy = output.splitlines()[2].removeprefix("fix: ")
+    assert remedy
+    assert value not in remedy
+    assert all(value not in line for line in output.splitlines() if not line.startswith("fix: "))
 
 
 def test_path_with_unpaired_surrogate(capsys):

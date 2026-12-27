@@ -58,23 +58,29 @@ def _alternate(check: Check) -> tuple[str, str]:
 
 def _render(checks: list[Check], secrets: set[str]) -> int:
     lines = []
+    # Only the fixed remedy prefix is exempt. Screen descriptions against
+    # every credential before adding the prefix.
+    prefix = "fix: "
+    output_secrets = {value for value in secrets if not prefix.startswith(value)}
 
-    def add(prefix: str, text: str, alternate: str) -> None:
+    def add(label: str, text: str, alternate: str) -> None:
         # Include earlier lines and the trailing newline in each candidate.
+        if redact_diagnostic(text, secrets) != text:
+            text = alternate
         for description in (text, alternate):
-            line = f"{prefix} {description}"
+            line = label + diagnostic(description, secrets)
             output = "\n".join([*lines, line]) + "\n"
-            if redact_diagnostic(output, secrets) == output:
+            if redact_diagnostic(output, output_secrets) == output:
                 break
         lines.append(line)
 
     for check in checks:
         name, fix = _alternate(check)
-        add(check.status, diagnostic(check.name, secrets), name)
+        add(check.status + " ", check.name, name)
         if check.fix:
-            add("fix:", diagnostic(check.fix, secrets), fix)
+            add(prefix, check.fix, fix)
     # Retain the shared guard when even the alternate wording is unsafe.
-    print_output(secrets, *lines)
+    print_output(output_secrets, *lines)
     return int(any(check.status == "fail" for check in checks))
 
 
