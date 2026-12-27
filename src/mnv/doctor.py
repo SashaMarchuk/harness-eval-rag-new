@@ -12,7 +12,9 @@ import duckdb
 from mnv import embeddings
 from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, RoleConfig, redact_diagnostic
 from mnv.find import open_find_store, resolve_stores
+from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
+from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
 from mnv.store import StoreError
 
@@ -34,7 +36,7 @@ def config_problems(config: Config) -> list[str]:
 
 def diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
-    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
+    return redact_diagnostic(strip_control_chars(" ".join(safe.splitlines())), secrets)
 
 
 def _render(checks: list[Check], secrets: set[str]) -> int:
@@ -117,12 +119,11 @@ def _probe(config: Config, roles: list[str]) -> Check:
         **options, "max_retries": 0, "timeout_s": min(options["timeout_s"], 5),
     })
     try:
-        with OpenAIProvider(first, probe) as client:
-            if first == "embed":
-                response = client.post("embeddings", {"input": ["health check"]})
-                if not response.get("data"):
-                    raise ProviderError("empty embedding response")
-            else:
+        if first == "embed":
+            # Construction sends and validates one dimension probe.
+            OpenAIEmbedder(probe).close()
+        else:
+            with OpenAIProvider(first, probe) as client:
                 client.chat([{"role": "user", "content": "Reply OK."}])
     except (ProviderError, OSError, ValueError, OverflowError):
         return Check(name, "fail", f"Check the endpoint {options['base_url']}, model and API key.")

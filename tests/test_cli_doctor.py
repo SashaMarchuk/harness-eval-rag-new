@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -195,6 +196,30 @@ def test_provider_success(capsys, monkeypatch, role):
     replay(monkeypatch, respond)
     check(capsys, {**LOCAL, f"provider {role}": "ok"})
     assert paths == ["/v1/embeddings" if role == "embed" else "/v1/chat/completions"]
+
+
+@pytest.mark.parametrize("row", [{}, {"index": 0, "embedding": [0.1]}])
+def test_bad_embedding_response(capsys, monkeypatch, row):
+    Path("mnv.yaml").write_text(
+        f"models: {{embed: {{type: openai, model: sample, base_url: '{URL}', dimensions: 2}}}}"
+    )
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"data": [row]})
+
+    replay(monkeypatch, respond)
+    check(capsys, {**LOCAL, "provider embed": "fail"})
+    assert len(requests) == 1
+    assert requests[0]["dimensions"] == 2
+
+
+def test_path_with_terminal_escape(capsys):
+    Path("mnv.yaml").write_text(r'data_dir: "bad\x1b[2J"')
+    output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
+    assert "\x1b" not in output
+    assert "bad [2J" in output
 
 
 def test_invalid_provider_url(capsys, monkeypatch):
