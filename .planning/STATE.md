@@ -6,16 +6,16 @@ current_phase: 70
 current_phase_name: Demo
 status: planning
 stopped_at: Phase 70 verified
-last_updated: "2026-12-27T03:52:58.357Z"
+last_updated: "2026-12-27T05:44:00.911Z"
 last_activity: 2026-12-27
-last_activity_desc: Verified Phase 70 demo
+last_activity_desc: Completed phases 70 (Demo), 73 (Short help), 74 (MCP client config) and 77 (macOS test maintenance)
 state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
   total_phases: 8
-  completed_phases: 3
-  total_plans: 3
-  completed_plans: 3
-  percent: 38
+  completed_phases: 4
+  total_plans: 4
+  completed_plans: 4
+  percent: 50
 ---
 
 # Project State
@@ -29,7 +29,9 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 Phase: 70 of 77 (Demo) — COMPLETE
 Plan: 1 of 1
 Status: Verified
-Last activity: 2026-12-27 — Verified Phase 70 demo
+Last activity: 2026-12-27 — Completed phases 70 (Demo), 73 (Short help), 74 (MCP client config) and 77 (macOS test maintenance)
+
+Phase 74 (MCP client config) passed [verification](phases/74-mcp-client-config/74-VERIFICATION.md).
 
 Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 
