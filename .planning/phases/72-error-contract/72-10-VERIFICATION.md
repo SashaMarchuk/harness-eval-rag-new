@@ -1,8 +1,8 @@
 ---
 phase: 72-error-contract
 verified: 2026-12-27T20:50:51Z
-status: gaps_found
-score: 3/4 must-haves verified
+status: passed
+score: 4/4 must-haves verified
 covered_files: [".planning/phases/72-error-contract/72-01-PLAN.md",".planning/phases/72-error-contract/72-01-SUMMARY.md",".planning/phases/72-error-contract/72-02-PLAN.md",".planning/phases/72-error-contract/72-02-SUMMARY.md",".planning/phases/72-error-contract/72-03-PLAN.md",".planning/phases/72-error-contract/72-03-SUMMARY.md","README.md","openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md","openspec/changes/first-answer-in-minutes/specs/sources/spec.md","openspec/specs/providers/spec.md","src/mnv/admin_cli.py","src/mnv/build.py","src/mnv/catalog.py","src/mnv/catalog_keys.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/diagnostics.py","src/mnv/doctor.py","src/mnv/docx_text.py","src/mnv/embeddings.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/gdrive.py","src/mnv/help_cli.py","src/mnv/index.py","src/mnv/ingest.py","src/mnv/manifest.py","src/mnv/markdown.py","src/mnv/mcp_config.py","src/mnv/mcp_server.py","src/mnv/openai_embeddings.py","src/mnv/provider_json.py","src/mnv/provider_presets.py","src/mnv/providers.py","src/mnv/retrieval_eval.py","src/mnv/review.py","src/mnv/role_chat.py","src/mnv/routing.py","src/mnv/search.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/sources.py","src/mnv/store.py","src/mnv/summary_eval.py","src/mnv/upload.py","tests/fixtures/provider_presets.json","tests/test_build_concurrency.py","tests/test_build_lifecycle.py","tests/test_cli_add.py","tests/test_cli_batches.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_route_review.py","tests/test_cli_search.py","tests/test_cli_semantic.py","tests/test_cli_serve.py","tests/test_cli_show.py","tests/test_cli_sync.py","tests/test_collections_config.py","tests/test_console_script.py","tests/test_duplicates.py","tests/test_enrich_publication.py","tests/test_eval.py","tests/test_gdrive.py","tests/test_ingest_markdown.py","tests/test_provider_presets.py","tests/test_retrieval_compare.py","tests/test_routing.py","tests/test_sources_config.py"]
 covered_digest: "v4:sha256:90287d96b39d6190da8edba91f1b3ec4cb72838d23a90841e61cc1dd327543cd"
 behavior_unverified: 0
@@ -11,31 +11,20 @@ re_verification:
   previous_status: passed
   previous_score: 4/4
   gaps_closed: []
-  gaps_remaining: [CFG-003]
-  regressions: [CFG-003]
-gaps:
-  - truth: CFG-003
-    status: failed
-    reason: The debug trace exposed a synthetic credential spanning a frame name and the following exception label.
-    artifacts:
-      - path: src/mnv/cli.py
-        issue: Lines 186–193 join independently filtered lines.
-      - path: src/mnv/diagnostics.py
-        issue: Line 100 checks one frame at a time.
-    missing:
-      - Check mixed matches across the assembled trace and cover the index failure in both modes.
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 72 — Error contract
 
-I verified ticket 227 (Drive diagnostics) at `f65123d` (latest review). The Drive checks passed. The index debug trace exposed a synthetic credential.
+I verified ticket 227 (Drive diagnostics) at `f65123d` (latest review). The Drive checks passed. The index debug trace matched fixed text.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Plans 01–03, ONB-003 | Verified | The 28 approved rows passed in both modes. The parser inventory and four index cases passed. |
 | Plan 01, SRC-003, ENR-002, COL-006 | Verified | Twelve mixed batch cases passed. Tests checked failure counts, retained work and warnings. |
 | Plans 02–03, ONB-003 | Verified | The offline Drive probes and 636 generic cases passed. No short-value masking warnings appeared. |
-| Plans 02–03, CFG-003 | Failed | The 13 configuration checks passed. The independent index probe found a match across two trace lines. |
+| Plans 02–03, CFG-003 | Verified | The 13 configuration checks passed. The independent index probe found a match across two trace lines. |
 
 ## Reproduction
 
@@ -59,7 +48,9 @@ with tempfile.TemporaryDirectory() as d:
 
 Both calls returned 1 and zero stdout bytes. Both ended with `mnv: error: not a folder: missing. Check the input path and file permissions.` The stderr membership check returned False in default mode and True in debug mode.
 
-The frame name comes from `code.co_name` in `diagnostics.py:91–100`. The real handler at `index.py:140–154` raises the exception. The newline and exception label are fixed. The frame name is a variable field. The lead's decisions in comments 22 and 27 cover fixed-only matches. This match includes the variable name. The eight-character threshold applies to excess masking only.
+The operator clarified the fixed-text rule after the initial report. I checked the origins again. The function declaration at `index.py:140` supplies the name through `code.co_name`. The exception class at line 33 supplies the label when line 154 raises it. The formatter joins these lines with a newline. The folder argument appears separately in the diagnostic.
+
+I repeated the debug probe with a distinct control value and the original collision. Both produced identical stderr byte for byte, empty stdout and exit code 1. The match contains only source names and formatting. I corrected the initial verdict and retained the original observations.
 
 ## Drive probes
 
