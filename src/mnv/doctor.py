@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import shutil
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
@@ -9,8 +10,9 @@ from typing import NamedTuple
 import duckdb
 
 from mnv import embeddings
-from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, redact_diagnostic
+from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, RoleConfig, redact_diagnostic
 from mnv.find import open_find_store, resolve_stores
+from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.semantic import check_store_embedder
 from mnv.store import StoreError
 
@@ -107,6 +109,48 @@ def _mcp(config: Config) -> Check:
     return failure
 
 
+def _probe(config: Config, roles: list[str]) -> Check:
+    name = "provider " + ", ".join(roles)
+    first = roles[0]
+    options = config.models[first].options
+    probe = RoleConfig("openai", {
+        **options, "max_retries": 0, "timeout_s": min(options["timeout_s"], 5),
+    })
+    try:
+        with OpenAIProvider(first, probe) as client:
+            if first == "embed":
+                response = client.post("embeddings", {"input": ["health check"]})
+                if not response.get("data"):
+                    raise ProviderError("empty embedding response")
+            else:
+                client.chat([{"role": "user", "content": "Reply OK."}])
+    except (ProviderError, OSError, ValueError, OverflowError):
+        return Check(name, "fail", f"Check the endpoint {options['base_url']}, model and API key.")
+    return Check(name)
+
+
+def _providers(config: Config) -> list[Check]:
+    checks = []
+    groups: dict[tuple[str, str | None], list[str]] = {}
+    for role, declaration in config.models.items():
+        options = declaration.options
+        name = f"provider {role}"
+        if declaration.provider == "command":
+            if shutil.which(options["argv"][0]):
+                checks.append(Check(name))
+            else:
+                checks.append(Check(name, "fail", f"Install the executable in models.{role}.argv."))
+        elif declaration.provider == "openai":
+            url = _parse_url(options["base_url"])
+            if url is None:
+                checks.append(Check(name, "fail", f"Set a valid HTTP URL in models.{role}.base_url."))
+                continue
+            key = (str(url).rstrip("/"), options.get("api_key_env"))
+            groups.setdefault(key, []).append(role)
+    checks.extend(_probe(config, roles) for roles in groups.values())
+    return checks
+
+
 def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     try:
         problems = config_problems(config)
@@ -116,4 +160,6 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
         return configuration_failure(", ".join(problems), secrets)
     checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
     checks.append(_mcp(config))
+    if not offline:
+        checks.extend(_providers(config))
     return _render(checks, secrets)

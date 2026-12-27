@@ -176,6 +176,27 @@ def test_skip_provider_construction(capsys, monkeypatch):
     check(capsys, LOCAL, "--offline")
 
 
+@pytest.mark.parametrize("role", ["embed", "summarize"])
+def test_provider_success(capsys, monkeypatch, role):
+    Path("mnv.yaml").write_text(
+        f"models: {{{role}: {{type: openai, model: sample, base_url: '{URL}'}}}}"
+    )
+    paths = []
+
+    def respond(request):
+        paths.append(request.url.path)
+        assert b"budget" not in request.content
+        if role == "embed":
+            # https://developers.openai.com/api/reference/resources/embeddings/methods/create
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1]}]})
+        # https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    replay(monkeypatch, respond)
+    check(capsys, {**LOCAL, f"provider {role}": "ok"})
+    assert paths == ["/v1/embeddings" if role == "embed" else "/v1/chat/completions"]
+
+
 def test_invalid_provider_url(capsys, monkeypatch):
     configure_provider(monkeypatch)
     config = Path("mnv.yaml")
