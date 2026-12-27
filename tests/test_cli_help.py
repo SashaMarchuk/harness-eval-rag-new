@@ -11,6 +11,11 @@ def command_rows(output):
     return re.findall(r"^ {2,4}([a-z][\w-]*)  +", output, re.MULTILINE)
 
 
+def usage_text(output):
+    usage = output.split("\n\n", 1)[0]
+    return " ".join(usage.split())
+
+
 def test_short_help(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--help"])
@@ -18,8 +23,7 @@ def test_short_help(capsys):
     output = capsys.readouterr()
     assert output.err == ""
     assert command_rows(output.out) == EVERYDAY
-    usage = output.out.split("\n\n", 1)[0]
-    assert " ".join(usage.split()) == "usage: mnv [-h] [--config FILE] COMMAND ..."
+    assert usage_text(output.out) == "usage: mnv [-h] [--config FILE] COMMAND ..."
     assert [line for line in output.out.splitlines() if "mnv help --all" in line] == [
         "Run mnv help --all to list the remaining commands."
     ]
@@ -48,7 +52,7 @@ def test_full_help(monkeypatch, capsys, extra):
             cli.main([name, "--help"])
         assert exc.value.code == 0
         output = capsys.readouterr()
-        assert output.out.startswith(f"usage: mnv {name} ")
+        assert usage_text(output.out).startswith(f"usage: mnv {name} ")
         assert output.err == ""
 
 
