@@ -57,7 +57,7 @@
 **Depends on:** Nothing
 **Plans:** 1 plan
 
-- [ ] 75-01-PLAN.md — Markdown transcripts
+- [x] 75-01-PLAN.md — Markdown transcripts
 
 ### Phase 76: Provider presets
 
