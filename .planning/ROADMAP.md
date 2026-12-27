@@ -20,7 +20,8 @@
 **Goal:** Demo
 **Requirements**: ONB-001
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1/1 plans executed
+- [x] 70-01-PLAN.md
 
 ### Phase 71: Doctor
 
@@ -41,14 +42,18 @@
 **Goal:** Short help
 **Requirements**: ONB-004
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 73-01-PLAN.md — Short help
 
 ### Phase 74: MCP client config
 
 **Goal:** MCP client config
 **Requirements**: MCP-012
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 74-01-PLAN.md — MCP client configuration
 
 ### Phase 75: Markdown transcripts
 
@@ -65,3 +70,11 @@
 **Requirements**: CFG-010
 **Depends on:** Nothing
 **Plans:** 0 plans
+
+### Phase 77: Ticket 214 - macOS access control test maintenance
+
+**Goal:** Ticket 214 - macOS access control test maintenance
+**Requirements**: None
+**Depends on:** Nothing
+**Plans:** 1 plan
+- [x] 77-01-PLAN.md — macOS access control test maintenance

@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v11.0 — First useful answer within minutes",
+  "milestone": "v11.0 \u2014 First useful answer within minutes",
   "phases": [
     {
       "number": "70",
       "name": "Demo",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "71",
@@ -21,12 +21,12 @@
     {
       "number": "73",
       "name": "Short help",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "74",
       "name": "MCP client config",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "75",
@@ -37,12 +37,17 @@
       "number": "76",
       "name": "Provider presets",
       "status": "pending"
+    },
+    {
+      "number": "77",
+      "name": "Ticket 214 - macOS access control test maintenance",
+      "status": "completed"
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 70",
-    "label": "Plan Phase 70",
-    "reason": "Phase 70 has no plans"
+    "command": "$gsd-plan-phase 71",
+    "label": "Plan Phase 71",
+    "reason": "Phase 71 has no plans"
   },
-  "updated_at": "2026-12-27T03:02:32.291Z"
+  "updated_at": "2026-12-27T05:44:00.911Z"
 }

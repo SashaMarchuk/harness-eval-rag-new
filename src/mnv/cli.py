@@ -23,6 +23,7 @@ import os
 import re
 import sqlite3
 import sys
+import traceback
 from contextlib import closing
 from copy import deepcopy
 from datetime import date
@@ -60,6 +61,7 @@ from mnv.find import (
     open_find_store,
     resolve_stores,
 )
+from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
@@ -166,6 +168,16 @@ def _command_error(message: str, secrets: set[str]) -> int:
     return 1
 
 
+def _mcp_config_error(message: str, debug: bool) -> int:
+    status = _command_error(message, set())
+    if debug:
+        # Parser exceptions may contain credentials. Print only the stack and safe message.
+        print("Traceback (most recent call last):", file=sys.stderr)
+        traceback.print_tb(sys.exc_info()[2])
+        print(message, file=sys.stderr)
+    return status
+
+
 def _print_output(secrets: set[str], *lines: str) -> None:
     output = "\n".join(lines) + "\n"
     if redact_diagnostic(output, secrets) == output:
@@ -191,7 +203,7 @@ def _print_output(secrets: set[str], *lines: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = add_commands(parser)
     register_admin_commands(subparsers)
     config_parser = subparsers.add_parser("config", help="inspect configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
@@ -304,7 +316,11 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--record", action="store_true")
     eval_parser.add_argument("--json", action="store_true")
     eval_parser.add_argument("--dry-run", action="store_true")
+    from mnv import mcp_config
+
+    parser.add_argument("--debug", action="store_true", help=argparse.SUPPRESS)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
+    mcp_config.register(mcp_parser)
     scope = mcp_parser.add_mutually_exclusive_group()
     scope.add_argument("--store", type=Path)
     scope.add_argument("--index-dir", type=Path)
@@ -366,10 +382,17 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
+    demo_parser = subparsers.add_parser(
+        "demo", help="search bundled sample meetings", allow_abbrev=False
+    )
+    demo_parser.add_argument("--download", action="store_true", help="allow model download")
+    help_parser = register_help(subparsers)
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
         parser.parse_args(arguments, namespace=args)
+        if args.command == "help":
+            return show_all(subparsers)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
         if args.command == "ask" and not args.question.strip():
@@ -391,6 +414,16 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        if getattr(args, "command", None) == "mcp" and "config" in arguments:
+            return _mcp_config_error(
+                "invalid options. Use mnv mcp config --client NAME [--config FILE]. "
+                f"Choose {mcp_config.CHOICES}",
+                "--debug" in arguments,
+            )
+        if exc.parser is demo_parser or getattr(args, "command", None) == "demo":
+            return _command_error("invalid demo arguments. Use mnv demo [--download].", set())
+        if exc.parser is help_parser or (exc.parser is parser and getattr(args, "command", None) == "help"):
+            return _command_error("invalid help arguments. Run mnv help --all.", set())
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
@@ -404,8 +437,19 @@ def main(argv: list[str] | None = None) -> int:
             message = _diagnostic(str(exc), secrets)
         argparse.ArgumentParser.error(exc.parser, message)
 
+    if args.command == "mcp" and args.mcp_command == "config":
+        try:
+            print(mcp_config.render(args.client, args.config))
+        except ValueError as exc:
+            return _mcp_config_error(str(exc), args.debug)
+        return 0
+
     secrets = set()
     try:
+        if args.command == "demo":
+            from mnv.demo import run_demo
+
+            return run_demo(download=args.download)
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
         config = load_config(args.config)

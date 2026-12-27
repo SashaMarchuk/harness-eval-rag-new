@@ -6,6 +6,10 @@ BM25 indexing and search work offline. The default embedding backend, model2vec,
 
 ## Status
 
+Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary index and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
+
+Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv search --help`.
+
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
 ## Configuration
@@ -336,7 +340,19 @@ uv run mnv eval retrieval --gold gold.jsonl --compare a.yaml b.yaml
 
 ## Connect a local MCP client
 
-Build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:
+Create `mnv.yaml` in the current directory or select an existing file with `--config` or `MNV_CONFIG`.
+
+Run `uv run mnv mcp config --client claude-desktop [--config FILE]` and paste the output into your client's configuration. The snippet uses absolute paths to the installed executable and the selected file. Without `--config`, the command uses `MNV_CONFIG` or `mnv.yaml` in the current directory. Set an absolute `index_dir` in that file so the client can find your collections from any directory.
+
+| Client | Configuration file |
+| --- | --- |
+| `claude-desktop` | [claude_desktop_config.json](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server) |
+| `claude-code` | [Project .mcp.json](https://code.claude.com/docs/en/mcp) |
+| `cursor` | [Project .cursor/mcp.json](https://cursor.com/guides/coding-agent-mcp) |
+| `codex` | [~/.codex/config.toml](https://developers.openai.com/codex/mcp) |
+| `vscode` | [Workspace .vscode/mcp.json](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
+
+For a single store, build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:
 
 ```json
 {
