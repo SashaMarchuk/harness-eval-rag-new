@@ -270,5 +270,5 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     result = _render(checks, secrets)
     for name in _unread_markdown_folders(config):
         notice = f"{name}: add .md to suffixes to read Markdown files"
-        print(f"info: {diagnostic(notice, secrets)}")
+        print(f"info: {diagnostic(_mask_spans(notice, secrets), secrets)}")
     return result
