@@ -58,9 +58,12 @@
 ### Phase 75: Markdown transcripts
 
 **Goal:** Markdown transcripts
-**Requirements**: SRC-002, SRC-010
+**Requirements**: SRC-002, SRC-010, SRC-012
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 2 plans
+
+- [x] 75-01-PLAN.md — Markdown transcripts
+- [x] 75-02-PLAN.md — Markdown reader follow-up
 
 ### Phase 76: Provider presets
 

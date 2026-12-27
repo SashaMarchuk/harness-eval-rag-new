@@ -124,7 +124,7 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     shutil.copytree(DATA_DIR, data)
     (data / "nested").mkdir()
     shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.txt")
-    (data / "README.md").write_text("unrelated\n", encoding="utf-8")
+    (data / "README.rst").write_text("unrelated\n", encoding="utf-8")
     (data / "ignored.TXT").write_text("not a transcript\n", encoding="utf-8")
     (data / "folder.vtt").mkdir()
 
@@ -254,9 +254,9 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         source = batch
         detail = "no transcripts of an accepted type"
     elif case == "unsupported":
-        source = batch / "README.md"
+        source = batch / "README.rst"
         shutil.copyfile(PRODUCT_REVIEW, source)
-        detail = "README.md"
+        detail = "README.rst"
     elif case == "duplicate-id":
         source = batch
         shutil.copyfile(PRODUCT_REVIEW, batch / "sync.txt")
@@ -313,7 +313,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
     for name in ("numbered.srt", "whisper.json", "document.docx"):
         shutil.copyfile(WHISPER_JSON.with_name(name), batch / name)
     # Valid transcripts under names SRC-002 refuses: a wrongly read one adds a meeting line.
-    for name in ("README.md", ".hidden.txt", "notes.TXT"):
+    for name in ("README.rst", ".hidden.txt", "notes.TXT"):
         shutil.copyfile(PRODUCT_REVIEW, batch / name)
     (batch / "nested").mkdir()
     shutil.copyfile(PRODUCT_REVIEW, batch / "nested" / "inner.txt")
@@ -338,7 +338,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
         ]
 
 
-@pytest.mark.parametrize("name", [".hidden.txt", "README.md"], ids=["leading-dot", "unaccepted"])
+@pytest.mark.parametrize("name", [".hidden.txt", "README.rst", ".DS_Store", "notes.pdf", "notes.md"])
 def test_ingest_refuses_leading_dot_and_unaccepted_file(tmp_path, name):
     """SRC-002 named directly: one error line, and no store is created."""
     shutil.copyfile(PRODUCT_REVIEW, tmp_path / name)

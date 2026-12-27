@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -18,6 +19,22 @@ def register(parser: argparse.ArgumentParser) -> None:
     config.add_argument("--debug", action="store_true", default=argparse.SUPPRESS)
 
 
+def _launcher_path() -> str:
+    # Console scripts can live outside the interpreter directory, notably
+    # with user installs and Windows Scripts directories.
+    launcher = "mnv.exe" if os.name == "nt" else "mnv"
+    if sys.argv and Path(sys.argv[0]).name.lower() in {"mnv", launcher}:
+        invoked = shutil.which(sys.argv[0])
+        if invoked:
+            return str(Path(invoked).absolute())
+
+    # A direct Python caller may not have invoked the console script.
+    installed = shutil.which(str(Path(sys.executable).with_name(launcher))) or shutil.which(launcher)
+    if installed:
+        return str(Path(installed).absolute())
+    raise ValueError("mnv executable not found. Install mnv and run the installed command.")
+
+
 def render(client: str | None, config: Path | None) -> str:
     if client is None:
         raise ValueError(f"missing --client. Choose {CHOICES}")
@@ -26,8 +43,7 @@ def render(client: str | None, config: Path | None) -> str:
     selected = config if config is not None else Path(os.environ.get("MNV_CONFIG", "mnv.yaml"))
     if not selected.is_file():
         raise ValueError("configuration file not found. Create mnv.yaml or use --config FILE.")
-    launcher = "mnv.exe" if os.name == "nt" else "mnv"
-    command = str(Path(sys.executable).absolute().with_name(launcher))
+    command = _launcher_path()
     args = ["--config", str(selected.absolute()), "mcp"]
     if client == "codex":
         # JSON string escapes also work in TOML basic strings. Keep Unicode literal.

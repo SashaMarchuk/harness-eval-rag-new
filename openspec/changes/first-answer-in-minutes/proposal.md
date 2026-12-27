@@ -9,7 +9,7 @@ Install friction and unclear errors are the most common complaints about compara
 - One error contract for every command, checked by a table of bad inputs (ONB-003).
 - Short top-level help with the everyday commands; the others stay and still work (ONB-004).
 - `mnv mcp config --client NAME`: a ready snippet for common agent clients (MCP-012).
-- Markdown transcripts are read by default (SRC-002 modified, SRC-010).
+- Markdown transcripts are read when a source lists `.md`; the demo and the example configuration list it, and doctor points at unread Markdown (SRC-002 modified, SRC-010, SRC-012).
 - Provider presets: `type: ollama`, `lmstudio`, `vllm`, `llamacpp`, `openrouter`, `gemini` and `anthropic` expand to the OpenAI-compatible provider with the right defaults (CFG-010).
 
 ## Impact

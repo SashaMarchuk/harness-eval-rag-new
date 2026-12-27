@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -74,6 +75,22 @@ def test_snippet(tmp_path, monkeypatch, offline_network, client, explicit):
                 assert collection["meeting_count"] == 1
 
     asyncio.run(asyncio.wait_for(initialize_and_list_tools(), timeout=30))
+
+
+def test_launcher_outside_interpreter_directory(tmp_path):
+    scripts = tmp_path / "user scripts"
+    scripts.mkdir()
+    launcher = scripts / MNV.name
+    shutil.copy2(MNV, launcher)
+    config = tmp_path / "mnv.yaml"
+    config.write_text("{}")
+    result = subprocess.run(
+        [str(launcher), "mcp", "config", "--client", "cursor", "--config", str(config)],
+        capture_output=True, encoding="utf-8", timeout=30, check=True,
+    )
+    entry = json.loads(result.stdout)["mcpServers"]["mnv"]
+    assert entry["command"] == str(launcher)
+    assert entry["args"] == ["--config", str(config), "mcp"]
 
 
 def test_environment_and_root_config(tmp_path, monkeypatch):

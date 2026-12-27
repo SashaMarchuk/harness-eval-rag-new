@@ -92,7 +92,7 @@ def test_add_refuses_configured_source(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / ".mnv").exists()
 
 
-@pytest.mark.parametrize("name", ["notes.pdf", "README.md", ".hidden.txt", ".DS_Store"])
+@pytest.mark.parametrize("name", ["notes.pdf", "README.rst", ".hidden.txt", ".DS_Store", "notes.md"])
 def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name):
     monkeypatch.chdir(tmp_path)
     _transcript(tmp_path, name)
@@ -100,7 +100,11 @@ def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name)
     code, out, err = _add(capsys, name)
 
     _assert_refused(tmp_path, code, out, err)
-    assert "not an accepted file" in err[0]
+    expected = (
+        f'mnv: error: {name}: not an accepted file (a name must not start with "." '
+        "and its suffix must be one of .txt, .vtt, .srt, .json, .docx)"
+    )
+    assert err == [expected]
     assert not (tmp_path / ".mnv").exists()
 
 

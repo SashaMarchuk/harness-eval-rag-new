@@ -4,6 +4,7 @@ import asyncio
 import os
 import shutil
 import sys
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
@@ -26,6 +27,7 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
+from mnv.sources import SourceError, accepted, walk_folder
 from mnv.store import StoreError
 
 
@@ -241,6 +243,19 @@ def _providers(config: Config) -> list[Check]:
     return checks
 
 
+def _unread_markdown_folders(config: Config) -> Iterator[str]:
+    for source in config.sources.values():
+        if source.type != "folder" or not source.path or ".md" in source.suffixes:
+            continue
+        try:
+            data = config.data_dir.resolve()
+            listing = walk_folder(Path(source.path), exclude=(data, data / "cache"))
+        except (SourceError, OSError, ValueError):
+            continue
+        if any(path and accepted(path.name, (".md",)) for _, path in listing.entries):
+            yield source.name
+
+
 def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     try:
         problems = config_problems(config)
@@ -252,4 +267,8 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))
-    return _render(checks, secrets)
+    result = _render(checks, secrets)
+    for name in _unread_markdown_folders(config):
+        notice = f"{name}: add .md to suffixes to read Markdown files"
+        print(f"info: {diagnostic(notice, secrets)}")
+    return result
