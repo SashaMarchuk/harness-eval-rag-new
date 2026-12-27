@@ -364,6 +364,7 @@ def test_empty_transcript_collision(capsys, monkeypatch, debug, command):
 
 @pytest.mark.parametrize("command", ["add", "sync"])
 @pytest.mark.parametrize(("suffix", "content", "explanation", "secret"), [
+    ("txt", b"\xff", "cannot decode the file as UTF-8 or UTF-16", "cannot decode"),
     ("json", "{", "cannot read the file as Whisper JSON", "cannot read the file as Whisper JSON"),
     ("json", '{"segments":[null]}', "cannot read Whisper JSON: segment 0 is not an object", "is not an object"),
     ("json", '{"segments":[{}]}', "cannot read Whisper JSON: segment <redacted> has no text string", "0"),
@@ -380,7 +381,10 @@ def test_parse_collision(capsys, monkeypatch, debug, command, suffix, content, e
     Path("mnv.yaml").write_text(f"sources: {{team: {{type: folder, path: src{reader}}}}}")
     Path("src").mkdir()
     path = Path("src", f"{secret}.{suffix}")
-    path.write_text(content)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content)
     if command == "add":
         args = ["add", str(path)]
         if suffix == "md":
@@ -874,11 +878,13 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     if lines[0].startswith("CLI handling point"):
         assert lines.pop(0) == "CLI handling point (original exception unavailable)\n"
     assert lines[0] == "Traceback (most recent call last):\n"
+    has_frame = False
     for line in lines:
         if line == "Traceback (most recent call last):\n":
             continue
         frame = re.fullmatch(r'  File "([^"]+)", line \d+, in (.+)\n', line)
         if frame:
+            has_frame = True
             assert all(secret not in value for value in frame.groups())
         else:
             assert re.fullmatch(r"[\w<>]+\n", line)
@@ -891,6 +897,7 @@ def _assert_diagnostic(stderr, expected, debug, secret):
                     for module in (cli, argparse, sys.modules["builtins"])
                     for value in vars(module).values()
                 )
+    assert has_frame
 
 
 @pytest.mark.parametrize(("module", "kind", "template"), [
@@ -917,6 +924,10 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("config-role", "ConfigError", "type", id="type-label"),
     pytest.param("config-key", "ConfigError", "summarize", id="unknown-key-parent"),
     pytest.param("config-key", "ConfigError", "summarize.typo", id="unknown-key-crossing"),
+    pytest.param("config-key", "ConfigError", "collections", id="collection-prefix"),
+    pytest.param("config-key", "ConfigError", "collections.team", id="collection-crossing"),
+    pytest.param("config-key", "ConfigError", "sources.", id="source-prefix"),
+    pytest.param("config-key", "ConfigError", "team.typo", id="source-crossing"),
     pytest.param("mcp-store", "StoreError", "collection", id="mcp-collection"),
     pytest.param("drive-fetch", "DriveError", "credentials", id="drive-fetch"),
     pytest.param("drive-fetch", "DriveError", "key", id="short-drive-fetch"),
@@ -926,6 +937,8 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("usage", "ArgumentTypeError", "argument --from: must be a date YYYY-MM-DD. Check mnv find --help.", id="date"),
     pytest.param("usage", "ArgumentTypeError", "argument --format: must be one of docx, whisper, webvtt, srt, speaker-lines, paragraphs. Check mnv add --help.", id="format"),
     pytest.param("build-staging", "StoreError", "staging", id="staging-short"),
+    pytest.param("providers", "ProviderError", "configuration", id="provider-configuration"),
+    pytest.param("providers", "ProviderError", "chat/completions", id="provider-operation"),
     *_fixed_cases(),
 ])
 def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
@@ -1003,7 +1016,9 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         _assert_diagnostic(run_error(capsys, ["config", "check"], debug, 1), expected, debug, secret)
         return
     if module == "provider-detail":
-        from mnv.provider_json import validated_json_reply
+        from mnv import provider_json
+        from mnv.command_provider import CommandProvider
+        from mnv.providers import OpenAIProvider
 
         def invalid_reply(*unused):
             content, schema, options = {
@@ -1024,17 +1039,32 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
                     raise ValidationError(secret)
 
                 monkeypatch.setattr(Draft202012Validator, "validate", fail_validation)
-            validated_json_reply(lambda *_: content, ProviderError, [], schema, **options)
+            if "output_field" in options:
+                command = CommandProvider.__new__(CommandProvider)
+                command.role = "classify"
+                return provider_json.validated_json_reply(lambda *_: content, command.error, [], schema, **options)
+            provider = OpenAIProvider.__new__(OpenAIProvider)
+            provider.role = "classify"
+            provider._key_name = "TEST_KEY"
+            monkeypatch.setattr(provider_json, "request_json", lambda *_: content)
+            provider_json.chat_json(provider, [], schema, **options)
 
         monkeypatch.setattr(cli, "_dispatch", invalid_reply)
-        expected = f"invalid structured reply after one correction ({template}). {_MEETING}"
+        operation = "command" if template == "missing or invalid output field" else "chat/completions"
+        expected = f"classify {operation}: invalid structured reply after one correction ({template}). {_MEETING}"
         _assert_diagnostic(run_error(capsys, ["route"], debug, 1), expected, debug, secret)
         return
     if module == "config-key":
         secret = template
         monkeypatch.setenv("TEST_KEY", secret)
-        Path("mnv.yaml").write_text("models: {summarize: {typo: true}}\n")
-        key = "models.summarize.typo" if secret == "summarize" else "<redacted>"
+        if secret.startswith("summarize"):
+            document, path = "models: {summarize: {typo: true}}", "models.summarize.typo"
+        elif secret.startswith("collections"):
+            document, path = "collections: {team: {typo: true}}", "collections.team.typo"
+        else:
+            document, path = "sources: {team: {type: folder, typo: true}}", "sources.team.typo"
+        Path("mnv.yaml").write_text(document)
+        key = path if secret in ("summarize", "collections", "sources.") else "<redacted>"
         expected = f"unknown key {key}. Check mnv.yaml and retry."
         _assert_diagnostic(run_error(capsys, ["config", "check"], debug, 1), expected, debug, secret)
         return
@@ -1086,7 +1116,7 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         args = [command, "notes"]
         if template.startswith("argument "):
             option = template.split()[1].rstrip(":")
-            args.extend([option, "bad"])
+            args.extend([option, f"bad-{secret}"])
         else:
             reason = template.split(". Check mnv ")[0]
             args = [command, *_PARSER_INPUTS[reason][1:]]
@@ -1130,14 +1160,20 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
 
             provider = OpenAIProvider.__new__(OpenAIProvider)
             provider._key_name = "TEST_KEY"
-            if module == "openai_embeddings":
-                provider.role = "embed"
-                failure = provider.error("embeddings", message)
-                expected = "embed embeddings: " + expected
-            else:
-                provider.role = "classify"
-                failure = provider.error("chat/completions", message)
-                expected = "classify chat/completions: " + expected
+            provider.role = "embed" if module == "openai_embeddings" else "classify"
+            operation = "embeddings" if module == "openai_embeddings" else "chat/completions"
+            if module == "providers":
+                if template in ("configuration", "chat/completions"):
+                    operation = secret = template
+                    monkeypatch.setenv("TEST_KEY", secret)
+                    message = Diagnostic("invalid response")
+                    expected = "invalid response"
+                elif template in ("expected an openai role", "invalid {}", "invalid base_url"):
+                    operation = "configuration"
+                elif template == "unsupported operation":
+                    operation = "request"
+            failure = provider.error(operation, message)
+            expected = f"{provider.role} {operation}: {expected}"
         else:
             failure = ProviderError(message)
     elif kind == "ValueError":

@@ -552,7 +552,9 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
     if isinstance(name, str):
         # Check the complete path for credentials that span the separator.
         # Only a match wholly inside a fixed schema label is safe to display.
-        fixed_prefix = len(parent) if isinstance(parent, Diagnostic) and not parent.fields else 0
+        fixed_prefix = 0
+        if isinstance(parent, Diagnostic):
+            fixed_prefix = len(parent.template.partition("{}")[0])
         spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
         for part in (name, spelling):
             path = f"{parent}.{part}" if parent else part

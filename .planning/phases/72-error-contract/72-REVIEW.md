@@ -1,6 +1,6 @@
 ---
 phase: 72-error-contract
-reviewed: 2026-12-27T18:49:10Z
+reviewed: 2026-12-27T19:43:30Z
 depth: standard
 files_reviewed: 60
 files_reviewed_list:
@@ -74,6 +74,32 @@ status: clean
 ---
 
 # Phase 72 code review
+
+## Review of the parser and provider follow-up
+
+I compared the diagnostic changes since the verified handoff with ONB-003 and CFG-003. The GSD scope resolver used the phase range because task commit rows were missing. I used the phase 72 source and test list and checked the later parser and provider changes against it. The Drive setup exception retains its template through the source wrapper. The download path keeps the external reason in a variable field.
+
+## Resolved findings
+
+### CR-02: A fixed collection label hides the unknown key
+
+**File:** `src/mnv/config.py:553-560,666`
+
+**Issue:** With a synthetic credential of `collections` and `collections: {team: {typo: true}}`, both CLI modes returned 1 and printed `unknown key <redacted>`. The parent has a field for the collection name. This makes the fixed prefix length zero and hides the whole path. The matching schema label has 11 characters.
+
+**Fixed:** The path check counts the fixed prefix before the first field. Four collection and source cases failed before the fix. Both modes now preserve the fixed labels and mask credentials crossing into a variable field.
+
+### WR-02: Provider tests substitute the operation under review
+
+**File:** `tests/test_cli_errors.py:1007-1032,1128-1140`
+
+**Issue:** The matrix uses a chat operation for configuration failures and constructs the final validation exception directly. I changed the operation label to a variable in memory for configuration and nested validation failures. All 40 selected provider cases passed. The test missed both regressions.
+
+**Fixed:** The matrix now uses the original operation labels. Nested validation goes through the chat and command wrappers. Treating the operation as a variable in memory failed all four new label checks. The real implementation passed.
+
+The re-review also checked invalid UTF-8, rejected parser inputs containing the synthetic credential and debug traces with at least one frame. The 733 focused checks passed. All 28 approved rows matched the handoff and the approved table by Python syntax tree comparison.
+
+I declined changes to the abbreviated root flag `--deb` on early parser failures. The phase covers the explicit `--debug` flag. Both explicit modes passed the parser probes.
 
 ## Ticket 227 (Drive diagnostic)
 
