@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-verified: 2026-12-27T20:33:35Z
+verified: 2026-12-27T21:54:40Z
 status: passed
 score: 10/10 must-haves verified
 covered_files: [
@@ -35,26 +35,29 @@ re_verification:
 
 ## Current verification
 
-I checked d3f7bbb (reviewed regression) against 69237f6 (validated Doctor baseline). The diff contains one new test and the review. `git diff --check 69237f6 HEAD` passed. The three plans still cover ten items. I repeated the artifact and link checks and traced the Python calls below.
+I verified 52810e5 (reviewed Doctor tree) against cef8972 (execution baseline). Only the review changed. The roadmap adds no criteria. I read the three plans, the linked specs and the lead's decisions in ticket 236. I reran all ten checks.
 
-I ran `uv run --offline python -c` with a temporary directory, an empty HF_HOME and HF_HUB_OFFLINE=1. The probe called the installed mnv executable and compared exit codes and both streams. All assertions passed.
+I used uv run --offline python -c with the installed mnv launcher, an isolated temporary home, empty HF_HOME and HF_HUB_OFFLINE=1. Each Doctor run returned empty stderr. I checked every remedy against the preceding status and compared the exit codes.
 
-- ONB-002 (Doctor). I indexed sample.txt with `mnv ingest sample.txt --embedder hash` and created .mnv. With no configuration file, `mnv doctor --offline` exited 0. The six lines matched the list in item 01.1 below, including the cache warning and remedy. The unknown-key run matched item 01.2 and exited 1.
-- SRC-012 (Markdown opt-in). Adding team/notes.md and the team folder source added only the notice in item 03.2. The exit code stayed 0.
-- With data_dir set to café, the full output matched the expected lines in both encodings. The ASCII remedy contained `caf\xe9` and UTF-8 retained café. Both runs exited 1.
-- I removed the empty .mnv directory and captured the offline baseline. I then configured summarize with a synthetic credential matching the first two lines. I explicitly retained model2vec because specifying only summarize disables embedding. Both runs returned identical stdout bytes beginning with `ok configuration\nwarn data folder\n`, empty stderr and exit 0. The lead's final decision in comment 21 applies to these fixed lines.
-- CFG-003 (Secrets). With a closed local port and a synthetic key longer than eight characters, `mnv doctor` exited 1 under ASCII and UTF-8. The full URL and advice appeared intact. The key appeared in neither stream nor any file in the temporary tree.
-- I used `git archive main src` at 7bd6bf6 (comparison baseline). Switching PYTHONPATH between this archive and the candidate produced identical bytes for `config check` and `find budget` with a trailing literal-tab argument. Both returned 2 with empty stdout and the tab intact in stderr.
+- ONB-002 (Doctor), items 01.1, 01.4, 02.2 and 03.1. I put one synthetic transcript in data. After mnv index data, mnv doctor --offline exited 1 with fail store and fail MCP server. The store remedy named mnv ingest. After mnv ingest data --embedder hash, the same command exited 0. The status rows were ok configuration, warn data folder, ok store, warn cached weights and ok MCP server. The cache remedy was exactly “fix: Run mnv ingest online to cache model2vec.” Creating the default .mnv folder changed its warning to ok and removed its remedy. This matches the lead's decision in comment 36.
+- ONB-002, items 01.2 and 03.1. With models.embed.typo, the launcher returned fail configuration and “fix: Correct your configuration: unknown key models.embed.typo” with exit 1.
+- ONB-002 and CFG-003 (Secrets), items 01.3, 01.5, 02.1, 03.1 and 03.3. A bound loopback port without a listener produced fail provider summarize, the complete endpoint including /v1 and the model and API key advice. Exit 1 under ASCII and UTF-8. The synthetic credential exceeded eight characters. Both streams and all generated files were clear. The offline runs skipped the provider and exited 0 in both encodings.
+- SRC-012 (Markdown opt-in), item 03.2. With .mnv present, team/notes.md and a team folder source added exactly “info: team: add .md to suffixes to read Markdown files” to the previous output. Exit 0. The first probe had omitted .mnv and returned 1 with a configured source. I supplied the readable default folder for the notice comparison.
+- With data_dir set to café, both runs exited 1. The full remedy retained café under UTF-8 and printed caf\xe9 under PYTHONIOENCODING=ascii. Both matched Python backslashreplace.
+- I extracted git archive main src at 7bd6bf6 (main comparison) into the temporary directory. I switched PYTHONPATH between that tree and the candidate. With a trailing bad-tab-arg input containing a literal tab, config check and find budget both matched main byte for byte on both streams. Each exited 2 with empty stdout and the tab intact in stderr.
 
-I ran `uv run --offline pytest -q` with these named nodes in tests/test_cli_doctor.py and the Markdown node in tests/test_doctor.py. All 15 cases passed in 13.32 seconds.
+I ran uv run --offline pytest -q with named nodes in tests/test_cli_doctor.py and tests/test_doctor.py. All 15 cases passed.
 
-- `test_credential_equal_to_two_fixed_lines_leaves_output_unchanged` compared the complete output and checked the baseline prefix.
-- Both `test_status_collision` cases preserved the labels and endpoint. The short matches are remarks. `test_masked_path_preserves_unicode_host` retained the host and masked the path segment.
-- Four `test_render_masks_credential_across_boundaries` cases masked variable matches and preserved the remedy. The longer values retained their surrounding text.
-- Three `test_missing_folder_terminal_encoding` cases passed. `test_doctor_reports_unread_markdown_once_per_folder` counted one notice.
-- Both `test_one_request_per_provider` cases and `test_skip_provider_construction` passed.
+- test_credential_equal_to_two_fixed_lines_leaves_output_unchanged compared the complete output against the baseline. I applied comments 21 and 28 to fixed text and formatting.
+- test_one_request_per_provider recorded three requests for three groups across four roles in both failure cases. test_skip_provider_construction passed with construction forbidden.
+- test_status_collision passed both parameters. test_status_collision_configuration_failure passed. Short ordinary matches are remarks. test_masked_path_preserves_unicode_host kept the host and masked the path. All four test_render_masks_credential_across_boundaries cases passed.
+- test_missing_folder_terminal_encoding passed three encodings. test_doctor_reports_unread_markdown_once_per_folder counted one notice across multiple files.
 
-The parent worker ran the repository checks in parallel. `uv run pytest -q` exited 0 with 2913 passed, 5 deselected and 1 expected failure in 375.76 seconds. `uv run ruff check .` passed. `openspec validate --all --strict` passed all 26 items.
+GSD verify.artifacts returned 4/4, 2/2 and 2/2. The link scanner found run_doctor in plan 03. I traced the other three links directly. main calls _dispatch at cli.py:448 and dispatch calls run_doctor at line 499. The config error path calls configuration_failure at line 445. doctor.py:269 calls OpenAIProvider and client.chat. diagnostic uses redact_diagnostic at lines 52–53. The store reader, cache, MCP tools and folder walk feed _render. The CLI probes exercised those connections. The fingerprint matched the previous report. No debt markers or deferred human checks surfaced.
+
+git diff --check cef8972 HEAD and git diff --check passed. The onboarding delta matched d66f47d (lead revision). uv run --offline ruff check . passed. openspec validate --all --strict passed 26 items.
+
+HF_HUB_OFFLINE=1 uv run --offline pytest -q exited 0 in 372.29 seconds. 2913 passed, 5 model tests deselected and 1 expected failure. The suite covered safe URLs, partial and combined masks, ASCII markers, provider line separators and the configuration and upstream diagnostic sinks. I observed no credential leak or excessive masking for values of eight or more characters.
 
 ## Earlier evidence
 
