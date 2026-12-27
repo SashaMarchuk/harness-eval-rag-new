@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v11.0
 milestone_name: First useful answer within minutes
-current_phase: 70
-current_phase_name: Demo
+current_phase: 72
+current_phase_name: Error contract
 status: planning
-stopped_at: Phase 70 verified
-last_updated: "2026-12-27T05:44:00.911Z"
+stopped_at: Phase 72 planned
+last_updated: "2026-12-27T16:57:57.703Z"
 last_activity: 2026-12-27
 last_activity_desc: Completed phases 70 (Demo), 73 (Short help), 74 (MCP client config), 75 (Markdown transcripts) and 77 (macOS test maintenance)
-state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
+state_head: 2f1ba49d16d1cf8bd26c86cb2d15bae32166978b
 progress:
   total_phases: 8
   completed_phases: 5
-  total_plans: 6
+  total_plans: 7
   completed_plans: 6
   percent: 62.5
 ---
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 70 of 77 (Demo) — COMPLETE
+Phase: 72 (Error contract) — READY TO EXECUTE
 Plan: 1 of 1
-Status: Verified
+Status: Planned
 Last activity: 2026-12-27 — Completed phases 70 (Demo), 73 (Short help), 74 (MCP client config), 75 (Markdown transcripts) and 77 (macOS test maintenance)
 
 Phase 74 (MCP client config) passed [verification](phases/74-mcp-client-config/74-VERIFICATION.md).

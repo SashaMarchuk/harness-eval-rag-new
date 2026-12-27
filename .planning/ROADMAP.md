@@ -35,7 +35,9 @@
 **Goal:** Error contract
 **Requirements**: ONB-003
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 72-03-PLAN.md — Drive sync and CLI diagnostics
 
 ### Phase 73: Short help
 
