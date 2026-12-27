@@ -3,6 +3,7 @@
 import asyncio
 import os
 import shutil
+import sys
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
@@ -81,10 +82,16 @@ def _mask_spans(text: str, secrets: set[str]) -> str:
             return masked
     # A character absent from every credential form breaks any match across
     # a replacement boundary, even when all the usual markers collide.
-    for codepoint in range(ord("…"), 0x110000):
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    for codepoint in range(ord("!"), 0x110000):
         marker = chr(codepoint)
-        if marker.isprintable() and marker not in used_chars:
-            return marker.join(parts)
+        if not marker.isprintable() or marker in used_chars:
+            continue
+        try:
+            marker.encode(encoding)
+        except UnicodeEncodeError:
+            continue
+        return marker.join(parts)
     return ""
 
 

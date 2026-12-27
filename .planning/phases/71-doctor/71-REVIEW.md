@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T07:12:00Z
+reviewed: 2026-12-27T08:16:34Z
 depth: standard
 files_reviewed: 2
 files_reviewed_list:
@@ -19,9 +19,23 @@ status: clean
 
 ## Summary
 
-The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. No findings remain open.
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The ASCII output crash is fixed. No findings remain open.
 
 ## Narrative Findings (AI reviewer)
+
+### CR-04 (Blocker, fixed) — The fallback marker can crash Doctor
+
+**File:** `src/mnv/doctor.py:82-86,107`
+
+**Issue:** With strict ASCII stdout, a direct renderer call for the loopback endpoint ending in `/aPATHb` raised `UnicodeEncodeError` on the ellipsis. The synthetic inputs were `ab`, `PATH`, `a<redacted>b`, `a<hidden>b`, `a***b` and `a[masked]b`. Configuration can collect source credentials alongside the five provider values. The test at `tests/test_cli_doctor.py:312-339` stops at the preceding marker.
+
+**Fix:** Prefer printable ASCII fallback characters and check the output encoding before using other characters. Exercise the fallback with a strict ASCII stream.
+
+**Re-review:** Doctor now tries printable ASCII first and checks each candidate against the output encoding. The strict ASCII regression checks the full endpoint outside the masked span, the failure status, the remedy and exit code 1. It checks every synthetic value against the variable text.
+
+## Prior review at 2026-12-27T07:12:00Z
+
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. No findings remain open.
 
 ### CR-01 (Blocker, fixed) — A match in the surrounding prose removes the URL scheme
 

@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import socket
@@ -337,6 +338,22 @@ def test_combined_url_mask_collisions(capsys, monkeypatch, closed_url):
             f"fail provider {role}\n"
             f"fix: Check the endpoint {closed_url}/{path}, model and API key.\n"
         ) in output
+
+
+def test_fallback_marker_on_ascii_stdout(monkeypatch):
+    secrets = {"ab", "PATH", "a<redacted>b", "a<hidden>b", "a***b", "a[masked]b"}
+    failure = doctor.Check(
+        "provider summarize", "fail", "Check the endpoint", endpoint=f"{URL}/aPATHb"
+    )
+    with io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict") as stream:
+        monkeypatch.setattr("sys.stdout", stream)
+        assert doctor._render([failure], secrets) == 1
+        stream.flush()
+        output = stream.buffer.getvalue().decode("ascii")
+    assert output.startswith(f"fail provider summarize\nfix: Check the endpoint {URL}/a")
+    assert output.endswith("b, model and API key.\n")
+    for value in secrets:
+        assert_variable_output_safe(output, value)
 
 
 @pytest.mark.parametrize("value", ["endpoint http", "v1, model"])
