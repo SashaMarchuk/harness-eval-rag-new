@@ -1,9 +1,9 @@
 ---
 phase: "70"
 slug: demo
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-27"
 ---
 
@@ -17,9 +17,9 @@ Use pytest via uv with pyproject.toml. Run `uv run --offline pytest tests/test_d
 
 | Task | Requirement | Evidence | Status |
 |---|---|---|---|
-| 70-01-01 | ONB-001 | Package inspection and fresh CLI run | Pending |
-| 70-01-02 | ONB-001 | Cache selection, network guard and ranking checks | Pending |
-| 70-01-03 | ONB-001, design D3 | Bad argument, documentation and offline suite | Pending |
+| 70-01-01 | ONB-001 | Package inspection and fresh CLI run | Passed |
+| 70-01-02 | ONB-001 | Cache selection, network guard and ranking checks | Passed |
+| 70-01-03 | ONB-001, design D3 | Bad argument, documentation and offline suite | Passed |
 
 ## Wave 0 Requirements
 
@@ -31,6 +31,8 @@ Follow the operator's model-cache.md before the real cached run. Compare both of
 
 ## Validation Sign-Off
 
-- [ ] Run every task check without watch mode.
-- [ ] Record feedback time and resolve failures.
-- [ ] Update validation status after execution.
+- [x] Run every task check without watch mode.
+- [x] Record feedback time and resolve failures.
+- [x] Update validation status after execution.
+
+See [execution evidence](70-01-SUMMARY.md) for timings and results.
