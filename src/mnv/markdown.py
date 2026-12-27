@@ -34,9 +34,11 @@ def front_matter(
             return None, None, 0
         if not isinstance(data, dict):
             raise TypeError
-        # Lowercase metadata keys take precedence over speaker-like scalar values.
+        # YAML can convert spoken replies such as "yes" and "42" to other scalars.
         speaker_block = is_speaker(first) and all(
-            isinstance(key, str) and not key.islower() and isinstance(value, str)
+            isinstance(key, str)
+            and not key.islower()
+            and not isinstance(value, (dict, list, set))
             for key, value in data.items()
         )
         if not data.keys() & {"title", "date"} and speaker_block:

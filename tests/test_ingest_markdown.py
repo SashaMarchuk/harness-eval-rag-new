@@ -141,12 +141,13 @@ def test_sparse_speaker_and_headings_keep_line_numbers(tmp_path):
     assert read_transcript(path, format="paragraphs").report.reader == "paragraphs"
 
 
-def test_thematic_breaks_preserve_speakers(tmp_path):
+@pytest.mark.parametrize("reply", ["hello", "yes", "42"])
+def test_thematic_breaks_preserve_speakers(tmp_path, reply):
     path = tmp_path / "notes.md"
-    path.write_text("---\n\nAna: hello\n\n---\n\nBen: hi\n")
+    path.write_text(f"---\n\nAna: {reply}\n\n---\n\nBen: hi\n")
     meeting = read_transcript(path)
     assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
-        ("Ana", "hello", 3),
+        ("Ana", reply, 3),
         ("Ben", "hi", 7),
     ]
 
