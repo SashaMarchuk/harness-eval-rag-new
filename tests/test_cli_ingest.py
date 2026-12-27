@@ -338,7 +338,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
         ]
 
 
-@pytest.mark.parametrize("name", [".hidden.txt", "README.rst", ".DS_Store", "notes.pdf"])
+@pytest.mark.parametrize("name", [".hidden.txt", "README.rst", ".DS_Store", "notes.pdf", "notes.md"])
 def test_ingest_refuses_leading_dot_and_unaccepted_file(tmp_path, name):
     """SRC-002 named directly: one error line, and no store is created."""
     shutil.copyfile(PRODUCT_REVIEW, tmp_path / name)
@@ -960,16 +960,3 @@ def test_ingest_stores_source_lines(tmp_path):
     # The Whisper reader merges the first two segments of SPEAKER_00.
     assert rows[0][0] == "Good afternoon, this is the vendor review. We compare three offers today."
     assert all(line is None for _, line in rows)
-
-
-def test_ingest_markdown(tmp_path):
-    (tmp_path / "notes.md").write_text(
-        "---\ntitle: Weekly sync\ndate: 2026-11-03\n---\n# Notes\nAna: hello\nBen: hi\n"
-    )
-    result = run_mnv(tmp_path, "ingest", "notes.md", "--embedder", "hash")
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    assert result.stdout.splitlines() == [
-        "notes: 2 utterances, 1 windows, 1 segments",
-        "saved: index/layers.duckdb",
-    ]

@@ -382,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
+    subparsers.add_parser("doctor", help="check your setup")
     demo_parser = subparsers.add_parser(
         "demo", help="search bundled sample meetings", allow_abbrev=False
     )
@@ -465,6 +466,12 @@ def main(argv: list[str] | None = None) -> int:
 def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if hasattr(args, "admin_handler"):
         return run_admin(args, config)
+    if args.command == "doctor":
+        from mnv.doctor import markdown_notices
+
+        for notice in markdown_notices(config):
+            _print_output(secrets, notice)
+        return 0
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":

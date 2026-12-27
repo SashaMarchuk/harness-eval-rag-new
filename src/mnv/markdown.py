@@ -5,23 +5,26 @@ import re
 from collections.abc import Callable
 
 import yaml
+from markdown_it import MarkdownIt
 
-_HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
-_UNDERLINE = re.compile(r"(?:=+|-+)")
+
+def _parser() -> MarkdownIt:
+    # Bracketed speaker labels have the same syntax as link definitions.
+    return MarkdownIt("commonmark").disable("reference")
 
 
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
-) -> tuple[str | None, datetime.date | None, int]:
-    """Return overrides and the number of physical lines occupied by the block."""
+) -> tuple[str | None, datetime.date | None, int, int | None]:
+    """Return overrides, consumed lines and the closing rule of a speaker block."""
     lines = re.split(r"\r\n|\r|\n", text)
     if lines[0].rstrip() != "---":
-        return None, None, 0
+        return None, None, 0, None
     for end, line in enumerate(lines[1:], 1):
         if line.rstrip() in ("---", "..."):
             break
     else:
-        return None, None, 0
+        return None, None, 0, None
 
     # A blank after the opening rule can introduce a Markdown paragraph.
     starts_with_blank = not lines[1].strip()
@@ -34,12 +37,21 @@ def front_matter(
         ),
         "",
     )
+    # Only inspect the candidate prefix. A fence spanning the closing rule
+    # makes that rule literal unless explicit metadata preceded the fence.
+    for token in _parser().parse("\n".join(lines[:end + 1])):
+        if token.type == "fence" and token.map and token.map[1] > end:
+            if not any(
+                re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:token.map[0]]
+            ):
+                return None, None, 0, None
+            break
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
             data = {}
         if not isinstance(data, dict) and starts_with_blank:
-            return None, None, 0
+            return None, None, 0, None
         if not isinstance(data, dict):
             raise TypeError
         # YAML can convert spoken replies such as "yes" and "42" to other scalars.
@@ -50,7 +62,7 @@ def front_matter(
             for key, value in data.items()
         )
         if not data.keys() & {"title", "date"} and speaker_block:
-            return None, None, 0
+            return None, None, 0, end
         title = data.get("title")
         if title is not None:
             if not isinstance(title, str) or not title.strip():
@@ -66,39 +78,53 @@ def front_matter(
         if starts_with_blank and is_speaker(first) and not any(
             re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:end]
         ):
-            return None, None, 0
+            return None, None, 0, end
         raise ValueError("invalid Markdown front matter") from None
     except (TypeError, ValueError, OverflowError, RecursionError):
         raise ValueError("invalid Markdown front matter") from None
-    return title, day, end + 1
+    return title, day, end + 1, None
 
 
 def separate_headings(
-    lines: list[tuple[int, str]], is_speaker: Callable[[str], bool]
-) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+    text: str, offset: int, speaker_rule: int | None
+) -> tuple[list[tuple[int, str]], list[tuple[int, str]], set[int]]:
+    """Keep source spelling and physical lines, including nested list and quote markers."""
+    lines = re.split(r"\r\n|\r|\n", text)[offset:]
+    parser = _parser()
+    tokens = parser.parse("\n".join(lines))
     headings = []
     body = []
-    for number, line in lines:
-        if _HEADING.match(line):
-            headings.append((number, line))
-        elif _UNDERLINE.fullmatch(line) and body and body[-1][0] == number - 1:
-            # Find the entire Markdown block before interpreting its underline.
-            start = len(body) - 1
-            while start and body[start - 1][0] == body[start][0] - 1:
-                start -= 1
-            # Preserve the opening speaker block between two thematic breaks.
-            if (
-                line == "---"
-                and lines[0] == (1, "---")
-                and body[start] == lines[1]
-                and is_speaker(body[start][1])
-            ):
-                continue
-            title = " ".join(part for _, part in body[start:])
-            headings.append((body[start][0], f"# {title}"))
-            del body[start:]
-        elif line == "---":
+    literal_lines = set()
+    for index, token in enumerate(tokens):
+        if token.map is None:
             continue
-        else:
-            body.append((number, line))
-    return headings, body
+        start, end = token.map
+        # At this depth CommonMark skips the container's contents without an error.
+        if token.type in ("blockquote_open", "list_item_open") and (
+            token.level + 1 >= parser.options.maxNesting
+        ):
+            raise ValueError(f"Markdown nesting too deep at line {offset + start + 1}, reduce nesting")
+        if token.type == "heading_open":
+            # The opening speaker block between rules also resembles a Setext heading.
+            if end - 1 == speaker_rule and lines[end - 1].rstrip() == "---":
+                end -= 1
+            else:
+                title = tokens[index + 1].content.replace("\n", " ")
+                headings.append((offset + start + 1, f"# {title}"))
+                continue
+        elif token.type == "fence":
+            start += 1
+            # CommonMark normalizes CRLF and CR to LF. Unicode separators stay literal.
+            end = start + token.content.count("\n")
+            if token.content and not token.content.endswith("\n"):
+                end += 1
+        elif token.type not in ("paragraph_open", "code_block", "html_block"):
+            continue
+        for number in range(start, end):
+            line = lines[number].strip(" \t")
+            if line:
+                physical_line = offset + number + 1
+                body.append((physical_line, line))
+                if token.type in ("fence", "code_block"):
+                    literal_lines.add(physical_line)
+    return headings, body, literal_lines
