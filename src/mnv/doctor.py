@@ -89,8 +89,13 @@ def _render(checks: list[Check], secrets: set[str]) -> int:
         if check.remedy:
             remedy = check.remedy
             if check.endpoint:
-                # Screen the entire variable field, including the URL boundaries.
-                remedy = _mask_spans(f"{remedy} {check.endpoint}, model and API key.", secrets)
+                endpoint = _mask_spans(check.endpoint, secrets)
+                remedy = _mask_spans(remedy, secrets)
+                advice = _mask_spans(", model and API key.", secrets)
+                remedy = f"{remedy} {endpoint}{advice}"
+                # A match across either boundary must not erase a safe URL.
+                if redact_diagnostic(remedy, secrets) != remedy:
+                    remedy = endpoint
             print(f"fix: {diagnostic(remedy, secrets)}")
     return int(any(check.status == "fail" for check in checks))
 

@@ -309,6 +309,16 @@ def test_partial_url_mask(capsys, monkeypatch, value, path):
     assert_variable_output_safe(output, value)
 
 
+@pytest.mark.parametrize("value", ["endpoint http", "v1, model"])
+def test_url_boundary_mask(capsys, monkeypatch, value):
+    configure_provider(monkeypatch)
+    monkeypatch.setenv("TEST_KEY", value)
+    replay(monkeypatch, lambda request: httpx.Response(503))
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert URL in output.splitlines()[-1]
+    assert_variable_output_safe(output, value)
+
+
 def test_path_with_unpaired_surrogate(capsys):
     Path("mnv.yaml").write_text(r'data_dir: "bad\uD800"')
     output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
