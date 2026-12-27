@@ -1,7 +1,10 @@
 """Atomic enrichment publication and CLI failure handling."""
 
+import ctypes
+import errno
 import json
 import os
+import pwd
 import select
 import subprocess
 import sys
@@ -450,18 +453,86 @@ def test_build_preserves_configured_source_at_staging_path(tmp_path, monkeypatch
 
 
 if sys.platform == "darwin":
+    # Darwin sys/acl.h and membership.h.
+    ACL_FIRST_ENTRY, ACL_NEXT_ENTRY = 0, -1
+    ACL_EXTENDED_DENY = 2
+    ACL_READ_DATA = 1 << 1
+    libc = ctypes.CDLL(None, use_errno=True)
+    pointer = ctypes.c_void_p
+    integer = ctypes.c_int
+    size = ctypes.c_ssize_t
+    libc.acl_get_fd.argtypes = [integer]
+    libc.acl_get_fd.restype = pointer
+    libc.acl_free.argtypes = [pointer]
+    libc.acl_size.argtypes = [pointer]
+    libc.acl_size.restype = size
+    libc.acl_copy_ext.argtypes = [pointer, pointer, size]
+    libc.acl_copy_ext.restype = size
+    libc.acl_get_entry.argtypes = [pointer, integer, ctypes.POINTER(pointer)]
+    libc.acl_get_tag_type.argtypes = [pointer, ctypes.POINTER(integer)]
+    libc.acl_get_permset.argtypes = [pointer, ctypes.POINTER(pointer)]
+    libc.acl_get_perm_np.argtypes = [pointer, integer]
+    libc.acl_get_qualifier.argtypes = [pointer]
+    libc.acl_get_qualifier.restype = pointer
+    libc.mbr_uid_to_uuid.argtypes = [ctypes.c_uint32, pointer]
+
+    def _denies_nobody_read(acl):
+        nobody = ctypes.create_string_buffer(16)
+        assert libc.mbr_uid_to_uuid(pwd.getpwnam("nobody").pw_uid, nobody) == 0
+        entry = pointer()
+        index = ACL_FIRST_ENTRY
+        while True:
+            result = libc.acl_get_entry(acl, index, ctypes.byref(entry))
+            if result == -1 and index == ACL_NEXT_ENTRY and ctypes.get_errno() == errno.EINVAL:
+                # Darwin reports the end of a valid list as EINVAL.
+                return False
+            assert result == 0
+            index = ACL_NEXT_ENTRY
+            tag = integer()
+            assert libc.acl_get_tag_type(entry, ctypes.byref(tag)) == 0
+            if tag.value != ACL_EXTENDED_DENY:
+                continue
+            permissions = pointer()
+            assert libc.acl_get_permset(entry, ctypes.byref(permissions)) == 0
+            read = libc.acl_get_perm_np(permissions, ACL_READ_DATA)
+            assert read in (0, 1)
+            if not read:
+                continue
+            qualifier = libc.acl_get_qualifier(entry)
+            assert qualifier
+            try:
+                if ctypes.string_at(qualifier, 16) == nobody.raw:
+                    return True
+            finally:
+                libc.acl_free(qualifier)
+
+    def _acl_snapshot(store, *, check_nobody=False):
+        # ls can display the same principal as a name or a UUID.
+        with store.open("rb") as file:
+            acl = libc.acl_get_fd(file.fileno())
+        if not acl and ctypes.get_errno() == errno.ENOENT:
+            return b""
+        assert acl
+        try:
+            if check_nobody:
+                assert _denies_nobody_read(acl)
+            length = libc.acl_size(acl)
+            assert length > 0
+            data = ctypes.create_string_buffer(length)
+            assert libc.acl_copy_ext(data, acl, length) == length
+            return data.raw
+        finally:
+            libc.acl_free(acl)
+
     def test_enrich_preserves_named_darwin_acl(tmp_path, monkeypatch, capsys):
         store = setup_project(tmp_path, monkeypatch, capsys, {"b.txt": FILES["b.txt"]},
                               [REPLIES["segment"], REPLIES["meeting"]])
         subprocess.run(["/bin/chmod", "+a", "user:nobody deny read", store], check=True)
 
-        def entries():
-            return subprocess.check_output(["/bin/ls", "-le", store], text=True).splitlines()[1:]
-
-        original = entries()
-        assert any("user:nobody deny read" in entry for entry in original)
+        original = _acl_snapshot(store, check_nobody=True)
+        assert original
         assert main(["enrich"]) == 0
-        assert entries() == original
+        assert _acl_snapshot(store) == original
         assert read_notes(store)[1] == [("b", REPLIES["meeting"]["summary"])]
 
     def test_first_build_inherits_collection_file_acl(tmp_path):

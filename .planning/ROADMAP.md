@@ -70,4 +70,4 @@
 **Requirements**: None
 **Depends on:** Nothing
 **Plans:** 1 plan
-- [ ] 77-01-PLAN.md — macOS access control test maintenance
+- [x] 77-01-PLAN.md — macOS access control test maintenance
