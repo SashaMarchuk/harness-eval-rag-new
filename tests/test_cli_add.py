@@ -92,7 +92,7 @@ def test_add_refuses_configured_source(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / ".mnv").exists()
 
 
-@pytest.mark.parametrize("name", ["notes.pdf", "README.md", ".hidden.txt", ".DS_Store"])
+@pytest.mark.parametrize("name", ["notes.pdf", "README.rst", ".hidden.txt", ".DS_Store"])
 def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name):
     monkeypatch.chdir(tmp_path)
     _transcript(tmp_path, name)
@@ -100,7 +100,11 @@ def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name)
     code, out, err = _add(capsys, name)
 
     _assert_refused(tmp_path, code, out, err)
-    assert "not an accepted file" in err[0]
+    expected = (
+        f'mnv: error: {name}: not an accepted file (a name must not start with "." '
+        "and its suffix must be one of .txt, .vtt, .srt, .json, .docx, .md)"
+    )
+    assert err == [expected]
     assert not (tmp_path / ".mnv").exists()
 
 
@@ -401,3 +405,14 @@ def test_add_never_writes_the_input_file(tmp_path, monkeypatch, capsys):
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
     [row] = _rows(tmp_path)
     assert row["modified_time"] == "2001-09-09T01:46:40+00:00"
+
+
+def test_add_markdown(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    path = _transcript(tmp_path, "notes.md", "# Notes\nAna: hello\n")
+    code, out, err = _add(capsys, "notes.md")
+    assert (code, err) == (0, [])
+    assert out == [
+        f"new\tupload\t{path.resolve()}\tnotes",
+        f"parsed\tupload\t{path.resolve()}\t{SPEAKER_ONE}",
+    ]

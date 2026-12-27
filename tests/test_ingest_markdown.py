@@ -1,0 +1,204 @@
+"""Markdown transcripts (SRC-010)."""
+
+from datetime import date, datetime
+
+import pytest
+
+from mnv.ingest import parse_transcript_bytes, read_transcript
+
+
+def test_dash_heading_in_separate_block():
+    raw = b"Ana: hello\n\nProject: planning\n---\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 1),
+        ("Ben", "hi", 5),
+    ]
+
+
+def test_scalar_author_without_title_or_date():
+    raw = b"---\nauthor: Alice\n---\nFirst paragraph.\n\nSecond paragraph.\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "First paragraph.", 4),
+        (None, "Second paragraph.", 6),
+    ]
+
+
+def test_front_matter_and_speakers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text(
+        "---\ntitle: Weekly sync\ndate: 2026-11-03\n---\n# Notes\nAna: hello\nBen: hi\n"
+    )
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("Weekly sync", date(2026, 11, 3))
+    assert meeting.report.reader == "speaker-lines"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 6),
+        ("Ben", "hi", 7),
+    ]
+
+
+def test_no_front_matter(tmp_path):
+    path = tmp_path / "Weekly notes.md"
+    path.write_text("First paragraph.\n\nSecond paragraph.\n")
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("weekly-notes", None)
+    assert meeting.report.reader == "paragraphs"
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [
+        (None, "First paragraph."),
+        (None, "Second paragraph."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "name", "title", "day"),
+    [
+        ("title: Sync", "2026-11-03-notes.md", "Sync", date(2026, 11, 3)),
+        ("title: Sync", "notes.md", "Sync", date(2026, 10, 1)),
+        ('date: "2026-11-03"', "notes.md", "Planning", date(2026, 11, 3)),
+    ],
+)
+def test_independent_fallbacks(tmp_path, metadata, name, title, day):
+    path = tmp_path / name
+    path.write_text(f"---\n{metadata}\n---\n# Planning\nFirst point\n")
+    meeting = read_transcript(path, drive_created_time=datetime(2026, 10, 1))
+    assert (meeting.title, meeting.date) == (title, day)
+    assert [u.text for u in meeting.utterances] == ["First point"]
+
+
+@pytest.mark.parametrize("underline", ["===", "---"])
+def test_multiline_heading_preserves_paragraph_lines(tmp_path, underline):
+    path = tmp_path / "notes.md"
+    path.write_text(f"Weekly\nplanning\n{underline}\nFirst point\n\nSecond point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Weekly planning"
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("First point", 4),
+        ("Second point", 6),
+    ]
+
+
+def test_multiline_heading_between_speakers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Ana: hello\n\nNext\nsteps\n===\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [("hello", 1), ("hi", 6)]
+
+
+def test_structured_metadata_without_title_or_date(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\ntags: [work]\n---\nFirst point\n")
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [(None, "First point")]
+
+
+def test_paragraph_between_thematic_breaks(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\n\nFirst point\n\n---\n\nSecond point\n")
+    meeting = read_transcript(path)
+    assert [u.text for u in meeting.utterances] == ["First point", "Second point"]
+
+
+@pytest.mark.parametrize("metadata", ["author: Alice", "tags: [work]"])
+def test_blank_before_metadata(metadata):
+    raw = f"---\n\n{metadata}\n---\nFirst point\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "First point", 5)
+    ]
+
+
+def test_colon_in_setext_heading(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Project: planning\n===\nAna: hello\n\nProject: review\n===\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Project: planning"
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [("Ana", "hello"), ("Ben", "hi")]
+
+
+def test_leading_separator_before_speaker(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\nAna: hello\n---\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 2),
+        ("Ben", "hi", 4),
+    ]
+
+
+def test_sparse_speaker_and_headings_keep_line_numbers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("# Planning\nContext\nAna: hello\n## Next\nmore\ntext\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Planning"
+    assert meeting.header == ("# Planning", "Context")
+    assert meeting.report.reader == "speaker-lines"
+    assert meeting.report.appended_lines == (5, 6)
+    assert [u.text for u in meeting.utterances] == ["hello more text"]
+    assert read_transcript(path, format="paragraphs").report.reader == "paragraphs"
+
+
+@pytest.mark.parametrize("reply", ["hello", "yes", "42"])
+def test_thematic_breaks_preserve_speakers(tmp_path, reply):
+    path = tmp_path / "notes.md"
+    path.write_text(f"---\n\nAna: {reply}\n\n---\n\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", reply, 3),
+        ("Ben", "hi", 7),
+    ]
+
+
+def test_colon_in_speech_between_thematic_breaks():
+    raw = b"---\n\nAna: status: ok\n\n---\n\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "status: ok", 3),
+        ("Ben", "hi", 7),
+    ]
+
+
+@pytest.mark.parametrize("reply", ["hello", "status: ok"])
+def test_heading_before_speech_between_thematic_breaks(reply):
+    raw = f"---\n\n# Notes\n\nAna: {reply}\n\n---\n\nBen: hi\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", reply, 5),
+        ("Ben", "hi", 9),
+    ]
+
+
+def test_explicit_metadata_with_invalid_yaml():
+    raw = b"---\n\nAna: status: ok\ntitle: Weekly\n---\nBen: hi\n"
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        parse_transcript_bytes(raw, filename="notes.md")
+
+
+def test_leading_hashtag_is_paragraph_text(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("#topic\n\nFirst point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "notes"
+    assert [u.text for u in meeting.utterances] == ["#topic", "First point"]
+
+
+def test_paragraph_headings(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Planning\n========\nFirst point\n## Next\nSecond point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Planning"
+    assert [u.text for u in meeting.utterances] == ["First point", "Second point"]
+
+
+@pytest.mark.parametrize(
+    "metadata", ["[a, b]", "title: 42", "date: invalid", "title: !!python/name:builtins.str"]
+)
+def test_invalid_front_matter(tmp_path, metadata):
+    path = tmp_path / "notes.md"
+    path.write_text(f"---\n{metadata}\n---\nAna: hello\n")
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        read_transcript(path)

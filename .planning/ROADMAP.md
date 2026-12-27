@@ -60,7 +60,9 @@
 **Goal:** Markdown transcripts
 **Requirements**: SRC-002, SRC-010
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 75-01-PLAN.md — Markdown transcripts
 
 ### Phase 76: Provider presets
 
