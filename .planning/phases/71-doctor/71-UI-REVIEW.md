@@ -56,3 +56,25 @@ All 23 tests passed with `uv run --offline pytest -q tests/test_cli_doctor.py`.
 - `src/mnv/cli.py` lines 366–367 and 393–395 define help and usage errors.
 - `src/mnv/doctor.py` lines 38–51 format the output and calculate the exit code. Lines 115–152 identify the provider and give a repair hint.
 - `tests/test_cli_doctor.py` lines 27–63 check output order and exit codes. The provider tests cover failures and offline use.
+
+## December 28 terminal review
+
+The phase 71 review covered the shared dispatcher, Doctor output and the Markdown notice. No browser screen changed. The earlier scores remain 24/24.
+
+| Pillar | Score | Observation |
+|---|---|---|
+| Copywriting | 4/4 | The notice names the folder and explains how to enable Markdown. |
+| Visuals | 4/4 | The provider failure and its endpoint remedy occupy adjacent lines. |
+| Color | 4/4 | Status words distinguish the outcomes in plain text. |
+| Typography | 4/4 | The terminal font displays the fixed labels even when masking applies. |
+| Spacing | 4/4 | Both collision tests preserved the space after the status and the remedy prefix. |
+| Experience design | 4/4 | Offline mode skipped providers. The notice appeared once per affected folder. |
+
+I ran the installed launcher with `mnv doctor --offline` in a temporary folder containing a Markdown file and no store. It exited 1 with empty stderr. These lines appeared on stdout.
+
+```text
+fail store
+info: team: add .md to suffixes to read Markdown files
+```
+
+`uv run --offline pytest -q tests/test_cli_doctor.py tests/test_doctor.py` passed all 54 tests. The review covered `src/mnv/cli.py`, `src/mnv/doctor.py` and `src/mnv/output.py`. No issues found.
