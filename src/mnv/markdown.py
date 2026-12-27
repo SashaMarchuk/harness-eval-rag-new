@@ -7,6 +7,7 @@ from collections.abc import Callable
 import yaml
 from markdown_it import MarkdownIt
 
+
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
 ) -> tuple[str | None, datetime.date | None, int]:

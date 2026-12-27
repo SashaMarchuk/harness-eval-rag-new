@@ -1338,8 +1338,8 @@ def test_sync_source_path_in_a_symlink_loop_is_one_error(tmp_path, monkeypatch, 
 def test_sync_mixed_markdown_folder(tmp_path, monkeypatch, capsys, restricted):
     source = _not_accepted_folder(tmp_path, monkeypatch)
     (source / "README.md").rename(source / "notes.md")
-    if restricted:
-        _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt]\n")
+    if not restricted:
+        _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.txt, .md]\n")
 
     code, out, err = _sync(capsys)
     assert (code, err) == (0, [])
@@ -1365,3 +1365,22 @@ def test_sync_mixed_markdown_folder(tmp_path, monkeypatch, capsys, restricted):
         assert row["status"] == "new"
         cached = tmp_path / ".mnv" / row["cache_path"]
         assert cached.read_bytes() == (source / row["source_file_id"]).read_bytes()
+
+
+def test_sync_markdown_speakers_with_explicit_suffix(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "notes.md").write_text(
+        "---\ntitle: Weekly sync\ndate: 2026-11-03\n---\n# Notes\nAna: hello\nBen: hi\n"
+    )
+    _write_config(tmp_path, TEAM_CONFIG + "    suffixes: [.md]\n")
+    code, out, err = _sync(capsys)
+    assert (code, err) == (0, [])
+    assert out == [
+        "new\tteam\tnotes.md\tnotes",
+        (
+            "parsed\tteam\tnotes.md\treader=speaker-lines utterances=2 appended=none "
+            "no_speaker=0 no_time=2 timed=0/2"
+        ),
+    ]
