@@ -8,6 +8,7 @@ import yaml
 
 _HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
 _UNDERLINE = re.compile(r"(?:=+|-+)")
+_LIST_OR_QUOTE = re.compile(r">|(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 
 
 def front_matter(
@@ -86,6 +87,10 @@ def separate_headings(
             start = len(body) - 1
             while start and body[start - 1][0] == body[start][0] - 1:
                 start -= 1
+            # Setext underlines require a paragraph. A thematic break after a
+            # list or quote must not remove its text from the transcript.
+            if any(_LIST_OR_QUOTE.match(part) for _, part in body[start:]):
+                continue
             # Preserve the opening speaker block between two thematic breaks.
             if (
                 line == "---"

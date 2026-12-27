@@ -7,6 +7,21 @@ import pytest
 from mnv.ingest import parse_transcript_bytes, read_transcript
 
 
+@pytest.mark.parametrize("block", [
+    "- Approved launch\n- Set budget",
+    "1. Approved launch\n2. Set budget",
+    "> Approved launch\n> Set budget",
+])
+def test_thematic_break_preserves_list_or_quote(block):
+    raw = f"# Notes\n{block}\n---\n\nFollow up next week\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (2, block.replace("\n", " ")),
+        (6, "Follow up next week"),
+    ]
+
+
 def test_dash_heading_in_separate_block():
     raw = b"Ana: hello\n\nProject: planning\n---\nBen: hi\n"
     meeting = parse_transcript_bytes(raw, filename="notes.md")
