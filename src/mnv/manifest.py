@@ -19,6 +19,8 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mnv.diagnostics import Diagnostic
+
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
 SCHEMA_VERSION = 2
@@ -100,7 +102,7 @@ def _enable_wal(conn: sqlite3.Connection) -> None:
                 raise
             time.sleep(0.05)
     if mode != "wal":
-        raise ManifestError("manifest needs a local filesystem (WAL mode unavailable)")
+        raise ManifestError(Diagnostic("manifest needs a local filesystem (WAL mode unavailable)"))
 
 
 def open_manifest(data_dir: Path) -> sqlite3.Connection:
@@ -210,7 +212,7 @@ def assign_meeting_id(
         taken = conn.execute("SELECT 1 FROM files WHERE meeting_id = ?", (candidate,)).fetchone()
         if taken is None:
             return candidate
-    raise ManifestError(f"no free meeting id for {slug}")
+    raise ManifestError(Diagnostic("no free meeting id for {}", slug))
 
 
 def now_utc() -> str:

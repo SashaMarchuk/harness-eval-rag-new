@@ -60,6 +60,14 @@ def _sync(capsys, *args: str) -> tuple[int, list[str], list[str]]:
     return code, captured.out.splitlines(), captured.err.splitlines()
 
 
+def _file_error(name: str, reason: str) -> str:
+    return f"mnv: error: source team: {name}: {reason}. Check the source file and retry."
+
+
+def _source_error(message: str) -> str:
+    return f"mnv: error: {message}. Check the source settings and access."
+
+
 def _rows(tmp_path: Path, data_dir: str = ".mnv") -> list[sqlite3.Row]:
     conn = sqlite3.connect(tmp_path / data_dir / "manifest.sqlite")
     try:
@@ -275,7 +283,7 @@ def test_sync_unreadable_file_is_an_error_line(tmp_path, monkeypatch, capsys):
         code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [_file_error("bad.txt", "Permission denied")]
     assert out == [
         "error\tteam\tbad.txt\tPermission denied",
         "new\tteam\tgood.txt\tgood",
@@ -295,9 +303,10 @@ def test_sync_error_keeps_the_existing_row(tmp_path, monkeypatch, capsys):
     synced = _rows(tmp_path)[0]
 
     with _unreadable(bad, monkeypatch):
-        code, out, _ = _sync(capsys)
+        code, out, err = _sync(capsys)
 
     assert code == 1
+    assert err == [_file_error("bad.txt", "Permission denied")]
     assert out == [
         "error\tteam\tbad.txt\tPermission denied",
         "unchanged\tteam\tgood.txt\tgood",
@@ -419,13 +428,13 @@ def test_sync_source_option_selects_one_source(tmp_path, monkeypatch, capsys):
     assert _sync(capsys, "--source", "b") == (
         0, ["unchanged\tb\ttwo.txt\ttwo", f"parsed\tb\ttwo.txt\t{PARAGRAPH_ONE}"], []
     )
-    assert _sync(capsys, "--source", "zzz") == (1, [], ["mnv: error: unknown source zzz"])
+    assert _sync(capsys, "--source", "zzz") == (1, [], [_source_error("unknown source zzz")])
 
 
 def test_sync_without_sources_is_an_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
 
-    assert _sync(capsys) == (1, [], ["mnv: error: no sources configured"])
+    assert _sync(capsys) == (1, [], [_source_error("no sources configured")])
     assert not (tmp_path / ".mnv").exists()
 
 
@@ -679,7 +688,7 @@ def test_sync_suffix_edges(tmp_path, monkeypatch, capsys):
     # SRC-009: an accepted file with zero utterances is an error line, never an empty
     # meeting. The old expectation, an empty meeting, is what SRC-009 forbids (D-03).
     assert code == 1
-    assert err == []
+    assert err == [_file_error("empty.txt", "transcript contains no utterances")]
     assert out == [
         "skipped\tteam\t.txt",
         "skipped\tteam\tREADME",
@@ -876,6 +885,7 @@ def test_sync_stores_source_format(tmp_path, monkeypatch, capsys):
     message = (
         "mnv: error: sources.team.format has an invalid value: expected one of"
         " docx, whisper, webvtt, srt, speaker-lines, paragraphs"
+        ". Check mnv.yaml and retry."
     )
     assert _sync(capsys) == (1, [], [message])
     assert [tuple(row) for row in _rows(tmp_path)] == before
@@ -943,7 +953,11 @@ def test_sync_file_that_becomes_empty_keeps_its_row(tmp_path, monkeypatch, capsy
     path.write_bytes(b"")
     code, out, err = _sync(capsys)
 
-    assert (code, out, err) == (1, ["error\tteam\ta.txt\ttranscript contains no utterances"], [])
+    assert (code, out, err) == (
+        1,
+        ["error\tteam\ta.txt\ttranscript contains no utterances"],
+        [_file_error("a.txt", "transcript contains no utterances")],
+    )
     assert not any(line.startswith("removed") for line in out)
     rows = _rows(tmp_path)
     assert len(rows) == 1
@@ -971,7 +985,7 @@ def test_sync_undecodable_file_is_an_error_line(tmp_path, monkeypatch, capsys):
             "new\tteam\tgood.txt\tgood",
             f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
         ],
-        [],
+        [_file_error("bad.txt", "cannot decode the file as UTF-8 or UTF-16")],
     )
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["good.txt"]
     assert len(_cache_files(tmp_path)) == 1
@@ -991,7 +1005,7 @@ def test_sync_damaged_docx_is_an_error_line(tmp_path, monkeypatch, capsys, eof_d
             "new\tteam\tgood.txt\tgood",
             f"parsed\tteam\tgood.txt\t{SPEAKER_ONE}",
         ],
-        [],
+        [_file_error("bad.docx", "cannot read the file as DOCX")],
     )
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["good.txt"]
     assert len(_cache_files(tmp_path)) == 1
@@ -1013,7 +1027,7 @@ def test_sync_docx_format_on_a_text_file_is_an_error_line(tmp_path, monkeypatch,
             "new\tteam\tdocument.docx\tdocument",
             f"parsed\tteam\tdocument.docx\t{docx}",
         ],
-        [],
+        [_file_error("a.txt", "cannot read the file as DOCX")],
     )
     assert [row["source_file_id"] for row in _rows(tmp_path)] == ["document.docx"]
 
@@ -1040,7 +1054,7 @@ def test_sync_cache_write_failure_does_not_stop_the_others(tmp_path, monkeypatch
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [_file_error("b.txt", "No space left on device")]
     assert out == [
         "new\tteam\ta.txt\ta",
         f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
@@ -1086,7 +1100,7 @@ def test_sync_cache_delete_failure_keeps_the_row_for_the_next_sync(
     code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [_file_error("b.txt", "Permission denied")]
     assert out == [
         "unchanged\tteam\ta.txt\ta",
         f"parsed\tteam\ta.txt\t{PARAGRAPH_ONE}",
@@ -1163,7 +1177,7 @@ def test_sync_refuses_a_source_folder_inside_the_data_dir(tmp_path, monkeypatch,
 
     for _ in range(2):
         assert _sync(capsys) == (
-            1, [], [f"mnv: error: source team: folder {folder} lies inside data_dir"]
+            1, [], [_source_error(f"source team: folder {folder} lies inside data_dir")]
         )
     assert _cache_files(tmp_path) == [tmp_path / ".mnv" / "cache" / "a.txt"]
 
@@ -1181,7 +1195,7 @@ def test_sync_refuses_a_source_folder_that_is_the_cache_through_a_link(
 
     for _ in range(2):
         assert _sync(capsys) == (
-            1, [], ["mnv: error: source team: folder big lies inside data_dir"]
+            1, [], [_source_error("source team: folder big lies inside data_dir")]
         )
     assert sorted(p.name for p in (tmp_path / "big").rglob("*")) == ["a.txt"]
 
@@ -1228,7 +1242,9 @@ def test_sync_source_option_checks_only_that_source(tmp_path, monkeypatch, capsy
     assert _sync(capsys, "--source", "a") == (
         0, ["new\ta\tx.txt\tx", f"parsed\ta\tx.txt\t{SPEAKER_ONE}"], []
     )
-    assert _sync(capsys) == (1, [], ["mnv: error: missing required key sources.b.path"])
+    assert _sync(capsys) == (
+        1, [], ["mnv: error: missing required key sources.b.path. Check mnv.yaml and retry."]
+    )
 
 
 class _FailingCommit:
@@ -1283,7 +1299,7 @@ def test_sync_manifest_failure_on_a_read_error_does_not_stop_the_others(
         code, out, err = _sync(capsys)
 
     assert code == 1
-    assert err == []
+    assert err == [_file_error("bad.txt", "Permission denied")]
     assert out == [
         "error\tteam\tbad.txt\tPermission denied",
         "new\tteam\tgood.txt\tgood",
@@ -1320,7 +1336,7 @@ def test_sync_manifest_failure_in_one_source_keeps_lines_and_other_sources(
             "new\tb\tb.txt\tb",
             f"parsed\tb\tb.txt\t{PARAGRAPH_ONE}",
         ],
-        ["mnv: error: source a: database is locked"],
+        [_source_error("source a: database is locked")],
     )
 
 
@@ -1330,7 +1346,7 @@ def test_sync_source_path_in_a_symlink_loop_is_one_error(tmp_path, monkeypatch, 
     (tmp_path / "loop").symlink_to("loop")
 
     assert _sync(capsys) == (
-        1, [], ["mnv: error: source team: folder loop is not a readable directory"]
+        1, [], [_source_error("source team: folder loop is not a readable directory")]
     )
 
 

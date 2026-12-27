@@ -60,7 +60,7 @@ def test_console_script_usage_error_exits_2(tmp_path):
     result = subprocess.run([str(MNV)], cwd=tmp_path, capture_output=True, text=True, check=False)
 
     assert result.returncode == 2
-    assert "usage: mnv" in result.stderr
+    assert "Check mnv --help." in result.stderr
 
 
 # Covers SRCH-001 (openspec/specs/search/spec.md).

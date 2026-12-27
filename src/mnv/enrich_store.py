@@ -10,6 +10,7 @@ import duckdb
 
 from mnv.build import staged_store
 from mnv.config import RoleConfig
+from mnv.diagnostics import Diagnostic
 from mnv.enrich_items import Item
 from mnv.layers import _unit_mean
 from mnv.store import Backend, Embedder, StoreError, check_store_identity
@@ -128,9 +129,9 @@ def refresh_windows(
     try:
         vectors = embedder.embed(documents)
     except (ValueError, RuntimeError) as exc:
-        raise StoreError("cannot embed enriched windows") from exc
+        raise StoreError(Diagnostic("cannot embed enriched windows")) from exc
     if vectors.shape != (len(windows), embedder.dimension):
-        raise StoreError("invalid enriched window embedding dimensions")
+        raise StoreError(Diagnostic("invalid enriched window embedding dimensions"))
     for (window_id, _, _), header, document, vector in zip(
         windows, headers, documents, vectors, strict=True,
     ):
@@ -196,9 +197,9 @@ def publish_items(
     try:
         vectors = embedder.embed([item.text for item in unique])
     except (ValueError, RuntimeError) as exc:
-        raise StoreError("cannot embed enriched items") from exc
+        raise StoreError(Diagnostic("cannot embed enriched items")) from exc
     if vectors.shape != (len(unique), embedder.dimension):
-        raise StoreError("invalid enriched item embedding dimensions")
+        raise StoreError(Diagnostic("invalid enriched item embedding dimensions"))
     conn.executemany("INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         (item.item_id, meeting_id, item.segment_id, item.type, item.first, item.last,
          item.speaker, json.dumps(item.fields, ensure_ascii=False), item.text, vector.tolist())

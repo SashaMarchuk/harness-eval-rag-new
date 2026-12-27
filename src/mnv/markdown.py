@@ -7,6 +7,8 @@ from collections.abc import Callable
 import yaml
 from markdown_it import MarkdownIt
 
+from mnv.diagnostics import Diagnostic
+
 
 def _parser() -> MarkdownIt:
     # Bracketed speaker labels have the same syntax as link definitions.
@@ -79,9 +81,9 @@ def front_matter(
             re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:end]
         ):
             return None, None, 0, end
-        raise ValueError("invalid Markdown front matter") from None
+        raise ValueError(Diagnostic("invalid Markdown front matter")) from None
     except (TypeError, ValueError, OverflowError, RecursionError):
-        raise ValueError("invalid Markdown front matter") from None
+        raise ValueError(Diagnostic("invalid Markdown front matter")) from None
     return title, day, end + 1, None
 
 
@@ -103,7 +105,7 @@ def separate_headings(
         if token.type in ("blockquote_open", "list_item_open") and (
             token.level + 1 >= parser.options.maxNesting
         ):
-            raise ValueError(f"Markdown nesting too deep at line {offset + start + 1}, reduce nesting")
+            raise ValueError(Diagnostic("Markdown nesting too deep at line {}, reduce nesting", offset + start + 1))
         if token.type == "heading_open":
             # The opening speaker block between rules also resembles a Setext heading.
             if end - 1 == speaker_rule and lines[end - 1].rstrip() == "---":

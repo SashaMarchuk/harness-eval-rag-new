@@ -16,6 +16,7 @@ from weakref import WeakValueDictionary
 import httpx
 
 from mnv.config import RoleConfig, provider_fields, redact_diagnostic
+from mnv.diagnostics import Diagnostic
 from mnv.read_budget import current_budget
 
 _provider_request = ContextVar("provider_request", default=False)
@@ -116,17 +117,17 @@ class OpenAIProvider:
         self._before_attempt = before_attempt
         self._key_name = config.options.get("api_key_env")
         if config.provider != "openai":
-            raise self.error("configuration", "expected an openai role")
+            raise self.error("configuration", Diagnostic("expected an openai role"))
 
         options = config.options
         fields = provider_fields(role, "openai")
         for name, field in fields.items():
             if (name in options or field.required) and not field.accepts(options.get(name)):
-                raise self.error("configuration", f"invalid {name}")
+                raise self.error("configuration", Diagnostic("invalid {}", Diagnostic(name)))
         self.model = options["model"]
         url = _parse_url(options["base_url"])
         if url is None:
-            raise self.error("configuration", "invalid base_url")
+            raise self.error("configuration", Diagnostic("invalid base_url"))
         self.json_mode = options.get("json_mode", "auto")
         self._sleep = sleep
         self._wall_time = wall_time
@@ -158,21 +159,24 @@ class OpenAIProvider:
     ) -> ProviderError:
         """Build a safe operation error from trusted diagnostic text."""
         secret = os.environ.get(self._key_name) if isinstance(self._key_name, str) else None
-        message = f"{self.role} {operation}: {detail}"
         if secret:
-            message = redact_diagnostic(message, {secret})
+            if isinstance(detail, Diagnostic):
+                detail = detail.redact_fields(lambda field: redact_diagnostic(field, {secret}))
+            else:
+                detail = redact_diagnostic(detail, {secret})
+        message = Diagnostic("{} {}: {}", Diagnostic(self.role), Diagnostic(operation), detail)
         return ProviderError(message, status_code=status_code)
 
     def post(self, operation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Send JSON through the configured base URL and return an object."""
         if operation not in {"chat/completions", "embeddings"}:
-            raise self.error("request", "unsupported operation")
+            raise self.error("request", Diagnostic("unsupported operation"))
 
         headers = {}
         if self._key_name is not None:
             key = os.environ.get(self._key_name)
             if not key:
-                raise self.error(operation, f"missing environment variable {self._key_name}")
+                raise self.error(operation, Diagnostic("missing environment variable {}", self._key_name))
             headers["Authorization"] = f"Bearer {key}"
 
         body = {**payload, "model": self.model}
@@ -181,13 +185,13 @@ class OpenAIProvider:
             response, timed_out = self._send(operation, body, headers)
             if response is None:
                 status = None
-                detail = "request timed out" if timed_out else "request failed"
+                detail = Diagnostic("request timed out" if timed_out else "request failed")
                 retryable = timed_out
             else:
                 status = response.status_code
                 if response.is_success:
                     return self._decode(operation, response)
-                detail = f"HTTP {status}"
+                detail = Diagnostic("HTTP {}", status)
                 retryable = status == 429 or 500 <= status < 600
 
             if not retryable or retries == self._max_retries:
@@ -238,7 +242,7 @@ class OpenAIProvider:
         except (ValueError, RecursionError, InvalidOperation):
             data = None
         if not isinstance(data, dict):
-            raise self.error(operation, "invalid response")
+            raise self.error(operation, Diagnostic("invalid response"))
         return data
 
     def chat(
@@ -260,5 +264,5 @@ class OpenAIProvider:
         except (KeyError, IndexError, TypeError):
             content = None
         if not isinstance(content, str):
-            raise self.error("chat/completions", "invalid assistant response")
+            raise self.error("chat/completions", Diagnostic("invalid assistant response"))
         return content

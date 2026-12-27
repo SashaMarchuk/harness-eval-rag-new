@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
+from mnv.diagnostics import Diagnostic
 from mnv.ingest import EmptyTranscriptError, Utterance, read_transcript
 
 K1 = 1.5
@@ -113,7 +114,7 @@ def save_index(index: dict, directory: Path) -> Path:
     try:
         contents = serialize(index)
     except (TypeError, ValueError) as exc:
-        raise IndexBuildError(f"cannot encode the index for {directory}") from exc
+        raise IndexBuildError(Diagnostic("cannot encode the index for {}", directory)) from exc
 
     target = directory / INDEX_FILE
     temp = None
@@ -125,7 +126,7 @@ def save_index(index: dict, directory: Path) -> Path:
         os.replace(temp, target)
         temp = None
     except OSError as exc:
-        raise IndexBuildError(f"cannot save the index in {directory}: {exc}") from exc
+        raise IndexBuildError(Diagnostic("cannot save the index in {}: {}", directory, exc)) from exc
     finally:
         if temp is not None:
             try:
@@ -150,20 +151,19 @@ def index_folder(
     folder = Path(folder)
     try:
         if not folder.is_dir():
-            raise IndexBuildError(f"not a folder: {folder}")
+            raise IndexBuildError(Diagnostic("not a folder: {}", folder))
         paths = collect_transcripts(folder, suffixes)
     except OSError as exc:
-        raise IndexBuildError(f"cannot list transcripts in {folder}: {exc}") from exc
+        raise IndexBuildError(Diagnostic("cannot list transcripts in {}: {}", folder, exc)) from exc
     if not paths:
-        raise IndexBuildError(f"no .txt or .vtt transcripts in {folder}")
+        raise IndexBuildError(Diagnostic("no .txt or .vtt transcripts in {}", folder))
 
     # The meeting id is the file name without extension (ING-003), so it must be unique.
     seen: dict[str, str] = {}
     for path in paths:
         if path.stem in seen:
             raise IndexBuildError(
-                f"two transcripts have the meeting id {path.stem}: "
-                f"{seen[path.stem]} and {path.name}"
+                Diagnostic("two transcripts have the meeting id {}: {} and {}", path.stem, seen[path.stem], path.name)
             )
         seen[path.stem] = path.name
 
@@ -176,11 +176,11 @@ def index_folder(
             transcript = read_transcript(path, meeting_id=path.stem)
         except EmptyTranscriptError as exc:
             # SRC-009: zero utterances is an error, not an empty meeting (35-D07).
-            raise IndexBuildError(f"cannot read {path.name}: no utterances") from exc
+            raise IndexBuildError(Diagnostic("cannot read {}: no utterances", path.name)) from exc
         except OSError as exc:
-            raise IndexBuildError(f"cannot read {path.name}: {exc}") from exc
+            raise IndexBuildError(Diagnostic("cannot read {}: {}", path.name, exc)) from exc
         except ValueError as exc:
-            raise IndexBuildError(f"cannot read {path.name}: invalid transcript data") from exc
+            raise IndexBuildError(Diagnostic("cannot read {}: invalid transcript data", path.name)) from exc
         chunks = chunk_utterances(transcript.utterances, path.stem)
         # The bare file name keeps the bytes independent of how the folder was spelled.
         collected.append((path.name, chunks))
@@ -188,6 +188,6 @@ def index_folder(
         utterances[path.name] = transcript.utterances
     index = build_index(collected, titles, utterances)
     if index["num_chunks"] == 0:
-        raise IndexBuildError(f"no utterances found in the transcripts in {folder}")
+        raise IndexBuildError(Diagnostic("no utterances found in the transcripts in {}", folder))
     save_index(index, Path(out_dir))
     return index

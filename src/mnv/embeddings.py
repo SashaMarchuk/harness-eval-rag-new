@@ -6,6 +6,7 @@ from hashlib import sha256
 import numpy as np
 
 from mnv.config import RoleConfig
+from mnv.diagnostics import Diagnostic
 from mnv.index import tokenize
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
@@ -72,7 +73,7 @@ class Model2VecEmbedder:
             if self._model.dim != self.dimension:
                 raise ValueError("Unexpected model dimension")
         except Exception as exc:
-            raise ModelLoadError(f"Could not load {MODEL_ID}") from exc
+            raise ModelLoadError(Diagnostic("Could not load " + MODEL_ID)) from exc
 
     def embed(self, texts: list[str]) -> np.ndarray:
         rows = np.zeros((len(texts), self.dimension), dtype=np.float32)
@@ -97,9 +98,9 @@ def select_embedder(
         return selected, Model2VecEmbedder
     if selected == "openai":
         if role is None or role.provider != "openai":
-            raise ProviderError("embed configuration: expected an openai role")
+            raise ProviderError(Diagnostic("embed configuration: expected an openai role"))
         return selected, OpenAIEmbedder
-    raise ValueError(f"Unknown embedder: {selected!r}")
+    raise ValueError(Diagnostic("Unknown embedder: {}", repr(selected)))
 
 
 def get_embedder(

@@ -19,7 +19,7 @@ from mnv.ingest import READERS
 SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
 FORMAT_ERROR = (
     "mnv: error: sources.team.format has an invalid value: expected one of"
-    " docx, whisper, webvtt, srt, speaker-lines, paragraphs"
+    " docx, whisper, webvtt, srt, speaker-lines, paragraphs. Check mnv.yaml and retry."
 )
 
 
@@ -290,7 +290,7 @@ def test_config_check_reports_incomplete_source(tmp_path, monkeypatch, capsys):
         "judge: off",
         "classify: off",
     ]
-    assert captured.err == "mnv: error: missing required key sources.team.path\n"
+    assert captured.err == "mnv: error: missing required key sources.team.path. Check mnv.yaml and retry.\n"
     assert code == 1
 
 
@@ -308,7 +308,7 @@ def test_drive_credential_value_is_redacted(tmp_path):
     )
 
     assert result.returncode == 1
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>. Check mnv.yaml and retry."]
     assert secret not in result.stdout
     assert secret not in result.stderr
 
@@ -384,5 +384,5 @@ def test_config_check_reports_unset_source_credentials_variable(tmp_path, monkey
 
     captured = capsys.readouterr()
     assert len(captured.out.splitlines()) == 5
-    assert captured.err == "mnv: error: sources.drive requires environment variable DRIVE_KEY_UNSET\n"
+    assert captured.err == "mnv: error: sources.drive requires environment variable DRIVE_KEY_UNSET. Set it and retry.\n"
     assert code == 1

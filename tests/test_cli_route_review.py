@@ -312,10 +312,10 @@ def test_review_errors_are_one_line(tmp_path, monkeypatch, capsys):
     _project(tmp_path, monkeypatch)
     # Without a manifest: the collection is checked first, and no manifest is created.
     assert _run(capsys, "review", A, "--collection", "nope") == (
-        1, [], ["mnv: error: unknown collection nope"]
+        1, [], ["mnv: error: unknown collection nope. Choose a collection listed in mnv.yaml."]
     )
     assert _run(capsys, "review", A, "--exclude") == (
-        1, [], [f"mnv: error: unknown meeting id {A}"]
+        1, [], [f"mnv: error: unknown meeting id {A}. Check the meeting and configuration."]
     )
     assert not (tmp_path / ".mnv").exists()
     _ok(capsys, "sync")
@@ -323,13 +323,13 @@ def test_review_errors_are_one_line(tmp_path, monkeypatch, capsys):
     _ok(capsys, "sync")
 
     assert _run(capsys, "review", "nope", "--collection", "eng") == (
-        1, [], ["mnv: error: unknown meeting id nope"]
+        1, [], ["mnv: error: unknown meeting id nope. Check the meeting and configuration."]
     )
     assert _run(capsys, "review", A, "--collection", "nope") == (
-        1, [], ["mnv: error: unknown collection nope"]
+        1, [], ["mnv: error: unknown collection nope. Choose a collection listed in mnv.yaml."]
     )
     assert _run(capsys, "review", C, "--exclude") == (
-        1, [], [f"mnv: error: meeting {C} is removed"]
+        1, [], [f"mnv: error: meeting {C} is removed. Check the meeting and configuration."]
     )
     assert _person_decisions(tmp_path) == {}
 
@@ -349,7 +349,9 @@ def test_review_usage_errors(tmp_path, monkeypatch, capsys):
         assert exc.value.code == 2
         captured = capsys.readouterr()
         assert captured.out == ""
-        assert captured.err.splitlines()[-1].startswith("mnv review: error: ")
+        (diagnostic,) = captured.err.splitlines()
+        assert diagnostic.startswith("mnv: error: ")
+        assert diagnostic.endswith(". Check mnv review --help.")
     assert _person_decisions(tmp_path) == {}
 
 

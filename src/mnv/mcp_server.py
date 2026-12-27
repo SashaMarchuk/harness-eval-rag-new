@@ -12,6 +12,7 @@ from mcp.types import Tool, ToolAnnotations
 
 from mnv import mcp_query_safety as safety
 from mnv.config import Config, credential_values, load_config, redact_diagnostic
+from mnv.diagnostics import Diagnostic
 from mnv.find import resolve_stores, store_ref
 from mnv.mcp_describe import LOCAL_EMBEDDERS, register_describe
 from mnv.mcp_fetch import register_get
@@ -47,11 +48,11 @@ def create_server(
 ) -> MCPServer:
     """Create the stdio server for a single store or the configured collections."""
     if store_dir is not None and index_dir is not None:
-        raise ValueError("choose either store_dir or index_dir")
+        raise ValueError(Diagnostic("choose either store_dir or index_dir"))
     if store_dir is not None:
         stores = [store_ref(store_dir)]
         if not (store_dir / STORE_FILE).is_file():
-            raise StoreError("layer store is missing. Please run mnv ingest first.")
+            raise StoreError(Diagnostic("layer store is missing. Please run mnv ingest first."))
         _has_local_embedder(store_dir)
         server = _SingleStoreServer(store_dir)
     else:
@@ -59,7 +60,7 @@ def create_server(
         stores = resolve_stores(config, index_dir=index_dir) if config.collections else []
         for ref in stores:
             if not (ref.store_dir / STORE_FILE).is_file():
-                raise StoreError(f"collection {ref.collection} has no store; run mnv build first")
+                raise StoreError(Diagnostic("collection {} has no store; run mnv build first", ref.collection))
 
         server = MCPServer("mnv")
     read_only = ToolAnnotations(read_only_hint=True)

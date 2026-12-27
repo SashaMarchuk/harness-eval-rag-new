@@ -8,6 +8,11 @@ PREVIEWS = {"demo": "try a sample meeting", "doctor": "check your setup"}
 
 
 class ShortHelp(argparse.RawDescriptionHelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        # Keep diagnostic options in the options list and out of short usage.
+        everyday = [action for action in actions if "--debug" not in action.option_strings]
+        super().add_usage(usage, everyday, groups, prefix)
+
     def add_argument(self, action):
         if not isinstance(action, argparse._SubParsersAction):
             super().add_argument(action)
@@ -31,6 +36,7 @@ def add_commands(parser):
 
 def register_help(commands):
     parser = commands.add_parser("help", help="list all commands", allow_abbrev=False)
+    parser.set_defaults(help_commands=commands)
     parser.add_argument("--all", action="store_true", required=True, help="list all commands")
     return parser
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from mnv.config import RoleConfig
+from mnv.diagnostics import Diagnostic
 from mnv.semantic import SemanticHit, open_store_embedder, rank_vector
 from mnv.store import STORE_FILE, StoreError, open_store_reader
 
@@ -23,14 +24,14 @@ def _load_questions(path: Path) -> list[tuple[str, str, str]]:
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
-        raise EvalError(f"cannot read {path}: {exc.strerror}") from exc
+        raise EvalError(Diagnostic("cannot read {}: {}", path, exc.strerror)) from exc
     except UnicodeError as exc:
-        raise EvalError(f"cannot read {path}: invalid UTF-8") from exc
+        raise EvalError(Diagnostic("cannot read {}: invalid UTF-8", path)) from exc
     except (ValueError, RecursionError) as exc:
-        raise EvalError(f"cannot read {path}: invalid JSON") from exc
+        raise EvalError(Diagnostic("cannot read {}: invalid JSON", path)) from exc
 
     if not isinstance(rows, list) or not rows:
-        raise EvalError(f"{path}: expected a non-empty array of questions")
+        raise EvalError(Diagnostic("{}: expected a non-empty array of questions", path))
 
     questions = []
     for number, row in enumerate(rows, start=1):
@@ -38,12 +39,12 @@ def _load_questions(path: Path) -> list[tuple[str, str, str]]:
             question, meeting_id, utterance_id = row["question"], row["meeting_id"], row["utterance_id"]
         except (TypeError, KeyError) as exc:
             raise EvalError(
-                f"{path}: entry {number} must contain question, meeting_id and utterance_id"
+                Diagnostic("{}: entry {} must contain question, meeting_id and utterance_id", path, number)
             ) from exc
         if not all(
             isinstance(value, str) and value.strip() for value in (question, meeting_id, utterance_id)
         ):
-            raise EvalError(f"{path}: entry {number} must use non-empty strings")
+            raise EvalError(Diagnostic("{}: entry {} must use non-empty strings", path, number))
         questions.append((question, meeting_id, utterance_id))
     return questions
 
@@ -56,7 +57,7 @@ def evaluate(path: Path, store_dir: Path, *, role: RoleConfig | None = None) -> 
     questions = _load_questions(path)
     database = store_dir / STORE_FILE
     if not database.exists():
-        raise StoreError("eval store missing; run mnv ingest first")
+        raise StoreError(Diagnostic("eval store missing; run mnv ingest first"))
     with open_store_reader(store_dir, guarded=False) as conn:
         parents = dict(conn.execute("SELECT utterance_id, segment_id FROM utterances").fetchall())
 

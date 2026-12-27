@@ -20,7 +20,7 @@ FORMATS = Path(__file__).resolve().parent / "fixtures" / "formats"
 # SRC-009 summary of every one-line `Name: text` input in this file, written by hand.
 SPEAKER_ONE = "reader=speaker-lines utterances=1 appended=none no_speaker=0 no_time=1 timed=0/1"
 READER_LIST = "docx, whisper, webvtt, srt, speaker-lines, paragraphs"
-FORMAT_USAGE_ERROR = f"mnv add: error: argument --format: must be one of {READER_LIST}"
+FORMAT_USAGE_ERROR = f"mnv: error: argument --format: must be one of {READER_LIST}. Check mnv add --help."
 
 
 def _add(capsys, *args: str) -> tuple[int, list[str], list[str]]:
@@ -102,7 +102,8 @@ def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name)
     _assert_refused(tmp_path, code, out, err)
     expected = (
         f'mnv: error: {name}: not an accepted file (a name must not start with "." '
-        "and its suffix must be one of .txt, .vtt, .srt, .json, .docx)"
+        "and its suffix must be one of .txt, .vtt, .srt, .json, .docx). "
+        "Check the input path and file permissions."
     )
     assert err == [expected]
     assert not (tmp_path / ".mnv").exists()
@@ -130,7 +131,7 @@ def test_add_refuses_a_path_that_is_not_utf8(tmp_path, monkeypatch, capsys):
     code, out, err = _add(capsys, "caf\udce9.txt")
 
     _assert_refused(tmp_path, code, out, err)
-    assert err == ["mnv: error: caf\\xe9.txt: the path is not valid UTF-8"]
+    assert err == ["mnv: error: caf\\xe9.txt: the path is not valid UTF-8. Check the input path and file permissions."]
     assert not (tmp_path / ".mnv").exists()
 
 
@@ -232,7 +233,7 @@ def test_add_file_without_utterances_is_refused(tmp_path, monkeypatch, capsys, c
     code, out, err = _add(capsys, "empty.txt")
 
     _assert_refused(tmp_path, code, out, err)
-    assert err == ["mnv: error: cannot read empty.txt: transcript contains no utterances"]
+    assert err == ["mnv: error: cannot read empty.txt: transcript contains no utterances. Check the input path and file permissions."]
     assert not (tmp_path / ".mnv").exists()
 
 
@@ -273,7 +274,7 @@ def test_add_unreadable_bytes_are_refused(
     code, out, err = _add(capsys, name, *options)
 
     _assert_refused(tmp_path, code, out, err)
-    assert err == [f"mnv: error: cannot read {name}: {reason}"]
+    assert err == [f"mnv: error: cannot read {name}: {reason}. Check the input path and file permissions."]
     assert not (tmp_path / ".mnv").exists()
 
 
@@ -286,7 +287,7 @@ def test_add_damaged_docx_is_refused(tmp_path, monkeypatch, capsys, eof_docx):
     code, out, err = _add(capsys, "bad.docx")
 
     _assert_refused(tmp_path, code, out, err)
-    assert err == ["mnv: error: cannot read bad.docx: cannot read the file as DOCX"]
+    assert err == ["mnv: error: cannot read bad.docx: cannot read the file as DOCX. Check the input path and file permissions."]
     assert not (tmp_path / ".mnv").exists()
 
 

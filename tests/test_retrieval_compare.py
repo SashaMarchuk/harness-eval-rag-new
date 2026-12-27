@@ -141,7 +141,7 @@ def test_eval_usage_error_hides_configured_credentials(tmp_path, monkeypatch, ca
     assert error.value.code == 2
     output = capsys.readouterr()
     assert value not in output.out + output.err
-    assert "mnv eval: error:" in output.err
+    assert output.err == "mnv: error: invalid evaluation arguments. Check mnv eval --help.\n"
 
 
 @pytest.mark.parametrize(("gold", "first", "second", "expected"), [
