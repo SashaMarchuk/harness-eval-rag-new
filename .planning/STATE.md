@@ -4,15 +4,15 @@ milestone: v11.0
 milestone_name: First useful answer within minutes
 status: planning
 stopped_at: Ready to plan Phase 70
-last_updated: "2026-12-27T03:01:49.543Z"
+last_updated: "2026-12-27T04:37:17.515Z"
 last_activity: 2026-12-27
-last_activity_desc: Completed phase 74 (MCP client config)
+last_activity_desc: Completed phases 73 (Short help) and 74 (MCP client config)
 progress:
   total_phases: 7
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 14
+  completed_phases: 2
+  total_plans: 2
+  completed_plans: 2
+  percent: 29
 current_phase: 70
 ---
 
@@ -27,7 +27,7 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 Phase: 70 of 76 (Demo)
 Plan: —
 Status: Ready to plan
-Last activity: 2026-12-27 — Completed phase 74 (MCP client config)
+Last activity: 2026-12-27 — Completed phases 73 (Short help) and 74 (MCP client config)
 
 ## Segment language follow-up
 
@@ -187,6 +187,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
 - Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
 
 - Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit

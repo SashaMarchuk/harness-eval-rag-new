@@ -61,6 +61,7 @@ from mnv.find import (
     open_find_store,
     resolve_stores,
 )
+from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
@@ -202,7 +203,7 @@ def _print_output(secrets: set[str], *lines: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = add_commands(parser)
     register_admin_commands(subparsers)
     config_parser = subparsers.add_parser("config", help="inspect configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
@@ -381,10 +382,13 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
+    help_parser = register_help(subparsers)
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
         parser.parse_args(arguments, namespace=args)
+        if args.command == "help":
+            return show_all(subparsers)
         if args.command == "semantic" and not args.query.strip():
             semantic_parser.error("query must not be blank")
         if args.command == "ask" and not args.question.strip():
@@ -412,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"Choose {mcp_config.CHOICES}",
                 "--debug" in arguments,
             )
+        if exc.parser is help_parser or (exc.parser is parser and getattr(args, "command", None) == "help"):
+            return _command_error("invalid help arguments. Run mnv help --all.", set())
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):

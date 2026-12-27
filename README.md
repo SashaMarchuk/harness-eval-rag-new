@@ -6,6 +6,8 @@ BM25 indexing and search work offline. The default embedding backend, model2vec,
 
 ## Status
 
+Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv search --help`.
+
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
 ## Configuration
