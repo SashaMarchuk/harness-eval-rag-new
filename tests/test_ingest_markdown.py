@@ -217,3 +217,37 @@ def test_invalid_front_matter(tmp_path, metadata):
     path.write_text(f"---\n{metadata}\n---\nAna: hello\n")
     with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
         read_transcript(path)
+
+
+def test_fenced_decisions_before_literal_separator():
+    raw = b"# Notes\n\n```text\nApproved launch\nSet budget\n---\n```\n\nFollow up next week\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (4, "Approved launch Set budget ---"),
+        (9, "Follow up next week"),
+    ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_literal_headings_with_front_matter(fence):
+    raw = (
+        "---\ntitle: Weekly\ndate: 2026-11-03\n---\n"
+        "# Outside\nSection\n===\n"
+        f"{fence}\n# Inside\nDecision\n---\n{fence}\n"
+        "## Outside again\nFollow up\n"
+    ).encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("Weekly", date(2026, 11, 3))
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (9, "# Inside Decision ---"),
+        (14, "Follow up"),
+    ]
+
+
+def test_indented_code_preserves_heading_markers():
+    raw = b"# Notes\n\n    # Inside\n    Decision\n    ===\n\nNext step\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (3, "# Inside Decision ==="),
+        (7, "Next step"),
+    ]
