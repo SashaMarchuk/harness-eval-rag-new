@@ -21,6 +21,7 @@ import yaml
 from mnv.diagnostics import Diagnostic
 from mnv.gdrive import DRIVE_ID
 from mnv.ingest import READERS
+from mnv.provider_presets import PRESETS, expand_preset
 from mnv.windows import LayerSettings
 
 ROLE_DEFAULTS = {
@@ -584,7 +585,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
         path = Diagnostic(f"models.{role}")
         if not isinstance(declaration, dict):
             continue
-        provider = declaration.get("type")
+        provider = expand_preset(role, declaration).get("type")
         fields = (
             provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
         )
@@ -882,6 +883,7 @@ def _declared_credentials(models: dict, sources: dict) -> frozenset[str]:
         declaration = models.get(role)
         if not isinstance(declaration, dict):
             continue
+        declaration = expand_preset(role, declaration)
         provider = declaration.get("type")
         fields = (
             provider_fields(role, provider) if provider in _providers(role) else _role_fields(role)
@@ -1138,6 +1140,11 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
     if not isinstance(declaration, dict):
         raise ConfigError(Diagnostic("{} must be a mapping or off", path))
 
+    name = declaration.get("type")
+    if isinstance(name, str) and name in PRESETS:
+        if role == "embed" and not PRESETS[name].embeddings:
+            raise ConfigError(Diagnostic("{} does not accept {}", path, Diagnostic(name)))
+        declaration = expand_preset(role, declaration)
     provider = declaration.get("type")
     if "type" in declaration and provider not in _providers(role):
         if role == "embed" and provider == "command":

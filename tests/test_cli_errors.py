@@ -739,12 +739,79 @@ _COMMANDS = {
 }
 
 
+_PARSER_INPUTS = {
+    "query must not be blank": ["semantic", ""],
+    "question must not be blank": ["ask", ""],
+    "--speaker must not be blank": ["find", "notes", "--speaker", ""],
+    "give --collection NAME or --exclude with a meeting id": ["review", "meeting"],
+    "--collection and --exclude need a meeting id": ["review", "--exclude"],
+    "--host must not be empty": ["serve", "--host", ""],
+    "--port must be between 0 and 65535": ["serve", "--port", "65536"],
+}
+
+
+def _provider_reasons(tree):
+    """Follow validation reasons into the final error after the correction attempt."""
+    validate = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_validate")
+    for node in ast.walk(validate):
+        if not isinstance(node, ast.Return):
+            continue
+        reason = node.value.elts[1]
+        if isinstance(reason, ast.Constant) and reason.value is None:
+            continue
+        if isinstance(reason, ast.JoinedStr):
+            prefix, keyword, suffix = reason.values
+            assert ast.unparse(keyword.value) == "keyword"
+            text = prefix.value + "type" + suffix.value
+        else:
+            text = ast.literal_eval(reason)
+        yield pytest.param("provider-detail", "ProviderError", text, id=f"provider_json:{node.lineno}")
+
+
+def _parser_cases(tree):
+    for condition in ast.walk(tree):
+        if not isinstance(condition, ast.If):
+            continue
+        for statement in condition.body:
+            if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+                continue
+            call = statement.value
+            if ast.unparse(call.func) != "parser.error":
+                continue
+            reason = ast.literal_eval(call.args[0])
+            command = _PARSER_INPUTS[reason][0]
+            if reason == "query must not be blank":
+                command = condition.test.values[0].comparators[0].value
+            text = f"{reason}. Check mnv {command} --help."
+            yield pytest.param("usage", "_UsageError", text, id=f"cli:{call.lineno}")
+
+
+def _provider_details(module, tree):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign) or ast.unparse(node.targets[0]) != "detail":
+            continue
+        if not isinstance(node.value, ast.Call) or ast.unparse(node.value.func) != "Diagnostic":
+            continue
+        template = node.value.args[0]
+        alternatives = (template.body, template.orelse) if isinstance(template, ast.IfExp) else (template,)
+        for index, alternative in enumerate(alternatives):
+            text = ast.literal_eval(alternative)
+            if text != "{}\n{}":  # Combines an already collected exit detail with variable stderr.
+                yield pytest.param(module, "ProviderError", text, id=f"{module}:{node.lineno}-{index}")
+
+
 def _fixed_cases():
     """Collect the original raise sites, including nested provider factories."""
     root = Path(cli.__file__).parent
     for path in sorted(root.rglob("*.py")):
         module = path.stem
         tree = ast.parse(path.read_text())
+        if module == "provider_json":
+            yield from _provider_reasons(tree)
+        if module == "cli":
+            yield from _parser_cases(tree)
+        if module in ("providers", "command_provider"):
+            yield from _provider_details(module, tree)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
                 continue
@@ -835,19 +902,11 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("drive-name", "ConfigError", "credentials", id="drive-long-name"),
     pytest.param("docx_text", "ValueError", "cannot read the file as DOCX", id="docx"),
     pytest.param("ingest", "ValueError", "transcript contains no utterances", id="empty"),
-    pytest.param("providers", "ProviderError", "request failed", id="request-failed"),
-    pytest.param("providers", "ProviderError", "request timed out", id="request-timeout"),
-    pytest.param("providers", "ProviderError", "HTTP {}", id="http"),
-    pytest.param("command_provider", "ProviderError", "exited with code {}", id="command-exit"),
-    pytest.param("command_provider", "ProviderError", "timed out", id="command-timeout"),
-    pytest.param("command_provider", "ProviderError", "input must be UTF-8", id="command-input"),
-    pytest.param("command_provider", "ProviderError", "could not execute command or read its output", id="command-read"),
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} is not an object", id="segment"),
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} has no text string", id="text"),
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} has a speaker that is not a string", id="speaker"),
     pytest.param("store-command", "StoreError", "mnv ingest", id="rebuild-ingest"),
     pytest.param("store-command", "StoreError", "mnv build", id="rebuild-build"),
-    pytest.param("provider-detail", "ProviderError", "missing or invalid output field", id="validation-detail"),
     pytest.param("mcp_config", "ValueError", "missing --client. Choose claude-desktop, claude-code, cursor, codex, vscode", id="missing-client"),
     pytest.param("mcp_config", "ValueError", "unknown client. Choose claude-desktop, claude-code, cursor, codex, vscode", id="unknown-client"),
     pytest.param("mcp_config", "ValueError", "configuration file not found. Create mnv.yaml or use --config FILE.", id="missing-config"),
@@ -866,10 +925,6 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("usage", "ArgumentTypeError", "argument --limit: must be a whole number from 1 to 50. Check mnv find --help.", id="find-limit"),
     pytest.param("usage", "ArgumentTypeError", "argument --from: must be a date YYYY-MM-DD. Check mnv find --help.", id="date"),
     pytest.param("usage", "ArgumentTypeError", "argument --format: must be one of docx, whisper, webvtt, srt, speaker-lines, paragraphs. Check mnv add --help.", id="format"),
-    pytest.param("usage", "_UsageError", "query must not be blank. Check mnv semantic --help.", id="query"),
-    pytest.param("usage", "_UsageError", "question must not be blank. Check mnv ask --help.", id="question"),
-    pytest.param("usage", "_UsageError", "--speaker must not be blank. Check mnv find --help.", id="speaker-filter"),
-    pytest.param("usage", "_UsageError", "--collection and --exclude need a meeting id. Check mnv review --help.", id="review-id"),
     pytest.param("build-staging", "StoreError", "staging", id="staging-short"),
     *_fixed_cases(),
 ])
@@ -942,11 +997,34 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
             expected += ". " + _MEETING
         _assert_diagnostic(run_error(capsys, args, debug, 1), expected, debug, secret)
         return
+    if module == "config" and template == "{} does not accept {}":
+        Path("mnv.yaml").write_text("models: {embed: {type: openrouter, model: example}}")
+        expected = f"models.embed does not accept openrouter. {_CONFIG}"
+        _assert_diagnostic(run_error(capsys, ["config", "check"], debug, 1), expected, debug, secret)
+        return
     if module == "provider-detail":
         from mnv.provider_json import validated_json_reply
 
         def invalid_reply(*unused):
-            validated_json_reply(lambda *_: "{}", ProviderError, [], {}, output_field=secret)
+            content, schema, options = {
+                "reply could not be decoded as UTF-8": (b"\xff", {}, {}),
+                "invalid JSON": ("{", {}, {}),
+                "missing or invalid output field": ("{}", {}, {"output_field": secret}),
+                "JSON Schema constraint (type) failed": ("{}", {"type": "array"}, {}),
+                "JSON Schema validation failed": ("{}", {"not": {}}, {}),
+                "JSON Schema validation exceeded the nesting limit": ("{}", {}, {}),
+                "role check failed": ("{}", {}, {"check": lambda _: False}),
+            }[template]
+            if template.startswith("JSON Schema validation"):
+                from jsonschema import Draft202012Validator, ValidationError
+
+                def fail_validation(*args):
+                    if "nesting" in template:
+                        raise RecursionError
+                    raise ValidationError(secret)
+
+                monkeypatch.setattr(Draft202012Validator, "validate", fail_validation)
+            validated_json_reply(lambda *_: content, ProviderError, [], schema, **options)
 
         monkeypatch.setattr(cli, "_dispatch", invalid_reply)
         expected = f"invalid structured reply after one correction ({template}). {_MEETING}"
@@ -1009,12 +1087,9 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         if template.startswith("argument "):
             option = template.split()[1].rstrip(":")
             args.extend([option, "bad"])
-        elif template.startswith("--speaker"):
-            args.extend(["--speaker", ""])
-        elif template.startswith("--collection"):
-            args = ["review", "--exclude"]
         else:
-            args[1] = ""
+            reason = template.split(". Check mnv ")[0]
+            args = [command, *_PARSER_INPUTS[reason][1:]]
         _assert_diagnostic(run_error(capsys, args, debug, 2), template, debug, secret)
         return
     if module == "mcp_config":
