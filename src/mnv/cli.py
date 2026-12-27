@@ -23,6 +23,7 @@ import os
 import re
 import sqlite3
 import sys
+import traceback
 from contextlib import closing
 from copy import deepcopy
 from datetime import date
@@ -166,6 +167,16 @@ def _command_error(message: str, secrets: set[str]) -> int:
     return 1
 
 
+def _mcp_config_error(message: str, debug: bool) -> int:
+    status = _command_error(message, set())
+    if debug:
+        # Parser exceptions may contain credentials. Print only the stack and safe message.
+        print("Traceback (most recent call last):", file=sys.stderr)
+        traceback.print_tb(sys.exc_info()[2])
+        print(message, file=sys.stderr)
+    return status
+
+
 def _print_output(secrets: set[str], *lines: str) -> None:
     output = "\n".join(lines) + "\n"
     if redact_diagnostic(output, secrets) == output:
@@ -304,7 +315,11 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--record", action="store_true")
     eval_parser.add_argument("--json", action="store_true")
     eval_parser.add_argument("--dry-run", action="store_true")
+    from mnv import mcp_config
+
+    parser.add_argument("--debug", action="store_true", help=argparse.SUPPRESS)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
+    mcp_config.register(mcp_parser)
     scope = mcp_parser.add_mutually_exclusive_group()
     scope.add_argument("--store", type=Path)
     scope.add_argument("--index-dir", type=Path)
@@ -391,6 +406,12 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        if getattr(args, "command", None) == "mcp" and "config" in arguments:
+            return _mcp_config_error(
+                "invalid options. Use mnv mcp config --client NAME [--config FILE]. "
+                f"Choose {mcp_config.CHOICES}",
+                "--debug" in arguments,
+            )
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
@@ -403,6 +424,13 @@ def main(argv: list[str] | None = None) -> int:
             secrets = credential_values(config.diagnostic_credential_names, os.environ)
             message = _diagnostic(str(exc), secrets)
         argparse.ArgumentParser.error(exc.parser, message)
+
+    if args.command == "mcp" and args.mcp_command == "config":
+        try:
+            print(mcp_config.render(args.client, args.config))
+        except ValueError as exc:
+            return _mcp_config_error(str(exc), args.debug)
+        return 0
 
     secrets = set()
     try:
