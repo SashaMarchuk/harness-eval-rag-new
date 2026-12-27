@@ -1,0 +1,58 @@
+# Phase 71 — Doctor UI review
+
+**Audited** 2026-12-27
+**Baseline** ONB-002 (Doctor) and the six GSD review pillars.
+**Screenshots** No browser screen changed. The review used terminal text.
+**Interaction captures** off
+
+## Pillar scores
+
+| Pillar | Score | Finding |
+|---|---|---|
+| Copywriting | 4/4 | The unknown-key message identified the exact field. The help text explained the offline flag. |
+| Visuals | 4/4 | Each status appeared first. The suggested action immediately followed the warning or failure. |
+| Color | 4/4 | Plain text distinguished all three states without relying on color. |
+| Typography | 4/4 | The command used the terminal font and readable words for every status. |
+| Spacing | 4/4 | Each status and action occupied a separate line with a single space after its label. |
+| Experience design | 4/4 | The offline run succeeded with a warning. The invalid configuration returned a failure and a specific correction. |
+
+**Overall** 24/24 for the terminal interaction. Browser breakpoints, font sizes, color ratios and controls fall outside this change.
+
+## Priority fixes
+
+No blockers or warnings found.
+
+## Observations
+
+I used a temporary folder with one synthetic transcript. I ran `mnv ingest sample.txt --embedder hash` and then `mnv doctor --offline`. Both exited 0. The Doctor command wrote nothing to stderr.
+
+```text
+ok configuration
+warn data folder
+fix: Run mnv sync after configuring sources to create .mnv.
+ok store
+ok cached weights
+ok MCP server
+```
+
+I added the unknown key to the temporary configuration and ran `mnv doctor`. It exited 1 with empty stderr.
+
+```text
+fail configuration
+fix: Correct your configuration: unknown key models.embed.typo
+```
+
+I also ran `mnv doctor` with the summarize provider pointing to a local port bound without a listener. It exited 1. The test credential appeared in neither output stream.
+
+```text
+fail provider summarize
+fix: Check the endpoint http://127.0.0.1:51555, model and API key.
+```
+
+All 23 tests passed with `uv run --offline pytest -q tests/test_cli_doctor.py`.
+
+## Files audited
+
+- `src/mnv/cli.py` lines 366–367 and 393–395 define help and usage errors.
+- `src/mnv/doctor.py` lines 38–51 format the output and calculate the exit code. Lines 115–152 identify the provider and give a repair hint.
+- `tests/test_cli_doctor.py` lines 27–63 check output order and exit codes. The provider tests cover failures and offline use.

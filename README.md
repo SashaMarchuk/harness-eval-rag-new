@@ -95,6 +95,14 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
+## Diagnose setup problems
+
+Run `uv run mnv doctor` from your project directory. To inspect a specific file, run `uv run mnv --config FILE doctor`. Use `uv run mnv doctor --offline` to skip provider checks.
+
+Doctor checks the configuration, data folder, stores, cached embedding weights and local MCP tools. It checks command providers by locating their executables. For remote providers it sends one synthetic test per endpoint and credential. It never sends meeting text or downloads weights.
+
+Each check prints `ok`, `warn` or `fail`. Follow the `fix:` line after a warning or failure. For example, run `mnv ingest` with your transcripts to create a standalone store, or `mnv build` for collections. If a provider fails, check its URL, model and API key. Doctor exits 1 for any failure and 0 otherwise.
+
 ## Collections and routing
 
 Each collection is its own store at `<index_dir>/<collection>/layers.duckdb`. The default `index_dir` is `index`. `mnv build` routes every synced file in this order. First comes a person's decision. Then comes the first rule whose conditions all match. Last comes the optional `classify` pre-score. A file that nothing decides is held. Held and excluded files are never embedded or stored in a configured collection. If you remove a collection from the configuration, `mnv build` ignores its folder with a warning. The folder keeps its meetings, held and excluded ones too, until you delete the folder. Only the `classify` pre-score, when it is on, sees the first 5,000 characters of a file that no rule decides.
