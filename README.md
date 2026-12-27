@@ -117,7 +117,7 @@ Run `uv run mnv doctor` from your project directory. To inspect a specific file,
 
 Doctor checks the configuration, data folder, stores, cached embedding weights and local MCP tools. It checks command providers by locating their executables. For remote providers it sends one synthetic test per endpoint and credential. It never sends meeting text or downloads weights.
 
-Each check prints `ok`, `warn` or `fail`. Follow the `fix:` line after a warning or failure. For example, run `mnv ingest` with your transcripts to create a standalone store, or `mnv build` for collections. If a provider fails, check its URL, model and API key. Doctor exits 1 for any failure and 0 otherwise.
+To create a standalone store, run `mnv ingest` with your transcripts. For collections, run `mnv build`. If a provider fails, check its URL, model and API key. See [ONB-002 Doctor](openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md#requirement-onb-002-doctor) for the output and exit codes.
 
 ## Collections and routing
 
