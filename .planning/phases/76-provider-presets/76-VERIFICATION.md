@@ -1,5 +1,93 @@
 ---
 phase: 76-provider-presets
+verified: 2026-12-27T16:45:34Z
+status: passed
+score: 4/4 must-haves verified
+behavior_unverified: 0
+overrides_applied: 0
+covered_files: [
+    ".planning/phases/76-provider-presets/76-01-PLAN.md",
+    ".planning/phases/76-provider-presets/76-01-SUMMARY.md",
+    ".planning/phases/76-provider-presets/76-02-PLAN.md",
+    ".planning/phases/76-provider-presets/76-02-SUMMARY.md",
+    "README.md",
+    "openspec/changes/first-answer-in-minutes/specs/providers/spec.md",
+    "src/mnv/config.py",
+    "src/mnv/openai_embeddings.py",
+    "src/mnv/provider_presets.py",
+    "src/mnv/providers.py",
+    "tests/fixtures/provider_presets.json",
+    "tests/test_config_docs.py",
+    "tests/test_provider_presets.py"
+  ]
+covered_digest: "v4:sha256:2c04f9faf191f7dfdabb7e819434b7101d4b884918a1ea8cafbdc2929b2c8745"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 4/4
+  gaps_closed:
+    - "Ticket 224 final diff against main"
+  gaps_remaining: []
+  regressions: []
+---
+
+# Phase 76 — Provider presets
+
+Ticket 224 (provider fixture verification) at `3e758ea` (integration reconciliation). Both plans map to [CFG-010 (provider presets)](../../../openspec/changes/first-answer-in-minutes/specs/providers/spec.md). All four scenarios passed. The earlier worker records follow this report. Ticket 171 (initial provider review) retains its separate independent verdicts.
+
+## Current evidence
+
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Defaults | Verified | `test_ollama_defaults` loaded the two-field llama3.2 role with an empty environment. It resolved to `http://localhost:11434/v1` with no key or missing variable. |
+| README table | Verified | `test_readme_and_defaults` checked all seven rows and the seven No entries for live testing. README lines 233–239 link the provider pages and both fixture sources. `test_openai_options` compared the complete option sets in `config.py:126–141` against explicit OpenAI configurations. File and environment values replaced both defaults across all supported roles. |
+| Embed role refused | Verified | `test_openai_options`, `test_contract` and `test_chat_only_embed_cli` rejected OpenRouter and Anthropic during loading. Both commands exited 1 with one error line each. Anthropic produced `mnv: error: models.embed does not accept anthropic`. |
+| Recorded contract | Verified | `test_contract` replayed seven chat and five embedding examples on loopback. `check_request` matched the POST paths, application headers with a normalized key and complete JSON bodies. The chat clients returned the recorded content. Each embedding client parsed the recorded data, probed dimensions and returned the expected normalized vectors. |
+
+## Source checks
+
+I compared the examples linked in `tests/fixtures/provider_presets.json` with the README and ticket 224 comment 1 (source decision). A JSON comparison with `git show b7fce69:tests/fixtures/provider_presets.json` found eleven identical exchanges and twelve unchanged replies. The only changes were the LM Studio chat body, request link and response note.
+
+| Preset | Request evidence | Reply evidence |
+| --- | --- | --- |
+| Ollama | OpenAPI lines 2594–2604 and 3736–3738 show local chat and embedding calls. | Lines 2778–2787 and 3755–3764 show both replies. |
+| LM Studio | The [chat SDK](https://lmstudio.ai/docs/developer/openai-compat/chat-completions) uses model-identifier, the rhyme instruction, the introduction prompt and temperature 0.7. The embedding SDK wraps the cat sentence in a list. | Both pages show how to access results. Neither supplies a response object. Both recorded replies match OpenAI. |
+| vLLM | Step-5-Preview section 6.1 shows the step chat call. The compatibility page lists embeddings without an example. The embedding request matches OpenAI. | The chat reply matches the raw tutorial JSON. The embedding reply matches OpenAI. |
+| llama.cpp | The server README curl examples at lines 1456–1472 and 1681–1688 match both bodies. | The timing illustration has empty choices. Both recorded replies match OpenAI. |
+| OpenRouter | The chat example asks for France's capital and sets 150 tokens and temperature 0.7. | The Paris response matches. The embedding example requests 1536 dimensions and shows three values. |
+| Gemini | The Google compatibility page shows gemini-helium and gemini-embedding-2. | Both examples show code to read results. Both recorded replies match OpenAI. |
+| Anthropic | The compatibility SDK uses claude-opus-5-6 with system and user messages. | The example prints a message. The recorded reply matches OpenAI. |
+
+I compared the eight fallback JSON objects with the [chat reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [embedding reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create). All eight matched. Only vLLM embeddings used the OpenAI request example.
+
+## Branch scope
+
+`git rev-parse main^{tree} 496eba1^{tree}` returned the same tree for main at `17f0fd8` (approved Markdown merge) and the integration baseline. `git diff --name-only main HEAD` lists the six provider files, phase 76 records, roadmap and plan counts. I inspected the README and configuration hunks. The Markdown reader, tests and phase 75 records match main. `git diff --check main HEAD` passed.
+
+`git merge-base --all main HEAD` returned two older bases. `git diff --name-only main...HEAD` selected `77666e9` and included the already approved Markdown changes. The direct tree comparison above resolves the earlier scope finding against the baseline approved in ticket 224 comment 10.
+
+## Checks
+
+- GSD `verify.artifacts` passed 4/4 and 3/3. The `verify.key-links` path matcher found both fixture references. I verified the dotted imports manually. `config.py:23,1137–1140` calls `expand_preset`. The declaration overrides defaults in `provider_presets.py`. `tests/test_provider_presets.py:15–18,285–314` uses the imported clients and fixture data. The replay exercised both paths.
+- `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q tests/test_provider_presets.py tests/test_config_docs.py -k "provider_presets or command_readme_example"` passed 69 cases. Both CLI examples loaded with the documented arguments and Claude output field.
+- `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run pytest -q` passed 2,847 cases with 5 deselected and 1 expected failure in 497.01 seconds.
+- `UV_OFFLINE=1 uv run ruff check .` passed.
+- `OPENSPEC_TELEMETRY=0 openspec validate --all --strict` passed 25/25.
+
+No unresolved debt markers, deferred items, separate probes or human checks surfaced. The phase has no rendered data.
+
+### Advisory
+
+None.
+
+## Previous worker records
+
+The remaining text records earlier results. The previous metadata and report follow.
+
+### Prior verification metadata
+
+```yaml
+---
+phase: 76-provider-presets
 verified: 2026-12-27T09:58:15Z
 status: gaps_found
 score: 4/4 must-haves verified
@@ -41,6 +129,8 @@ gaps:
     missing:
       - "A provider-only diff against main."
 ---
+```
+
 
 # Phase 76 — Provider presets
 
