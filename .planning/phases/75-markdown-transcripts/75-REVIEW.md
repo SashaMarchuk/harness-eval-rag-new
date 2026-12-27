@@ -1,6 +1,6 @@
 ---
 phase: 75-markdown-transcripts
-reviewed: 2026-12-27T04:26:07Z
+reviewed: 2026-12-27T05:45:02Z
 depth: standard
 files_reviewed: 8
 files_reviewed_list:
@@ -14,17 +14,35 @@ files_reviewed_list:
   - tests/test_ingest_markdown.py
 findings:
   critical: 0
-  warning: 0
+  warning: 2
   info: 0
+  total: 2
   necessity: 0
-  total: 0
-status: clean
+status: issues_found
 ---
 
-# Phase 75 (Markdown transcripts) code review
+# Phase 75 Markdown transcripts
 
 ## Summary
 
-The follow-up review checked the fixes in 4b2c6dd (Markdown parsing fixes). All 30 focused tests passed. The three original findings are recorded in 4192e2c (initial review) and their resolutions in 75-REVIEW-FIX.md.
+The review covered the Markdown reader, file selection and command tests through the latest execution commit. Two probes exposed errors in the handling of blank lines around YAML metadata and thematic breaks.
 
-The regression tests cover headings with colons, list-valued metadata and prose between horizontal rules. The existing tests still cover speaker lines between separators and independent title and date fallbacks.
+## Narrative Findings (AI reviewer)
+
+## Warnings
+
+### WR-01 — A blank line turns metadata into a speaker
+
+**File:** `src/mnv/markdown.py:26-42`
+
+**Issue:** The reader discards a valid mapping whenever the opening delimiter precedes a blank line and both override keys are absent. With `---\n\nauthor: Alice\n---\nFirst point\n`, the result is one utterance by `author` saying `Alice First point`. Replacing the key with `tags: [work]` produces a speaker named `tags`.
+
+**Fix:** Apply the existing mapping checks to the first nonblank line. Keep lowercase keys and structured values as metadata. Test both examples with and without the blank line.
+
+### WR-02 — YAML parsing rejects a speaker between thematic breaks
+
+**File:** `src/mnv/markdown.py:26-29,53-54`
+
+**Issue:** The reader tries YAML before it can recognize a speaker block. The input `---\n\nAna: status: ok\n\n---\n\nBen: hi\n` raises `invalid Markdown front matter` because the second colon is invalid YAML. The existing thematic break test uses a simpler utterance that happens to parse as YAML.
+
+**Fix:** Preserve the body when YAML parsing fails for a blank-delimited speaker block without explicit metadata. Test the two utterances and retain the invalid metadata tests.
