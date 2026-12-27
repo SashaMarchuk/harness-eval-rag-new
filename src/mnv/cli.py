@@ -366,6 +366,8 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
+    demo_parser = subparsers.add_parser("demo", help="search bundled sample meetings")
+    demo_parser.add_argument("--download", action="store_true", help="allow model download")
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
@@ -391,6 +393,8 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.port <= 65535:
                 listener.error("--port must be between 0 and 65535")
     except _UsageError as exc:
+        if exc.parser is demo_parser or getattr(args, "command", None) == "demo":
+            return _command_error("invalid demo arguments. Use mnv demo [--download].", set())
         # A failed subparser may leave both comparison configs out of the
         # namespace. Never echo raw arguments before their secrets are known.
         if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
@@ -406,6 +410,10 @@ def main(argv: list[str] | None = None) -> int:
 
     secrets = set()
     try:
+        if args.command == "demo":
+            from mnv.demo import run_demo
+
+            return run_demo(download=args.download)
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
         config = load_config(args.config)

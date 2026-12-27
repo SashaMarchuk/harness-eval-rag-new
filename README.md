@@ -6,6 +6,8 @@ BM25 indexing and search work offline. The default embedding backend, model2vec,
 
 ## Status
 
+Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary index and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
+
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
 ## Configuration
