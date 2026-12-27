@@ -309,6 +309,36 @@ def test_partial_url_mask(capsys, monkeypatch, value, path):
     assert_variable_output_safe(output, value)
 
 
+def test_combined_url_mask_collisions(capsys, monkeypatch, closed_url):
+    values = {
+        "embed": "ab",
+        "summarize": "PATH",
+        "answer": "a<redacted>b",
+        "judge": "a<hidden>b",
+        "classify": "a***b",
+    }
+    models = {}
+    for role, value in values.items():
+        key = f"TEST_{role.upper()}"
+        monkeypatch.setenv(key, value)
+        path = "aPATHb" if role == "summarize" else "safe"
+        models[role] = {
+            "type": "openai", "model": "sample", "api_key_env": key, "timeout_s": 1,
+            "base_url": f"{closed_url}/{path}",
+        }
+    Path("mnv.yaml").write_text(json.dumps({"models": models}))
+    expected = {**LOCAL, **{f"provider {role}": "fail" for role in values}}
+    output = check(capsys, expected)
+    for value in values.values():
+        assert_variable_output_safe(output, value)
+    for role in values:
+        path = "a[masked]b" if role == "summarize" else "safe"
+        assert (
+            f"fail provider {role}\n"
+            f"fix: Check the endpoint {closed_url}/{path}, model and API key.\n"
+        ) in output
+
+
 @pytest.mark.parametrize("value", ["endpoint http", "v1, model"])
 def test_url_boundary_mask(capsys, monkeypatch, value):
     configure_provider(monkeypatch)

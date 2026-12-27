@@ -58,9 +58,11 @@ def _mask_spans(text: str, secrets: set[str]) -> str:
 
     # Find all matches before replacing them so overlapping values stay covered.
     spans = []
+    used_chars = set()
     for value in secrets:
         escaped = _escape_diagnostic(value.replace("\\", "\\\\"))
         for form in {value, escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"')}:
+            used_chars.update(form)
             start = text.find(form)
             while form and start != -1:
                 spans.append((start, start + len(form)))
@@ -73,10 +75,16 @@ def _mask_spans(text: str, secrets: set[str]) -> str:
             parts.append(text[end:start])
         end = max(end, stop)
     parts.append(text[end:])
-    for marker in (*redaction_markers(secrets), ""):
+    for marker in (*redaction_markers(secrets), "[masked]", ""):
         masked = marker.join(parts)
         if redact_diagnostic(masked, secrets) == masked:
             return masked
+    # A character absent from every credential form breaks any match across
+    # a replacement boundary, even when all the usual markers collide.
+    for codepoint in range(ord("…"), 0x110000):
+        marker = chr(codepoint)
+        if marker.isprintable() and marker not in used_chars:
+            return marker.join(parts)
     return ""
 
 
