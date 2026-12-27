@@ -875,10 +875,14 @@ def parse_transcript_bytes(
     markdown_title = markdown_day = None
     if format is None and filename is not None and filename.lower().endswith(".md"):
         text = _decode(raw)
-        markdown_title, markdown_day, offset = markdown.front_matter(text)
+
+        def is_speaker(line: str) -> bool:
+            return _speaker_line(line) is not None
+
+        markdown_title, markdown_day, offset = markdown.front_matter(text, is_speaker)
         lines = [(n, line) for n, line in _numbered_lines(text) if n > offset]
-        headings, body = markdown.separate_headings(lines)
-        first = next((n for n, line in body if _speaker_line(line) is not None), None)
+        headings, body = markdown.separate_headings(lines, is_speaker)
+        first = next((n for n, line in body if is_speaker(line)), None)
         if first is not None:
             reader = "speaker-lines"
             # Keep preamble headings as metadata and omit later section headings.

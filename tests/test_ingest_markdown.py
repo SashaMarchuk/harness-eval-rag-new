@@ -49,6 +49,35 @@ def test_independent_fallbacks(tmp_path, metadata, name, title, day):
     assert [u.text for u in meeting.utterances] == ["First point"]
 
 
+@pytest.mark.parametrize("underline", ["===", "---"])
+def test_multiline_heading_preserves_paragraph_lines(tmp_path, underline):
+    path = tmp_path / "notes.md"
+    path.write_text(f"Weekly\nplanning\n{underline}\nFirst point\n\nSecond point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Weekly planning"
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("First point", 4),
+        ("Second point", 6),
+    ]
+
+
+def test_multiline_heading_between_speakers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Ana: hello\n\nNext\nsteps\n===\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [("hello", 1), ("hi", 6)]
+
+
+def test_leading_separator_before_speaker(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\nAna: hello\n---\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 2),
+        ("Ben", "hi", 4),
+    ]
+
+
 def test_sparse_speaker_and_headings_keep_line_numbers(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("# Planning\nContext\nAna: hello\n## Next\nmore\ntext\n")
