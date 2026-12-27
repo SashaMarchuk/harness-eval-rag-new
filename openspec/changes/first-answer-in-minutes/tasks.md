@@ -18,7 +18,7 @@ Built through GSD; see `.planning/`. Needs `audit-open-alternatives` (milestone 
 - [ ] MCP-012
 
 ## 6. Markdown transcripts
-- [ ] SRC-002 (modified), SRC-010
+- [ ] SRC-002 (modified), SRC-010, SRC-012
 
 ## 7. Provider presets
 - [ ] CFG-010
