@@ -1,16 +1,29 @@
 import json
 import os
+import socket
 from pathlib import Path
 
 import httpx
 import pytest
 
-from mnv import embeddings, mcp_server, providers
+from mnv import doctor, embeddings, mcp_server, providers
 from mnv.cli import main
 
 
+@pytest.fixture
+def closed_url():
+    # Reserve a loopback port without listening before the offline guard starts.
+    with socket.socket() as port:
+        port.bind(("127.0.0.1", 0))
+        yield f"http://127.0.0.1:{port.getsockname()[1]}/v1"
+
+
 @pytest.fixture(autouse=True)
-def setup(tmp_path, monkeypatch, offline_network):
+def setup(tmp_path, monkeypatch, request):
+    if "closed_url" in request.fixturenames:
+        request.getfixturevalue("closed_url")
+    else:
+        request.getfixturevalue("offline_network")
     monkeypatch.chdir(tmp_path)
     for name in os.environ:
         if name.startswith("MNV_"):
@@ -119,10 +132,10 @@ URL = "http://127.0.0.1:1/v1"
 SECRET = "synthetic-test-credential"
 
 
-def configure_provider(monkeypatch, extra=""):
+def configure_provider(monkeypatch, extra="", *, url=URL):
     monkeypatch.setenv("TEST_KEY", SECRET)
     Path("mnv.yaml").write_text(f"""models:
-  summarize: {{type: openai, base_url: '{URL}', model: sample, api_key_env: TEST_KEY, max_retries: 3}}
+  summarize: {{type: openai, base_url: '{url}', model: sample, api_key_env: TEST_KEY, max_retries: 3}}
 {extra}""")
 
 
@@ -144,6 +157,35 @@ def test_unreachable_provider(capsys, monkeypatch):
     output = check(capsys, {**LOCAL, "provider summarize": "fail"})
     assert len(requests) == 1
     assert URL in output and SECRET not in output
+
+
+def assert_variable_output_safe(output, value):
+    # check() already verifies the exact status and name of every check.
+    variable = []
+    for line in output.splitlines():
+        if line.startswith("fix: "):
+            variable.append(line[len("fix: "):])
+    assert value not in "\n".join(variable)
+
+
+@pytest.mark.parametrize("value", ["f", "fail "])
+def test_status_collision(capsys, monkeypatch, closed_url, value):
+    configure_provider(monkeypatch, url=closed_url)
+    monkeypatch.setenv("TEST_KEY", value)
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert output.endswith(
+        f"fail provider summarize\nfix: Check the endpoint {closed_url}, model and API key.\n"
+    )
+    assert_variable_output_safe(output, value)
+
+
+def test_status_collision_configuration_failure(capsys):
+    capsys.readouterr()
+    assert doctor.configuration_failure("file", {"f"}) == 1
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert output.out.startswith("fail configuration\nfix: ")
+    assert_variable_output_safe(output.out, "f")
 
 
 @pytest.mark.parametrize("timeout", [False, True])
@@ -215,48 +257,56 @@ def test_bad_embedding_response(capsys, monkeypatch, row):
     assert requests[0]["dimensions"] == 2
 
 
-@pytest.mark.parametrize(("value", "renamed"), [
-    ("warn data", {"data folder": "source directory"}),
-    ("warn data folder", {"data folder": "source directory"}),
-    ("warn data ", {"data folder": "source directory"}),
-    ("fix: Run mnv sync", {}),
-    ("data folder\nfix: Run", {}),
-    ("create .mnv.\nok store\n", {"store": "meeting index"}),
-    ("ok MCP server\n", {"MCP server": "MCP tools"}),
+@pytest.mark.parametrize("value", [
+    "warn data",
+    "warn data folder",
+    "warn data ",
+    "fix: Run mnv sync",
+    "data folder\nfix: Run",
+    "create .mnv.\nok store\n",
+    "ok MCP server\n",
+    "Run mnv sync",
 ])
-def test_doctor_guards_rendered_output(capsys, monkeypatch, value, renamed):
+def test_doctor_guards_rendered_output(capsys, monkeypatch, value):
     configure_provider(monkeypatch)
     monkeypatch.setenv("TEST_KEY", value)
-    expected = {renamed.get(name, name): status for name, status in LOCAL.items()}
-    output = check(capsys, expected, "--offline")
-    assert value not in output
+    output = check(capsys, LOCAL, "--offline")
+    assert_variable_output_safe(output, value)
     assert output.endswith("\n")
-    assert "sync" in output
-
-
-@pytest.mark.parametrize(("value", "settings", "folder"), [
-    ("f", "settings", "source directory"),
-    ("fi", "settings", "data folder"),
-    ("fix", "configuration", "data folder"),
-    ("fix:", "configuration", "data folder"),
-    ("fix: ", "configuration", "data folder"),
-])
-def test_remedy_prefix_survives_redaction(capsys, monkeypatch, value, settings, folder):
-    # A one-letter credential can also match the fixed "fail" status.
-    configure_provider(monkeypatch, "" if value == "f" else 'data_dir: "missing-fix: folder"')
-    monkeypatch.setenv("TEST_KEY", value)
-    expected = {
-        settings: "ok",
-        folder: "warn" if value == "f" else "fail",
-        "store": "ok",
-        "cached weights": "ok",
-        "MCP server": "ok",
-    }
-    output = check(capsys, expected, "--offline")
     remedy = output.splitlines()[2].removeprefix("fix: ")
     assert remedy
-    assert value not in remedy
-    assert all(value not in line for line in output.splitlines() if not line.startswith("fix: "))
+    if value != "Run mnv sync":
+        assert "sync" in remedy
+
+
+@pytest.mark.parametrize("value", ["f", "fi", "fix", "fix:", "fix: "])
+def test_remedy_prefix_survives_redaction(capsys, monkeypatch, value):
+    configure_provider(monkeypatch, "" if value == "f" else 'data_dir: "missing-fix: folder"')
+    monkeypatch.setenv("TEST_KEY", value)
+    expected = {**LOCAL, "data folder": "warn" if value == "f" else "fail"}
+    output = check(capsys, expected, "--offline")
+    assert output.splitlines()[2].removeprefix("fix: ")
+    assert_variable_output_safe(output, value)
+
+
+def test_collection_detail_is_masked(capsys):
+    capsys.readouterr()
+    assert doctor._render([doctor.Check("store", detail="team")], {"team"}) == 0
+    assert capsys.readouterr().out == "ok store <redacted>\n"
+
+
+@pytest.mark.parametrize(("value", "path"), [
+    ("private", "private"),
+    ("aba", "ababa"),
+    ("endpoint", "endpoint"),
+])
+def test_partial_url_mask(capsys, monkeypatch, value, path):
+    configure_provider(monkeypatch, url=f"{URL}/{path}/chat")
+    monkeypatch.setenv("TEST_KEY", value)
+    replay(monkeypatch, lambda request: httpx.Response(503))
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert f"{URL}/<redacted>/chat" in output
+    assert_variable_output_safe(output, value)
 
 
 def test_path_with_unpaired_surrogate(capsys):

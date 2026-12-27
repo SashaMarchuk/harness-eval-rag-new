@@ -10,10 +10,17 @@ from typing import NamedTuple
 import duckdb
 
 from mnv import embeddings
-from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, RoleConfig, redact_diagnostic
+from mnv.config import (
+    DATA_DIR_DEFAULT,
+    Config,
+    ConfigError,
+    RoleConfig,
+    _escape_diagnostic,
+    redact_diagnostic,
+    redaction_markers,
+)
 from mnv.find import open_find_store, resolve_stores
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.output import print_output
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
@@ -23,7 +30,9 @@ from mnv.store import StoreError
 class Check(NamedTuple):
     name: str
     status: str = "ok"
-    fix: str = ""
+    remedy: str = ""
+    detail: str = ""
+    endpoint: str = ""
 
 
 def config_problems(config: Config) -> list[str]:
@@ -43,44 +52,46 @@ def diagnostic(message: str, secrets: set[str]) -> str:
     return redact_diagnostic(printable, secrets)
 
 
-def _alternate(check: Check) -> tuple[str, str]:
-    if check.name.startswith("provider "):
-        return "model connection", "Review the role settings and test the service."
-    if check.name.startswith("store"):
-        return "meeting index", "Rebuild the affected index."
-    return {
-        "configuration": ("settings", "Review mnv.yaml with mnv config check."),
-        "data folder": ("source directory", "Configure sources and sync them to create the directory."),
-        "cached weights": ("local model", "Check the embedder settings and install its weights."),
-        "MCP server": ("MCP tools", "Verify the index and reinstall the server dependencies."),
-    }[check.name]
+def _mask_spans(text: str, secrets: set[str]) -> str:
+    if redact_diagnostic(text, secrets) == text:
+        return text
+
+    # Find all matches before replacing them so overlapping values stay covered.
+    spans = []
+    for value in secrets:
+        escaped = _escape_diagnostic(value.replace("\\", "\\\\"))
+        for form in {value, escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"')}:
+            start = text.find(form)
+            while form and start != -1:
+                spans.append((start, start + len(form)))
+                start = text.find(form, start + 1)
+
+    parts = []
+    end = 0
+    for start, stop in sorted(spans):
+        if start > end or not parts:
+            parts.append(text[end:start])
+        end = max(end, stop)
+    parts.append(text[end:])
+    for marker in (*redaction_markers(secrets), ""):
+        masked = marker.join(parts)
+        if redact_diagnostic(masked, secrets) == masked:
+            return masked
+    return ""
 
 
 def _render(checks: list[Check], secrets: set[str]) -> int:
-    lines = []
-    # Only the fixed remedy prefix is exempt. Screen descriptions against
-    # every credential before adding the prefix.
-    prefix = "fix: "
-    output_secrets = {value for value in secrets if not prefix.startswith(value)}
-
-    def add(label: str, text: str, alternate: str) -> None:
-        # Include earlier lines and the trailing newline in each candidate.
-        if redact_diagnostic(text, secrets) != text:
-            text = alternate
-        for description in (text, alternate):
-            line = label + diagnostic(description, secrets)
-            output = "\n".join([*lines, line]) + "\n"
-            if redact_diagnostic(output, output_secrets) == output:
-                break
-        lines.append(line)
-
     for check in checks:
-        name, fix = _alternate(check)
-        add(check.status + " ", check.name, name)
-        if check.fix:
-            add(prefix, check.fix, fix)
-    # Retain the shared guard when even the alternate wording is unsafe.
-    print_output(output_secrets, *lines)
+        line = f"{check.status} {check.name}"
+        if check.detail:
+            line += " " + diagnostic(check.detail, secrets)
+        print(line)
+        if check.remedy:
+            remedy = check.remedy
+            if check.endpoint:
+                # Screen the entire variable field, including the URL boundaries.
+                remedy = _mask_spans(f"{remedy} {check.endpoint}, model and API key.", secrets)
+            print(f"fix: {diagnostic(remedy, secrets)}")
     return int(any(check.status == "fail" for check in checks))
 
 
@@ -104,16 +115,17 @@ def _stores(config: Config) -> list[Check]:
     refs = resolve_stores(config, store=None if config.collections else config.index_dir)
     checks = []
     for ref in refs:
-        name = f"store {ref.collection}" if ref.configured else "store"
+        detail = ref.collection if ref.configured else ""
         try:
             with closing(open_find_store(ref)) as reader:
                 check_store_embedder(reader, role=config.models["embed"])
                 reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
         except (duckdb.Error, StoreError, OSError):
             action = "mnv build" if ref.configured else "mnv ingest"
-            checks.append(Check(name, "fail", f"Check {ref.store_dir} and rebuild with {action}."))
+            remedy = f"Check {ref.store_dir} and rebuild with {action}."
+            checks.append(Check("store", "fail", remedy, detail))
         else:
-            checks.append(Check(name))
+            checks.append(Check("store", detail=detail))
     return checks
 
 
@@ -163,7 +175,7 @@ def _probe(config: Config, roles: list[str]) -> Check:
             with OpenAIProvider(first, probe) as client:
                 client.chat([{"role": "user", "content": "Reply OK."}])
     except (ProviderError, OSError, ValueError, OverflowError):
-        return Check(name, "fail", f"Check the endpoint {options['base_url']}, model and API key.")
+        return Check(name, "fail", "Check the endpoint", endpoint=options["base_url"])
     return Check(name)
 
 
