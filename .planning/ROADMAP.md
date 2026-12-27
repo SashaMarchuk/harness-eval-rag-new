@@ -72,7 +72,7 @@
 **Plans:** 2 plans
 
 - [x] 76-01-PLAN.md — Provider presets (ticket 171 handoff)
-- [ ] 76-02-PLAN.md — Provider fixture verification (ticket 224)
+- [x] 76-02-PLAN.md — Provider fixture verification (ticket 224)
 
 ### Phase 77: Ticket 214 - macOS access control test maintenance
 
