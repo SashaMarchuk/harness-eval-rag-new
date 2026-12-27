@@ -5,11 +5,7 @@ import re
 from collections.abc import Callable
 
 import yaml
-
-_HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
-_UNDERLINE = re.compile(r"(?:=+|-+)")
-_LIST_OR_QUOTE = re.compile(r">|(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)")
-
+from markdown_it import MarkdownIt
 
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
@@ -75,35 +71,34 @@ def front_matter(
 
 
 def separate_headings(
-    lines: list[tuple[int, str]], is_speaker: Callable[[str], bool]
+    text: str, offset: int, is_speaker: Callable[[str], bool]
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+    """Keep source spelling and physical lines, including nested list and quote markers."""
+    lines = re.split(r"\r\n|\r|\n", text)[offset:]
+    tokens = MarkdownIt("commonmark").parse("\n".join(lines))
     headings = []
     body = []
-    for number, line in lines:
-        if _HEADING.match(line):
-            headings.append((number, line))
-        elif _UNDERLINE.fullmatch(line) and body and body[-1][0] == number - 1:
-            # Find the entire Markdown block before interpreting its underline.
-            start = len(body) - 1
-            while start and body[start - 1][0] == body[start][0] - 1:
-                start -= 1
-            # Setext underlines require a paragraph. A thematic break after a
-            # list or quote must not remove its text from the transcript.
-            if any(_LIST_OR_QUOTE.match(part) for _, part in body[start:]):
-                continue
-            # Preserve the opening speaker block between two thematic breaks.
-            if (
-                line == "---"
-                and lines[0] == (1, "---")
-                and body[start] == lines[1]
-                and is_speaker(body[start][1])
-            ):
-                continue
-            title = " ".join(part for _, part in body[start:])
-            headings.append((body[start][0], f"# {title}"))
-            del body[start:]
-        elif line == "---":
+    for index, token in enumerate(tokens):
+        if token.map is None:
             continue
-        else:
-            body.append((number, line))
+        start, end = token.map
+        if token.type == "heading_open":
+            # The opening speaker block between rules also resembles a Setext heading.
+            if start == 1 and not offset and lines[0].rstrip() == "---" and (
+                lines[end - 1].rstrip() == "---" and is_speaker(lines[start].strip())
+            ):
+                end -= 1
+            else:
+                title = " ".join(tokens[index + 1].content.splitlines())
+                headings.append((offset + start + 1, f"# {title}"))
+                continue
+        elif token.type == "fence":
+            start += 1
+            end = start + len(token.content.splitlines())
+        elif token.type not in ("paragraph_open", "code_block", "html_block"):
+            continue
+        for number in range(start, end):
+            line = lines[number].strip(" \t")
+            if line:
+                body.append((offset + number + 1, line))
     return headings, body

@@ -251,3 +251,21 @@ def test_indented_code_preserves_heading_markers():
         (3, "# Inside Decision ==="),
         (7, "Next step"),
     ]
+
+
+def test_unclosed_fence_keeps_last_line_without_newline():
+    raw = b"# Notes\n\n```text\nApproved launch\nSet budget"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (4, "Approved launch Set budget")
+    ]
+
+
+def test_speech_after_heading_and_literal_code():
+    raw = b"# Notes\nAna: hello\n```\n# Inside\n---\n```\n## Next\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello # Inside ---", 2),
+        ("Ben", "hi", 8),
+    ]
+    assert meeting.report.appended_lines == (4, 5)

@@ -880,8 +880,7 @@ def parse_transcript_bytes(
             return _speaker_line(line) is not None
 
         markdown_title, markdown_day, offset = markdown.front_matter(text, is_speaker)
-        lines = [(n, line) for n, line in _numbered_lines(text) if n > offset]
-        headings, body = markdown.separate_headings(lines, is_speaker)
+        headings, body = markdown.separate_headings(text, offset, is_speaker)
         first = next((n for n, line in body if is_speaker(line)), None)
         if first is not None:
             reader = "speaker-lines"
@@ -891,7 +890,7 @@ def parse_transcript_bytes(
         else:
             reader = "paragraphs"
             header, utterances, appended = _read_paragraphs(body, extract_title=False)
-            if headings and headings[0][0] == lines[0][0]:
+            if headings and (not body or headings[0][0] < body[0][0]):
                 header.insert(0, headings[0][1])
     elif format == "docx" or (format is None and _is_docx_name(filename)):
         # 35-D13: chosen by the name before any decoding; DOCX bytes are never read as text.
