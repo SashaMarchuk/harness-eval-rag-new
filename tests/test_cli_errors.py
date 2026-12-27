@@ -7,6 +7,7 @@ import re
 import sys
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -868,6 +869,7 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("usage", "_UsageError", "question must not be blank. Check mnv ask --help.", id="question"),
     pytest.param("usage", "_UsageError", "--speaker must not be blank. Check mnv find --help.", id="speaker-filter"),
     pytest.param("usage", "_UsageError", "--collection and --exclude need a meeting id. Check mnv review --help.", id="review-id"),
+    pytest.param("build-staging", "StoreError", "staging", id="staging-short"),
     *_fixed_cases(),
 ])
 def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
@@ -877,8 +879,24 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
     secret = _collision(template) if re.search("[A-Za-z]", template) else "credentials"
     if module == "drive":
         secret = "gdrive" if template != "probe" else "probe"
+    if module == "build-staging":
+        secret = template
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
     monkeypatch.setenv("TEST_KEY", secret)
+    if module == "build-staging" or (
+        module == "build" and template == "cannot save {}: cannot secure staging directory"
+    ):
+        from mnv import build
+
+        Path("mnv.yaml").write_text(f"models: {{embed: {{type: hash}}}}\nindex_dir: {secret}\ncollections: {{team: {{}}}}\n")
+        monkeypatch.setattr(build.sys, "platform", "darwin")
+        monkeypatch.setattr(build.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+        expected = (
+            "cannot save <redacted>: cannot secure staging directory. "
+            "Check the meeting and configuration."
+        )
+        _assert_diagnostic(run_error(capsys, ["build"], debug, 1), expected, debug, secret)
+        return
     if module in ("drive", "drive-name", "drive-injected"):
         monkeypatch.setitem(sys.modules, "google.auth.exceptions", None)
         monkeypatch.setenv("TEST_DRIVE_KEY", "missing.json")

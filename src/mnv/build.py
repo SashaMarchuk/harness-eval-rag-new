@@ -738,7 +738,8 @@ def _recover_staging(staging: Path) -> None:
 
 
 @contextmanager
-def _private_staging(parent: Path) -> Iterator[Path]:
+def _private_staging(store: Path) -> Iterator[Path]:
+    parent = store.parent
     staging = parent / ".layers-staging"
     _recover_staging(staging)
     for fallback in parent.glob(".layers-staging-*"):
@@ -752,7 +753,7 @@ def _private_staging(parent: Path) -> Iterator[Path]:
             # Mode 0700 alone does not remove inherited Darwin ACL grants.
             result = subprocess.run(["/bin/chmod", "-N", staging], check=False, capture_output=True)
             if result.returncode:
-                raise OSError(errno.EACCES, "cannot secure staging directory")
+                raise StoreError(Diagnostic("cannot save {}: cannot secure staging directory", store.as_posix()))
         _cleanup_marker(staging).mkdir(mode=0o700)
         yield staging
     finally:
@@ -773,7 +774,7 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
         # including the adjacent temp files created by older versions.
         for suffix in (".tmp", ".tmp.wal"):
             store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
-        with _private_staging(store.parent) as staging:
+        with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists:
                 tmp.touch(mode=0o600, exist_ok=False)
