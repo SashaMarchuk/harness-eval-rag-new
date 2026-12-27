@@ -1,12 +1,12 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v11.0 — First useful answer within minutes",
+  "milestone": "v11.0 \u2014 First useful answer within minutes",
   "phases": [
     {
       "number": "70",
       "name": "Demo",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "71",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 70",
-    "label": "Plan Phase 70",
-    "reason": "Phase 70 has no plans"
+    "command": "$gsd-execute-phase 70",
+    "label": "Execute Phase 70",
+    "reason": "Phase 70 has one plan"
   },
-  "updated_at": "2026-12-27T00:00:37.209Z"
+  "updated_at": "2026-12-27T02:38:39.203Z"
 }
