@@ -497,7 +497,8 @@ def _parser() -> _ArgumentParser:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
-    subparsers.add_parser("doctor", help="check your setup")
+    doctor_parser = subparsers.add_parser("doctor", help="diagnose setup problems")
+    doctor_parser.add_argument("--offline", action="store_true", help="skip provider checks")
     demo_parser = subparsers.add_parser(
         "demo", help="search bundled sample meetings", allow_abbrev=False
     )
@@ -565,6 +566,9 @@ def _main(arguments: list[str]) -> int:
         secrets = set()
         if _debug.get() and (command in ("demo", "help", "eval") or (command is None and "eval" in arguments)):
             secrets = diagnostic_values(_usage_config(arguments, getattr(args, "config", None)))
+        if command == "doctor":
+            _command_error(exc, secrets, message="invalid doctor arguments. Use mnv doctor [--offline].")
+            raise SystemExit(2) from None
         if command == "demo":
             return _command_error(exc, secrets, message="invalid demo arguments. Use mnv demo [--download].")
         if command == "help":
@@ -612,7 +616,15 @@ def _main(arguments: list[str]) -> int:
             return run_demo(download=args.download)
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
-        config = load_config(args.config, diagnostic_secrets=secrets)
+        try:
+            config = load_config(args.config, diagnostic_secrets=secrets)
+        except ConfigError as exc:
+            # File access failures use the CLI error handler, including --debug.
+            if args.command == "doctor" and not isinstance(exc.__context__, OSError):
+                from mnv.doctor import configuration_failure
+
+                return configuration_failure(str(exc), secrets)
+            raise
         return _dispatch(args, config, secrets)
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
@@ -627,11 +639,9 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if hasattr(args, "admin_handler"):
         return run_admin(args, config)
     if args.command == "doctor":
-        from mnv.doctor import markdown_notices
+        from mnv.doctor import run_doctor
 
-        for notice in markdown_notices(config):
-            _print_output(secrets, notice)
-        return 0
+        return run_doctor(config, secrets, offline=args.offline)
     if args.command == "config":
         return _run_config_check(config, secrets)
     if args.command == "semantic":
