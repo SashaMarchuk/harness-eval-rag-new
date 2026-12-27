@@ -10,16 +10,16 @@ from markdown_it import MarkdownIt
 
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
-) -> tuple[str | None, datetime.date | None, int]:
-    """Return overrides and the number of physical lines occupied by the block."""
+) -> tuple[str | None, datetime.date | None, int, int | None]:
+    """Return overrides consumed lines and the closing rule of a speaker block."""
     lines = re.split(r"\r\n|\r|\n", text)
     if lines[0].rstrip() != "---":
-        return None, None, 0
+        return None, None, 0, None
     for end, line in enumerate(lines[1:], 1):
         if line.rstrip() in ("---", "..."):
             break
     else:
-        return None, None, 0
+        return None, None, 0, None
 
     # A blank after the opening rule can introduce a Markdown paragraph.
     starts_with_blank = not lines[1].strip()
@@ -37,7 +37,7 @@ def front_matter(
         if data is None:
             data = {}
         if not isinstance(data, dict) and starts_with_blank:
-            return None, None, 0
+            return None, None, 0, None
         if not isinstance(data, dict):
             raise TypeError
         # YAML can convert spoken replies such as "yes" and "42" to other scalars.
@@ -48,7 +48,7 @@ def front_matter(
             for key, value in data.items()
         )
         if not data.keys() & {"title", "date"} and speaker_block:
-            return None, None, 0
+            return None, None, 0, end
         title = data.get("title")
         if title is not None:
             if not isinstance(title, str) or not title.strip():
@@ -64,15 +64,15 @@ def front_matter(
         if starts_with_blank and is_speaker(first) and not any(
             re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:end]
         ):
-            return None, None, 0
+            return None, None, 0, end
         raise ValueError("invalid Markdown front matter") from None
     except (TypeError, ValueError, OverflowError, RecursionError):
         raise ValueError("invalid Markdown front matter") from None
-    return title, day, end + 1
+    return title, day, end + 1, None
 
 
 def separate_headings(
-    text: str, offset: int, is_speaker: Callable[[str], bool]
+    text: str, offset: int, speaker_rule: int | None
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """Keep source spelling and physical lines, including nested list and quote markers."""
     lines = re.split(r"\r\n|\r|\n", text)[offset:]
@@ -86,9 +86,7 @@ def separate_headings(
         start, end = token.map
         if token.type == "heading_open":
             # The opening speaker block between rules also resembles a Setext heading.
-            if start == 1 and not offset and lines[0].rstrip() == "---" and (
-                lines[end - 1].rstrip() == "---" and is_speaker(lines[start].strip())
-            ):
+            if end - 1 == speaker_rule and lines[end - 1].rstrip() == "---":
                 end -= 1
             else:
                 title = tokens[index + 1].content.replace("\n", " ")

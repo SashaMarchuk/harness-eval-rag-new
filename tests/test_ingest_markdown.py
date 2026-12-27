@@ -286,3 +286,14 @@ def test_bracketed_speakers(label):
         ("Ana", "hello", 2),
         ("Ben", "hi", 3),
     ]
+
+
+@pytest.mark.parametrize("blank", ["", "\n"])
+def test_speaker_rule_after_heading_keeps_later_setext_heading_out(blank):
+    raw = f"---\n\n# Notes\n\nAna: hello\n{blank}---\nBen: hi\n\nNext\n---\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 5),
+        ("Ben", "hi", 7 + len(blank)),
+    ]

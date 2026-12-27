@@ -879,8 +879,8 @@ def parse_transcript_bytes(
         def is_speaker(line: str) -> bool:
             return _speaker_line(line) is not None
 
-        markdown_title, markdown_day, offset = markdown.front_matter(text, is_speaker)
-        headings, body = markdown.separate_headings(text, offset, is_speaker)
+        markdown_title, markdown_day, offset, speaker_rule = markdown.front_matter(text, is_speaker)
+        headings, body = markdown.separate_headings(text, offset, speaker_rule)
         first = next((n for n, line in body if is_speaker(line)), None)
         if first is not None:
             reader = "speaker-lines"
