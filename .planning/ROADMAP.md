@@ -65,3 +65,11 @@
 **Requirements**: CFG-010
 **Depends on:** Nothing
 **Plans:** 0 plans
+
+### Phase 77: Ticket 214 - macOS access control test maintenance
+
+**Goal:** Ticket 214 - macOS access control test maintenance
+**Requirements**: None
+**Depends on:** Nothing
+**Plans:** 1 plan
+- [x] 77-01-PLAN.md — macOS access control test maintenance
