@@ -15,6 +15,7 @@ import httpx
 
 from mnv.command_provider import CommandProvider
 from mnv.config import ROLE_DEFAULTS, Config, contains_credential, credential_values
+from mnv.diagnostics import Diagnostic
 from mnv.provider_json import request_json, validated_json_reply
 from mnv.providers import OpenAIProvider, ProviderError
 
@@ -42,7 +43,7 @@ def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
         try:
             value, end = json.decoder.scanstring(content, start + 1)
         except ValueError:
-            raise ProviderError("cannot verify replay reply for credentials") from None
+            raise ProviderError(Diagnostic("cannot verify replay reply for credentials")) from None
         if contains_credential(value, secrets):
             return True
         start = content.find('"', end)
@@ -72,22 +73,22 @@ class _Replay:
                             raise ValueError
                         self.replies[key] = reply
                     except (KeyError, TypeError, ValueError, RecursionError):
-                        raise ProviderError(f"invalid replay line {number}") from None
+                        raise ProviderError(Diagnostic("invalid replay line {}", number)) from None
         except FileNotFoundError:
             pass
         except OSError:
-            raise ProviderError("cannot read replay replies") from None
+            raise ProviderError(Diagnostic("cannot read replay replies")) from None
 
     def save(self, key: str, reply: str | bytes, config: Config) -> None:
         if isinstance(reply, str):
             try:
                 reply.encode("utf-8")
             except UnicodeEncodeError:
-                raise ProviderError("cannot record a non-UTF-8 reply") from None
+                raise ProviderError(Diagnostic("cannot record a non-UTF-8 reply")) from None
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         content = reply.decode("utf-8", errors="replace") if isinstance(reply, bytes) else reply
         if secrets and _contains_reply_credential(content, secrets):
-            raise ProviderError("cannot record a reply containing a credential")
+            raise ProviderError(Diagnostic("cannot record a reply containing a credential"))
         stored = reply if isinstance(reply, str) else {
             "base64": base64.b64encode(reply).decode("ascii")
         }
@@ -101,7 +102,7 @@ class _Replay:
                         stream.write(b"\n")
                 stream.write(line.encode("ascii") + b"\n")
         except OSError:
-            raise ProviderError("cannot write replay replies") from None
+            raise ProviderError(Diagnostic("cannot write replay replies")) from None
         self.replies[key] = reply
 
 
@@ -111,7 +112,7 @@ _active: ContextVar[_Replay | None] = ContextVar("replay", default=None)
 @contextmanager
 def replay(directory: Path | None, record: bool = False) -> Iterator[None]:
     if directory is None and record:
-        raise ProviderError("--record requires --replay DIR")
+        raise ProviderError(Diagnostic("--record requires --replay DIR"))
     token = _active.set(_Replay(directory, record) if directory is not None else None)
     try:
         yield
@@ -131,14 +132,14 @@ def chat_role_json(
 ) -> Any:
     """Return a validated JSON reply from a configured chat role."""
     if role == "embed":
-        raise ProviderError("embed is an embedding role and cannot be used for chat")
+        raise ProviderError(Diagnostic("embed is an embedding role and cannot be used for chat"))
     if role not in ROLE_DEFAULTS:
-        raise ProviderError("unknown chat role")
+        raise ProviderError(Diagnostic("unknown chat role"))
     declaration = config.models.get(role)
     if declaration is None or declaration.provider == "off":
-        raise ProviderError(f"{role} chat role is off")
+        raise ProviderError(Diagnostic("{} chat role is off", Diagnostic(role)))
     if declaration.provider not in ("openai", "command"):
-        raise ProviderError(f"{role} chat role needs an openai or command provider")
+        raise ProviderError(Diagnostic("{} chat role needs an openai or command provider", Diagnostic(role)))
     cache = _active.get()
     options = declaration.options
     command = declaration.provider == "command"
@@ -153,7 +154,7 @@ def chat_role_json(
                 if key in cache.replies:
                     return cache.replies[key]
                 if not cache.record:
-                    raise ProviderError(f"{role} replay miss: {key}")
+                    raise ProviderError(Diagnostic("{} replay miss: {}", Diagnostic(role), key))
             if command:
                 if client is None:
                     client = CommandProvider(
@@ -173,7 +174,7 @@ def chat_role_json(
 
         def error(detail):
             if client is None:
-                return ProviderError(f"{role}: {detail}")
+                return ProviderError(Diagnostic("{}: {}", Diagnostic(role), detail))
             if command:
                 return client.error(detail)
             return client.error("chat/completions", detail)

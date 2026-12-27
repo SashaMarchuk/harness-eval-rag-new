@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mnv.catalog import CatalogError, open_catalog, readable_collections
+from mnv.diagnostics import Diagnostic
 
 
 @dataclass(frozen=True)
@@ -54,10 +55,10 @@ def create_key(db, user, expires):
 
 def revoke_key(db, key_id: str):
     if not key_id.isascii() or not key_id.isdecimal():
-        raise CatalogError("key ID must be a decimal integer")
+        raise CatalogError(Diagnostic("key ID must be a decimal integer"))
     result = db.execute(
         "UPDATE api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND revoked_at IS NULL",
         (key_id,),
     )
     if not result.rowcount:
-        raise CatalogError("no active key with that ID")
+        raise CatalogError(Diagnostic("no active key with that ID"))

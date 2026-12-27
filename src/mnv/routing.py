@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import PurePosixPath
 
 from mnv.config import Config, ConfigError, RoutingRule, credential_values, redact_diagnostic
+from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript, parse_transcript_bytes, transcript_text
 from mnv.manifest import name_suffix, now_utc
 from mnv.providers import ProviderError
@@ -98,9 +99,13 @@ class _PreScore:
                     score = classify(question, file.text, config=self.config)
                 except ProviderError as exc:
                     # D-09, Pitfall 8: later lines can echo the prompt (meeting text).
-                    first = (str(exc).splitlines() or ["error"])[0]
+                    detail = exc.args[0]
+                    if isinstance(detail, Diagnostic):
+                        first = detail.first_line()
+                    else:
+                        first = (str(exc).splitlines() or [Diagnostic("error")])[0]
                     reason = "classify failed: " + redact_diagnostic(first, self.secrets)
-                    run.errors.append(f"{file.meeting_id}: {reason}")
+                    run.errors.append(Diagnostic("{}: classify failed: {}", file.meeting_id, first))
                     return Decision("hold", None, "error", reason)
                 self.cache[key] = score
                 run.new_scores.append((file.sha256, question, score))
@@ -121,7 +126,7 @@ def _pre_score(conn: sqlite3.Connection, config: Config) -> _PreScore | None:
     """The pre-score of this run, or None when classify is off or no collection is described."""
     provider = config.models["classify"].provider
     if provider is None:
-        raise ConfigError("missing required key models.classify.type")
+        raise ConfigError(Diagnostic("missing required key models.classify.type"))
     questions = [
         (name, CLASSIFY_QUESTION.format(description=collection.description))
         for name, collection in sorted(config.collections.items())
@@ -243,10 +248,10 @@ def route_manifest(conn: sqlite3.Connection, config: Config) -> RoutingRun:
         except (OSError, ValueError) as exc:
             run.unreadable.add(meeting_id)
             if isinstance(exc, OSError):
-                reason = exc.strerror or "cannot read"
+                reason = exc.strerror or Diagnostic("cannot read")
             else:
                 reason = parse_error_reason(exc)
-            run.errors.append(f"cannot read {meeting_id}: {reason}")
+            run.errors.append(Diagnostic("cannot read {}: {}", meeting_id, reason))
             person = _person_decision(people.get(meeting_id), config)
             if person is not None:
                 run.unreadable_decisions[meeting_id] = person

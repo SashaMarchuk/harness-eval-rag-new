@@ -13,6 +13,7 @@ from sys import float_info
 import duckdb
 
 from mnv.config import Config, ConfigError, load_config, redact_diagnostic
+from mnv.diagnostics import Diagnostic
 from mnv.eval import EvalError
 from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
 from mnv.openai_embeddings import input_limit, prepare_input
@@ -37,7 +38,7 @@ def valid_range(item):
 
 
 def _reject_constant(value):
-    raise ValueError("nonstandard JSON number")
+    raise ValueError(Diagnostic("nonstandard JSON number"))
 
 
 def valid_query_row(row):
@@ -57,9 +58,9 @@ def read_gold(path, validator=valid_query_row):
                 # JSON escapes can introduce unpaired surrogates into valid UTF-8.
                 json.dumps(row, ensure_ascii=False).encode("utf-8")
             except (ValueError, RecursionError):
-                raise EvalError(f"invalid gold line {number}") from None
+                raise EvalError(Diagnostic("invalid gold line {}", number)) from None
             if not isinstance(row, dict) or not validator(row):
-                raise EvalError(f"invalid gold line {number}")
+                raise EvalError(Diagnostic("invalid gold line {}", number))
             rows.append(row)
     return rows
 
@@ -250,7 +251,7 @@ def _compare_configs(paths, secrets):
     if errors:
         side, path, error = errors[0]
         label = redact_diagnostic(str(path), secrets)
-        raise EvalError(f"{side} ({label}): {error}") from error
+        raise EvalError(Diagnostic("{} ({}): {}", Diagnostic(side), label, error)) from error
     return configs
 
 
@@ -260,7 +261,7 @@ def _compare(args, configs, gold, filters, secrets, stage):
         try:
             prepared.append(_prepare(config, args, filters))
         except (ConfigError, StoreError, duckdb.Error, OSError) as exc:
-            raise EvalError(f"{path}: {exc}") from exc
+            raise EvalError(Diagnostic("{}: {}", path, exc)) from exc
     a, b = (
         _evaluate(config, stores, gold, filters, args, secrets, stage)
         for config, stores in zip(configs, prepared, strict=True)
@@ -288,14 +289,14 @@ def _compare(args, configs, gold, filters, secrets, stage):
 
 def run(args, config, secrets):
     if not args.gold:
-        raise EvalError(f"{args.stage} needs --gold FILE")
+        raise EvalError(Diagnostic("{} needs --gold FILE", args.stage))
     if args.limit is not None and args.limit < 1:
-        raise EvalError("--limit must be positive")
+        raise EvalError(Diagnostic("--limit must be positive"))
     if args.store and args.collection:
-        raise EvalError("choose --store or --collection")
+        raise EvalError(Diagnostic("choose --store or --collection"))
     if args.compare:
         if args.store or args.config:
-            raise EvalError("--compare uses each configuration's own index_dir")
+            raise EvalError(Diagnostic("--compare uses each configuration's own index_dir"))
         configs = _compare_configs(args.compare, secrets)
     stage = None
     if args.stage == "answer":

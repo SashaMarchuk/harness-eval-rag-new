@@ -13,6 +13,7 @@ from jsonschema.validators import validator_for
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
+from mnv.diagnostics import Diagnostic
 from mnv.providers import OpenAIProvider, ProviderError
 
 _MODES = ("json_schema", "json_object", "prompt")
@@ -149,7 +150,7 @@ def validated_json_reply(
     except (SchemaError, RecursionError):
         validation_failed = True
     if validation_failed:
-        raise error("invalid caller JSON Schema")
+        raise error(Diagnostic("invalid caller JSON Schema"))
     # With no retrieval callback, references must resolve from local schema resources.
     exact_schema = json.loads(json.dumps(schema), parse_float=_exact_number)
     validator = validator_class(exact_schema, registry=Registry())
@@ -164,7 +165,7 @@ def validated_json_reply(
         except Unresolvable:
             unresolved = True
         if unresolved:
-            raise error("unresolvable schema reference")
+            raise error(Diagnostic("unresolvable schema reference"))
         if detail is None:
             return result
         if attempt == 0:
@@ -172,7 +173,7 @@ def validated_json_reply(
                 messages, f"Correct the previous JSON reply ({detail}).",
             )
 
-    raise error(f"invalid structured reply after one correction ({detail})")
+    raise error(Diagnostic("invalid structured reply after one correction ({})", Diagnostic(detail)))
 
 
 def chat_json(

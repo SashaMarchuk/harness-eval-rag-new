@@ -11,6 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from mnv.diagnostics import Diagnostic
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
 
 MAX_RESULTS = 5
@@ -44,13 +45,13 @@ def load_index(directory: Path = DEFAULT_INDEX_DIR) -> dict:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise SearchError(
-            f"no index at {path.as_posix()}; build it first with: mnv index <folder>"
+            Diagnostic("no index at {}; build it first with: mnv index <folder>", path.as_posix())
         ) from None
     except OSError as exc:
-        raise SearchError(f"cannot read the index {path.as_posix()}: {exc}") from exc
+        raise SearchError(Diagnostic("cannot read the index {}: {}", path.as_posix(), exc)) from exc
     except ValueError as exc:
         raise SearchError(
-            f"the index {path.as_posix()} is damaged; rebuild it with: mnv index <folder>"
+            Diagnostic("the index {} is damaged; rebuild it with: mnv index <folder>", path.as_posix())
         ) from exc
 
 

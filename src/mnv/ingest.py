@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from mnv import markdown
+from mnv.diagnostics import Diagnostic
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,7 @@ class EmptyTranscriptError(ValueError):
     """SRC-009: a file with zero utterances is an error, not an empty meeting."""
 
     def __init__(self) -> None:
-        super().__init__("transcript contains no utterances")
+        super().__init__(Diagnostic("transcript contains no utterances"))
 
 
 # Physical line ends: CRLF, CR or LF only. str.splitlines() would also split on U+2028, U+0085,
@@ -628,14 +629,14 @@ def _json_ms(value: object) -> int | None:
     return round(milliseconds)
 
 
-def _segment_problem(segment: object) -> str | None:
+def _segment_problem(segment: object) -> Diagnostic | None:
     """35-D06: why a segment makes the file unreadable, or None when its shape is fine."""
     if not isinstance(segment, dict):
-        return "is not an object"
+        return Diagnostic("is not an object")
     if not isinstance(segment.get("text"), str):
-        return "has no text string"
+        return Diagnostic("has no text string")
     if not isinstance(segment.get("speaker"), str | None):
-        return "has a speaker that is not a string"
+        return Diagnostic("has a speaker that is not a string")
     return None
 
 
@@ -650,7 +651,7 @@ def _read_segments(segments: list[object]) -> list[Utterance]:
     for index, segment in enumerate(segments):
         problem = _segment_problem(segment)
         if problem is not None:
-            raise ValueError(f"cannot read Whisper JSON: segment {index} {problem}")
+            raise ValueError(Diagnostic("cannot read Whisper JSON: segment {} {}", index, problem))
         text, speaker = segment["text"], segment.get("speaker")
         start_ms, end_ms = _json_ms(segment.get("start")), _json_ms(segment.get("end"))
         if start_ms is None or end_ms is None:
@@ -874,7 +875,8 @@ def parse_transcript_bytes(
     EmptyTranscriptError (a ValueError) when the file has no utterances (SRC-009).
     """
     if format is not None and format not in READERS:
-        raise ValueError(f"unknown reader {format!r}: expected one of {', '.join(READERS)}")
+        readers = Diagnostic(", ".join(READERS))
+        raise ValueError(Diagnostic("unknown reader {}: expected one of {}", repr(format), readers))
     markdown_title = markdown_day = None
     if format is None and filename is not None and filename.lower().endswith(".md"):
         text = _decode(raw)
@@ -911,7 +913,7 @@ def parse_transcript_bytes(
         text = _decode(raw)
         segments = _whisper_segments(text) if format in (None, "whisper") else None
         if format == "whisper" and segments is None:
-            raise ValueError("cannot read the file as Whisper JSON")
+            raise ValueError(Diagnostic("cannot read the file as Whisper JSON"))
         if segments is not None:
             # JSON has no header and no stray lines (SRC-008, SRC-009).
             reader = "whisper"

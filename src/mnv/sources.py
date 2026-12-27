@@ -20,6 +20,7 @@ from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
 from mnv.config import Config, SourceConfig
+from mnv.diagnostics import Diagnostic
 from mnv.ingest import format_parse_report, parse_transcript_bytes
 from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
 from mnv.search import strip_control_chars
@@ -59,10 +60,14 @@ def format_line(status: str, source: str, label: str, detail: str | None = None)
     fields = (status, source, label) if detail is None else (status, source, label, detail)
     # A name holding a tab, a newline or a Unicode line separator (U+2028, U+2029)
     # must not split or forge an output line.
-    return "\t".join(
+    normalized = [
         strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
         for value in fields
-    )
+    ]
+    if status == "error" and isinstance(detail, Diagnostic):
+        # Keep the reason structured for stderr while retaining the sync output format.
+        return Diagnostic("error\t{}\t{}\t{}", normalized[1], normalized[2], detail)
+    return "\t".join(normalized)
 
 
 def parse_summary(content: bytes, *, filename: str | None, format: str | None) -> str:
@@ -79,8 +84,10 @@ def parse_error_reason(exc: ValueError) -> str:
     """The reason printed for a file that cannot be read, on one line."""
     if isinstance(exc, UnicodeDecodeError):
         # The codec message names an internal codec and byte offsets; give a stable text.
-        return "cannot decode the file as UTF-8 or UTF-16"
-    return " ".join(str(exc).split()) or "cannot read"
+        return Diagnostic("cannot decode the file as UTF-8 or UTF-16")
+    if len(exc.args) == 1 and isinstance(exc.args[0], Diagnostic):
+        return exc.args[0]
+    return " ".join(str(exc).split()) or Diagnostic("cannot read")
 
 
 def safe_name(name: str) -> str:
@@ -151,7 +158,7 @@ def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
                     visit(Path(entry.path), label + "/")
                 except OSError as exc:
                     listing.complete = False
-                    listing.problems.append(f"cannot read folder {label}: {exc.strerror}")
+                    listing.problems.append(Diagnostic("cannot read folder {}: {}", label, exc.strerror))
             elif entry.is_file(follow_symlinks=False):
                 listing.entries.append((label, Path(entry.path)))
             else:
@@ -162,7 +169,7 @@ def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
             raise NotADirectoryError(root)
         visit(root, "")
     except OSError:
-        raise SourceError(f"folder {root} is not a readable directory") from None
+        raise SourceError(Diagnostic("folder {} is not a readable directory", root)) from None
     listing.entries.sort(key=lambda item: item[0])
     return listing
 
@@ -321,10 +328,12 @@ def _record(
 
 def _write_reason(exc: BaseException) -> str:
     if isinstance(exc, OSError):
-        return exc.strerror or "cannot write"
+        return exc.strerror or Diagnostic("cannot write")
     if isinstance(exc, UnicodeError):
-        return "cannot record"
-    return " ".join(str(exc).split()) or "cannot record"
+        return Diagnostic("cannot record")
+    if len(exc.args) == 1 and isinstance(exc.args[0], Diagnostic):
+        return exc.args[0]
+    return " ".join(str(exc).split()) or Diagnostic("cannot record")
 
 
 def _modified_time(path: Path) -> str:
@@ -389,7 +398,7 @@ def _sync_folder(
         root = Path(source.path).resolve()
     except (OSError, RuntimeError):
         # Python 3.11 and 3.12 raise RuntimeError for a symlink loop.
-        result.errors.append(f"source {name}: folder {source.path} is not a readable directory")
+        result.errors.append(Diagnostic("source {}: folder {} is not a readable directory", name, source.path))
         return
     cache = data / "cache"
     # Compare folders by identity, not by text: a link or a case-insensitive disk
@@ -397,12 +406,12 @@ def _sync_folder(
     if same_folder(root, data) or any(same_folder(folder, cache) for folder in (root, *root.parents)):
         # The cache would be synced into itself, under new keys on every run.
         # A folder beside the cache (such as <data_dir>/raw) is read as usual.
-        result.errors.append(f"source {name}: folder {source.path} lies inside data_dir")
+        result.errors.append(Diagnostic("source {}: folder {} lies inside data_dir", name, source.path))
         return
     try:
         listing = walk_folder(Path(source.path), exclude=(data, cache))
     except SourceError as exc:
-        result.errors.append(f"source {name}: {exc}")
+        result.errors.append(Diagnostic("source {}: {}", name, exc))
         return
 
     # Accepted keys still in the source, including files that failed to read.
@@ -417,7 +426,7 @@ def _sync_folder(
             content = path.read_bytes()
             modified_time = _modified_time(path)
         except OSError as exc:
-            result.lines.append(format_line("error", name, label, exc.strerror or "cannot read"))
+            result.lines.append(format_line("error", name, label, exc.strerror or Diagnostic("cannot read")))
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, label)
             continue
@@ -451,7 +460,7 @@ def _sync_folder(
 
     if not listing.complete:
         # A partial listing must never wipe rows: report it and remove nothing.
-        result.errors.extend(f"source {name}: {problem}" for problem in listing.problems)
+        result.errors.extend(Diagnostic("source {}: {}", name, problem) for problem in listing.problems)
         return
     result.lines.extend(_remove_missing(conn, data_dir, name, present))
 
@@ -464,13 +473,13 @@ def _sync_drive(
     variable = source.credentials_env
     credentials_path = os.environ.get(variable) if variable else None
     if not credentials_path:
-        result.errors.append(f"source {name}: environment variable {variable} is not set")
+        result.errors.append(Diagnostic("source {}: environment variable {} is not set", name, variable))
         return
     try:
         service = gdrive.open_drive(credentials_path)
         listing = gdrive.list_tree(service, source.folder_ids)
     except gdrive.DriveError as exc:
-        result.errors.append(f"source {name}: {exc}")
+        result.errors.append(Diagnostic("source {}: {}", name, exc))
         return
 
     # Accepted Drive ids still listed, including files that failed to download.
@@ -495,7 +504,7 @@ def _sync_drive(
         try:
             content = gdrive.fetch(service, item)
         except gdrive.DriveError as exc:
-            result.lines.append(format_line("error", name, item.label, str(exc)))
+            result.lines.append(format_line("error", name, item.label, exc.args[0]))
             with suppress(sqlite3.Error):
                 _mark_error(conn, name, item.id)
             continue
@@ -535,7 +544,7 @@ def _sync_drive(
 
     if not listing.complete:
         # A failed page or an incomplete search must never wipe rows.
-        result.errors.extend(f"source {name}: {problem}" for problem in listing.problems)
+        result.errors.extend(Diagnostic("source {}: {}", name, problem) for problem in listing.problems)
         return
     # Drive ids are not readable, so a removed row is reported by its stored name.
     result.lines.extend(_remove_missing(conn, data_dir, name, present, label_column="name"))
@@ -553,5 +562,5 @@ def sync(config: Config, selected: str | None = None) -> SyncResult:
                 sync_source(conn, config.data_dir, source, result)
             except RECORD_ERRORS as exc:
                 # The lines gathered so far are kept, and the other sources still sync.
-                result.errors.append(f"source {name}: {_write_reason(exc)}")
+                result.errors.append(Diagnostic("source {}: {}", name, _write_reason(exc)))
     return result

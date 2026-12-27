@@ -532,6 +532,18 @@ The host writes CLI changes and HTTP request metadata to `<data_dir>/audit.jsonl
 }
 ```
 
+## Command errors
+
+Each user error gets one line on stderr. The line explains what went wrong and how to fix it. The command exits with a nonzero status. For example, `mnv serve --port 65536` exits with status 2 and prints
+
+```text
+mnv: error: --port must be between 0 and 65535. Check mnv serve --help.
+```
+
+Run `mnv --debug serve --port 65536` to see the traceback and the same error line. Put `--debug` before the command. For `mnv mcp config`, you can also put it last. If the command received only a message, the traceback marks the CLI handling point.
+
+Batch commands report each failed source, file or meeting separately. They keep successful results and print warnings separately. Sync still prints tab-separated file statuses on stdout.
+
 ## Development
 
 Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).

@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from mnv.diagnostics import Diagnostic
 from mnv.gdrive import DRIVE_ID
 from mnv.ingest import READERS
 from mnv.windows import LayerSettings
@@ -71,7 +72,7 @@ class _ConfigLoader(yaml.SafeLoader):
         if len(mapping) != len(node.value):
             mark = node.start_mark
             raise ConfigError(
-                f"duplicate configuration key at line {mark.line + 1}, column {mark.column + 1}"
+                Diagnostic("duplicate configuration key at line {}, column {}", mark.line + 1, mark.column + 1)
             )
         # Validate YAML duplicates using the original keys before retaining spellings.
         result = {}
@@ -416,13 +417,13 @@ class Config:
     def missing_environment(self, environ: Mapping[str, str]) -> list[tuple[str, str]]:
         """Return (config path, variable) for each named variable that is not set."""
         models = [
-            (f"models.{role}", name)
+            (Diagnostic(f"models.{role}"), name)
             for role, declaration in self.models.items()
             for name in declaration.env_names
             if name not in environ
         ]
         sources = [
-            (f"sources.{source}", variable)
+            (Diagnostic("sources.{}", source), variable)
             for source in sorted(self.sources)
             for key, variable in self.sources[source].options.items()
             if key.endswith("_env") and variable not in environ
@@ -433,10 +434,10 @@ class Config:
         """Require the provider and its mandatory options before use."""
         for role, declaration in self.models.items():
             if declaration.provider is None:
-                raise ConfigError(f"missing required key models.{role}.type")
+                raise ConfigError(Diagnostic("missing required key models.{}.type", Diagnostic(role)))
             for name, description in provider_fields(role, declaration.provider).items():
                 if description.required and name not in declaration.options:
-                    raise ConfigError(f"missing required key models.{role}.{name}")
+                    raise ConfigError(Diagnostic("missing required key models.{}.{}", Diagnostic(role), Diagnostic(name)))
 
     def validate_sources(self, names: Collection[str] | None = None) -> None:
         """Require the type, the mandatory options and a reader name in `format` (SRC-005).
@@ -446,14 +447,13 @@ class Config:
         for name in sorted(self.sources if names is None else names):
             source = self.sources[name]
             if source.type is None:
-                raise ConfigError(f"missing required key sources.{name}.type")
+                raise ConfigError(Diagnostic("missing required key sources.{}.type", name))
             for key, description in source_fields(source.type).items():
                 if description.required and key not in source.options:
-                    raise ConfigError(f"missing required key sources.{name}.{key}")
+                    raise ConfigError(Diagnostic("missing required key sources.{}.{}", name, Diagnostic(key)))
             if source.format is not None and source.format not in READERS:
                 raise ConfigError(
-                    f"sources.{name}.format has an invalid value: expected one of"
-                    f" {', '.join(READERS)}"
+                    Diagnostic("sources.{}.format has an invalid value: expected one of {}", name, Diagnostic(', '.join(READERS)))
                 )
 
 
@@ -462,8 +462,8 @@ def _parse_yaml(text: str, context: str) -> Any:
         return yaml.load(text, Loader=_ConfigLoader)
     except (yaml.YAMLError, ValueError, LookupError, AttributeError, OverflowError, RecursionError) as exc:
         mark = getattr(exc, "problem_mark", None)
-        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
-        raise ConfigError(f"invalid {context}{location}") from None
+        location = Diagnostic(" at line {}, column {}", mark.line + 1, mark.column + 1) if mark else ""
+        raise ConfigError(Diagnostic("invalid {}{}", context, location)) from None
 
 
 def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
@@ -472,17 +472,17 @@ def _read_config(path: Path, *, missing_ok: bool = False) -> dict:
     except FileNotFoundError:
         if missing_ok:
             return {}
-        raise ConfigError("cannot read configuration file") from None
+        raise ConfigError(Diagnostic("cannot read configuration file")) from None
     except UnicodeError:
-        raise ConfigError("configuration file must be UTF-8") from None
+        raise ConfigError(Diagnostic("configuration file must be UTF-8")) from None
     except (OSError, ValueError):
-        raise ConfigError("cannot read configuration file") from None
+        raise ConfigError(Diagnostic("cannot read configuration file")) from None
 
-    document = _parse_yaml(text, "configuration YAML")
+    document = _parse_yaml(text, Diagnostic("configuration YAML"))
     if document is None:
         return {}
     if not isinstance(document, dict):
-        raise ConfigError("expected a configuration mapping")
+        raise ConfigError(Diagnostic("expected a configuration mapping"))
     return document
 
 
@@ -563,18 +563,18 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
             "duplicates", "enrich", *SECTION_FIELDS,
         ):
             key = _key_path("", name, secrets)
-            raise ConfigError(f"unknown key {key}")
+            raise ConfigError(Diagnostic("unknown key {}", key))
     if "models" not in document:
         return {"embed": {"type": ROLE_DEFAULTS["embed"]}}
     models = document["models"]
     if not isinstance(models, dict):
-        raise ConfigError("models must be a mapping")
+        raise ConfigError(Diagnostic("models must be a mapping"))
 
     for role, declaration in models.items():
         if role not in ROLE_DEFAULTS:
             key = _key_path("models", role, secrets)
-            raise ConfigError(f"unknown key {key}")
-        path = f"models.{role}"
+            raise ConfigError(Diagnostic("unknown key {}", key))
+        path = Diagnostic(f"models.{role}")
         if not isinstance(declaration, dict):
             continue
         provider = declaration.get("type")
@@ -584,28 +584,28 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
         for name in declaration:
             if name != "type" and name not in fields:
                 if role == "embed" and provider == "command" and name in _COMMAND_FIELDS:
-                    raise ConfigError(_EMBED_COMMAND_ERROR)
+                    raise ConfigError(Diagnostic(_EMBED_COMMAND_ERROR))
                 key = _key_path(path, name, secrets)
-                raise ConfigError(f"unknown key {key}")
+                raise ConfigError(Diagnostic("unknown key {}", key))
     return models.copy()
 
 
 def _check_source_keys(name: str, declaration: dict, secrets: Collection[str]) -> None:
-    path = f"sources.{name}"
+    path = Diagnostic("sources.{}", name)
     source_type = declaration.get("type")
     if "type" in declaration and source_type not in SOURCE_TYPES:
-        raise ConfigError(f"{path}.type has an invalid type")
+        raise ConfigError(Diagnostic("{}.type has an invalid type", path))
     fields = source_fields(source_type)
     for key in declaration:
         if key != "type" and key not in fields:
-            raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(path, key, secrets)))
 
 
 def _file_sources(document: dict, secrets: set[str]) -> dict:
     """Check the shape and keys of `data_dir` and `sources`, and return their raw values."""
     declared = document.get("sources", {})
     if not isinstance(declared, dict):
-        raise ConfigError("sources must be a mapping")
+        raise ConfigError(Diagnostic("sources must be a mapping"))
 
     sources = {}
     for name, declaration in declared.items():
@@ -615,9 +615,9 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
             or not SOURCE_NAME.fullmatch(name)
             or contains_credential(name, secrets)
         ):
-            raise ConfigError("invalid source name " + _key_path("sources", name, secrets))
+            raise ConfigError(Diagnostic("invalid source name {}", _key_path("sources", name, secrets)))
         if not isinstance(declaration, dict):
-            raise ConfigError(f"sources.{name} must be a mapping")
+            raise ConfigError(Diagnostic("sources.{} must be a mapping", name))
         _check_source_keys(name, declaration, secrets)
         sources[name] = declaration.copy()
     return {
@@ -637,7 +637,7 @@ def _file_collections(document: dict, secrets: set[str]) -> dict:
     """Check the shape, names and keys of `collections` (D-04), and return its raw values."""
     declared = document.get("collections", {})
     if not isinstance(declared, dict):
-        raise ConfigError("collections must be a mapping")
+        raise ConfigError(Diagnostic("collections must be a mapping"))
     collections = {}
     for name, declaration in declared.items():
         # The name becomes a folder under index_dir and reaches later diagnostics.
@@ -647,16 +647,16 @@ def _file_collections(document: dict, secrets: set[str]) -> dict:
             or contains_credential(name, secrets)
         ):
             raise ConfigError(
-                "invalid collection name " + _key_path("collections", name, secrets)
+                Diagnostic("invalid collection name {}", _key_path("collections", name, secrets))
             )
         if declaration is None:
             declaration = {}
         if not isinstance(declaration, dict):
-            raise ConfigError(f"collections.{name} must be a mapping")
+            raise ConfigError(Diagnostic("collections.{} must be a mapping", name))
         for key in declaration:
             if key != "description":
                 path = _key_path(f"collections.{name}", key, secrets)
-                raise ConfigError(f"unknown key {path}")
+                raise ConfigError(Diagnostic("unknown key {}", path))
         collections[name] = declaration.copy()
     return collections
 
@@ -665,20 +665,20 @@ def _file_routing(document: dict, secrets: set[str]) -> dict:
     """Check the shape and keys of `routing` and each rule (D-05), and return its raw values."""
     declared = document.get("routing", {})
     if not isinstance(declared, dict):
-        raise ConfigError("routing must be a mapping")
+        raise ConfigError(Diagnostic("routing must be a mapping"))
     for key in declared:
         if key not in ("rules", "classify_threshold"):
-            raise ConfigError(f"unknown key {_key_path('routing', key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path('routing', key, secrets)))
     rules = declared.get("rules", [])
     if not isinstance(rules, list):
-        raise ConfigError("routing.rules must be a list")
+        raise ConfigError(Diagnostic("routing.rules must be a list"))
     for number, rule in enumerate(rules, 1):
-        path = f"routing.rules[{number}]"
+        path = Diagnostic(f"routing.rules[{number}]")
         if not isinstance(rule, dict):
-            raise ConfigError(f"{path} must be a mapping")
+            raise ConfigError(Diagnostic("{} must be a mapping", path))
         for key in rule:
             if key not in RULE_CONDITIONS and key not in RULE_ACTIONS:
-                raise ConfigError(f"unknown key {_key_path(path, key, secrets)}")
+                raise ConfigError(Diagnostic("unknown key {}", _key_path(path, key, secrets)))
     routing = {"rules": [rule.copy() for rule in rules]}
     if "classify_threshold" in declared:
         routing["classify_threshold"] = declared["classify_threshold"]
@@ -689,20 +689,20 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
     """Check the shape and keys of `duplicates` (D-06), and return its raw values."""
     declared = document.get("duplicates", {})
     if not isinstance(declared, dict):
-        raise ConfigError("duplicates must be a mapping")
+        raise ConfigError(Diagnostic("duplicates must be a mapping"))
     for key in declared:
         if key not in DUPLICATE_KEYS:
-            raise ConfigError(f"unknown key {_key_path('duplicates', key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path('duplicates', key, secrets)))
     return declared.copy()
 
 
 def _file_section(document: dict, section: str, secrets: set[str]) -> dict:
     declared = document.get(section, {})
     if not isinstance(declared, dict):
-        raise ConfigError(f"{section} must be a mapping")
+        raise ConfigError(Diagnostic("{} must be a mapping", Diagnostic(section)))
     for key in declared:
         if key not in SECTION_FIELDS[section]:
-            raise ConfigError(f"unknown key {_key_path(section, key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(section, key, secrets)))
     return declared.copy()
 
 
@@ -711,7 +711,7 @@ def _validate_sections(settings: dict) -> None:
         for key, value in settings[section].items():
             description = fields[key]
             if not description.accepts(value):
-                raise ConfigError(f"{section}.{key} has an invalid value")
+                raise ConfigError(Diagnostic("{}.{} has an invalid value", Diagnostic(section), Diagnostic(key)))
             if not description.scalar:
                 settings[section][key] = tuple(value)
     answer = settings["answer"]
@@ -724,17 +724,17 @@ def _validate_sections(settings: dict) -> None:
 def _file_enrich(document: dict, secrets: set[str]) -> dict:
     declared = document.get("enrich", {})
     if not isinstance(declared, dict):
-        raise ConfigError("enrich must be a mapping")
+        raise ConfigError(Diagnostic("enrich must be a mapping"))
     for key in declared:
         if key not in ENRICH_KEYS:
-            raise ConfigError(f"unknown key {_key_path('enrich', key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path('enrich', key, secrets)))
     return declared.copy()
 
 
 def _build_enrich(raw: dict) -> EnrichSettings:
     for key, value in raw.items():
         if value is not None and (type(value) is not int or value < 0):
-            raise ConfigError(f"enrich.{key} has an invalid value")
+            raise ConfigError(Diagnostic("enrich.{} has an invalid value", Diagnostic(key)))
     return EnrichSettings(**raw)
 
 
@@ -742,10 +742,10 @@ def _file_layers(document: dict, secrets: set[str]) -> dict:
     """Check the shape and keys of `layers`, and return its raw values."""
     declared = document.get("layers", {})
     if not isinstance(declared, dict):
-        raise ConfigError("layers must be a mapping")
+        raise ConfigError(Diagnostic("layers must be a mapping"))
     for key in declared:
         if key not in LAYER_FIELDS:
-            raise ConfigError(f"unknown key {_key_path('layers', key, secrets)}")
+            raise ConfigError(Diagnostic("unknown key {}", _key_path('layers', key, secrets)))
     return declared.copy()
 
 
@@ -755,9 +755,9 @@ def _build_layers(raw: dict) -> LayerSettings:
     values.update(raw)
     for name, description in LAYER_FIELDS.items():
         if not description.accepts(values[name]):
-            raise ConfigError(f"layers.{name} has an invalid value")
+            raise ConfigError(Diagnostic("layers.{} has an invalid value", Diagnostic(name)))
     if values["overlap_max_tokens"] >= values["window_max_tokens"]:
-        raise ConfigError("layers.overlap_max_tokens has an invalid value")
+        raise ConfigError(Diagnostic("layers.overlap_max_tokens has an invalid value"))
     return LayerSettings(**values)
 
 
@@ -768,9 +768,9 @@ def _build_duplicates(raw: dict) -> DuplicateSettings:
     review_threshold = raw.get("review_threshold", defaults.review_threshold)
     for key, value in (("threshold", threshold), ("review_threshold", review_threshold)):
         if not _fraction(value):
-            raise ConfigError(f"duplicates.{key} has an invalid value")
+            raise ConfigError(Diagnostic("duplicates.{} has an invalid value", Diagnostic(key)))
     if review_threshold > threshold:
-        raise ConfigError("duplicates.review_threshold has an invalid value")
+        raise ConfigError(Diagnostic("duplicates.review_threshold has an invalid value"))
     # Source names, not configured sources only: uploads use the source `upload`.
     priority = raw.get("source_priority", list(defaults.source_priority))
     if (
@@ -778,7 +778,7 @@ def _build_duplicates(raw: dict) -> DuplicateSettings:
         or not all(isinstance(name, str) and SOURCE_NAME.fullmatch(name) for name in priority)
         or len(set(priority)) != len(priority)
     ):
-        raise ConfigError("duplicates.source_priority has an invalid value")
+        raise ConfigError(Diagnostic("duplicates.source_priority has an invalid value"))
     return DuplicateSettings(float(threshold), float(review_threshold), tuple(priority))
 
 
@@ -786,13 +786,13 @@ def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, Source
     """Check values and apply defaults once file values and overrides are merged."""
     data_dir = raw["data_dir"]
     if not _nonempty(data_dir):
-        raise ConfigError("data_dir has an invalid value")
+        raise ConfigError(Diagnostic("data_dir has an invalid value"))
 
     sources = {}
     for name, declaration in raw["sources"].items():
         # An override may change the type, so the keys are checked again.
         _check_source_keys(name, declaration, secrets)
-        path = f"sources.{name}"
+        path = Diagnostic("sources.{}", name)
         source_type = declaration.get("type")
         fields = source_fields(source_type)
         options = {
@@ -803,7 +803,7 @@ def _build_sources(raw: dict, secrets: set[str]) -> tuple[Path, dict[str, Source
             if key == "type":
                 continue
             if not fields[key].accepts(value):
-                raise ConfigError(f"{path}.{key} has an invalid value")
+                raise ConfigError(Diagnostic("{}.{} has an invalid value", path, Diagnostic(key)))
             options[key] = tuple(value) if isinstance(value, list) else value
         sources[name] = SourceConfig(name, source_type, options)
     return Path(data_dir), sources
@@ -815,7 +815,7 @@ def _build_collections(raw: dict, secrets: set[str]) -> dict[str, CollectionConf
     for name, declaration in raw.items():
         description = declaration.get("description")
         if "description" in declaration and not _nonempty(description):
-            raise ConfigError(f"collections.{name}.description has an invalid value")
+            raise ConfigError(Diagnostic("collections.{}.description has an invalid value", name))
         collections[name] = CollectionConfig(name, description)
     return collections
 
@@ -824,31 +824,31 @@ def _build_rule(
     number: int, declaration: dict, collections: Mapping[str, CollectionConfig]
 ) -> RoutingRule:
     """Check one rule (D-05). Messages name the rule number and never quote a value."""
-    path = f"routing.rules[{number}]"
+    path = Diagnostic(f"routing.rules[{number}]")
     actions = [key for key in RULE_ACTIONS if key in declaration]
     if len(actions) != 1:
-        raise ConfigError(f"{path} needs exactly one of {', '.join(RULE_ACTIONS)}")
+        raise ConfigError(Diagnostic("{} needs exactly one of {}", path, Diagnostic(', '.join(RULE_ACTIONS))))
     action = actions[0]
     conditions = [key for key in RULE_CONDITIONS if key in declaration]
     if not conditions:
-        raise ConfigError(f"{path} needs at least one condition")
+        raise ConfigError(Diagnostic("{} needs at least one condition", path))
     collection = None
     if action == "collection":
         collection = declaration["collection"]
         if not isinstance(collection, str) or collection not in collections:
-            raise ConfigError(f"{path}.collection names an unknown collection")
+            raise ConfigError(Diagnostic("{}.collection names an unknown collection", path))
     elif declaration[action] is not True:
-        raise ConfigError(f"{path}.{action} has an invalid value")
+        raise ConfigError(Diagnostic("{}.{} has an invalid value", path, Diagnostic(action)))
     values: dict[str, Any] = {}
     for key in conditions:
         value = declaration[key]
         if not _nonempty(value):
-            raise ConfigError(f"{path}.{key} has an invalid value")
+            raise ConfigError(Diagnostic("{}.{} has an invalid value", path, Diagnostic(key)))
         if key in RULE_PATTERNS:
             try:
                 value = re.compile(value, re.IGNORECASE)
             except (re.error, RecursionError, OverflowError):
-                raise ConfigError(f"{path}.{key} has an invalid value") from None
+                raise ConfigError(Diagnostic("{}.{} has an invalid value", path, Diagnostic(key))) from None
         values[key] = value
     return RoutingRule(number, action, collection, **values)
 
@@ -859,7 +859,7 @@ def _build_routing(
     """Build the rules in file order; no message quotes a value or a pattern (D-05)."""
     threshold = raw.get("classify_threshold", CLASSIFY_THRESHOLD_DEFAULT)
     if not _fraction(threshold):
-        raise ConfigError("routing.classify_threshold has an invalid value")
+        raise ConfigError(Diagnostic("routing.classify_threshold has an invalid value"))
     return RoutingConfig(
         tuple(
             _build_rule(number, declaration, collections)
@@ -992,67 +992,67 @@ def _resolve_credentials(
             if effective & metadata_names != reserved:
                 continue
             if resolved is not None:
-                raise ConfigError("ambiguous credential references in environment overrides")
+                raise ConfigError(Diagnostic("ambiguous credential references in environment overrides"))
             resolved = effective, diagnostic_names
     if resolved is None:
-        raise ConfigError("ambiguous credential references in environment overrides")
+        raise ConfigError(Diagnostic("ambiguous credential references in environment overrides"))
     return resolved
 
 
 def _scalar_override(raw: str, path: str) -> Any:
-    value = _parse_yaml(raw, f"YAML scalar for {path}")
+    value = _parse_yaml(raw, Diagnostic("YAML scalar for {}", path))
     if type(value) not in (str, int, float, bool, type(None)):
-        raise ConfigError(f"{path} must be a YAML scalar")
+        raise ConfigError(Diagnostic("{} must be a YAML scalar", path))
     return value
 
 
 def _model_override(parts: list[str], path: str) -> tuple[str, str | None]:
     if len(parts) not in (2, 3) or parts[1] not in ROLE_DEFAULTS:
-        raise ConfigError(f"unknown key {path}")
+        raise ConfigError(Diagnostic("unknown key {}", path))
     role = parts[1]
     key = parts[2] if len(parts) == 3 else None
     if key not in (None, "type"):
         description = _role_fields(role).get(key)
         if description is None:
-            raise ConfigError(f"unknown key {path}")
+            raise ConfigError(Diagnostic("unknown key {}", path))
         if not description.scalar:
-            raise ConfigError(f"{path} does not accept a scalar override")
+            raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     return role, key
 
 
 def _source_override(parts: list[str], path: str, source_path: str) -> tuple[str, str]:
     if len(parts) == 1:
-        raise ConfigError(f"{path} does not accept a scalar override")
+        raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     name = parts[1]
     if not SOURCE_NAME.fullmatch(name):
-        raise ConfigError(f"invalid source name {source_path}")
+        raise ConfigError(Diagnostic("invalid source name {}", source_path))
     if len(parts) == 2:
-        raise ConfigError(f"{path} does not accept a scalar override")
+        raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     if len(parts) != 3:
-        raise ConfigError(f"unknown key {path}")
+        raise ConfigError(Diagnostic("unknown key {}", path))
     key = parts[2]
     if key != "type":
         # Every source field: a type override may follow this one in name order.
         description = source_fields(None).get(key)
         if description is None:
-            raise ConfigError(f"unknown key {path}")
+            raise ConfigError(Diagnostic("unknown key {}", path))
         if not description.scalar:
-            raise ConfigError(f"{path} does not accept a scalar override")
+            raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     return name, key
 
 
 def _collection_override(parts: list[str], path: str, collection_path: str, safe: bool) -> str:
     """Check `MNV_COLLECTIONS__<NAME>__DESCRIPTION` like a source override (CFG-001)."""
     if len(parts) == 1:
-        raise ConfigError(f"{path} does not accept a scalar override")
+        raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     name = parts[1]
     # The name becomes a folder under index_dir and reaches later diagnostics (T-39-11).
     if not safe or not COLLECTION_NAME.fullmatch(name):
-        raise ConfigError(f"invalid collection name {collection_path}")
+        raise ConfigError(Diagnostic("invalid collection name {}", collection_path))
     if len(parts) == 2:
-        raise ConfigError(f"{path} does not accept a scalar override")
+        raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
     if parts[2:] != ["description"]:
-        raise ConfigError(f"unknown key {path}")
+        raise ConfigError(Diagnostic("unknown key {}", path))
     return name
 
 
@@ -1085,33 +1085,33 @@ def _apply_overrides(
             name_parts = parts[1:2]
             if name_parts and _override_path(name_parts, parts[1], normalized_secrets) != parts[1]:
                 # A valid name reaches later diagnostics, so it must not hold a credential.
-                raise ConfigError(f"invalid source name {source_path}")
+                raise ConfigError(Diagnostic("invalid source name {}", source_path))
             source, key = _source_override(parts, path, source_path)
             value = _scalar_override(environ[name], path)
             _set_override(settings["sources"], source, key, value)
         elif parts[0] == "enrich":
             if len(parts) != 2 or parts[1] not in ENRICH_KEYS:
-                raise ConfigError(f"unknown key {path}")
+                raise ConfigError(Diagnostic("unknown key {}", path))
             settings["enrich"][parts[1]] = _scalar_override(environ[name], path)
         elif parts[0] == "layers":
             if len(parts) != 2 or parts[1] not in LAYER_FIELDS:
-                raise ConfigError(f"unknown key {path}")
+                raise ConfigError(Diagnostic("unknown key {}", path))
             settings["layers"][parts[1]] = _scalar_override(environ[name], path)
         elif parts == ["index_dir"]:
             settings["index_dir"] = _scalar_override(environ[name], path)
         elif parts[0] in SECTION_FIELDS:
             fields = SECTION_FIELDS[parts[0]]
             if len(parts) != 2 or parts[1] not in fields:
-                raise ConfigError(f"unknown key {path}")
+                raise ConfigError(Diagnostic("unknown key {}", path))
             if not fields[parts[1]].scalar:
-                raise ConfigError(f"{path} does not accept a scalar override")
+                raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
             settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
         elif parts in (["routing", "classify_threshold"], ["duplicates", "threshold"],
                        ["duplicates", "review_threshold"]):
             settings[parts[0]][parts[1]] = _scalar_override(environ[name], path)
         elif parts in (["routing"], ["routing", "rules"], ["duplicates"],
                        ["duplicates", "source_priority"]):
-            raise ConfigError(f"{path} does not accept a scalar override")
+            raise ConfigError(Diagnostic("{} does not accept a scalar override", path))
         elif parts[0] == "collections":
             collection_path = _override_path(parts[:2], normalized_name, normalized_secrets)
             safe = len(parts) < 2 or _override_path(
@@ -1121,21 +1121,21 @@ def _apply_overrides(
             value = _scalar_override(environ[name], path)
             _set_override(settings["collections"], collection, "description", value)
         else:
-            raise ConfigError(f"unknown key {path}")
+            raise ConfigError(Diagnostic("unknown key {}", path))
 
 
 def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
-    path = f"models.{role}"
+    path = Diagnostic(f"models.{role}")
     if declaration == "off":
         return RoleConfig("off")
     if not isinstance(declaration, dict):
-        raise ConfigError(f"{path} must be a mapping or off")
+        raise ConfigError(Diagnostic("{} must be a mapping or off", path))
 
     provider = declaration.get("type")
     if "type" in declaration and provider not in _providers(role):
         if role == "embed" and provider == "command":
-            raise ConfigError(_EMBED_COMMAND_ERROR)
-        raise ConfigError(f"{path}.type has an invalid provider")
+            raise ConfigError(Diagnostic(_EMBED_COMMAND_ERROR))
+        raise ConfigError(Diagnostic("{}.type has an invalid provider", path))
 
     fields = _role_fields(role) if provider is None else provider_fields(role, provider)
     options = {
@@ -1147,19 +1147,15 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
             continue
         if name not in fields:
             key = _key_path(path, name, secrets)
-            raise ConfigError(f"unknown key {key}")
+            raise ConfigError(Diagnostic("unknown key {}", key))
         if not fields[name].accepts(value):
-            raise ConfigError(f"{path}.{name} has an invalid value")
+            raise ConfigError(Diagnostic("{}.{} has an invalid value", path, Diagnostic(name)))
         options[name] = value
     return RoleConfig(provider, options)
 
 
-def load_config(
-    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None,
-    require_index_dir: bool = False, diagnostic_secrets: set[str] | None = None,
-) -> Config:
-    """Load and validate role descriptions without constructing a provider."""
-    environ = os.environ if environ is None else environ
+def _diagnostic_config(path: str | Path | None, environ: Mapping[str, str]):
+    """Resolve credential references before validating the rest of the configuration."""
     selected = path if path is not None else environ.get("MNV_CONFIG")
     document = (
         _read_config(Path("mnv.yaml"), missing_ok=True)
@@ -1180,10 +1176,28 @@ def load_config(
         file_models, file_sources, overrides, environ
     )
     secrets = credential_values(diagnostic_names, environ)
+    return document, overrides, credentials, diagnostic_names, secrets
+
+
+def diagnostic_values(path: Path | None) -> set[str]:
+    """Collect credentials for early error traces without loading a provider."""
+    try:
+        return _diagnostic_config(path, os.environ)[-1]
+    except ConfigError:
+        return set()
+
+
+def load_config(
+    path: str | Path | None = None, *, environ: Mapping[str, str] | None = None,
+    require_index_dir: bool = False, diagnostic_secrets: set[str] | None = None,
+) -> Config:
+    """Load and validate role descriptions without constructing a provider."""
+    environ = os.environ if environ is None else environ
+    document, overrides, credentials, diagnostic_names, secrets = _diagnostic_config(path, environ)
     if diagnostic_secrets is not None:
         diagnostic_secrets.update(secrets)
     if require_index_dir and "index_dir" not in document:
-        raise ConfigError("missing required key index_dir")
+        raise ConfigError(Diagnostic("missing required key index_dir"))
     models = _file_models(document, secrets)
     settings = _file_sources(document, secrets)
     _apply_overrides(models, settings, overrides, environ, credentials, secrets)
@@ -1192,7 +1206,7 @@ def load_config(
     layers = _build_layers(settings["layers"])
     index_dir = settings["index_dir"]
     if not _nonempty(index_dir):
-        raise ConfigError("index_dir has an invalid value")
+        raise ConfigError(Diagnostic("index_dir has an invalid value"))
     collections = _build_collections(settings["collections"], secrets)
     routing = _build_routing(settings["routing"], collections, secrets)
     duplicates = _build_duplicates(settings["duplicates"])

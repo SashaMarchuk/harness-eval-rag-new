@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
 
+from mnv.diagnostics import Diagnostic
 from mnv.find import StoreRef, open_find_store
 from mnv.store import StoreError
 
@@ -46,4 +47,4 @@ def show_meeting(stores: Iterable[StoreRef], meeting_id: str) -> ShownMeeting:
             ).fetchall()
             title, date = meeting
             return ShownMeeting(title, date, tuple(tuple(row) for row in rows))
-    raise StoreError(f"unknown meeting id {meeting_id}")
+    raise StoreError(Diagnostic("unknown meeting id {}", meeting_id))
