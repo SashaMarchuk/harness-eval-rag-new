@@ -161,6 +161,17 @@ def test_colon_in_speech_between_thematic_breaks():
     ]
 
 
+@pytest.mark.parametrize("reply", ["hello", "status: ok"])
+def test_heading_before_speech_between_thematic_breaks(reply):
+    raw = f"---\n\n# Notes\n\nAna: {reply}\n\n---\n\nBen: hi\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", reply, 5),
+        ("Ben", "hi", 9),
+    ]
+
+
 def test_explicit_metadata_with_invalid_yaml():
     raw = b"---\n\nAna: status: ok\ntitle: Weekly\n---\nBen: hi\n"
     with pytest.raises(ValueError, match="^invalid Markdown front matter$"):

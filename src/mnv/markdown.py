@@ -25,7 +25,15 @@ def front_matter(
 
     # A blank after the opening rule can introduce a Markdown paragraph.
     starts_with_blank = not lines[1].strip()
-    first = next((line.strip(" \t") for line in lines[1:end] if line.strip()), "")
+    # YAML treats Markdown headings as comments. Check the first line it would read.
+    first = next(
+        (
+            line.strip(" \t")
+            for line in lines[1:end]
+            if line.strip() and not line.lstrip().startswith("#")
+        ),
+        "",
+    )
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
