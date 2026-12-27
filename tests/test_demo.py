@@ -18,6 +18,11 @@ def isolated(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("unexpected network or configuration access")
 
+    def missing(name, *, quiet, local_files_only):
+        assert (name, quiet, local_files_only) == ("model2vec", True, True)
+        raise ModelLoadError("empty cache")
+
+    monkeypatch.setattr(demo, "get_embedder", missing)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("HF_HOME", str(tmp_path / "cache"))
@@ -36,12 +41,7 @@ NEXT = [
 ]
 
 
-def test_fresh_machine(isolated, capsys, monkeypatch):
-    def missing(name, *, quiet, local_files_only):
-        assert (name, quiet, local_files_only) == ("model2vec", True, True)
-        raise ModelLoadError("empty cache")
-
-    monkeypatch.setattr(demo, "get_embedder", missing)
+def test_fresh_machine(isolated, capsys):
     assert cli.main(["demo"]) == 0
     output = capsys.readouterr()
     assert output.err == ""
