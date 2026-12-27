@@ -253,6 +253,13 @@ def test_indented_code_preserves_heading_markers():
     ]
 
 
+@pytest.mark.parametrize("ending", ["\n```\n", ""])
+def test_unicode_separator_inside_fence_stays_on_one_physical_line(ending):
+    raw = f"# Notes\n\n```text\nAlpha\u2028Beta{ending}".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [(4, "Alpha\u2028Beta")]
+
+
 def test_unclosed_fence_keeps_last_line_without_newline():
     raw = b"# Notes\n\n```text\nApproved launch\nSet budget"
     meeting = parse_transcript_bytes(raw, filename="notes.md")

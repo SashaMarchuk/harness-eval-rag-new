@@ -90,12 +90,15 @@ def separate_headings(
             ):
                 end -= 1
             else:
-                title = " ".join(tokens[index + 1].content.splitlines())
+                title = tokens[index + 1].content.replace("\n", " ")
                 headings.append((offset + start + 1, f"# {title}"))
                 continue
         elif token.type == "fence":
             start += 1
-            end = start + len(token.content.splitlines())
+            # CommonMark normalizes CRLF and CR to LF. Unicode separators stay literal.
+            end = start + token.content.count("\n")
+            if token.content and not token.content.endswith("\n"):
+                end += 1
         elif token.type not in ("paragraph_open", "code_block", "html_block"):
             continue
         for number in range(start, end):
