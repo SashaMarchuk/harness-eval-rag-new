@@ -41,7 +41,7 @@
     {
       "number": "77",
       "name": "Ticket 214 - macOS access control test maintenance",
-      "status": "in_progress"
+      "status": "completed"
     }
   ],
   "next": {
@@ -49,5 +49,5 @@
     "label": "Plan Phase 70",
     "reason": "Phase 70 has no plans"
   },
-  "updated_at": "2026-12-27T03:02:56.098Z"
+  "updated_at": "2026-12-27T03:30:22.000Z"
 }

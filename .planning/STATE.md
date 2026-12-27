@@ -9,7 +9,7 @@ last_activity: 2026-12-27
 last_activity_desc: Opened milestone v11.0
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 1
   completed_plans: 1
   percent: 100
@@ -29,7 +29,7 @@ Plan: —
 Status: Ready to plan
 Last activity: 2026-12-27 — Opened milestone v11.0
 
-Phase 77 (macOS access control test maintenance) completed its execution plan. Verification is pending.
+Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 
 ## Segment language follow-up
 
