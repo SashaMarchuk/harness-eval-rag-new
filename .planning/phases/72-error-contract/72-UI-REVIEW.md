@@ -14,3 +14,12 @@ Chrome via Playwright returned HTTP 200 at both widths. Initial views are saved 
 | Interaction | 4/4 | Both searches returned recovery guidance. The terminal showed one error line with the traceback only in debug mode. |
 
 The command and listener tests passed (113 tests). No blocking findings.
+
+## Ticket 227 recheck
+
+The six scores above stand. Chrome and Playwright tested the local listener with an empty directory. The search form returned HTTP 200. Submitting `meeting` and opening `/meetings/example` each returned HTTP 503 with the index command. Both pages fit at both widths. The browser also requested a favicon and received HTTP 404.
+
+| Page | Mobile | Desktop |
+| --- | --- | --- |
+| Search | [390 px](72-search-recheck-390.png) | [1280 px](72-search-recheck-1280.png) |
+| Meeting | [390 px](72-meeting-recheck-390.png) | [1280 px](72-meeting-recheck-1280.png) |
