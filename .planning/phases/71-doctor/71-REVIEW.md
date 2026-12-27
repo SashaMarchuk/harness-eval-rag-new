@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T21:34:57Z
+reviewed: 2026-12-27T22:29:42Z
 depth: standard
 files_reviewed: 6
 files_reviewed_list:
@@ -26,6 +26,12 @@ status: clean
 Reviewed the Doctor changes against the integration branch and the lead's decisions for ticket 236. The findings concern ONB-002 (Doctor checks) and CFG-003 (secret protection). The Markdown notice covers SRC-012 (Markdown opt-in).
 
 ## Narrative Findings (AI reviewer)
+
+Reviewed the six phase files at the Drive diagnostics merge (`2a08e15`) against its first parent and main. No open findings for ONB-002, SRC-012 or CFG-003. The merge kept the Doctor renderer and shared output guard intact. The CLI passes the credentials collected by `load_config` to Doctor. The unknown-key case still reaches the Doctor renderer. File access errors use the shared CLI handler.
+
+The literal-tab assertions now match the formatter on main. Both commands returned 2 with empty stdout and a single stderr line. The focused Doctor and CLI error selection passed 127 cases, including both status collision tests, the fixed-line comparison, URL masking and terminal encodings. No automatic fixes were needed.
+
+## Prior review at 2026-12-27T21:34:57Z
 
 Rechecked all six files at `cef8972` against the integration branch. No open findings. The lead's store decision resolves the earlier question about ONB-002. With a synthetic transcript and empty model cache, `mnv index data` left the store and MCP checks failing. Doctor recommended ingestion and exited 1. After `mnv ingest data --embedder hash`, both checks passed. Doctor printed the cache warning and remedy and exited 0.
 
