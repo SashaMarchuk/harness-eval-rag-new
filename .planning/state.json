@@ -6,7 +6,7 @@
     {
       "number": "70",
       "name": "Demo",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "71",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 70",
-    "label": "Execute Phase 70",
-    "reason": "Phase 70 has one plan"
+    "command": "$gsd-plan-phase 71",
+    "label": "Plan Phase 71",
+    "reason": "Phase 71 has no plans"
   },
-  "updated_at": "2026-12-27T02:38:39.203Z"
+  "updated_at": "2026-12-27T03:52:58.357Z"
 }
