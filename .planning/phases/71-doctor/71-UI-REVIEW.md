@@ -98,3 +98,31 @@ ok MCP server
 With the missing folder, both runs exited 1. The remedy ended with `repair caf\xe9.` under ASCII and `repair café.` under UTF-8. All three runs had empty stderr.
 
 `uv run --no-sync pytest -q tests/test_cli_doctor.py` passed all 63 tests.
+
+## December 28 store and browser checks
+
+The unattended review reused the six scores above. The branch comparison showed changes to the terminal and shared launcher. The page templates were unchanged.
+
+I created a synthetic transcript in `data` and used an empty model cache. After `mnv index data`, `mnv doctor --offline` exited 1.
+
+```text
+fail store
+fix: Check index and rebuild with mnv ingest.
+fail MCP server
+fix: Check your stores and reinstall MCP with uv sync.
+```
+
+After `mnv ingest data --embedder hash`, Doctor exited 0. Both runs showed the cache warning and its remedy.
+
+```text
+ok store
+warn cached weights
+fix: Run mnv ingest online to cache model2vec.
+ok MCP server
+```
+
+I started `mnv serve` on loopback and searched for “budget” in Playwright. The result linked to the transcript at 00:00:01. The meeting page showed “Ada Check the budget.” A second query showed “No matches found.” A missing meeting returned 404 and “meeting not found.”
+
+Playwright timed out twice waiting for the Search button to stabilize. Direct mouse clicks on the button and result link worked. Enter also worked for both actions.
+
+`.venv/bin/pytest -q tests/test_cli_doctor.py tests/test_cli_serve.py tests/test_web.py` passed all 105 tests.
