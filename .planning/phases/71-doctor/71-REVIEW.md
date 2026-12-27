@@ -1,11 +1,15 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T09:31:29Z
+reviewed: 2026-12-27T18:18:16Z
 depth: standard
-files_reviewed: 2
+files_reviewed: 6
 files_reviewed_list:
+  - src/mnv/cli.py
   - src/mnv/doctor.py
+  - src/mnv/output.py
   - tests/test_cli_doctor.py
+  - tests/test_doctor.py
+  - README.md
 findings:
   critical: 0
   warning: 0
@@ -14,6 +18,43 @@ findings:
   necessity: 0
 status: clean
 ---
+
+# Phase 71 Doctor code review
+
+## Summary
+
+Reviewed the Doctor changes against the integration branch and the lead's decisions for ticket 236. The findings concern ONB-002 (Doctor checks) and CFG-003 (secret protection). The Markdown notice covers SRC-012 (Markdown opt-in).
+
+## Narrative Findings (AI reviewer)
+
+No open findings. The follow-up review confirmed both fixes in `src/mnv/doctor.py:125-185` and the regression tests in `tests/test_cli_doctor.py:370-387`.
+
+## Resolved findings from the initial review
+
+The renderer preserved the action and safe path prefix in the missing-folder example. A second check combined three boundary matches in one render. The output preserved both checks and the remedy while breaking all three matches. The new tests also cover the trailing newline.
+
+### CR-01: BLOCKER — A path match hides the entire remedy
+
+**File:** `src/mnv/doctor.py:129-137`
+
+**Issue:** Only provider remedies use span masking. A missing folder named `missing-private99` with the synthetic credential `private99` produced `fix: <redacted>` in a direct renderer check. The action and safe path prefix disappeared.
+
+**Fix:** Apply span masking to all remedies. Retain the final encoding check and test a long credential matching one path component.
+
+### CR-02: BLOCKER — A credential can span a label and a variable field
+
+**File:** `src/mnv/doctor.py:121-137,271-274`
+
+**Issue:** The renderer checks fields separately. A store with detail `engineering` emits the synthetic credential `store engineering` across the label boundary. A subsequent failed store check can also complete `engineering\nfail store`. The same gap affects the remedy prefix and Markdown notices.
+
+**Fix:** Check assembled output for matches touching variable text. Mask the matching variable spans while preserving the fixed labels. Add regression cases for both boundaries and the final newline.
+
+---
+
+_Reviewer: gsd-code-reviewer_
+
+## Earlier review history
+
 
 # Phase 71 Doctor follow-up review
 

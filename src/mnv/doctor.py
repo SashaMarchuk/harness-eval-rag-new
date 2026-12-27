@@ -4,7 +4,7 @@ import asyncio
 import os
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
@@ -80,6 +80,10 @@ def _mask_spans(text: str, secrets: set[str]) -> str:
             parts.append(text[end:start])
         end = max(end, stop)
     parts.append(text[end:])
+    return _join_masked(parts, secrets, used_chars)
+
+
+def _join_masked(parts: list[str], secrets: set[str], used_chars: set[str]) -> str:
     for marker in (*redaction_markers(secrets), "[masked]", ""):
         masked = marker.join(parts)
         if redact_diagnostic(masked, secrets) == masked:
@@ -118,23 +122,66 @@ def _printable_endpoint(value: str, secrets: set[str]) -> str:
     return _mask_spans(printable, secrets)
 
 
-def _render(checks: list[Check], secrets: set[str]) -> int:
+def _write_lines(lines: list[tuple[str, str]], secrets: set[str]) -> None:
+    # Fixed check labels can coincide with a credential. Break matches that
+    # cross into variable text without hiding the action or a safe URL.
+    output = "".join(f"{label}{value}\n" for label, value in lines)
+    if redact_diagnostic(output, secrets) == output:
+        sys.stdout.write(output)
+        return
+
+    matches = []
+    for secret in secrets:
+        start = output.find(secret)
+        while secret and start != -1:
+            matches.append((start, start + len(secret)))
+            start = output.find(secret, start + 1)
+
+    offset = 0
+    boundaries = set()
+    for label, value in lines:
+        start = offset + len(label)
+        end = start + len(value)
+        if value:
+            for left, right in matches:
+                if left < start < right:
+                    boundaries.add(start)
+                if left < end < right:
+                    boundaries.add(end)
+        offset = end + 1
+
+    if boundaries:
+        # A separator absent from every secret cannot complete a new match.
+        parts = []
+        start = 0
+        for position in sorted(boundaries):
+            parts.append(output[start:position])
+            start = position
+        parts.append(output[start:])
+        output = _join_masked(parts, secrets, set("".join(secrets)))
+    sys.stdout.write(output)
+
+
+def _render(checks: list[Check], secrets: set[str], notices: Iterable[str] = ()) -> int:
+    lines = []
     for check in checks:
         line = f"{check.status} {check.name}"
-        if check.detail:
-            line += " " + diagnostic(check.detail, secrets)
-        print(line)
+        detail = " " + diagnostic(check.detail, secrets) if check.detail else ""
+        lines.append((line, detail))
         if check.remedy:
-            remedy = check.remedy
+            remedy = _mask_spans(check.remedy, secrets)
             if check.endpoint:
                 endpoint = _printable_endpoint(check.endpoint, secrets)
-                remedy = _mask_spans(remedy, secrets)
                 advice = _mask_spans(", model and API key.", secrets)
                 remedy = f"{remedy} {endpoint}{advice}"
                 # A match across either boundary must not erase a safe URL.
                 if redact_diagnostic(remedy, secrets) != remedy:
                     remedy = endpoint
-            print(f"fix: {diagnostic(remedy, secrets)}")
+            lines.append(("fix: ", diagnostic(remedy, secrets)))
+    for name in notices:
+        notice = f"{name}: add .md to suffixes to read Markdown files"
+        lines.append(("info: ", diagnostic(_mask_spans(notice, secrets), secrets)))
+    _write_lines(lines, secrets)
     return int(any(check.status == "fail" for check in checks))
 
 
@@ -268,8 +315,4 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))
-    result = _render(checks, secrets)
-    for name in _unread_markdown_folders(config):
-        notice = f"{name}: add .md to suffixes to read Markdown files"
-        print(f"info: {diagnostic(_mask_spans(notice, secrets), secrets)}")
-    return result
+    return _render(checks, secrets, _unread_markdown_folders(config))

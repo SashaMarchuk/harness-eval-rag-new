@@ -1,13 +1,25 @@
 ---
 phase: 71-doctor
-fixed_at: 2026-12-27T07:12:00Z
+fixed_at: 2026-12-27T18:18:16Z
 review_path: .planning/phases/71-doctor/71-REVIEW.md
 iteration: 1
-findings_in_scope: 1
-fixed: 1
+findings_in_scope: 2
+fixed: 2
 skipped: 0
 status: all_fixed
 ---
+
+# Phase 71 Doctor review fixes
+
+## Ticket 236
+
+- CR-01. Doctor masks matching spans in local remedies before terminal encoding. A missing-folder test checks the action and the safe part of the path.
+- CR-02. Doctor checks the assembled output and inserts a marker wherever a match crosses a variable field boundary. Four cases cover labels, adjacent checks and the final newline.
+
+All 65 Doctor tests passed. The follow-up review found no open issues.
+
+## Earlier review history
+
 
 # Phase 71 Doctor review fixes
 

@@ -367,6 +367,26 @@ def test_collection_detail_is_masked(capsys):
     assert capsys.readouterr().out == "ok store <redacted>\n"
 
 
+def test_missing_folder_preserves_safe_remedy(capsys, monkeypatch):
+    configure_provider(monkeypatch, f"data_dir: missing-{SECRET}")
+    output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
+    assert SECRET not in output
+    assert "fix: Set data_dir to a readable directory or repair missing-<redacted>." in output
+
+
+@pytest.mark.parametrize("value", [
+    "store engineering", "engineering\nfail store", "fix: repair", "repair\n",
+])
+def test_render_masks_credential_across_boundaries(capsys, value):
+    checks = [doctor.Check("store", detail="engineering"), doctor.Check("store", "fail", "repair")]
+    capsys.readouterr()
+    assert doctor._render(checks, {value}) == 1
+    output = capsys.readouterr().out
+    assert value not in output
+    assert "fail store\nfix: " in output
+    assert output.splitlines()[-1].removeprefix("fix: ")
+
+
 @pytest.mark.parametrize(("value", "path"), [
     ("private", "private"),
     ("aba", "ababa"),
