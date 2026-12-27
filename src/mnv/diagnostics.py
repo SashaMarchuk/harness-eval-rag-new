@@ -58,10 +58,43 @@ class Diagnostic(str):
         return str(self.redact_fields(redact))
 
 
-def trace_frames(tb: TracebackType | None, redact: Callable[[str], str]) -> Iterator[str]:
+def mask_boundaries(
+    parts: list[tuple[str, bool]], secrets: set[str], *, prefix: str = "", repair: str = ""
+) -> str:
+    """Recheck mixed matches after each replacement, including the final newline."""
+    from mnv.config import redaction_markers
+
+    markers = (*redaction_markers(secrets), "")
+    replacements = [iter(markers) for _ in parts]
+    while True:
+        text = "".join(value for value, _ in parts)
+        line = prefix + text
+        if repair:
+            line = line.rstrip(".") + ". " + repair
+        line += "\n"
+        offset = len(prefix)
+        changed = False
+        for index, (value, variable) in enumerate(parts):
+            end = offset + len(value)
+            if variable and value:
+                for secret in secrets:
+                    start = line.find(secret, max(0, offset - len(secret) + 1))
+                    if 0 <= start < end:
+                        parts[index] = next(replacements[index]), True
+                        changed = True
+                        break
+            offset = end
+        if not changed:
+            return text
+
+
+def trace_frames(
+    tb: TracebackType | None, redact: Callable[[str], str], secrets: set[str]
+) -> Iterator[str]:
     """Format locations without importing source excerpts or including locals."""
     for frame, number in traceback.walk_tb(tb):
         code = frame.f_code
-        path = redact(code.co_filename)
-        name = redact(code.co_name)
-        yield f'  File "{path}", line {number}, in {name}'
+        location = Diagnostic(
+            '  File "{}", line {}, in {}', redact(code.co_filename), number, redact(code.co_name)
+        )
+        yield mask_boundaries(list(location.parts()), secrets)

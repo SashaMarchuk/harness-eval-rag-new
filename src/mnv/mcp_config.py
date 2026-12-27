@@ -68,7 +68,7 @@ def report_error(message: str, debug: bool, path: Path | None) -> int:
     if debug:
         print("Traceback (most recent call last):", file=sys.stderr)
         secrets = diagnostic_values(path)
-        for line in trace_frames(sys.exc_info()[2], lambda value: redact_diagnostic(value, secrets)):
+        for line in trace_frames(sys.exc_info()[2], lambda value: redact_diagnostic(value, secrets), secrets):
             print(line, file=sys.stderr)
         print(message, file=sys.stderr)
     return 1

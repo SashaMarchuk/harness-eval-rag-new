@@ -50,7 +50,7 @@ from mnv.config import (
     redaction_marker,
     redaction_markers,
 )
-from mnv.diagnostics import Diagnostic, trace_frames
+from mnv.diagnostics import Diagnostic, mask_boundaries, trace_frames
 from mnv.eval import EvalError
 from mnv.find import (
     BUILT_TYPES,
@@ -183,7 +183,7 @@ def _trace(error: BaseException | None, secrets: set[str]) -> None:
     while error is not None and id(error) not in seen:
         seen.add(id(error))
         lines.append("Traceback (most recent call last):")
-        lines.extend(trace_frames(error.__traceback__, lambda value: _diagnostic(value, secrets)))
+        lines.extend(trace_frames(error.__traceback__, lambda value: _diagnostic(value, secrets), secrets))
         kind = type(error)
         name = kind.__name__
         if kind.__module__ != "builtins" and not kind.__module__.startswith("mnv."):
@@ -218,25 +218,7 @@ def _redact_diagnostic_fields(message: Diagnostic, secrets: set[str], repair: st
     safe = message.redact_fields(lambda value: _diagnostic(value, secrets))
     parts = list(safe.parts())
     prefix = "mnv: error: "
-    line = prefix + "".join(text for text, _ in parts)
-    if repair:
-        line = line.rstrip(".") + ". " + repair
-    line += "\n"
-
-    # A credential may start or end in fixed text. Hide only the fields
-    # touched by a match, including matches spanning nested diagnostics.
-    offset = len(prefix)
-    marker = redaction_marker(secrets)
-    for index, (text, variable) in enumerate(parts):
-        end = offset + len(text)
-        if variable and text:
-            for secret in secrets:
-                start = line.find(secret, max(0, offset - len(secret) + 1))
-                if 0 <= start < end:
-                    parts[index] = marker, True
-                    break
-        offset = end
-    return "".join(text for text, _ in parts)
+    return mask_boundaries(parts, secrets, prefix=prefix, repair=repair)
 
 
 def _command_error(

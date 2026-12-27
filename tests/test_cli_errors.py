@@ -900,6 +900,31 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     assert has_frame
 
 
+@pytest.mark.parametrize("debug", [False, True])
+def test_marker_collision(capsys, monkeypatch, debug):
+    monkeypatch.setattr(cli, "_debug", SimpleNamespace(get=lambda: debug))
+    message = cli.Diagnostic("source {} failed", "team")
+    assert cli._command_error(message, {"team", "source <redacted>"}, "Check access.") == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.splitlines()[-1] == "mnv: error: source <hidden> failed. Check access."
+
+
+def test_trace_boundary_collision(capsys, monkeypatch):
+    secret = 'File "synthetic.py'
+    monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
+    monkeypatch.setenv("TEST_KEY", secret)
+
+    def fail(*args):
+        raise OSError("failure")
+
+    fail.__code__ = fail.__code__.replace(co_filename="synthetic.py")
+    monkeypatch.setattr(cli, "index_folder", fail)
+    stderr = run_error(capsys, ["index", "missing"], True, 1)
+    assert secret not in stderr
+    assert 'File "<redacted>", line ' in stderr
+
+
 @pytest.mark.parametrize("secret", ["source team", "team: needs", "e team", "team: n", "openrouter", "anthropic"])
 @pytest.mark.parametrize("debug", [False, True])
 def test_variable_diagnostic_collision(capsys, monkeypatch, debug, secret):

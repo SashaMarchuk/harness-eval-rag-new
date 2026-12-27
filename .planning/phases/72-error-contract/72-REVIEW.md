@@ -1,6 +1,6 @@
 ---
 phase: 72-error-contract
-reviewed: 2026-12-27T19:43:30Z
+reviewed: 2026-12-27T20:39:04.983Z
 depth: standard
 files_reviewed: 60
 files_reviewed_list:
@@ -74,6 +74,20 @@ status: clean
 ---
 
 # Phase 72 code review
+
+## Ticket 227 (mixed diagnostic matches)
+
+Reviewed the four changed files in b048815 against ONB-003 and CFG-003. The nested Drive explanation and installation command stay fixed. The selected provider preset is a variable. The 28 approved rows match the handoff.
+
+### CR-03 — Replacement text formed a second credential (fixed)
+
+The renderer in src/mnv/cli.py replaced a field once. A synthetic credential spanning the source label and the first replacement marker appeared in both modes. Both regression cases failed before the fix. The shared renderer in src/mnv/diagnostics.py now checks each replacement against the full line. It advances through the available markers and can omit the field.
+
+### CR-04 — Traceback labels joined unmasked filenames (fixed)
+
+The trace formatter checked the filename alone. A match starting in the file label and ending in the filename escaped the check. Both CLI and client configuration traces now use the same boundary check. The debug regression exercises the CLI with a synthetic filename.
+
+The re-review checked nested fields, marker exhaustion and fixed-only matches. No open findings remain.
 
 ## Review of the parser and provider follow-up
 
