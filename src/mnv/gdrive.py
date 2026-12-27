@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from mnv.diagnostics import Diagnostic
+from mnv.search import strip_control_chars
 
 SCOPES = ("https://www.googleapis.com/auth/drive.readonly",)
 FOLDER_MIME = "application/vnd.google-apps.folder"
@@ -53,7 +54,8 @@ class DriveListing:
 
 def _reason(exc: BaseException) -> str:
     """One line for an output field or a diagnostic."""
-    return " ".join(str(exc).split()) or type(exc).__name__
+    reason = " ".join(str(exc).split()) or type(exc).__name__
+    return strip_control_chars(reason)
 
 
 def _call_errors() -> tuple[type[BaseException], ...]:

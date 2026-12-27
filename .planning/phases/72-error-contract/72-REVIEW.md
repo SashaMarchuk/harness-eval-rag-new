@@ -1,24 +1,93 @@
 ---
 phase: 72-error-contract
+reviewed: 2026-12-27T18:49:10Z
 depth: standard
-reviewed: 2026-12-27T07:28:54Z
-files_reviewed: 5
+files_reviewed: 60
 files_reviewed_list:
-  - README.md
+  - src/mnv/admin_cli.py
+  - src/mnv/build.py
+  - src/mnv/catalog.py
+  - src/mnv/catalog_keys.py
   - src/mnv/cli.py
+  - src/mnv/command_provider.py
+  - src/mnv/config.py
+  - src/mnv/diagnostics.py
+  - src/mnv/docx_text.py
+  - src/mnv/embeddings.py
+  - src/mnv/enrich.py
+  - src/mnv/enrich_store.py
+  - src/mnv/eval.py
+  - src/mnv/find.py
+  - src/mnv/gdrive.py
   - src/mnv/help_cli.py
+  - src/mnv/index.py
+  - src/mnv/ingest.py
+  - src/mnv/manifest.py
+  - src/mnv/markdown.py
   - src/mnv/mcp_config.py
+  - src/mnv/mcp_server.py
+  - src/mnv/openai_embeddings.py
+  - src/mnv/provider_json.py
+  - src/mnv/providers.py
+  - src/mnv/retrieval_eval.py
+  - src/mnv/review.py
+  - src/mnv/role_chat.py
+  - src/mnv/routing.py
+  - src/mnv/search.py
+  - src/mnv/semantic.py
+  - src/mnv/show.py
+  - src/mnv/sources.py
+  - src/mnv/store.py
+  - src/mnv/summary_eval.py
+  - src/mnv/upload.py
+  - tests/test_build_concurrency.py
+  - tests/test_build_lifecycle.py
+  - tests/test_cli_add.py
+  - tests/test_cli_batches.py
+  - tests/test_cli_config.py
   - tests/test_cli_errors.py
+  - tests/test_cli_find.py
+  - tests/test_cli_index.py
+  - tests/test_cli_ingest.py
+  - tests/test_cli_route_review.py
+  - tests/test_cli_search.py
+  - tests/test_cli_semantic.py
+  - tests/test_cli_serve.py
+  - tests/test_cli_show.py
+  - tests/test_cli_sync.py
+  - tests/test_collections_config.py
+  - tests/test_console_script.py
+  - tests/test_duplicates.py
+  - tests/test_enrich_publication.py
+  - tests/test_eval.py
+  - tests/test_gdrive.py
+  - tests/test_retrieval_compare.py
+  - tests/test_routing.py
+  - tests/test_sources_config.py
 findings:
-  necessity: 0
   critical: 0
   warning: 0
   info: 0
   total: 0
+  necessity: 0
 status: clean
 ---
 
 # Phase 72 code review
+
+## Ticket 227 (Drive diagnostic)
+
+I reviewed the changes from the classification baseline through the staging fix and checked the earlier review against the current implementation. I traced the fixed text and variable fields through the CLI, batch handlers, configuration and provider wrappers against ONB-003 and CFG-003. The missing Drive package and staging cases retained the explanation and repair in both modes. The 28 approved rows matched the handoff and the approved table by Python syntax tree comparison.
+
+### WR-01 — Drive download errors bypassed stdout cleanup (fixed)
+
+In `src/mnv/sources.py:69`, the structured error used the original detail after computing a cleaned version. A simulated transport failure containing an escape character reached stdout in both modes. The CLI cleaned stderr separately.
+
+The fix in `src/mnv/gdrive.py:55` applies the existing control-character filter when the client error becomes a reason. This preserves the nested diagnostic and field masking. The new case in `tests/test_cli_errors.py` exercises the actual download wrapper with a fake service. Both runs failed before the fix and passed after it. The case checks both streams, the repair and exit status 1.
+
+The automatic re-review found no open issues. All 933 focused tests passed. The earlier review of the provider cases and trace assertions is in `72-03-REVIEW.md`.
+
+## Earlier review
 
 ## Summary
 

@@ -861,6 +861,7 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("mcp-store", "StoreError", "collection", id="mcp-collection"),
     pytest.param("drive-fetch", "DriveError", "credentials", id="drive-fetch"),
     pytest.param("drive-fetch", "DriveError", "key", id="short-drive-fetch"),
+    pytest.param("drive-fetch", "DriveError", "download", id="drive-control-character"),
     pytest.param("usage", "ArgumentTypeError", "argument --limit: must be a whole number from 1 to 20. Check mnv semantic --help.", id="limit"),
     pytest.param("usage", "ArgumentTypeError", "argument --limit: must be a whole number from 1 to 50. Check mnv find --help.", id="find-limit"),
     pytest.param("usage", "ArgumentTypeError", "argument --from: must be a date YYYY-MM-DD. Check mnv find --help.", id="date"),
@@ -983,11 +984,23 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         def fail_fetch(*unused):
             raise gdrive.DriveError(Diagnostic("{}", f"https://example.invalid/{secret}/{secret}"))
 
-        monkeypatch.setattr(gdrive, "fetch", fail_fetch)
+        if secret == "download":
+            def execute():
+                raise OSError("request\x1b[31m failed")
+
+            files = SimpleNamespace(get_media=lambda **kwargs: SimpleNamespace(execute=execute))
+            monkeypatch.setattr(gdrive, "open_drive", lambda path: SimpleNamespace(files=lambda: files))
+            monkeypatch.setattr(gdrive, "_call_errors", lambda: (OSError,))
+            stdout = "error\tteam\tnotes.txt\trequest [31m failed\n"
+            reason = "request [31m failed"
+        else:
+            monkeypatch.setattr(gdrive, "fetch", fail_fetch)
+            stdout = "<redacted>\n"
+            reason = "<redacted>"
         assert cli.main(["--debug", "sync"] if debug else ["sync"]) == 1
         output = capsys.readouterr()
-        assert output.out == "<redacted>\n"
-        expected = "source team: notes.txt: <redacted>. Check the source file and retry."
+        assert output.out == stdout
+        expected = f"source team: notes.txt: {reason}. Check the source file and retry."
         _assert_diagnostic(output.err, expected, debug, secret)
         return
     if module == "usage":
