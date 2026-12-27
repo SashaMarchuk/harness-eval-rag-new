@@ -12,3 +12,54 @@
 - ✅ **v8.0 Enrichment, shared access and MCP** — Phases 42–53 (shipped 2026-12-25) — [archive](milestones/v8.0-ROADMAP.md)
 - ✅ **v9.0 Answers with citations and per-stage evals** — Phases 54–57 (shipped 2026-12-26) — [archive](milestones/v9.0-ROADMAP.md)
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
+
+## v11.0 First useful answer within minutes
+
+### Phase 70: Demo
+
+**Goal:** Demo
+**Requirements**: ONB-001
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 71: Doctor
+
+**Goal:** Doctor
+**Requirements**: ONB-002
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 72: Error contract
+
+**Goal:** Error contract
+**Requirements**: ONB-003
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 73: Short help
+
+**Goal:** Short help
+**Requirements**: ONB-004
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 74: MCP client config
+
+**Goal:** MCP client config
+**Requirements**: MCP-012
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 75: Markdown transcripts
+
+**Goal:** Markdown transcripts
+**Requirements**: SRC-002, SRC-010
+**Depends on:** Nothing
+**Plans:** 0 plans
+
+### Phase 76: Provider presets
+
+**Goal:** Provider presets
+**Requirements**: CFG-010
+**Depends on:** Nothing
+**Plans:** 0 plans
