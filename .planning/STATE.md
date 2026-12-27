@@ -12,10 +12,10 @@ last_activity_desc: Verified Phase 70 demo
 state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
   total_phases: 7
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 14
+  completed_phases: 2
+  total_plans: 2
+  completed_plans: 2
+  percent: 29
 ---
 
 # Project State
@@ -189,6 +189,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
 - Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
 
 - Phase 69 added: Ticket 163 - Close milestone v10.0 and archive the component audit

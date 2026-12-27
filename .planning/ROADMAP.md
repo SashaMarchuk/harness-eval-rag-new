@@ -42,7 +42,9 @@
 **Goal:** Short help
 **Requirements**: ONB-004
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 73-01-PLAN.md — Short help
 
 ### Phase 74: MCP client config
 
