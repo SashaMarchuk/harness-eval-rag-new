@@ -69,4 +69,5 @@
 **Goal:** Ticket 214 - macOS access control test maintenance
 **Requirements**: None
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 1 plan
+- [ ] 77-01-PLAN.md — macOS access control test maintenance

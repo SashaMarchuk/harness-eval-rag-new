@@ -10,7 +10,7 @@ last_activity_desc: Opened milestone v11.0
 progress:
   total_phases: 8
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
 current_phase: 70
@@ -188,6 +188,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 
 ### Roadmap Evolution
 - Phase 77 added: Ticket 214 - macOS access control test maintenance
+- Phase 77 planned: 77-01-PLAN.md
 
 - Phase 69.1 added: Ticket 184 - Open milestone v11.0 for parallel lanes
 
