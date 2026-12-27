@@ -4,7 +4,26 @@ from datetime import date, datetime
 
 import pytest
 
-from mnv.ingest import read_transcript
+from mnv.ingest import parse_transcript_bytes, read_transcript
+
+
+def test_dash_heading_in_separate_block():
+    raw = b"Ana: hello\n\nProject: planning\n---\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 1),
+        ("Ben", "hi", 5),
+    ]
+
+
+def test_scalar_author_without_title_or_date():
+    raw = b"---\nauthor: Alice\n---\nFirst paragraph.\n\nSecond paragraph.\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "First paragraph.", 4),
+        (None, "Second paragraph.", 6),
+    ]
 
 
 def test_front_matter_and_speakers(tmp_path):
