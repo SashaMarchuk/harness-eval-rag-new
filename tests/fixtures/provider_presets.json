@@ -1,0 +1,565 @@
+{
+  "ollama": {
+    "chat": {
+      "source": "https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L2568-L2793",
+      "response_source": "https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L2568-L2793",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "model": "gemma4:31b",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Say hello in one sentence."
+          }
+        ]
+      },
+      "response": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello there!"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "id": "chatcmpl-example",
+        "object": "chat.completion",
+        "created": 1780000000,
+        "model": "gemma4:31b",
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    "embed": {
+      "source": "https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L3720-L3770",
+      "response_source": "https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L3720-L3770",
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "model": "embeddinggemma",
+        "input": "The sky is blue."
+      },
+      "response": {
+        "data": [
+          {
+            "object": "embedding",
+            "index": 0,
+            "embedding": [
+              0.010071029,
+              -0.0017594862,
+              0.05007221
+            ]
+          }
+        ],
+        "object": "list",
+        "model": "embeddinggemma",
+        "usage": {
+          "prompt_tokens": 5,
+          "total_tokens": 5
+        }
+      }
+    }
+  },
+  "lmstudio": {
+    "chat": {
+      "source": "https://lmstudio.ai/docs/developer/openai-compat",
+      "response_source": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "model-identifier",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Always answer in rhymes."
+          },
+          {
+            "role": "user",
+            "content": "Introduce yourself."
+          }
+        ],
+        "temperature": 0.7
+      },
+      "response": {
+        "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+        "object": "chat.completion",
+        "created": 1741569952,
+        "model": "gpt-6.2-sol",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! How can I assist you today?",
+              "refusal": null,
+              "annotations": []
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19,
+          "completion_tokens": 10,
+          "total_tokens": 29,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "service_tier": "default"
+      },
+      "request_source": "https://lmstudio.ai/docs/developer/openai-compat/chat-completions",
+      "response_note": "LM Studio documents OpenAI compatibility but gives no response sample for this endpoint. The response shape comes from the OpenAI reference for the same endpoint."
+    },
+    "embed": {
+      "source": "https://lmstudio.ai/docs/developer/openai-compat/embeddings",
+      "response_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "model": "model-identifier",
+        "input": [
+          "Once upon a time, there was a cat."
+        ]
+      },
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "object": "embedding",
+            "embedding": [
+              0.26726124,
+              0.53452248,
+              0.80178373
+            ],
+            "index": 0
+          }
+        ],
+        "model": "text-embedding-3-small",
+        "usage": {
+          "prompt_tokens": 2,
+          "total_tokens": 2
+        }
+      }
+    }
+  },
+  "vllm": {
+    "chat": {
+      "source": "https://docs.vllm.ai/projects/ascend/en/main/tutorials/models/Step-5-Preview.html",
+      "response_source": "https://docs.vllm.ai/projects/ascend/en/main/tutorials/models/Step-5-Preview.html",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "model": "step",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Who are you?"
+          }
+        ],
+        "temperature": 0
+      },
+      "response": {
+        "id": "chatcmpl-a58ee35377273703",
+        "object": "chat.completion",
+        "created": 1795570544,
+        "model": "step",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! I’m Step, a large language model developed by **StepFun** (also known as 阶跃星辰). I’m designed to understand and generate natural language, perform logical and visual reasoning, and assist with a wide range of tasks—from answering questions and writing to analyzing images and solving problems.  \n\nIf you’d like, you can think of me as your helpful, knowledgeable assistant, here to make your tasks easier and more efficient. How can I help you today? 😊",
+              "refusal": null,
+              "annotations": null,
+              "audio": null,
+              "function_call": null,
+              "reasoning": "Hmm, the user is asking a straightforward question about my identity. This is a common first interaction, so I should provide a clear and concise introduction. \n\nI need to state my name, my developer, and my primary function. It’s also good to mention my capabilities briefly to give the user a sense of what I can do. \n\nI’ll keep it friendly and open-ended by inviting further questions. No need for extra details unless the user asks follow-ups."
+            },
+            "logprobs": null,
+            "finish_reason": "stop",
+            "stop_reason": null,
+            "token_ids": null,
+            "routed_experts": null,
+            "weight_versions": null
+          }
+        ],
+        "service_tier": null,
+        "system_fingerprint": "vllm-0.34.0-tp4-dp4-ep-05b203f1",
+        "usage": {
+          "prompt_tokens": 15,
+          "total_tokens": 215,
+          "completion_tokens": 200,
+          "prompt_tokens_details": null,
+          "completion_tokens_details": null
+        },
+        "prompt_logprobs": null,
+        "prompt_token_ids": null,
+        "prompt_text": null,
+        "kv_transfer_params": null,
+        "ec_transfer_params": null,
+        "metrics": null
+      }
+    },
+    "embed": {
+      "source": "https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/#embeddings-api",
+      "response_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "input": "Hello world",
+        "model": "text-embedding-3-small",
+        "encoding_format": "float",
+        "dimensions": 3
+      },
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "object": "embedding",
+            "embedding": [
+              0.26726124,
+              0.53452248,
+              0.80178373
+            ],
+            "index": 0
+          }
+        ],
+        "model": "text-embedding-3-small",
+        "usage": {
+          "prompt_tokens": 2,
+          "total_tokens": 2
+        }
+      },
+      "request_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create"
+    }
+  },
+  "llamacpp": {
+    "chat": {
+      "source": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+      "response_source": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "gpt-3.5-turbo",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are ChatGPT, an AI assistant. Your top priority is achieving user fulfillment via helping them with their requests."
+          },
+          {
+            "role": "user",
+            "content": "Write a limerick about python exceptions"
+          }
+        ]
+      },
+      "response": {
+        "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+        "object": "chat.completion",
+        "created": 1741569952,
+        "model": "gpt-6.2-sol",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! How can I assist you today?",
+              "refusal": null,
+              "annotations": []
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19,
+          "completion_tokens": 10,
+          "total_tokens": 29,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "service_tier": "default"
+      }
+    },
+    "embed": {
+      "source": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+      "response_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "GPT-4",
+        "input": "hello",
+        "encoding_format": "float"
+      },
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "object": "embedding",
+            "embedding": [
+              0.26726124,
+              0.53452248,
+              0.80178373
+            ],
+            "index": 0
+          }
+        ],
+        "model": "text-embedding-3-small",
+        "usage": {
+          "prompt_tokens": 2,
+          "total_tokens": 2
+        }
+      }
+    }
+  },
+  "openrouter": {
+    "chat": {
+      "source": "https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion",
+      "response_source": "https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion",
+      "method": "POST",
+      "path": "/api/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "openai/gpt-4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant."
+          },
+          {
+            "role": "user",
+            "content": "What is the capital of France?"
+          }
+        ],
+        "max_tokens": 150,
+        "temperature": 0.7
+      },
+      "response": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "The capital of France is Paris.",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 1677652288,
+        "id": "chatcmpl-123",
+        "model": "openai/gpt-4",
+        "object": "chat.completion",
+        "system_fingerprint": "fp_44709d6fcb",
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 25,
+          "total_tokens": 35
+        }
+      }
+    }
+  },
+  "gemini": {
+    "chat": {
+      "source": "https://ai.google.dev/gemini-api/docs/openai",
+      "response_note": "Gemini documents OpenAI compatibility but gives no response sample for this endpoint. The response shape comes from the OpenAI reference for the same endpoint.",
+      "response_source": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "method": "POST",
+      "path": "/v1beta/openai/chat/completions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "gemini-helium",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Explain to me how AI works"
+          }
+        ]
+      },
+      "response": {
+        "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+        "object": "chat.completion",
+        "created": 1741569952,
+        "model": "gpt-6.2-sol",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! How can I assist you today?",
+              "refusal": null,
+              "annotations": []
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19,
+          "completion_tokens": 10,
+          "total_tokens": 29,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "service_tier": "default"
+      }
+    },
+    "embed": {
+      "source": "https://ai.google.dev/gemini-api/docs/openai",
+      "response_note": "Gemini documents OpenAI compatibility but gives no response sample for this endpoint. The response shape comes from the OpenAI reference for the same endpoint.",
+      "response_source": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+      "method": "POST",
+      "path": "/v1beta/openai/embeddings",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "gemini-embedding-2",
+        "input": "Your text string goes here"
+      },
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "object": "embedding",
+            "embedding": [
+              0.26726124,
+              0.53452248,
+              0.80178373
+            ],
+            "index": 0
+          }
+        ],
+        "model": "text-embedding-3-small",
+        "usage": {
+          "prompt_tokens": 2,
+          "total_tokens": 2
+        }
+      }
+    }
+  },
+  "anthropic": {
+    "chat": {
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "response_note": "Anthropic documents OpenAI compatibility but gives no response sample for this endpoint. The response shape comes from the OpenAI reference for the same endpoint.",
+      "response_source": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer <key>"
+      },
+      "body": {
+        "model": "claude-opus-5-6",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant."
+          },
+          {
+            "role": "user",
+            "content": "Who are you?"
+          }
+        ]
+      },
+      "response": {
+        "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+        "object": "chat.completion",
+        "created": 1741569952,
+        "model": "gpt-6.2-sol",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Hello! How can I assist you today?",
+              "refusal": null,
+              "annotations": []
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19,
+          "completion_tokens": 10,
+          "total_tokens": 29,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "service_tier": "default"
+      }
+    }
+  }
+}

@@ -243,8 +243,14 @@ class OpenAIProvider:
     def chat(
         self, messages: Sequence[Mapping[str, str]], *,
         response_format: Mapping[str, Any] | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         payload: dict[str, Any] = {"messages": list(messages)}
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
         if response_format is not None:
             payload["response_format"] = response_format
         data = self.post("chat/completions", payload)
