@@ -23,16 +23,21 @@ def front_matter(
     else:
         return None, None, 0
 
+    # A blank after the opening rule can introduce a Markdown paragraph.
+    starts_with_blank = not lines[1].strip()
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
             data = {}
+        if not isinstance(data, dict) and starts_with_blank:
+            return None, None, 0
         if not isinstance(data, dict):
             raise TypeError
         # A speaker line can also be a valid YAML key between thematic breaks.
-        if not data.keys() & {"title", "date"} and (
-            not lines[1].strip() or is_speaker(lines[1].strip(" \t"))
-        ):
+        speaker_block = is_speaker(lines[1].strip(" \t")) and all(
+            isinstance(value, str) for value in data.values()
+        )
+        if not data.keys() & {"title", "date"} and (starts_with_blank or speaker_block):
             return None, None, 0
         title = data.get("title")
         if title is not None:
@@ -58,12 +63,12 @@ def separate_headings(
         if _HEADING.match(line):
             headings.append((number, line))
         elif _UNDERLINE.fullmatch(line) and body and body[-1][0] == number - 1:
-            # A Setext heading spans the contiguous paragraph after the last speaker.
+            # Only a dash underline can also be a separator after a speaker.
             start = len(body)
             next_line = number
             while start:
                 previous, part = body[start - 1]
-                if previous != next_line - 1 or is_speaker(part):
+                if previous != next_line - 1 or (line == "---" and is_speaker(part)):
                     break
                 next_line = previous
                 start -= 1

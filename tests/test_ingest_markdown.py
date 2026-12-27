@@ -68,6 +68,29 @@ def test_multiline_heading_between_speakers(tmp_path):
     assert [(u.text, u.source_line) for u in meeting.utterances] == [("hello", 1), ("hi", 6)]
 
 
+def test_structured_metadata_without_title_or_date(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\ntags: [work]\n---\nFirst point\n")
+    meeting = read_transcript(path)
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [(None, "First point")]
+
+
+def test_paragraph_between_thematic_breaks(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\n\nFirst point\n\n---\n\nSecond point\n")
+    meeting = read_transcript(path)
+    assert [u.text for u in meeting.utterances] == ["First point", "Second point"]
+
+
+def test_colon_in_setext_heading(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("Project: planning\n===\nAna: hello\n\nProject: review\n===\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "Project: planning"
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [("Ana", "hello"), ("Ben", "hi")]
+
+
 def test_leading_separator_before_speaker(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("---\nAna: hello\n---\nBen: hi\n")
