@@ -23,3 +23,14 @@ The six scores above stand. Chrome and Playwright tested the local listener with
 | --- | --- | --- |
 | Search | [390 px](72-search-recheck-390.png) | [1280 px](72-search-recheck-1280.png) |
 | Meeting | [390 px](72-meeting-recheck-390.png) | [1280 px](72-meeting-recheck-1280.png) |
+
+## Drive diagnostic follow-up
+
+The six ratings stand. Chrome showed the search form at both widths. I submitted `meeting` with Enter and opened `/meetings/example` with no index. Both responses showed the index command. No page overflowed horizontally. The mobile form wraps the button onto a second line.
+
+- [72-search-terminal-390.png](72-search-terminal-390.png)
+- [72-search-terminal-1280.png](72-search-terminal-1280.png)
+- [72-results-terminal-390.png](72-results-terminal-390.png)
+- [72-results-terminal-1280.png](72-results-terminal-1280.png)
+- [72-meeting-terminal-390.png](72-meeting-terminal-390.png)
+- [72-meeting-terminal-1280.png](72-meeting-terminal-1280.png)
