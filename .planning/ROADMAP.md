@@ -26,40 +26,40 @@
 
 **Goal:** Doctor
 **Requirements**: ONB-002
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
 
 ### Phase 72: Error contract
 
 **Goal:** Error contract
 **Requirements**: ONB-003
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
 
 ### Phase 73: Short help
 
 **Goal:** Short help
 **Requirements**: ONB-004
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
 
 ### Phase 74: MCP client config
 
 **Goal:** MCP client config
 **Requirements**: MCP-012
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
 
 ### Phase 75: Markdown transcripts
 
 **Goal:** Markdown transcripts
 **Requirements**: SRC-002, SRC-010
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
 
 ### Phase 76: Provider presets
 
 **Goal:** Provider presets
 **Requirements**: CFG-010
-**Depends on:** Phase 70
+**Depends on:** Nothing
 **Plans:** 0 plans
