@@ -102,10 +102,15 @@ def _printable_endpoint(value: str, secrets: set[str]) -> str:
         return masked
     # Use the provider's wire spelling before diagnostic() folds line separators.
     # Never encode a credential into a new spelling before masking it.
-    if masked == value:
-        url = _parse_url(value)
-        if url is not None:
+    url = _parse_url(value)
+    if url is not None:
+        if masked == value:
             return _mask_spans(str(url), secrets)
+        # A masked path still needs the provider's ASCII hostname, not path quoting.
+        scheme, _, rest = value.partition("://")
+        host = rest.partition("/")[0].partition(":")[0]
+        if not host.isascii() and masked.startswith(f"{scheme}://{host}"):
+            masked = masked.replace(host, url.raw_host.decode("ascii"), 1)
     printable = "".join(char if char.isascii() else quote(char) for char in masked)
     return _mask_spans(printable, secrets)
 

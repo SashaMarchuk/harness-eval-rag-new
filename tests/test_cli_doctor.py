@@ -160,6 +160,15 @@ def test_unreachable_provider(capsys, monkeypatch):
     assert URL in output and SECRET not in output
 
 
+def test_masked_path_preserves_unicode_host(capsys, monkeypatch):
+    configure_provider(monkeypatch, url="http://café.local:8080/v1/test")
+    monkeypatch.setenv("TEST_KEY", "test")
+    replay(monkeypatch, lambda request: httpx.Response(503))
+    output = check(capsys, {**LOCAL, "provider summarize": "fail"})
+    assert "http://xn--caf-dma.local:8080/v1/<redacted>" in output
+    assert_variable_output_safe(output, "test")
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "ascii"])
 def test_provider_line_separator(monkeypatch, closed_url, encoding):
     Path("mnv.yaml").write_text(

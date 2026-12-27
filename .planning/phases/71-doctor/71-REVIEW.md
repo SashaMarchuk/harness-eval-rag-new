@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T08:16:34Z
+reviewed: 2026-12-27T09:31:29Z
 depth: standard
 files_reviewed: 2
 files_reviewed_list:
@@ -19,9 +19,21 @@ status: clean
 
 ## Summary
 
-The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The ASCII output crash is fixed. No findings remain open.
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The hostname fix passed re-review. No findings remain open.
 
 ## Narrative Findings (AI reviewer)
+
+### CR-05 (Blocker, fixed) — Masking a path changes the hostname
+
+**File:** `src/mnv/doctor.py:99-110`
+
+**Issue:** A direct call to `_printable_endpoint` with `http://café.local/v1/test` and the synthetic value `test` returned `http://caf%C3%A9.local/v1/<redacted>`. The provider parser returned `http://xn--caf-dma.local/v1/test`. A match in the path sends the entire URL through path quoting, which produces a different hostname.
+
+**Fix:** Preserve the original printable hostname or use the provider's ASCII hostname when it contains no matching value. Keep unsafe characters escaped and check for matches again after formatting. Test a Unicode host with a masked path.
+
+**Re-review:** Doctor uses the provider's ASCII hostname when the original host survives masking. It checks the formatted endpoint again for credential matches. The new mocked failure test failed before the fix and passed afterward. It checks the hostname, port, masked path, variable output and exit code. All 51 Doctor tests passed.
+
+## Prior review at 2026-12-27T08:16:34Z
 
 ### CR-04 (Blocker, fixed) — The fallback marker can crash Doctor
 
