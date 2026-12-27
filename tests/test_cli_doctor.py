@@ -61,6 +61,17 @@ def test_unknown_key(capsys):
     assert "models.embed.typo" in output
 
 
+def test_collections(capsys):
+    Path("index").rename("custom")
+    Path("custom/team").mkdir()
+    Path("custom/layers.duckdb").rename("custom/team/layers.duckdb")
+    Path("mnv.yaml").write_text("index_dir: custom\ncollections: {team: {}, other: {}}")
+    check(capsys, {
+        "configuration": "ok", "data folder": "warn", "store other": "fail",
+        "store team": "ok", "cached weights": "ok", "MCP server": "fail",
+    }, "--offline")
+
+
 def test_missing_cache(capsys, monkeypatch):
     def missing(*args, **kwargs):
         raise embeddings.ModelLoadError("missing")
@@ -95,7 +106,7 @@ def test_local_failures(capsys, monkeypatch):
 @pytest.mark.parametrize("role", ["hash", "off", "openai"])
 def test_no_local_weights(capsys, role, monkeypatch):
     monkeypatch.setattr(embeddings, "get_embedder", lambda *a, **kw: pytest.fail("loaded"))
-    declaration = role
+    declaration = "off" if role == "off" else "{type: hash}"
     if role == "openai":
         declaration = "{type: openai, model: sample, base_url: 'http://127.0.0.1:1/v1'}"
     Path("mnv.yaml").write_text(f"models: {{embed: {declaration}}}")

@@ -47,6 +47,8 @@ from mnv.config import (
     redaction_marker,
     redaction_markers,
 )
+from mnv.doctor import config_problems
+from mnv.doctor import diagnostic as _diagnostic
 from mnv.eval import EvalError
 from mnv.find import (
     BUILT_TYPES,
@@ -150,11 +152,6 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
         if value:
             selected = Path(value)
     return selected
-
-
-def _diagnostic(message: str, secrets: set[str]) -> str:
-    safe = redact_diagnostic(message, secrets)
-    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
 
 
 def _field(value: str) -> str:
@@ -366,6 +363,8 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument(
         "--port", type=int, default=8000, help="port to listen on (default: 8000)"
     )
+    doctor_parser = subparsers.add_parser("doctor", help="diagnose setup problems")
+    doctor_parser.add_argument("--offline", action="store_true", help="skip provider checks")
     arguments = sys.argv[1:] if argv is None else argv
     args = argparse.Namespace()
     try:
@@ -408,7 +407,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
-        config = load_config(args.config)
+        try:
+            config = load_config(args.config, diagnostic_secrets=secrets)
+        except ConfigError as exc:
+            if args.command == "doctor":
+                from mnv.doctor import configuration_failure
+
+                return configuration_failure(str(exc), secrets)
+            raise
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         return _dispatch(args, config, secrets)
     except (
@@ -458,6 +464,10 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_route(args, config, secrets)
     if args.command == "review":
         return _run_review(args, config, secrets)
+    if args.command == "doctor":
+        from mnv.doctor import run_doctor
+
+        return run_doctor(config, secrets, offline=args.offline)
     return _run_index(args, secrets)
 
 
@@ -472,16 +482,10 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
         summaries.append(f"{role}: {provider}{suffix}")
     _print_output(secrets, *summaries)
 
-    missing = config.missing_environment(os.environ)
-    if not missing:
-        config.validate_complete()
-        config.validate_sources()
-        return 0
-
-    for path, name in missing:
-        name = redact_diagnostic(name, secrets)
-        _command_error(f"{path} requires environment variable {name}", secrets)
-    return 1
+    problems = config_problems(config)
+    for problem in problems:
+        _command_error(problem, secrets)
+    return int(bool(problems))
 
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:

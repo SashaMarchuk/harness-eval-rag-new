@@ -1,0 +1,119 @@
+"""Inspect local setup without creating a store or downloading weights."""
+
+import asyncio
+import os
+from contextlib import closing
+from pathlib import Path
+from typing import NamedTuple
+
+import duckdb
+
+from mnv import embeddings
+from mnv.config import DATA_DIR_DEFAULT, Config, ConfigError, redact_diagnostic
+from mnv.find import open_find_store, resolve_stores
+from mnv.semantic import check_store_embedder
+from mnv.store import StoreError
+
+
+class Check(NamedTuple):
+    name: str
+    status: str = "ok"
+    fix: str = ""
+
+
+def config_problems(config: Config) -> list[str]:
+    missing = config.missing_environment(os.environ)
+    if missing:
+        return [f"{path} requires environment variable {name}" for path, name in missing]
+    config.validate_complete()
+    config.validate_sources()
+    return []
+
+
+def diagnostic(message: str, secrets: set[str]) -> str:
+    safe = redact_diagnostic(message, secrets)
+    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
+
+
+def _render(checks: list[Check], secrets: set[str]) -> int:
+    for check in checks:
+        print(check.status, diagnostic(check.name, secrets))
+        if check.fix:
+            print("fix:", diagnostic(check.fix, secrets))
+    return int(any(check.status == "fail" for check in checks))
+
+
+def configuration_failure(problem: str, secrets: set[str]) -> int:
+    return _render([Check("configuration", "fail", f"Correct your configuration: {problem}")], secrets)
+
+
+def _data_folder(config: Config) -> Check:
+    folder = config.data_dir
+    try:
+        if folder.is_dir() and os.access(folder, os.R_OK | os.X_OK):
+            return Check("data folder")
+        if folder == Path(DATA_DIR_DEFAULT) and not folder.exists() and not config.sources:
+            return Check("data folder", "warn", "Run mnv sync after configuring sources to create .mnv.")
+    except OSError:
+        pass
+    return Check("data folder", "fail", f"Set data_dir to a readable directory or repair {folder}.")
+
+
+def _stores(config: Config) -> list[Check]:
+    refs = resolve_stores(config, store=None if config.collections else config.index_dir)
+    checks = []
+    for ref in refs:
+        name = f"store {ref.collection}" if ref.configured else "store"
+        try:
+            with closing(open_find_store(ref)) as reader:
+                check_store_embedder(reader, role=config.models["embed"])
+                reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
+        except (duckdb.Error, StoreError, OSError):
+            action = "mnv build" if ref.configured else "mnv ingest"
+            checks.append(Check(name, "fail", f"Check {ref.store_dir} and rebuild with {action}."))
+        else:
+            checks.append(Check(name))
+    return checks
+
+
+def _weights(config: Config) -> Check:
+    role = config.models["embed"]
+    if role.provider != "off":
+        override = role.provider if config.embedder_env_is_credential else None
+        try:
+            name, _ = embeddings.select_embedder(override, role=role)
+            if name == "model2vec":
+                embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
+        except embeddings.ModelLoadError:
+            return Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.")
+        except (ValueError, embeddings.ProviderError):
+            return Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder.")
+    return Check("cached weights")
+
+
+def _mcp(config: Config) -> Check:
+    failure = Check("MCP server", "fail", "Check your stores and reinstall MCP with uv sync.")
+    try:
+        from mnv import mcp_server
+
+        server = mcp_server.create_server(
+            None if config.collections else config.index_dir, config=config
+        )
+        tools = asyncio.run(server.list_tools())
+        if {"describe", "search", "get"} <= {tool.name for tool in tools}:
+            return Check("MCP server")
+    except (RuntimeError, ImportError, ValueError, OSError, duckdb.Error, StoreError):
+        return failure
+    return failure
+
+
+def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
+    try:
+        problems = config_problems(config)
+    except ConfigError as exc:
+        return configuration_failure(str(exc), secrets)
+    if problems:
+        return configuration_failure(", ".join(problems), secrets)
+    checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
+    checks.append(_mcp(config))
+    return _render(checks, secrets)
