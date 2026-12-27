@@ -160,6 +160,24 @@ def test_unreachable_provider(capsys, monkeypatch):
     assert URL in output and SECRET not in output
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "ascii"])
+def test_provider_line_separator(monkeypatch, closed_url, encoding):
+    Path("mnv.yaml").write_text(
+        f'models: {{summarize: {{type: openai, model: sample, '
+        rf'base_url: "{closed_url}/a\u2028b"}}}}'
+    )
+    with io.TextIOWrapper(io.BytesIO(), encoding=encoding, errors="strict") as stream:
+        with monkeypatch.context() as patch:
+            patch.setattr("sys.stdout", stream)
+            assert main(["doctor"]) == 1
+        stream.flush()
+        lines = stream.buffer.getvalue().decode(encoding).splitlines()
+    assert lines[-2:] == [
+        "fail provider summarize",
+        f"fix: Check the endpoint {closed_url}/a%E2%80%A8b, model and API key.",
+    ]
+
+
 def assert_variable_output_safe(output, value):
     # check() already verifies the exact status and name of every check.
     variable = []

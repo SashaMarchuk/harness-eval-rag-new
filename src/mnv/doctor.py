@@ -7,6 +7,7 @@ import sys
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 import duckdb
 
@@ -95,6 +96,20 @@ def _mask_spans(text: str, secrets: set[str]) -> str:
     return ""
 
 
+def _printable_endpoint(value: str, secrets: set[str]) -> str:
+    masked = _mask_spans(value, secrets)
+    if value.isascii():
+        return masked
+    # Use the provider's wire spelling before diagnostic() folds line separators.
+    # Never encode a credential into a new spelling before masking it.
+    if masked == value:
+        url = _parse_url(value)
+        if url is not None:
+            return _mask_spans(str(url), secrets)
+    printable = "".join(char if char.isascii() else quote(char) for char in masked)
+    return _mask_spans(printable, secrets)
+
+
 def _render(checks: list[Check], secrets: set[str]) -> int:
     for check in checks:
         line = f"{check.status} {check.name}"
@@ -104,7 +119,7 @@ def _render(checks: list[Check], secrets: set[str]) -> int:
         if check.remedy:
             remedy = check.remedy
             if check.endpoint:
-                endpoint = _mask_spans(check.endpoint, secrets)
+                endpoint = _printable_endpoint(check.endpoint, secrets)
                 remedy = _mask_spans(remedy, secrets)
                 advice = _mask_spans(", model and API key.", secrets)
                 remedy = f"{remedy} {endpoint}{advice}"
