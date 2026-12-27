@@ -51,8 +51,9 @@ def config_problems(config: Config) -> list[str]:
 def diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
     line = strip_control_chars(" ".join(safe.splitlines()))
-    # YAML escapes can produce unpaired surrogates that stdout cannot encode.
-    printable = line.encode("utf-8", "backslashreplace").decode("utf-8")
+    # Escape only characters the terminal cannot print, including YAML surrogates.
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    printable = line.encode(encoding, "backslashreplace").decode(encoding)
     return redact_diagnostic(printable, secrets)
 
 

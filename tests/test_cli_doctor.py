@@ -2,6 +2,8 @@ import io
 import json
 import os
 import socket
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -69,6 +71,48 @@ LOCAL = {
 def test_healthy_offline(capsys):
     check(capsys, LOCAL, "--offline")
     assert not Path(".mnv").exists()
+
+
+@pytest.mark.parametrize(("encoding", "folder", "expected"), [
+    ("utf-8", "café", "café"),
+    ("ascii", "café", r"caf\xe9"),
+    ("latin-1", "café東京", r"café\u6771\u4eac"),
+])
+def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
+    Path("mnv.yaml").write_text(f"data_dir: {folder}\n", encoding="utf-8")
+    result = subprocess.run(
+        [Path(sys.executable).with_name("mnv"), "doctor", "--offline"],
+        env={**os.environ, "PYTHONIOENCODING": encoding, "HF_HOME": str(tmp_path / "empty")},
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stderr == b""
+    assert result.stdout.decode(encoding).splitlines() == [
+        "ok configuration",
+        "fail data folder",
+        f"fix: Set data_dir to a readable directory or repair {expected}.",
+        "ok store",
+        "warn cached weights",
+        "fix: Run mnv ingest online to cache model2vec.",
+        "ok MCP server",
+    ]
+
+
+@pytest.mark.parametrize("command", [("config", "check"), ("find", "budget")])
+def test_other_command_usage_preserves_tab(capsys, command):
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        main([*command, "bad\targ"])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.endswith("mnv: error: unrecognized arguments: bad\targ\n")
+
+
+def test_mask_after_terminal_encoding(monkeypatch):
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="ascii"))
+    assert doctor.diagnostic("café-test", {r"caf\xe9-test"}) == "<redacted>"
 
 
 def test_unknown_key(capsys):

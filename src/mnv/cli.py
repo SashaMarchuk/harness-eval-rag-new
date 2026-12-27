@@ -48,7 +48,6 @@ from mnv.config import (
     redaction_marker,
 )
 from mnv.doctor import config_problems
-from mnv.doctor import diagnostic as _diagnostic
 from mnv.eval import EvalError
 from mnv.find import (
     BUILT_TYPES,
@@ -154,6 +153,11 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
         if value:
             selected = Path(value)
     return selected
+
+
+def _diagnostic(message: str, secrets: set[str]) -> str:
+    safe = redact_diagnostic(message, secrets)
+    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
 
 
 def _field(value: str) -> str:
