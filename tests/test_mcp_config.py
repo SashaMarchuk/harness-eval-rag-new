@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -8,12 +9,12 @@ from pathlib import Path
 import mcp
 import pytest
 
-MNV = Path(sys.executable).with_name("mnv")
+MNV = Path(sys.executable).with_name("mnv.exe" if os.name == "nt" else "mnv")
 
 
 def run_cli(*args):
     return subprocess.run(
-        [str(MNV), *args], capture_output=True, text=True, timeout=30, check=False
+        [str(MNV), *args], capture_output=True, encoding="utf-8", timeout=30, check=False
     )
 
 
@@ -22,6 +23,7 @@ def run_cli(*args):
 def test_snippet(tmp_path, monkeypatch, offline_network, client, explicit):
     monkeypatch.delenv("MNV_CONFIG", raising=False)
     monkeypatch.setenv("MNV_EMBEDDER", "hash")
+    monkeypatch.setenv("PYTHONUTF8", "1")
     monkeypatch.chdir(tmp_path)
     index = tmp_path / "index"
     index.mkdir()
@@ -32,7 +34,7 @@ def test_snippet(tmp_path, monkeypatch, offline_network, client, explicit):
     config = tmp_path / "mnv.yaml"
     if explicit:
         monkeypatch.setenv("MNV_CONFIG", "unused.yaml")
-        config = tmp_path / r'team "notes" \ café.yaml'
+        config = tmp_path / ("team café.yaml" if os.name == "nt" else r'team "notes" \ café.yaml')
         args.extend(["--config", config.name])
     config.write_text(json.dumps({"index_dir": str(index), "collections": {"eng": {}}}))
     result = run_cli(*args)
@@ -66,10 +68,22 @@ def test_environment_and_root_config(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_CONFIG", "env.yaml")
     for root, name in [([], "env.yaml"), (["--config", "root.yaml"], "root.yaml")]:
+        (tmp_path / name).write_text("{}")
         result = run_cli(*root, "mcp", "config", "--client", "cursor")
         result.check_returncode()
         entry = json.loads(result.stdout)["mcpServers"]["mnv"]
         assert entry["args"] == ["--config", str(tmp_path / name), "mcp"]
+
+
+def test_missing_default_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MNV_CONFIG", raising=False)
+    result = run_cli("mcp", "config", "--client", "cursor")
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr == (
+        "mnv: error: configuration file not found. Create mnv.yaml or use --config FILE.\n"
+    )
 
 
 CHOICES = "Choose claude-desktop, claude-code, cursor, codex, vscode"

@@ -320,6 +320,8 @@ uv run mnv eval retrieval --gold gold.jsonl --compare a.yaml b.yaml
 
 ## Connect a local MCP client
 
+Create `mnv.yaml` in the current directory or select an existing file with `--config` or `MNV_CONFIG`.
+
 Run `uv run mnv mcp config --client claude-desktop [--config FILE]` and paste the output into your client's configuration. The snippet uses absolute paths to the installed executable and the selected file. Without `--config`, the command uses `MNV_CONFIG` or `mnv.yaml` in the current directory. Set an absolute `index_dir` in that file so the client can find your collections from any directory.
 
 | Client | Configuration file |

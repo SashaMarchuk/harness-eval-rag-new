@@ -24,7 +24,10 @@ def render(client: str | None, config: Path | None) -> str:
     if client not in CLIENTS:
         raise ValueError(f"unknown client. Choose {CHOICES}")
     selected = config if config is not None else Path(os.environ.get("MNV_CONFIG", "mnv.yaml"))
-    command = str(Path(sys.executable).absolute().with_name("mnv"))
+    if not selected.is_file():
+        raise ValueError("configuration file not found. Create mnv.yaml or use --config FILE.")
+    launcher = "mnv.exe" if os.name == "nt" else "mnv"
+    command = str(Path(sys.executable).absolute().with_name(launcher))
     args = ["--config", str(selected.absolute()), "mcp"]
     if client == "codex":
         # JSON string escapes also work in TOML basic strings. Keep Unicode literal.
