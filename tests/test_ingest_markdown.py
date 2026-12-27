@@ -334,3 +334,20 @@ def test_literal_heading_and_label_in_speaker_transcript():
 def test_literal_label_alone_stays_in_paragraph():
     meeting = parse_transcript_bytes(b"    Status: pending", filename="notes.md")
     assert [(u.speaker, u.text) for u in meeting.utterances] == [(None, "Status: pending")]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_fenced_metadata_after_speech_between_rules(fence):
+    raw = f"---\n\nAna: hello\n{fence}\ntitle: private\n---\n{fence}\nBen: hi".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello title: private ---", 3),
+        ("Ben", "hi", 8),
+    ]
+
+
+def test_invalid_metadata_before_fence_still_fails():
+    raw = b"---\ntitle: 42\n~~~\n---\n~~~\nAna: hello"
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        parse_transcript_bytes(raw, filename="notes.md")

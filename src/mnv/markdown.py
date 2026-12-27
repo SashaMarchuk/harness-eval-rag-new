@@ -8,6 +8,11 @@ import yaml
 from markdown_it import MarkdownIt
 
 
+def _parser() -> MarkdownIt:
+    # Bracketed speaker labels have the same syntax as link definitions.
+    return MarkdownIt("commonmark").disable("reference")
+
+
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
 ) -> tuple[str | None, datetime.date | None, int, int | None]:
@@ -32,9 +37,15 @@ def front_matter(
         ),
         "",
     )
-    # A rule inside a leading code fence cannot close YAML metadata.
-    if re.match(r"^(?:`{3,}|~{3,})", first):
-        return None, None, 0, None
+    # Only inspect the candidate prefix. A fence spanning the closing rule
+    # makes that rule literal unless explicit metadata preceded the fence.
+    for token in _parser().parse("\n".join(lines[:end + 1])):
+        if token.type == "fence" and token.map and token.map[1] > end:
+            if not any(
+                re.match(r"\s*(?:title|date)\s*:", line) for line in lines[1:token.map[0]]
+            ):
+                return None, None, 0, None
+            break
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
@@ -79,8 +90,7 @@ def separate_headings(
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]], set[int]]:
     """Keep source spelling and physical lines, including nested list and quote markers."""
     lines = re.split(r"\r\n|\r|\n", text)[offset:]
-    # Bracketed speaker labels have the same syntax as link definitions.
-    parser = MarkdownIt("commonmark").disable("reference")
+    parser = _parser()
     tokens = parser.parse("\n".join(lines))
     headings = []
     body = []
