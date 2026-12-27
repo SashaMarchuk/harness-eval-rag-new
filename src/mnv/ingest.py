@@ -248,6 +248,8 @@ def _numbered_lines(text: str) -> list[tuple[int, str]]:
 
 def _read_speaker_lines(
     lines: list[tuple[int, str]],
+    *,
+    literal_lines: set[int] | None = None,
 ) -> tuple[list[str], list[Utterance], list[int]]:
     """SRC-006, SRC-007, SRC-008, ING-001: header lines, utterances, appended line numbers.
 
@@ -258,7 +260,8 @@ def _read_speaker_lines(
     utterances: list[Utterance] = []
     appended: list[int] = []
     for number, line in lines:
-        parsed = _speaker_line(line)
+        literal = literal_lines is not None and number in literal_lines
+        parsed = None if literal else _speaker_line(line)
         if parsed is not None:
             # Consecutive lines by one speaker stay separate utterances (ING-001).
             utterances.append(Utterance(*parsed, source_line=number))
@@ -880,13 +883,21 @@ def parse_transcript_bytes(
             return _speaker_line(line) is not None
 
         markdown_title, markdown_day, offset, speaker_rule = markdown.front_matter(text, is_speaker)
-        headings, body = markdown.separate_headings(text, offset, speaker_rule)
-        first = next((n for n, line in body if is_speaker(line)), None)
+        headings, body, literal_lines = markdown.separate_headings(text, offset, speaker_rule)
+        first = next((n for n, line in body if n not in literal_lines and is_speaker(line)), None)
         if first is not None:
             reader = "speaker-lines"
             # Keep preamble headings as metadata and omit later section headings.
             body.extend((n, line) for n, line in headings if n < first)
-            header, utterances, appended = _read_speaker_lines(sorted(body))
+            # Keep literal preamble text as paragraphs outside the metadata header.
+            preamble = [(n, line) for n, line in body if n < first and n in literal_lines]
+            speech = [(n, line) for n, line in body if n >= first or n not in literal_lines]
+            header, utterances, appended = _read_speaker_lines(
+                sorted(speech), literal_lines=literal_lines
+            )
+            if preamble:
+                _, paragraphs, _ = _read_paragraphs(preamble, extract_title=False)
+                utterances[:0] = paragraphs
         else:
             reader = "paragraphs"
             header, utterances, appended = _read_paragraphs(body, extract_title=False)

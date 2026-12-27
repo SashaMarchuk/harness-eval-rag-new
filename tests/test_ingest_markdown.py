@@ -318,3 +318,19 @@ def test_deep_quotes_never_return_partial_transcript():
     ]
     with pytest.raises(ValueError, match="Markdown nesting too deep at line 3"):
         parse_transcript_bytes(f"A\n\n >{quote}".encode(), filename="notes.md")
+
+
+def test_literal_heading_and_label_in_speaker_transcript():
+    raw = b"```\n# Inside\n2026-11-03\n```\nAna: hello\n~~~\nStatus: pending\n~~~"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "# Inside 2026-11-03", 2),
+        ("Ana", "hello Status: pending", 5)
+    ]
+    assert meeting.report.appended_lines == (7,)
+
+
+def test_literal_label_alone_stays_in_paragraph():
+    meeting = parse_transcript_bytes(b"    Status: pending", filename="notes.md")
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [(None, "Status: pending")]

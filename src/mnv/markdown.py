@@ -11,7 +11,7 @@ from markdown_it import MarkdownIt
 def front_matter(
     text: str, is_speaker: Callable[[str], bool]
 ) -> tuple[str | None, datetime.date | None, int, int | None]:
-    """Return overrides consumed lines and the closing rule of a speaker block."""
+    """Return overrides, consumed lines and the closing rule of a speaker block."""
     lines = re.split(r"\r\n|\r|\n", text)
     if lines[0].rstrip() != "---":
         return None, None, 0, None
@@ -76,7 +76,7 @@ def front_matter(
 
 def separate_headings(
     text: str, offset: int, speaker_rule: int | None
-) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
+) -> tuple[list[tuple[int, str]], list[tuple[int, str]], set[int]]:
     """Keep source spelling and physical lines, including nested list and quote markers."""
     lines = re.split(r"\r\n|\r|\n", text)[offset:]
     # Bracketed speaker labels have the same syntax as link definitions.
@@ -84,6 +84,7 @@ def separate_headings(
     tokens = parser.parse("\n".join(lines))
     headings = []
     body = []
+    literal_lines = set()
     for index, token in enumerate(tokens):
         if token.map is None:
             continue
@@ -112,5 +113,8 @@ def separate_headings(
         for number in range(start, end):
             line = lines[number].strip(" \t")
             if line:
-                body.append((offset + number + 1, line))
-    return headings, body
+                physical_line = offset + number + 1
+                body.append((physical_line, line))
+                if token.type in ("fence", "code_block"):
+                    literal_lines.add(physical_line)
+    return headings, body, literal_lines
