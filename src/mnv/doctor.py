@@ -50,7 +50,7 @@ def _alternate(check: Check) -> tuple[str, str]:
         return "meeting index", "Rebuild the affected index."
     return {
         "configuration": ("settings", "Review mnv.yaml with mnv config check."),
-        "data folder": ("data directory", "Configure sources and sync them to create the directory."),
+        "data folder": ("source directory", "Configure sources and sync them to create the directory."),
         "cached weights": ("local model", "Check the embedder settings and install its weights."),
         "MCP server": ("MCP tools", "Verify the index and reinstall the server dependencies."),
     }[check.name]

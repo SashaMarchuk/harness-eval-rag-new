@@ -216,7 +216,8 @@ def test_bad_embedding_response(capsys, monkeypatch, row):
 
 
 @pytest.mark.parametrize(("value", "renamed"), [
-    ("warn data folder", {"data folder": "data directory"}),
+    ("warn data folder", {"data folder": "source directory"}),
+    ("warn data ", {"data folder": "source directory"}),
     ("fix: Run mnv sync", {}),
     ("data folder\nfix: Run", {}),
     ("create .mnv.\nok store\n", {"store": "meeting index"}),
