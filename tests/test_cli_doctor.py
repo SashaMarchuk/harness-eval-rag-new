@@ -215,22 +215,21 @@ def test_bad_embedding_response(capsys, monkeypatch, row):
     assert requests[0]["dimensions"] == 2
 
 
-@pytest.mark.parametrize("value", [
-    "warn data folder",
-    "fix: Run mnv sync",
-    "data folder\nfix: Run",
-    "create .mnv.\nok store\n",
+@pytest.mark.parametrize(("value", "renamed"), [
+    ("warn data folder", {"data folder": "data directory"}),
+    ("fix: Run mnv sync", {}),
+    ("data folder\nfix: Run", {}),
+    ("create .mnv.\nok store\n", {"store": "meeting index"}),
+    ("ok MCP server\n", {"MCP server": "MCP tools"}),
 ])
-def test_doctor_guards_rendered_output(capsys, monkeypatch, value):
+def test_doctor_guards_rendered_output(capsys, monkeypatch, value, renamed):
     configure_provider(monkeypatch)
     monkeypatch.setenv("TEST_KEY", value)
-    capsys.readouterr()
-    assert main(["doctor", "--offline"]) == 0
-    output = capsys.readouterr()
-    assert value not in output.out
-    assert "ok configuration\n" in output.out
-    assert "ok MCP server\n" in output.out
-    assert output.err == ""
+    expected = {renamed.get(name, name): status for name, status in LOCAL.items()}
+    output = check(capsys, expected, "--offline")
+    assert value not in output
+    assert output.endswith("\n")
+    assert "sync" in output
 
 
 def test_path_with_unpaired_surrogate(capsys):

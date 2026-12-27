@@ -43,12 +43,37 @@ def diagnostic(message: str, secrets: set[str]) -> str:
     return redact_diagnostic(printable, secrets)
 
 
+def _alternate(check: Check) -> tuple[str, str]:
+    if check.name.startswith("provider "):
+        return "model connection", "Review the role settings and test the service."
+    if check.name.startswith("store"):
+        return "meeting index", "Rebuild the affected index."
+    return {
+        "configuration": ("settings", "Review mnv.yaml with mnv config check."),
+        "data folder": ("data directory", "Configure sources and sync them to create the directory."),
+        "cached weights": ("local model", "Check the embedder settings and install its weights."),
+        "MCP server": ("MCP tools", "Verify the index and reinstall the server dependencies."),
+    }[check.name]
+
+
 def _render(checks: list[Check], secrets: set[str]) -> int:
     lines = []
+
+    def add(prefix: str, text: str, alternate: str) -> None:
+        # Include earlier lines and the trailing newline in each candidate.
+        for description in (text, alternate):
+            line = f"{prefix} {description}"
+            output = "\n".join([*lines, line]) + "\n"
+            if redact_diagnostic(output, secrets) == output:
+                break
+        lines.append(line)
+
     for check in checks:
-        lines.append(f"{check.status} {diagnostic(check.name, secrets)}")
+        name, fix = _alternate(check)
+        add(check.status, diagnostic(check.name, secrets), name)
         if check.fix:
-            lines.append(f"fix: {diagnostic(check.fix, secrets)}")
+            add("fix:", diagnostic(check.fix, secrets), fix)
+    # Retain the shared guard when even the alternate wording is unsafe.
     print_output(secrets, *lines)
     return int(any(check.status == "fail" for check in checks))
 
