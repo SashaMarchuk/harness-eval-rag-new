@@ -33,7 +33,7 @@
 #### Scenario: Healthy setup
 - **GIVEN** the default configuration and an indexed folder
 - **WHEN** `mnv doctor --offline` runs
-- **THEN** every line is `ok` or `warn` and the exit code is 0
+- **THEN** every check line is `ok` or `warn`, only `fix:` and `info` lines may stand beside them, and the exit code is 0
 
 ### Requirement: ONB-003 Error contract
 Every command SHALL report a user error as exactly one stderr line starting with `mnv: error:` that says what is wrong and what to do, and SHALL exit with a non-zero code. No stderr SHALL contain `Traceback` unless `--debug` is given, which prints the traceback as well.
