@@ -1,6 +1,6 @@
 ---
 phase: 75-markdown-transcripts
-reviewed: 2026-12-27T05:47:48Z
+reviewed: 2026-12-27T07:09:17Z
 depth: standard
 files_reviewed: 8
 files_reviewed_list:
@@ -13,8 +13,8 @@ files_reviewed_list:
   - tests/test_cli_sync.py
   - tests/test_ingest_markdown.py
 findings:
-  critical: 0
-  warning: 1
+  critical: 1
+  warning: 0
   info: 0
   total: 1
   necessity: 0
@@ -25,16 +25,16 @@ status: issues_found
 
 ## Summary
 
-The third review confirmed the earlier fixes for metadata, colons in speech and typed scalar replies. All 28 Markdown reader tests passed. One case remains ambiguous because a lowercase speaker name can also be a YAML key.
+The review covered the Markdown reader, file selection, command tests and README. The earlier lowercase key ambiguity remains documented in the fix log. A standard heading exposes a separate loss of speech.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
+## Critical Issues
 
-### WR-04 — Lowercase names disappear between thematic breaks
+### CR-01 — A heading before speech hides the speaker
 
-**File:** `src/mnv/markdown.py:38-45`
+**File:** `src/mnv/markdown.py:28-45` and `src/mnv/markdown.py:56-62`
 
-**Issue:** The reader returns only Ben for `---\n\nana: hello\n\n---\n\nBen: hi\n`. Changing `ana` to `Ana` restores both utterances. The case check overrides the speaker match from `src/mnv/ingest.py:192-238`. The lowercase version is also valid YAML, so the outcome depends on the chosen interpretation of the delimiters.
+**Issue:** The speaker check sees the heading while YAML skips it as a comment. Parsing `---\n\n# Notes\n\nAna: hello\n\n---\n\nBen: hi\n` returned only Ben on line 9. Removing the final reply raised `EmptyTranscriptError`. Changing the first reply to `status: ok` raised `ValueError` instead.
 
-**Fix:** Prefer speaker lines when blank lines separate both delimiters from the speech and no explicit metadata keys appear. Test lowercase names alongside the existing metadata cases.
+**Fix:** Skip comment lines when locating the first candidate speaker for both checks. Keep the existing metadata checks. Exercise both replies with the heading and assert the speaker names and source lines.
