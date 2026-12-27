@@ -1,35 +1,37 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T07:10:52Z
+reviewed: 2026-12-27T07:12:00Z
 depth: standard
 files_reviewed: 2
 files_reviewed_list:
   - src/mnv/doctor.py
   - tests/test_cli_doctor.py
 findings:
-  critical: 1
+  critical: 0
   warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 71 Doctor follow-up review
 
 ## Summary
 
-The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. The URL boundary case needs a fix.
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. No findings remain open.
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01 (Blocker) — A match in the surrounding prose removes the URL scheme
+### CR-01 (Blocker, fixed) — A match in the surrounding prose removes the URL scheme
 
 **File:** `src/mnv/doctor.py:91-94`
 
 **Issue:** The renderer passes the entire remedy to `_mask_spans`. A synthetic value formed from the final word of the introduction, a space and the first four URL characters removes the scheme from an otherwise safe loopback URL. A direct call returned zero occurrences of the full URL. The current cases in `tests/test_cli_doctor.py:304-315` cover matches inside the URL only.
 
 **Fix:** Mask matches inside the URL and handle boundary matches on the prose side. Check the resulting variable field for newly formed matches. Add a regression case that checks the complete URL and the absence of the synthetic value.
+
+**Re-review:** The URL boundary fix in commit `9693b5d` masks each part separately. The renderer checks the joined remedy and uses the masked endpoint alone when a match crosses either boundary. The two new tests check the full URL and the variable output on both sides. The original collision tests still check the complete provider remedy.
 
 ## Earlier review evidence
 
