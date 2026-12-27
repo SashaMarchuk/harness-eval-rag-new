@@ -12,10 +12,10 @@ last_activity_desc: Phase 71 Doctor plans executed
 state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
   total_phases: 8
-  completed_phases: 5
-  total_plans: 9
-  completed_plans: 9
-  percent: 62.5
+  completed_phases: 7
+  total_plans: 11
+  completed_plans: 11
+  percent: 87.5
 ---
 
 # Project State
@@ -31,10 +31,14 @@ Plan: 3 of 3
 Status: Executed
 Last activity: 2026-12-27 — Phase 71 Doctor plans executed
 
+Phase 70 (Demo) passed [verification](phases/70-demo/70-VERIFICATION.md).
+
 Phase 74 (MCP client config) passed [verification](phases/74-mcp-client-config/74-VERIFICATION.md).
 
 Phase 75 (Markdown transcripts) passed [verification](phases/75-markdown-transcripts/75-VERIFICATION.md).
 Phase 75 completed [plan 75-02](phases/75-markdown-transcripts/75-02-SUMMARY.md) for the Markdown reader follow-up.
+
+Phase 76 (Provider presets) passed [verification](phases/76-provider-presets/76-VERIFICATION.md).
 
 Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 

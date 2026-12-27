@@ -18,7 +18,7 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
-In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The provider presets below also work with these roles. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
 
@@ -223,6 +223,31 @@ uv run mnv --config openai.yaml config check
 ```
 
 To build an index with this configuration, run `uv run mnv --config openai.yaml ingest data --store openai-index`.
+
+### Provider presets
+
+Set `type` and `model` for each role. For example, a local Ollama server needs no key.
+
+```yaml
+models:
+  summarize:
+    type: ollama
+    model: llama3.2
+```
+
+Each preset accepts the same role options as `openai`. Override `base_url` or `api_key_env` as needed. For local servers with authentication, set `api_key_env` to the name of your key variable. For embeddings, serve an embedding model. With llama.cpp, start the server with `--embedding`. Anthropic uses `json_mode: prompt` for structured replies.
+
+| Preset | Default `base_url` | Default `api_key_env` | Embed | Fixture sources | Real service tested |
+| --- | --- | --- | --- | --- | --- |
+| [ollama](https://docs.ollama.com/api/openai-compatibility) | `http://localhost:11434/v1` | None | Yes | Chat request and reply [Provider](https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L2568-L2793)<br>Embeddings request and reply [Provider](https://github.com/ollama/ollama/blob/main/docs/openapi.yaml#L3720-L3770) | No |
+| [lmstudio](https://lmstudio.ai/docs/developer/openai-compat) | `http://localhost:1234/v1` | None | Yes | Chat request [Provider](https://lmstudio.ai/docs/developer/openai-compat/chat-completions), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)<br>Embeddings request [Provider](https://lmstudio.ai/docs/developer/openai-compat/embeddings), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create) | No |
+| [vllm](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/) | `http://localhost:8000/v1` | None | Yes | Chat request and reply [Provider](https://docs.vllm.ai/projects/ascend/en/main/tutorials/models/Step-5-Preview.html)<br>Embeddings request and reply [Provider](https://docs.vllm.ai/en/latest/models/pooling_models/embed/#openai-compatible-embeddings-api) | No |
+| [llamacpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | `http://localhost:8080/v1` | None | Yes | Chat request [Provider](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)<br>Embeddings request [Provider](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create) | No |
+| [openrouter](https://openrouter.ai/docs/api/reference/overview) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | No | Chat request and reply [Provider](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) | No |
+| [gemini](https://ai.google.dev/gemini-api/docs/openai) | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` | Yes | Chat request [Provider](https://ai.google.dev/gemini-api/docs/openai), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)<br>Embeddings request [Provider](https://ai.google.dev/gemini-api/docs/openai), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create) | No |
+| [anthropic](https://platform.claude.com/docs/en/api/openai-sdk) | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | No | Chat request [Provider](https://platform.claude.com/docs/en/api/openai-sdk), [response shape from OpenAI reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | No |
+
+Rule 1 uses the OpenAI reference for both fixtures when the provider documents the endpoint without an example. When the provider shows only a request, the reply comes from the OpenAI reference. OpenRouter’s embedding example requests 1536 dimensions and returns only three values. The preset supports chat only.
 
 ## Command provider examples
 

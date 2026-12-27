@@ -73,7 +73,10 @@
 **Goal:** Provider presets
 **Requirements**: CFG-010
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 2 plans
+
+- [x] 76-01-PLAN.md — Provider presets (ticket 171 handoff)
+- [x] 76-02-PLAN.md — Provider fixture verification (ticket 224)
 
 ### Phase 77: Ticket 214 - macOS access control test maintenance
 
