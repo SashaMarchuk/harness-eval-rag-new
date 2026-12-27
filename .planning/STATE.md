@@ -2,18 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v11.0
 milestone_name: First useful answer within minutes
+current_phase: 70
+current_phase_name: Demo
 status: planning
-stopped_at: Ready to plan Phase 70
-last_updated: "2026-12-27T03:30:22.000Z"
+stopped_at: Phase 70 verified
+last_updated: "2026-12-27T03:52:58.357Z"
 last_activity: 2026-12-27
-last_activity_desc: Executed phase 73 short help, plan 01
+last_activity_desc: Verified Phase 70 demo
+state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
   total_phases: 8
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 100
-current_phase: 70
+  completed_phases: 3
+  total_plans: 3
+  completed_plans: 3
+  percent: 38
 ---
 
 # Project State
@@ -24,10 +26,10 @@ See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Current Position
 
-Phase: 70 of 77 (Demo)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-12-27 — Executed phase 73 short help, plan 01
+Phase: 70 of 77 (Demo) — COMPLETE
+Plan: 1 of 1
+Status: Verified
+Last activity: 2026-12-27 — Verified Phase 70 demo
 
 Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 
@@ -189,6 +191,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
 - Phase 77 added: Ticket 214 - macOS access control test maintenance
 - Phase 77 planned: 77-01-PLAN.md
 
@@ -357,4 +360,4 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: Ready to plan Phase 70
+Stopped at: Phase 70 verified
