@@ -96,3 +96,11 @@ The follow-up review confirmed all three fixes and checked the shared output gua
 **Issue:** A missing data directory named `bad\x1b[2J` produces a fix containing the raw screen-clear sequence. The configuration accepts this path and splitting lines leaves the escape intact. Store paths and unknown keys also reach this renderer.
 
 **Fix:** The shared diagnostic formatter replaces control characters before final redaction. The path regression test confirms the output contains no escape character.
+
+## Integration review of the third correction
+
+GSD phase 71, standard depth, automatic fixes enabled. Reviewed the Doctor changes against the approved Markdown baseline (496eba1). Checked src/mnv/cli.py, src/mnv/doctor.py, src/mnv/output.py, tests/test_cli_doctor.py and tests/test_doctor.py against ONB-002, CFG-003 and SRC-012.
+
+One warning fixed in 0fd384e. The unread Markdown notice passed its full message to diagnostic(). A one-letter match in the advice replaced the entire message. The renderer now masks matching spans first and checks the variable text again before printing.
+
+Re-review found no open issues. Both collision fixtures retained the provider failure and endpoint. The new offline cases retained the notice and store failure. All 54 Doctor tests passed. The dispatcher calls run_doctor once and the shared output guard stays outside the Doctor path.
