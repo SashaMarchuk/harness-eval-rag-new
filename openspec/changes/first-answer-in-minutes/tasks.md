@@ -1,6 +1,6 @@
 # Tasks
 
-Built through GSD; see `.planning/`. Needs `audit-open-alternatives` (milestone 10) archived first. One ticket per group. Group 1 opens the GSD milestone; groups 2 to 7 depend on group 1 only.
+Built through GSD; see `.planning/`. Needs `audit-open-alternatives` (milestone 10) archived first. One ticket per group. A separate ticket opens the GSD milestone; all seven groups are independent and run in parallel after it.
 
 ## 1. Demo
 - [ ] ONB-001
