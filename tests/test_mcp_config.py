@@ -52,16 +52,28 @@ def test_snippet(tmp_path, monkeypatch, offline_network, client, explicit):
     assert entry["args"] == ["--config", str(config), "mcp"]
     monkeypatch.chdir(index)
 
-    async def discover():
-        async with mcp.Client(mcp.StdioServerParameters(**entry)) as session:
-            tools = await session.list_tools()
-            assert {tool.name for tool in tools.tools} == {"describe", "search", "get"}
-            response = await session.call_tool("describe", {})
-            collection = json.loads(response.content[0].text)["collections"][0]
-            assert collection["name"] == "eng"
-            assert collection["meeting_count"] == 1
+    async def initialize_and_list_tools():
+        methods = []
+        async with mcp.stdio_client(mcp.StdioServerParameters(**entry)) as (reader, writer):
+            send = writer.send
 
-    asyncio.run(asyncio.wait_for(discover(), timeout=30))
+            async def record_and_send(message):
+                methods.append(message.message.method)
+                await send(message)
+
+            monkeypatch.setattr(writer, "send", record_and_send)
+            async with mcp.ClientSession(reader, writer) as session:
+                initialized = await session.initialize()
+                assert initialized.capabilities.tools is not None
+                tools = await session.list_tools()
+                assert methods == ["initialize", "notifications/initialized", "tools/list"]
+                assert {tool.name for tool in tools.tools} == {"describe", "search", "get"}
+                response = await session.call_tool("describe", {})
+                collection = json.loads(response.content[0].text)["collections"][0]
+                assert collection["name"] == "eng"
+                assert collection["meeting_count"] == 1
+
+    asyncio.run(asyncio.wait_for(initialize_and_list_tools(), timeout=30))
 
 
 def test_environment_and_root_config(tmp_path, monkeypatch):
