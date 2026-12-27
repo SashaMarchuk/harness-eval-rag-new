@@ -90,10 +90,10 @@
 
 ### Phase 78: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Audit and close v11.0 with a separate OpenSpec maintenance handoff.
+**Requirements**: ONB-001, ONB-002, ONB-003, ONB-004, MCP-012, SRC-002, SRC-010, SRC-012, CFG-010
 **Depends on:** Phase 77
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 78 to break down)
+- [ ] 78-01-PLAN.md — Audit merged results, complete GSD and hand off maintenance
