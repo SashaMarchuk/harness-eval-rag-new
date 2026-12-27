@@ -37,7 +37,10 @@ def config_problems(config: Config) -> list[str]:
 
 def diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
-    return redact_diagnostic(strip_control_chars(" ".join(safe.splitlines())), secrets)
+    line = strip_control_chars(" ".join(safe.splitlines()))
+    # YAML escapes can produce unpaired surrogates that stdout cannot encode.
+    printable = line.encode("utf-8", "backslashreplace").decode("utf-8")
+    return redact_diagnostic(printable, secrets)
 
 
 def _render(checks: list[Check], secrets: set[str]) -> int:

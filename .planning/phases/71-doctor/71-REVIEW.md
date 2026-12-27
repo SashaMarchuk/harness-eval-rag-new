@@ -1,11 +1,12 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T03:07:21Z
+reviewed: 2026-12-27T04:22:59Z
 depth: standard
-files_reviewed: 4
+files_reviewed: 5
 files_reviewed_list:
   - src/mnv/doctor.py
   - src/mnv/cli.py
+  - src/mnv/output.py
   - tests/test_cli_doctor.py
   - README.md
 findings:
@@ -21,11 +22,19 @@ status: clean
 
 ## Summary
 
-The review covered the Doctor command, shared CLI changes, tests and documentation for ONB-002. Two local reproductions exposed incorrect provider results and unsafe terminal output.
+The review covered the Doctor command, shared CLI changes, tests and documentation for ONB-002. The review found incorrect provider results, unsafe terminal output and a crash on an escaped path.
 
-The follow-up review confirmed both fixes. No findings remain open.
+The follow-up review confirmed all three fixes and checked the shared output guard. No findings remain open.
 
 ## Resolved findings
+
+### CR-03 Fixed — An unpaired surrogate crashes the diagnostic renderer
+
+**File:** `src/mnv/doctor.py:38-49`, `src/mnv/output.py:11`
+
+**Issue:** With `data_dir: "bad\uD800"` in a temporary `mnv.yaml`, running `mnv doctor --offline` raised `UnicodeEncodeError` at stdout.write on UTF-8 stdout. The YAML escape passes the nonempty string check in `src/mnv/config.py:787-809`. The folder check puts that path into its fix. Control character filtering leaves the surrogate intact, so the entire report fails to print.
+
+**Fix:** The diagnostic formatter escapes unpaired surrogates before the final credential check. The regression test reproduced the crash before the fix and now confirms the full report, escaped path and exit code.
 
 ### CR-01 Fixed — Invalid embedding responses passed the probe
 

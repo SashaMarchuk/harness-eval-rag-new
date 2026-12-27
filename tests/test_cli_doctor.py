@@ -233,6 +233,13 @@ def test_doctor_guards_rendered_output(capsys, monkeypatch, value):
     assert output.err == ""
 
 
+def test_path_with_unpaired_surrogate(capsys):
+    Path("mnv.yaml").write_text(r'data_dir: "bad\uD800"')
+    output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
+    assert r"bad\ud800" in output
+    output.encode("utf-8")
+
+
 def test_path_with_terminal_escape(capsys):
     Path("mnv.yaml").write_text(r'data_dir: "bad\x1b[2J"')
     output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
