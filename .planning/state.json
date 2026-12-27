@@ -11,7 +11,7 @@
     {
       "number": "71",
       "name": "Doctor",
-      "status": "planned"
+      "status": "complete"
     },
     {
       "number": "72",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 71",
-    "label": "Execute Phase 71",
-    "reason": "Doctor has one plan ready to execute"
+    "command": "$gsd-progress --next",
+    "label": "Check milestone progress",
+    "reason": "Doctor complete. Remaining phases run independently."
   },
   "updated_at": "2026-12-27T02:40:42.273Z"
 }
