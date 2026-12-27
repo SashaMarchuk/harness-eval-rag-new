@@ -50,7 +50,7 @@
 **Depends on:** Nothing
 **Plans:** 1 plan
 
-- [ ] 74-01-PLAN.md — MCP client configuration
+- [x] 74-01-PLAN.md — MCP client configuration
 
 ### Phase 75: Markdown transcripts
 
