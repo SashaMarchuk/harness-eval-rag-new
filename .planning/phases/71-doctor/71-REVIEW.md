@@ -1,22 +1,39 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T04:22:59Z
+reviewed: 2026-12-27T07:10:52Z
 depth: standard
-files_reviewed: 5
+files_reviewed: 2
 files_reviewed_list:
   - src/mnv/doctor.py
-  - src/mnv/cli.py
-  - src/mnv/output.py
   - tests/test_cli_doctor.py
-  - README.md
 findings:
-  critical: 0
+  critical: 1
   warning: 0
   info: 0
-  total: 0
+  total: 1
   necessity: 0
-status: clean
+status: issues_found
 ---
+
+# Phase 71 Doctor follow-up review
+
+## Summary
+
+The review covered the Doctor changes for ticket 219 against ONB-002 and CFG-003. The fixed labels and both closed-port cases have direct assertions. The URL boundary case needs a fix.
+
+## Narrative Findings (AI reviewer)
+
+### CR-01 (Blocker) — A match in the surrounding prose removes the URL scheme
+
+**File:** `src/mnv/doctor.py:91-94`
+
+**Issue:** The renderer passes the entire remedy to `_mask_spans`. A synthetic value formed from the final word of the introduction, a space and the first four URL characters removes the scheme from an otherwise safe loopback URL. A direct call returned zero occurrences of the full URL. The current cases in `tests/test_cli_doctor.py:304-315` cover matches inside the URL only.
+
+**Fix:** Mask matches inside the URL and handle boundary matches on the prose side. Check the resulting variable field for newly formed matches. Add a regression case that checks the complete URL and the absence of the synthetic value.
+
+## Earlier review evidence
+
+The review at 2026-12-27T04:22:59Z covered the two files above, `src/mnv/cli.py`, `src/mnv/output.py` and `README.md`. It closed with no open findings.
 
 # Phase 71 Doctor code review
 
