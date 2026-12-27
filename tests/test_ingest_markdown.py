@@ -307,3 +307,14 @@ def test_leading_rule_before_fenced_separator(fence):
         ("Approved ---", 4),
         ("Done", 7),
     ]
+
+
+def test_deep_quotes_never_return_partial_transcript():
+    quote = " >" * 19 + "Important"
+    meeting = parse_transcript_bytes(f"A\n\n{quote}".encode(), filename="notes.md")
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("A", 1),
+        (quote.strip(), 3),
+    ]
+    with pytest.raises(ValueError, match="Markdown nesting too deep at line 3"):
+        parse_transcript_bytes(f"A\n\n >{quote}".encode(), filename="notes.md")

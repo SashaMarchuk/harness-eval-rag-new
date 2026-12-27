@@ -80,13 +80,19 @@ def separate_headings(
     """Keep source spelling and physical lines, including nested list and quote markers."""
     lines = re.split(r"\r\n|\r|\n", text)[offset:]
     # Bracketed speaker labels have the same syntax as link definitions.
-    tokens = MarkdownIt("commonmark").disable("reference").parse("\n".join(lines))
+    parser = MarkdownIt("commonmark").disable("reference")
+    tokens = parser.parse("\n".join(lines))
     headings = []
     body = []
     for index, token in enumerate(tokens):
         if token.map is None:
             continue
         start, end = token.map
+        # At this depth CommonMark skips the container's contents without an error.
+        if token.type in ("blockquote_open", "list_item_open") and (
+            token.level + 1 >= parser.options.maxNesting
+        ):
+            raise ValueError(f"Markdown nesting too deep at line {offset + start + 1}, reduce nesting")
         if token.type == "heading_open":
             # The opening speaker block between rules also resembles a Setext heading.
             if end - 1 == speaker_rule and lines[end - 1].rstrip() == "---":
