@@ -508,14 +508,18 @@ def redaction_marker(secrets: Collection[str]) -> str:
     return next(redaction_markers(secrets), "")
 
 
-def redact_diagnostic(text: str, secrets: Collection[str]) -> str:
-    if contains_credential(text, secrets):
+def redact_diagnostic(text: str, secrets: Collection[str], *, fixed_prefix: int = 0) -> str:
+    def matches(value: str) -> bool:
+        position = text.rfind(value)
+        return position >= 0 and position + len(value) > fixed_prefix
+
+    if any(matches(secret) for secret in secrets):
         return redaction_marker(secrets)
     # Argument parsers and exception messages may show repr() of a value.
     for secret in secrets:
         escaped = _escape_diagnostic(secret.replace("\\", "\\\\"))
         forms = (escaped, escaped.replace("'", r"\'"), escaped.replace('"', r'\"'))
-        if any(form in text for form in forms):
+        if any(matches(form) for form in forms):
             return redaction_marker(secrets)
     return text
 
@@ -545,14 +549,17 @@ def _key_path(parent: str, key: Any, secrets: Collection[str] = ()) -> str:
             if contains_credential(value, secrets):
                 return redaction_marker(secrets)
     if isinstance(name, str):
-        raw_path = f"{parent}.{name}" if parent else name
-        safe_path = redact_diagnostic(raw_path, secrets)
-        if safe_path != raw_path:
-            return safe_path
+        # Check the complete path for credentials that span the separator.
+        # Only a match wholly inside a fixed schema label is safe to display.
+        fixed_prefix = len(parent) if isinstance(parent, Diagnostic) and not parent.fields else 0
+        spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
+        for part in (name, spelling):
+            path = f"{parent}.{part}" if parent else part
+            if redact_diagnostic(path, secrets, fixed_prefix=fixed_prefix) != path:
+                return redaction_marker(secrets)
         if name:
-            spelling = _escape_diagnostic(name.replace("\\", "\\\\"))
-            return redact_diagnostic(f"{parent}.{spelling}" if parent else spelling, secrets)
-    return f"{parent}.<invalid key>" if parent else "<invalid key>"
+            return Diagnostic("{}.{}", parent, spelling) if parent else spelling
+    return Diagnostic("{}.<invalid key>", parent) if parent else "<invalid key>"
 
 
 
@@ -572,7 +579,7 @@ def _file_models(document: dict, secrets: set[str]) -> dict:
 
     for role, declaration in models.items():
         if role not in ROLE_DEFAULTS:
-            key = _key_path("models", role, secrets)
+            key = _key_path(Diagnostic("models"), role, secrets)
             raise ConfigError(Diagnostic("unknown key {}", key))
         path = Diagnostic(f"models.{role}")
         if not isinstance(declaration, dict):
@@ -615,7 +622,7 @@ def _file_sources(document: dict, secrets: set[str]) -> dict:
             or not SOURCE_NAME.fullmatch(name)
             or contains_credential(name, secrets)
         ):
-            raise ConfigError(Diagnostic("invalid source name {}", _key_path("sources", name, secrets)))
+            raise ConfigError(Diagnostic("invalid source name {}", _key_path(Diagnostic("sources"), name, secrets)))
         if not isinstance(declaration, dict):
             raise ConfigError(Diagnostic("sources.{} must be a mapping", name))
         _check_source_keys(name, declaration, secrets)
@@ -647,7 +654,7 @@ def _file_collections(document: dict, secrets: set[str]) -> dict:
             or contains_credential(name, secrets)
         ):
             raise ConfigError(
-                Diagnostic("invalid collection name {}", _key_path("collections", name, secrets))
+                Diagnostic("invalid collection name {}", _key_path(Diagnostic("collections"), name, secrets))
             )
         if declaration is None:
             declaration = {}
@@ -655,7 +662,7 @@ def _file_collections(document: dict, secrets: set[str]) -> dict:
             raise ConfigError(Diagnostic("collections.{} must be a mapping", name))
         for key in declaration:
             if key != "description":
-                path = _key_path(f"collections.{name}", key, secrets)
+                path = _key_path(Diagnostic("collections.{}", name), key, secrets)
                 raise ConfigError(Diagnostic("unknown key {}", path))
         collections[name] = declaration.copy()
     return collections
@@ -668,7 +675,7 @@ def _file_routing(document: dict, secrets: set[str]) -> dict:
         raise ConfigError(Diagnostic("routing must be a mapping"))
     for key in declared:
         if key not in ("rules", "classify_threshold"):
-            raise ConfigError(Diagnostic("unknown key {}", _key_path('routing', key, secrets)))
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(Diagnostic("routing"), key, secrets)))
     rules = declared.get("rules", [])
     if not isinstance(rules, list):
         raise ConfigError(Diagnostic("routing.rules must be a list"))
@@ -692,7 +699,7 @@ def _file_duplicates(document: dict, secrets: set[str]) -> dict:
         raise ConfigError(Diagnostic("duplicates must be a mapping"))
     for key in declared:
         if key not in DUPLICATE_KEYS:
-            raise ConfigError(Diagnostic("unknown key {}", _key_path('duplicates', key, secrets)))
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(Diagnostic("duplicates"), key, secrets)))
     return declared.copy()
 
 
@@ -702,7 +709,7 @@ def _file_section(document: dict, section: str, secrets: set[str]) -> dict:
         raise ConfigError(Diagnostic("{} must be a mapping", Diagnostic(section)))
     for key in declared:
         if key not in SECTION_FIELDS[section]:
-            raise ConfigError(Diagnostic("unknown key {}", _key_path(section, key, secrets)))
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(Diagnostic(section), key, secrets)))
     return declared.copy()
 
 
@@ -727,7 +734,7 @@ def _file_enrich(document: dict, secrets: set[str]) -> dict:
         raise ConfigError(Diagnostic("enrich must be a mapping"))
     for key in declared:
         if key not in ENRICH_KEYS:
-            raise ConfigError(Diagnostic("unknown key {}", _key_path('enrich', key, secrets)))
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(Diagnostic("enrich"), key, secrets)))
     return declared.copy()
 
 
@@ -745,7 +752,7 @@ def _file_layers(document: dict, secrets: set[str]) -> dict:
         raise ConfigError(Diagnostic("layers must be a mapping"))
     for key in declared:
         if key not in LAYER_FIELDS:
-            raise ConfigError(Diagnostic("unknown key {}", _key_path('layers', key, secrets)))
+            raise ConfigError(Diagnostic("unknown key {}", _key_path(Diagnostic("layers"), key, secrets)))
     return declared.copy()
 
 

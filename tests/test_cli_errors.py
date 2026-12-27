@@ -451,6 +451,22 @@ def test_trace_fields(capsys, monkeypatch, debug, secret):
         assert lines == [expected]
 
 
+@pytest.mark.parametrize("secret", ["key", "syntheticLeak"])
+def test_external_trace_type(capsys, monkeypatch, debug, secret):
+    monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
+    monkeypatch.setenv("TEST_KEY", secret)
+    external = type(secret, (OSError,), {})
+
+    def fail(*args):
+        raise external("failure")
+
+    monkeypatch.setattr(cli, "index_folder", fail)
+    stderr = run_error(capsys, ["index", "missing"], debug, 1)
+    _assert_diagnostic(stderr, "failure. Check the input path and file permissions.", debug, secret)
+    if debug:
+        assert stderr.splitlines()[-2] == "<redacted>"
+
+
 def test_debug_uses_global_parser_options(capsys):
     stderr = run_error(capsys, ["--help=bad", "--debug", "serve"], False, 2)
     assert "Traceback (most recent call last):" in stderr
@@ -798,6 +814,15 @@ def _assert_diagnostic(stderr, expected, debug, secret):
             assert all(secret not in value for value in frame.groups())
         else:
             assert re.fullmatch(r"[\w<>]+\n", line)
+            name = line.strip()
+            if secret in name:
+                # Built-in and application exception names are fixed trace labels.
+                assert any(
+                    isinstance(value, type) and issubclass(value, BaseException)
+                    and value.__name__ == name
+                    for module in (cli, argparse, sys.modules["builtins"])
+                    for value in vars(module).values()
+                )
 
 
 @pytest.mark.parametrize(("module", "kind", "template"), [
@@ -819,6 +844,9 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} is not an object", id="segment"),
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} has no text string", id="text"),
     pytest.param("ingest", "ValueError", "cannot read Whisper JSON: segment {} has a speaker that is not a string", id="speaker"),
+    pytest.param("store-command", "StoreError", "mnv ingest", id="rebuild-ingest"),
+    pytest.param("store-command", "StoreError", "mnv build", id="rebuild-build"),
+    pytest.param("provider-detail", "ProviderError", "missing or invalid output field", id="validation-detail"),
     pytest.param("mcp_config", "ValueError", "missing --client. Choose claude-desktop, claude-code, cursor, codex, vscode", id="missing-client"),
     pytest.param("mcp_config", "ValueError", "unknown client. Choose claude-desktop, claude-code, cursor, codex, vscode", id="unknown-client"),
     pytest.param("mcp_config", "ValueError", "configuration file not found. Create mnv.yaml or use --config FILE.", id="missing-config"),
@@ -827,6 +855,8 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     pytest.param("config-role", "ConfigError", "provider", id="provider-label"),
     pytest.param("config-role", "ConfigError", "models", id="models-label"),
     pytest.param("config-role", "ConfigError", "type", id="type-label"),
+    pytest.param("config-key", "ConfigError", "summarize", id="unknown-key-parent"),
+    pytest.param("config-key", "ConfigError", "summarize.typo", id="unknown-key-crossing"),
     pytest.param("mcp-store", "StoreError", "collection", id="mcp-collection"),
     pytest.param("drive-fetch", "DriveError", "credentials", id="drive-fetch"),
     pytest.param("drive-fetch", "DriveError", "key", id="short-drive-fetch"),
@@ -880,6 +910,37 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         _assert_diagnostic(run_error(capsys, ["sync"], debug, 1), expected, debug, secret)
         return
 
+    if module == "store-command":
+        from mnv.store import check_store_identity
+
+        def old_store(*unused):
+            check_store_identity({"format_version": "old"}, secret, None, None, command=template)
+
+        monkeypatch.setattr(cli, "_dispatch", old_store)
+        args = ["ingest", "notes"] if template == "mnv ingest" else ["build"]
+        expected = f"unsupported layer store format old: delete <redacted> and rebuild it with {template}"
+        if template == "mnv build":
+            expected += ". " + _MEETING
+        _assert_diagnostic(run_error(capsys, args, debug, 1), expected, debug, secret)
+        return
+    if module == "provider-detail":
+        from mnv.provider_json import validated_json_reply
+
+        def invalid_reply(*unused):
+            validated_json_reply(lambda *_: "{}", ProviderError, [], {}, output_field=secret)
+
+        monkeypatch.setattr(cli, "_dispatch", invalid_reply)
+        expected = f"invalid structured reply after one correction ({template}). {_MEETING}"
+        _assert_diagnostic(run_error(capsys, ["route"], debug, 1), expected, debug, secret)
+        return
+    if module == "config-key":
+        secret = template
+        monkeypatch.setenv("TEST_KEY", secret)
+        Path("mnv.yaml").write_text("models: {summarize: {typo: true}}\n")
+        key = "models.summarize.typo" if secret == "summarize" else "<redacted>"
+        expected = f"unknown key {key}. Check mnv.yaml and retry."
+        _assert_diagnostic(run_error(capsys, ["config", "check"], debug, 1), expected, debug, secret)
+        return
     if module == "config-role":
         Path("mnv.yaml").write_text("models: {answer: {type: bad}}\n")
         expected = "models.answer.type has an invalid provider. Check mnv.yaml and retry."
@@ -962,10 +1023,15 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
             from mnv.providers import OpenAIProvider
 
             provider = OpenAIProvider.__new__(OpenAIProvider)
-            provider.role = "classify"
             provider._key_name = "TEST_KEY"
-            failure = provider.error("chat/completions", message)
-            expected = "classify chat/completions: " + expected
+            if module == "openai_embeddings":
+                provider.role = "embed"
+                failure = provider.error("embeddings", message)
+                expected = "embed embeddings: " + expected
+            else:
+                provider.role = "classify"
+                failure = provider.error("chat/completions", message)
+                expected = "classify chat/completions: " + expected
         else:
             failure = ProviderError(message)
     elif kind == "ValueError":
