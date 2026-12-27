@@ -1,6 +1,6 @@
 ---
 phase: 75-markdown-transcripts
-reviewed: 2026-12-27T05:46:42Z
+reviewed: 2026-12-27T05:47:48Z
 depth: standard
 files_reviewed: 8
 files_reviewed_list:
@@ -25,16 +25,16 @@ status: issues_found
 
 ## Summary
 
-The second review confirmed both fixes. All 26 Markdown reader tests passed. A separate probe found that YAML converts some spoken words into typed values and the reader loses the first speaker.
+The third review confirmed the earlier fixes for metadata, colons in speech and typed scalar replies. All 28 Markdown reader tests passed. One case remains ambiguous because a lowercase speaker name can also be a YAML key.
 
 ## Narrative Findings (AI reviewer)
 
 ## Warnings
 
-### WR-03 — YAML scalar conversion drops an utterance
+### WR-04 — Lowercase names disappear between thematic breaks
 
-**File:** `src/mnv/markdown.py:30-43`
+**File:** `src/mnv/markdown.py:38-45`
 
-**Issue:** The input `---\n\nAna: yes\n\n---\n\nBen: hi\n` returns only Ben. The same happens with `Ana: 42`. YAML converts the replies to a boolean or integer. The string check then treats the entire opening block as metadata.
+**Issue:** The reader returns only Ben for `---\n\nana: hello\n\n---\n\nBen: hi\n`. Changing `ana` to `Ana` restores both utterances. The case check overrides the speaker match from `src/mnv/ingest.py:192-238`. The lowercase version is also valid YAML, so the outcome depends on the chosen interpretation of the delimiters.
 
-**Fix:** Check the original speaker lines before relying on YAML scalar types for blank-delimited blocks. Keep structured values and lowercase metadata keys separate. Add cases for `yes` and `42` to the thematic break test.
+**Fix:** Prefer speaker lines when blank lines separate both delimiters from the speech and no explicit metadata keys appear. Test lowercase names alongside the existing metadata cases.
