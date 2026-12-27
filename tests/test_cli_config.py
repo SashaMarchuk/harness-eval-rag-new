@@ -59,7 +59,7 @@ def test_config_check_rejects_command_embedder(tmp_path, declaration):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: models.embed does not accept command"]
+    assert result.stderr.splitlines() == ["mnv: error: models.embed does not accept command. Check mnv.yaml and retry."]
 
 
 def test_config_check_explicit_hash(tmp_path):
@@ -94,7 +94,9 @@ def test_config_check_lookup_order(tmp_path, monkeypatch):
     missing = _check(tmp_path, "--config", "missing.yaml")
     assert missing.returncode == 1
     assert missing.stdout == ""
-    assert missing.stderr.splitlines() == ["mnv: error: cannot read configuration file"]
+    assert missing.stderr.splitlines() == [
+        "mnv: error: cannot read configuration file. Check the file selected by --config and retry."
+    ]
 
     monkeypatch.delenv("MNV_CONFIG")
     fallback = _check(tmp_path)
@@ -110,7 +112,7 @@ def test_config_check_diagnostic_uses_path_without_value(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key models.summarize.timout_s"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key models.summarize.timout_s. Check mnv.yaml and retry."]
 
 
 @pytest.mark.parametrize(
@@ -253,7 +255,7 @@ def test_invalid_tagged_scalar_has_one_diagnostic(tmp_path, scalar, source):
         context = "YAML scalar for models.answer.timeout_s"
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == [f"mnv: error: invalid {context}"]
+    assert result.stderr.splitlines() == [f"mnv: error: invalid {context}. Check mnv.yaml and retry."]
 
 
 @pytest.mark.parametrize(
@@ -280,7 +282,7 @@ def test_config_check_keeps_unknown_key_diagnostic_on_one_line(tmp_path, key, di
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == [
-        f"mnv: error: unknown key models.summarize.{diagnostic_key}"
+        f"mnv: error: unknown key models.summarize.{diagnostic_key}. Check mnv.yaml and retry."
     ]
 
 
@@ -306,8 +308,8 @@ models:
         "classify: openai (env: CLASSIFY_ENV)",
     ]
     assert result.stderr.splitlines() == [
-        "mnv: error: models.answer requires environment variable ANSWER_ENV",
-        "mnv: error: models.classify requires environment variable CLASSIFY_ENV",
+        "mnv: error: models.answer requires environment variable ANSWER_ENV. Set it and retry.",
+        "mnv: error: models.classify requires environment variable CLASSIFY_ENV. Set it and retry.",
     ]
     assert SECRET not in result.stdout + result.stderr
 
@@ -343,7 +345,7 @@ def test_config_check_redacts_credentials_from_unknown_key_diagnostics(tmp_path,
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>. Check mnv.yaml and retry."]
     assert env["TEST_KEY"].lower() not in result.stderr.lower()
 
 
@@ -357,7 +359,7 @@ def test_config_check_identifies_unknown_numeric_key(tmp_path, key):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}. Check mnv.yaml and retry."]
 
 
 def test_config_check_reports_names_for_incomplete_role_with_present_secret(tmp_path):
@@ -369,7 +371,7 @@ def test_config_check_reports_names_for_incomplete_role_with_present_secret(tmp_
 
     assert result.returncode == 1
     assert "answer: unconfigured (env: TEST_KEY)" in result.stdout.splitlines()
-    assert result.stderr.splitlines() == ["mnv: error: missing required key models.answer.type"]
+    assert result.stderr.splitlines() == ["mnv: error: missing required key models.answer.type. Check mnv.yaml and retry."]
     assert SECRET not in result.stdout + result.stderr
 
 
@@ -385,7 +387,7 @@ def test_config_check_handles_oversized_numeric_key(tmp_path, digit):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == [
-        f"mnv: error: unknown key models.answer.{key}"
+        f"mnv: error: unknown key models.answer.{key}. Check mnv.yaml and retry."
     ]
 
 
@@ -399,7 +401,7 @@ def test_config_check_preserves_printable_yaml_scalar_key(tmp_path, key):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}. Check mnv.yaml and retry."]
 
 
 def test_config_check_redacts_typed_yaml_key_when_it_is_a_credential(tmp_path):
@@ -411,7 +413,7 @@ def test_config_check_redacts_typed_yaml_key_when_it_is_a_credential(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>. Check mnv.yaml and retry."]
 
 
 @pytest.mark.parametrize(
@@ -436,7 +438,9 @@ def test_global_config_is_validated_before_dispatch(tmp_path, monkeypatch, capsy
     run.assert_not_called()
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.splitlines() == ["mnv: error: unknown key models.summarize.timout_s"]
+    assert captured.err.splitlines() == [
+        "mnv: error: unknown key models.summarize.timout_s. Check the file selected by --config and retry."
+    ]
 
 
 @pytest.mark.parametrize(("owner", "collision"), [("judge", "answer"), ("answer", "judge")])
@@ -470,7 +474,7 @@ def test_config_check_redacts_oversized_numeric_credential(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>. Check mnv.yaml and retry."]
 
 
 def test_config_check_resolves_chained_credential_claims(tmp_path):
@@ -508,23 +512,23 @@ def test_config_check_reports_oversized_key_with_unrelated_numeric_credential(tm
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}"]
+    assert result.stderr.splitlines() == [f"mnv: error: unknown key models.answer.{key}. Check mnv.yaml and retry."]
 
 
 @pytest.mark.parametrize(
     ("arguments", "diagnostic"),
     [
-        (["config", "check", SECRET], "mnv: error: <redacted>"),
-        (["search", "billing", f"--help={SECRET}"], "mnv search: error: <redacted>"),
-        (["semantic", "billing", "--layer", SECRET], "mnv semantic: error: <redacted>"),
-        (["serve", "--port", SECRET], "mnv serve: error: <redacted>"),
-        (["mcp", f"--help={SECRET}"], "mnv mcp: error: <redacted>"),
-        ([f"--help={SECRET}", "--config", "selected.yaml", "config", "check"], "mnv: error: <redacted>"),
+        (["config", "check", SECRET], "mnv: error: unrecognized arguments: <redacted>. Check mnv config --help."),
+        (["search", "billing", f"--help={SECRET}"], "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv search --help."),
+        (["semantic", "billing", "--layer", SECRET], "mnv: error: argument --layer: invalid choice: <redacted> (choose from 'utterance', 'segment', 'meeting', 'all'). Check mnv semantic --help."),
+        (["serve", "--port", SECRET], "mnv: error: argument --port: invalid int value: <redacted>. Check mnv serve --help."),
+        (["mcp", f"--help={SECRET}"], "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv mcp --help."),
+        ([f"--help={SECRET}", "--config", "selected.yaml", "config", "check"], "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv --help."),
         (
             [f"--help={SECRET}", "--config", "--config=selected.yaml", "config", "check"],
-            "mnv: error: <redacted>",
+            "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv --help.",
         ),
-        ([f"--help={SECRET}", "--config", "-1", "config", "check"], "mnv: error: <redacted>"),
+        ([f"--help={SECRET}", "--config", "-1", "config", "check"], "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv --help."),
     ],
 )
 def test_cli_rejects_credential_in_usage_errors_across_commands(tmp_path, arguments, diagnostic):
@@ -569,7 +573,14 @@ def test_cli_redacts_credential_in_command_errors(tmp_path, arguments):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: <redacted>"]
+    diagnostic = {
+        "index": "not a folder: <redacted>. Check the input path and file permissions.",
+        "eval": "cannot read <redacted>: No such file or directory. Check the evaluation files and options.",
+        "semantic": "<redacted>. Check the store path and run mnv ingest.",
+        "ingest": "transcript file or directory not found: <redacted>. Check the input path and file permissions.",
+    }[arguments[0]]
+    assert result.stderr.splitlines() == [f"mnv: error: {diagnostic}"]
+    assert SECRET not in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -589,7 +600,7 @@ def test_config_check_redacts_multiline_credential_key(tmp_path, key, secret):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <redacted>. Check mnv.yaml and retry."]
 
 
 def test_config_check_redacts_credential_spanning_success_summary_lines(tmp_path):
@@ -620,7 +631,7 @@ def test_config_check_uses_marker_that_does_not_echo_credential(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: unknown key <hidden>"]
+    assert result.stderr.splitlines() == ["mnv: error: unknown key <hidden>. Check mnv.yaml and retry."]
 
 
 def test_success_summary_marker_cannot_create_another_credential(tmp_path):

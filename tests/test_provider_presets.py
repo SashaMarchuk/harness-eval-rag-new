@@ -182,7 +182,7 @@ def test_chat_only_embed_cli(tmp_path, capsys, name):
     path.write_text(f"models: {{embed: {{type: {name}, model: example}}}}")
     assert main(["--config", str(path), "config", "check"]) == 1
     assert capsys.readouterr().err.splitlines() == [
-        f"mnv: error: models.embed does not accept {name}"
+        f"mnv: error: models.embed does not accept {name}. Check the file selected by --config and retry."
     ]
 
 

@@ -240,7 +240,7 @@ def test_bad_rule_is_one_error_line_on_build(tmp_path, monkeypatch, capsys):
     assert code == 1
     assert captured.out == ""
     assert captured.err.splitlines() == [
-        "mnv: error: routing.rules[1] needs exactly one of collection, exclude, hold"
+        "mnv: error: routing.rules[1] needs exactly one of collection, exclude, hold. Check mnv.yaml and retry."
     ]
     assert not (tmp_path / "index").exists()
 
@@ -255,7 +255,7 @@ def test_unknown_collection_option_is_one_error_line(tmp_path, monkeypatch, caps
     captured = capsys.readouterr()
     assert code == 1
     assert captured.out == ""
-    assert captured.err.splitlines() == ["mnv: error: unknown collection ../x"]
+    assert captured.err.splitlines() == ["mnv: error: unknown collection ../x. Choose a collection listed in mnv.yaml."]
     assert not (tmp_path / "index").exists()
     assert not (tmp_path / "x").exists()
 

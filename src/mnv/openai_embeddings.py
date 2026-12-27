@@ -6,6 +6,7 @@ from threading import Lock
 import numpy as np
 
 from mnv.config import RoleConfig, provider_fields
+from mnv.diagnostics import Diagnostic
 from mnv.providers import OpenAIProvider
 
 
@@ -86,31 +87,31 @@ class OpenAIEmbedder:
             payload["dimensions"] = self._dimensions
         data = self._provider.post("embeddings", payload).get("data")
         if not isinstance(data, list) or len(data) != len(texts):
-            raise self._provider.error("embeddings", "invalid response row count")
+            raise self._provider.error("embeddings", Diagnostic("invalid response row count"))
         ordered: list[np.ndarray | None] = [None] * len(texts)
         for item in data:
             if not isinstance(item, dict):
-                raise self._provider.error("embeddings", "invalid response row")
+                raise self._provider.error("embeddings", Diagnostic("invalid response row"))
             index = item.get("index")
             if type(index) is not int or not 0 <= index < len(ordered) or ordered[index] is not None:
-                raise self._provider.error("embeddings", "invalid response row index")
+                raise self._provider.error("embeddings", Diagnostic("invalid response row index"))
             values = item.get("embedding")
             if not isinstance(values, list) or not values or (
                 dimension is not None and len(values) != dimension
             ):
-                raise self._provider.error("embeddings", "invalid vector dimension")
+                raise self._provider.error("embeddings", Diagnostic("invalid vector dimension"))
             ordered[index] = self._normalize(values)
         return np.stack(ordered)
 
     def _normalize(self, values: list) -> np.ndarray:
         if any(type(value) not in (int, Decimal) for value in values):
-            raise self._provider.error("embeddings", "invalid vector values")
+            raise self._provider.error("embeddings", Diagnostic("invalid vector values"))
         components = [Decimal(value) for value in values]
         if not all(value.is_finite() for value in components):
-            raise self._provider.error("embeddings", "nonfinite vector values")
+            raise self._provider.error("embeddings", Diagnostic("nonfinite vector values"))
         scale = max(value.copy_abs() for value in components)
         if scale == 0:
-            raise self._provider.error("embeddings", "zero vector")
+            raise self._provider.error("embeddings", Diagnostic("zero vector"))
         # Convert only the bounded ratios to binary floats, preserving the wire direction.
         with localcontext(Context(prec=34, Emax=MAX_EMAX, Emin=MIN_EMIN)):
             wide = np.array([float(value / scale) for value in components])

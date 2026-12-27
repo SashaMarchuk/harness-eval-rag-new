@@ -378,7 +378,7 @@ def test_classify_without_type_is_one_error_line(tmp_path, monkeypatch, capsys, 
     code, out, err = _run(capsys, "build")
 
     assert (code, out) == (1, [])
-    assert err == ["mnv: error: missing required key models.classify.type"]
+    assert err == ["mnv: error: missing required key models.classify.type. Check mnv.yaml and retry."]
     assert fake_classify.calls() == []
     assert _routing(tmp_path) == {}
 
@@ -402,7 +402,7 @@ def test_classify_failure_holds_with_a_safe_reason(tmp_path, monkeypatch, capsys
 
     reason = "classify failed: classify command: exited with code 3"
     assert code == 1
-    assert err == [f"mnv: error: {UNMATCHED_ID}: {reason}"]
+    assert err == [f"mnv: error: {UNMATCHED_ID}: {reason}. Check the meeting and configuration."]
     assert _routing(tmp_path)[UNMATCHED_ID] == ("hold", None, "error", None, reason)
     assert _scores(tmp_path, UNMATCHED_ID) is None
     # The command did receive the text and echoed it, so the checks below can fail.

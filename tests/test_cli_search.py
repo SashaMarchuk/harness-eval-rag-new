@@ -249,7 +249,7 @@ def test_search_bad_limit_is_a_usage_error(tmp_path, monkeypatch, capsys, value)
     assert exc.value.code == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "usage: mnv search" in captured.err
+    assert "Check mnv search --help." in captured.err
     assert "argument --limit" in captured.err
 
 
@@ -260,7 +260,7 @@ def test_search_bad_limit_is_checked_before_the_index(tmp_path, monkeypatch, cap
         main(["search", "outage", "--limit", "0"])
     assert exc.value.code == 2
     captured = capsys.readouterr()
-    assert "usage: mnv search" in captured.err
+    assert "Check mnv search --help." in captured.err
     assert "mnv: error: no index" not in captured.err
     assert captured.out == ""
 

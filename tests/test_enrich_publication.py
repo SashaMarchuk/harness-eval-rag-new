@@ -111,7 +111,7 @@ def test_enrich_while_build_is_running(tmp_path, monkeypatch, capsys, offline_ne
     assert len(attempts) == 1
     assert attempts[0].returncode == 1
     assert attempts[0].stdout == ""
-    assert attempts[0].stderr.splitlines() == ["mnv: error: a build is running"]
+    assert attempts[0].stderr.splitlines() == ["mnv: error: a build is running. Wait for it to finish and retry."]
     assert calls(tmp_path) == []
 
 

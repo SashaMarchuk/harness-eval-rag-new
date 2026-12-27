@@ -19,7 +19,9 @@ import docx
 from docx.opc.exceptions import PackageNotFoundError
 from lxml import etree
 
-_NOT_DOCX = "cannot read the file as DOCX"
+from mnv.diagnostics import Diagnostic
+
+_NOT_DOCX = Diagnostic("cannot read the file as DOCX")
 
 
 def docx_lines(raw: bytes) -> list[str]:

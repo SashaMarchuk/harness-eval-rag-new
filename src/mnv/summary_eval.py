@@ -4,6 +4,7 @@ import re
 from contextlib import closing
 
 from mnv import role_contracts
+from mnv.diagnostics import Diagnostic
 from mnv.eval import EvalError
 from mnv.find import open_find_store
 from mnv.retrieval_eval import _nonempty, submitted_queries
@@ -26,10 +27,10 @@ def meeting_store(stores, meeting_id):
             found = conn.execute("SELECT 1 FROM meetings WHERE meeting_id = ?", [meeting_id])
             if found.fetchone():
                 if match is not None:
-                    raise EvalError("ambiguous meeting id across stores")
+                    raise EvalError(Diagnostic("ambiguous meeting id across stores"))
                 match = ref
     if match is None:
-        raise EvalError("unknown meeting id")
+        raise EvalError(Diagnostic("unknown meeting id"))
     return match
 
 

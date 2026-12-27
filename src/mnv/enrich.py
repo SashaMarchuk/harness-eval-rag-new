@@ -13,6 +13,7 @@ from wordfreq import available_languages, cB_to_freq, get_frequency_dict, read_c
 
 from mnv.build import LOCK_FILE, BuildResult, _Embedders, build_lock, embedder_name
 from mnv.config import Config, ConfigError, EnrichSettings
+from mnv.diagnostics import Diagnostic
 from mnv.embeddings import ModelLoadError, select_embedder
 from mnv.enrich_cache import CacheKey, EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
@@ -422,7 +423,7 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
         try:
             names = sorted(path.name for path in config.index_dir.iterdir() if path.is_dir())
         except OSError as exc:
-            result.errors.append(f"cannot enumerate collection stores: {exc}")
+            result.errors.append(Diagnostic("cannot enumerate collection stores: {}", exc))
             return result
     for name in names:
         store = config.index_dir / name / STORE_FILE
@@ -446,13 +447,13 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                     calls += work.calls
                     tokens += work.tokens
         except (StoreError, duckdb.Error, OSError) as exc:
-            result.errors.append(f"{name}: {exc}")
+            result.errors.append(Diagnostic("{}: {}", name, exc))
     if prune:
         if not result.failed:
             try:
                 removed = cache.prune(live_sources)
             except OSError as exc:
-                result.errors.append(f"cannot prune enrichment cache: {exc}")
+                result.errors.append(Diagnostic("cannot prune enrichment cache: {}", exc))
             else:
                 result.lines.append(f"Pruned {removed} cache entries")
     else:
@@ -465,9 +466,9 @@ def enrich(
     *, dry_run: bool = False, prune: bool = False,
 ) -> BuildResult:
     if config.models["summarize"].provider in (None, "off"):
-        raise ConfigError("mnv enrich requires the summarize role, which is off")
+        raise ConfigError(Diagnostic("mnv enrich requires the summarize role, which is off"))
     if collection is not None and collection not in config.collections:
-        raise ConfigError(f"unknown collection {collection}")
+        raise ConfigError(Diagnostic("unknown collection {}", collection))
     if dry_run or prune:
         # A preview of an unbuilt index must not create even a lock file.
         lock = (build_lock(config.index_dir) if prune or (config.index_dir / LOCK_FILE).exists()
@@ -478,7 +479,7 @@ def enrich(
     try:
         alias, backend = select_embedder(embedder_name(config), role=role)
     except (ValueError, ProviderError) as exc:
-        raise StoreError(str(exc)) from exc
+        raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
     with build_lock(config.index_dir), ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
@@ -494,9 +495,9 @@ def _usage_limit(error: Exception) -> str | None:
     provider = error if isinstance(error, ProviderError) else error.__cause__
     if isinstance(provider, ProviderError):
         if provider.status_code in (402, 429):
-            return f"HTTP {provider.status_code}"
+            return Diagnostic(f"HTTP {provider.status_code}")
         if provider.exit_code == 75:
-            return "command exit code 75"
+            return Diagnostic("command exit code 75")
     return None
 
 
@@ -508,9 +509,9 @@ class _Budget:
 
     def check(self, calls: int, tokens: int) -> None:
         if self.settings.max_calls is not None and self.calls + calls > self.settings.max_calls:
-            raise _ConfiguredLimit("enrich.max_calls")
+            raise _ConfiguredLimit(Diagnostic("enrich.max_calls"))
         if self.settings.max_tokens is not None and self.tokens + tokens > self.settings.max_tokens:
-            raise _ConfiguredLimit("enrich.max_tokens")
+            raise _ConfiguredLimit(Diagnostic("enrich.max_tokens"))
 
     def charge(self, prompt: str) -> None:
         tokens = token_count(prompt)
@@ -544,7 +545,7 @@ def _enrich_locked(
             width = store_width(store, embedders.backend, embedders.remote_role)
             meetings = read_meetings(store, meeting_id)
         except (StoreError, duckdb.Error, OSError) as exc:
-            result.errors.append(f"{name}: {exc}")
+            result.errors.append(Diagnostic("{}: {}", name, exc))
             continue
         for meeting in meetings:
             drops = []
@@ -563,7 +564,7 @@ def _enrich_locked(
                             check = partial(segment_check, language=work.language)
                             note = _summarize(config, budget, prompt, SEGMENT_SCHEMA, check)
                     except ProviderError as exc:
-                        raise StoreError(f"{segment.segment_id}: {exc}") from exc
+                        raise StoreError(Diagnostic("{}: {}", segment.segment_id, exc)) from exc
                     validated = _validated_segment(note, meeting, segment)
                     note = validated.note
                     if not cached or segment_work.promote_cached_note:
@@ -605,9 +606,9 @@ def _enrich_locked(
             except (ProviderError, ModelLoadError, StoreError, duckdb.Error, OSError) as exc:
                 limit = _usage_limit(exc)
                 if limit:
-                    result.errors.append(f"{meeting.meeting_id}: stopped at provider usage limit ({limit})")
+                    result.errors.append(Diagnostic("{}: stopped at provider usage limit ({})", meeting.meeting_id, limit))
                     return budget.report(result)
-                result.errors.append(f"{meeting.meeting_id}: {exc}")
+                result.errors.append(Diagnostic("{}: {}", meeting.meeting_id, exc))
             else:
                 result.lines.append(f"{meeting.meeting_id}: enriched")
             finally:

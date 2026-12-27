@@ -7,6 +7,9 @@ import shutil
 import sys
 from pathlib import Path
 
+from mnv.config import diagnostic_values, redact_diagnostic
+from mnv.diagnostics import trace_frames
+
 CLIENTS = ("claude-desktop", "claude-code", "cursor", "codex", "vscode")
 CHOICES = ", ".join(CLIENTS)
 
@@ -57,3 +60,15 @@ def render(client: str | None, config: Path | None) -> str:
     if client == "vscode":
         return json.dumps({"servers": {"mnv": {"type": "stdio", **entry}}}, indent=2)
     return json.dumps({"mcpServers": {"mnv": entry}}, indent=2)
+
+
+def report_error(message: str, debug: bool, path: Path | None) -> int:
+    # Only fixed messages and frame locations are safe before configuration loads.
+    print(f"mnv: error: {message}", file=sys.stderr)
+    if debug:
+        print("Traceback (most recent call last):", file=sys.stderr)
+        secrets = diagnostic_values(path)
+        for line in trace_frames(sys.exc_info()[2], lambda value: redact_diagnostic(value, secrets), secrets):
+            print(line, file=sys.stderr)
+        print(message, file=sys.stderr)
+    return 1

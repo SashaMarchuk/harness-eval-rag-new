@@ -180,7 +180,7 @@ def test_show_store_and_collection_are_exclusive(
     assert error.value.code == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "usage: mnv show" in err
+    assert "Check mnv show --help." in err
     # An unknown option also exits 2; this message proves the exclusive group.
     assert "argument --collection: not allowed with argument --store" in err
     assert not list(tmp_path.iterdir())

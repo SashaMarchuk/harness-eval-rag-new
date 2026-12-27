@@ -348,7 +348,7 @@ def test_ingest_refuses_leading_dot_and_unaccepted_file(tmp_path, name):
     assert result.returncode == 1, result.stderr
     assert result.stdout == ""
     (diagnostic,) = result.stderr.splitlines()
-    assert diagnostic == f"mnv: error: not an accepted transcript type: {name}"
+    assert diagnostic == f"mnv: error: not an accepted transcript type: {name}. Check the input path and file permissions."
     assert not (tmp_path / "store").exists()
 
 
@@ -395,7 +395,7 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: cannot read blank.txt: no utterances"]
+    assert result.stderr.splitlines() == ["mnv: error: cannot read blank.txt: no utterances. Check the input path and file permissions."]
     assert not (tmp_path / "index" / "layers.duckdb").exists()
 
 
@@ -464,9 +464,9 @@ def test_installed_ingest_selects_embedder_offline(tmp_path, environment, option
         assert not database.exists()
         if exit_code == 1:
             (diagnostic,) = result.stderr.splitlines()
-            assert diagnostic == "mnv: error: Could not load minishlab/potion-base-8M"
+            assert diagnostic == "mnv: error: Could not load minishlab/potion-base-8M. Check the model cache and retry."
         else:
-            assert "usage: mnv ingest" in result.stderr
+            assert "Check mnv ingest --help." in result.stderr
             assert "invalid choice: 'bert'" in result.stderr
 
 
@@ -659,7 +659,7 @@ def test_disabled_embed_role_preserves_store_state(tmp_path, monkeypatch, models
         result = run_mnv(tmp_path, "ingest", source.name, "--store", directory.name)
         assert result.returncode == 1, result.stderr
         assert result.stdout == ""
-        assert result.stderr.splitlines() == ["mnv: error: ingest requires the embed role, which is off"]
+        assert result.stderr.splitlines() == ["mnv: error: ingest requires the embed role, which is off. Check mnv.yaml and retry."]
     assert {file.name: file.read_bytes() for file in store.iterdir()} == before
     assert not (tmp_path / "fresh").exists()
 
@@ -670,7 +670,7 @@ def test_ingest_keeps_invalid_environment_name_diagnostic(tmp_path, monkeypatch)
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: Unknown embedder: 'bert'"]
+    assert result.stderr.splitlines() == ["mnv: error: Unknown embedder: 'bert'. Set MNV_EMBEDDER to a supported embedder."]
     assert not (tmp_path / "index" / "layers.duckdb").exists()
 
 
@@ -714,7 +714,7 @@ def test_ingest_defaults_to_pinned_snapshot_at_loader(tmp_path, monkeypatch, cap
     ]
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.splitlines() == ["mnv: error: Could not load minishlab/potion-base-8M"]
+    assert captured.err.splitlines() == ["mnv: error: Could not load minishlab/potion-base-8M. Check the model cache and retry."]
     assert list(tmp_path.iterdir()) == []
 
 
@@ -774,7 +774,7 @@ def test_ingest_redacts_credential_in_store_error(tmp_path):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert result.stderr.splitlines() == ["mnv: error: <redacted>"]
+    assert result.stderr.splitlines() == ["mnv: error: transcript file or directory not found: <redacted>. Check the input path and file permissions."]
     assert secret not in result.stderr
 
 
@@ -791,7 +791,7 @@ def test_ingest_redacts_credential_in_unrecognized_argument(tmp_path):
 
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.splitlines()[-1] == "mnv: error: <redacted>"
+    assert result.stderr.splitlines()[-1] == "mnv: error: unrecognized arguments: <redacted>. Check mnv ingest --help."
     assert secret not in result.stderr
 
 
@@ -809,7 +809,7 @@ def test_ingest_redacts_credential_in_parser_error_with_selected_config(tmp_path
 
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.splitlines()[-1] == "mnv ingest: error: <redacted>"
+    assert result.stderr.splitlines()[-1] == "mnv: error: argument -h/--help: ignored explicit argument <redacted>. Check mnv ingest --help."
     assert "help-credential" not in result.stderr
 
 

@@ -181,7 +181,7 @@ def test_second_build_exits_while_first_holds_the_lock(tmp_path, monkeypatch, ca
     assert len(seen) == 1
     second, before, after = seen[0]
     assert second.returncode == 1
-    assert second.stderr.splitlines() == ["mnv: error: a build is running"]
+    assert second.stderr.splitlines() == ["mnv: error: a build is running. Wait for it to finish and retry."]
     assert second.stdout == ""
     assert before[0], "the first build saved routing rows before its swap"
     assert after == before
@@ -200,7 +200,7 @@ def test_build_refuses_while_lock_file_is_held(tmp_path, monkeypatch, capsys):
     try:
         assert _readline(locker) == "locked"
         code, out, err = _run(capsys, "build")
-        assert (code, out, err) == (1, [], ["mnv: error: a build is running"])
+        assert (code, out, err) == (1, [], ["mnv: error: a build is running. Wait for it to finish and retry."])
         assert _routing(tmp_path) == []
         assert not (index / "eng").exists()
         # The lock ends with its process (D-15), so the next build runs.

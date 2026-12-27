@@ -82,12 +82,14 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     assert isinstance(app, FastAPI)
     assert app is built_app
     host, port = expected
+    assert kwargs.pop("log_config")["handlers"]["default"]["filters"] == ["bind"]
     assert kwargs == {"host": host, "port": port, "workers": 1}
 
 
 
 @pytest.mark.parametrize("configured", [False, True])
-def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured):
+@pytest.mark.parametrize("debug", [False, True])
+def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured, debug):
     (tmp_path / "mnv.yaml").write_text(
         "models: {answer: {api_key_env: TEST_KEY}}", encoding="utf-8"
     )
@@ -96,17 +98,26 @@ def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured):
         listener.listen()
         port = str(listener.getsockname()[1])
         result = subprocess.run(
-            [str(Path(sys.executable).with_name("mnv")), "serve", "--port", port],
+            [str(Path(sys.executable).with_name("mnv")), *(["--debug"] if debug else []), "serve", "--port", port],
             cwd=tmp_path, env={"TEST_KEY": port} if configured else {}, capture_output=True, text=True,
             check=False, timeout=10,
         )
 
     assert result.returncode == 3
     assert result.stdout == ""
-    errors = [line for line in result.stderr.splitlines() if line.startswith("ERROR:")]
+    lines = result.stderr.splitlines()
+    errors = [line for line in lines if line.startswith("mnv: error: ")]
     assert len(errors) == 1
+    if debug:
+        assert "Traceback (most recent call last):" in lines
+        assert "in startup" in result.stderr
+        assert "handling point" not in result.stderr
+    else:
+        assert lines == errors
+    assert errors[0].startswith("mnv: error: ")
+    assert errors[0].endswith(". Check the host and port.")
     if configured:
-        assert errors[0].endswith("<redacted>")
+        assert errors[0].endswith("<redacted>. Check the host and port.")
         assert port not in result.stderr
     else:
         assert port in errors[0]

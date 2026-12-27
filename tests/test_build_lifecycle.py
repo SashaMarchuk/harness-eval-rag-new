@@ -220,7 +220,7 @@ def test_build_unknown_collection_is_one_error_line(tmp_path, monkeypatch, capsy
 
     code, out, err = _run(capsys, "build", "--collection", "nope")
 
-    assert (code, out, err) == (1, [], ["mnv: error: unknown collection nope"])
+    assert (code, out, err) == (1, [], ["mnv: error: unknown collection nope. Choose a collection listed in mnv.yaml."])
     assert not (tmp_path / "index").exists()
     if (tmp_path / ".mnv" / "manifest.sqlite").exists():
         assert _manifest_rows(tmp_path, "SELECT * FROM routing") == []
@@ -414,7 +414,7 @@ def test_failed_write_leaves_store_and_no_temp_files(tmp_path, monkeypatch, caps
 
     code, _, err = _run(capsys, "build")
 
-    assert (code, err) == (1, ["mnv: error: injected failure"])
+    assert (code, err) == (1, ["mnv: error: injected failure. Check the meeting and configuration."])
     assert len(calls) == 2
     assert eng.read_bytes() == before
     assert _temp_files(eng) == []
@@ -445,7 +445,7 @@ def test_failed_store_write_still_applies_removals_everywhere(tmp_path, monkeypa
     code, out, err = _run(capsys, "build")
 
     assert code == 1
-    assert "mnv: error: injected failure" in err
+    assert "mnv: error: injected failure. Check the meeting and configuration." in err
     assert any(line.startswith(f"mnv: error: cannot read {F4}") for line in err)
     assert len(err) == 2
     # The failing collection: the excluded meeting is gone, the failed insert never landed.
@@ -482,8 +482,8 @@ def test_failed_removal_retry_is_recorded_and_the_build_goes_on(tmp_path, monkey
 
     assert code == 1
     assert err == [
-        "mnv: error: injected failure",
-        "mnv: error: cannot remove meetings from index/eng/layers.duckdb: injected failure",
+        "mnv: error: injected failure. Check the meeting and configuration.",
+        "mnv: error: cannot remove meetings from index/eng/layers.duckdb: injected failure. Check the meeting and configuration.",
     ]
     assert eng.read_bytes() == before
     assert _temp_files(eng) == []
@@ -540,7 +540,7 @@ def test_build_requires_embed_role(tmp_path, monkeypatch, capsys):
 
     code, out, err = _run(capsys, "build")
 
-    assert (code, out, err) == (1, [], ["mnv: error: build requires the embed role, which is off"])
+    assert (code, out, err) == (1, [], ["mnv: error: build requires the embed role, which is off. Check mnv.yaml and retry."])
     assert not (tmp_path / "index").exists()
 
 
@@ -713,5 +713,5 @@ def test_build_without_collections_is_an_error(tmp_path, monkeypatch, capsys):
 
     code, out, err = _run(capsys, "build")
 
-    assert (code, out, err) == (1, [], ["mnv: error: no collections configured"])
+    assert (code, out, err) == (1, [], ["mnv: error: no collections configured. Check mnv.yaml and retry."])
     assert not (tmp_path / "index").exists()

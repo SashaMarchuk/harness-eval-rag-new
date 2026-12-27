@@ -19,6 +19,7 @@ from mnv.config import (
     provider_fields,
     redact_diagnostic,
 )
+from mnv.diagnostics import Diagnostic
 from mnv.provider_json import with_schema_instruction
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
@@ -44,7 +45,7 @@ class CommandProvider:
         options = config.options
         for name, field in fields.items():
             if (name in options or field.required) and not field.accepts(options.get(name)):
-                raise self.error(f"invalid {name}")
+                raise self.error(Diagnostic("invalid {}", Diagnostic(name)))
         self._argv = tuple(options["argv"])
         self._timeout = options.get("timeout_s", fields["timeout_s"].default)
         limit = options.get("max_concurrency", fields["max_concurrency"].default)
@@ -58,17 +59,18 @@ class CommandProvider:
         self._tokens = {match for arg in self._argv for match in _PLACEHOLDER.findall(arg)}
 
     def error(self, detail: str, *, exit_code: int | None = None) -> ProviderError:
-        return ProviderError(f"{self.role} command: {detail}", exit_code=exit_code)
+        return ProviderError(Diagnostic("{} command: {}", Diagnostic(self.role), detail), exit_code=exit_code)
 
     def _exit_detail(self, completed: subprocess.CompletedProcess[bytes]) -> str:
-        detail = f"exited with code {completed.returncode}"
+        detail = Diagnostic("exited with code {}", completed.returncode)
         secrets = credential_values(self._credential_names, os.environ)
         stderr = completed.stderr.decode("utf-8", errors="replace")
         # Children can normalize line endings or emit only part of a multiline value.
         sensitive_lines = secrets | {line for value in secrets for line in value.splitlines() if line}
         tail = stderr.splitlines()[-20:]
         if tail:
-            detail += "\n" + "\n".join(redact_diagnostic(line, sensitive_lines) for line in tail)
+            message = "\n".join(redact_diagnostic(line, sensitive_lines) for line in tail)
+            detail = Diagnostic("{}\n{}", detail, message)
         return detail
 
     def _run(self, argv: list[str], prompt: bytes) -> subprocess.CompletedProcess[bytes]:
@@ -77,7 +79,7 @@ class CommandProvider:
         if not self._slots.acquire(timeout=wait):
             if budget:
                 budget.remaining()
-            raise self.error("timed out waiting for a command slot")
+            raise self.error(Diagnostic("timed out waiting for a command slot"))
         reusable = True
         try:
             invocation = uuid4().hex
@@ -149,11 +151,11 @@ class CommandProvider:
                     return output_file.read_bytes()
                 return completed.stdout
         except subprocess.TimeoutExpired:
-            detail = "timed out"
+            detail = Diagnostic("timed out")
         except UnicodeEncodeError:
-            detail = "input must be UTF-8"
+            detail = Diagnostic("input must be UTF-8")
         except (OSError, ValueError, OverflowError) as exc:
             if isinstance(exc, TimeoutError) and current_budget.get() is not None:
                 raise
-            detail = "could not execute command or read its output"
+            detail = Diagnostic("could not execute command or read its output")
         raise self.error(detail)

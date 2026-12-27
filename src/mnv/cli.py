@@ -23,10 +23,11 @@ import os
 import re
 import sqlite3
 import sys
-import traceback
 from contextlib import closing
+from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date
+from itertools import pairwise
 from logging import LogRecord
 from pathlib import Path
 
@@ -34,6 +35,7 @@ import duckdb
 import uvicorn
 from uvicorn.logging import AccessFormatter, DefaultFormatter
 
+from mnv import mcp_config
 from mnv.admin_cli import register_admin_commands, run_admin
 from mnv.answer import build_answer
 from mnv.api import MAX_K, create_app
@@ -42,12 +44,13 @@ from mnv.catalog import CatalogError
 from mnv.config import (
     Config,
     ConfigError,
-    credential_values,
+    diagnostic_values,
     load_config,
     redact_diagnostic,
     redaction_marker,
     redaction_markers,
 )
+from mnv.diagnostics import Diagnostic, mask_boundaries, trace_frames
 from mnv.eval import EvalError
 from mnv.find import (
     BUILT_TYPES,
@@ -124,14 +127,12 @@ def _parse_format(raw: str) -> str:
 
 
 class _UsageError(Exception):
-    def __init__(self, parser: argparse.ArgumentParser, message: str) -> None:
-        super().__init__(message)
-        self.parser = parser
+    pass
 
 
 class _ArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
-        raise _UsageError(self, message)
+        raise _UsageError(message)
 
 
 def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
@@ -156,26 +157,141 @@ def _usage_config(arguments: list[str], parsed: Path | None) -> Path | None:
 
 def _diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
-    return redact_diagnostic(" ".join(safe.splitlines()), secrets)
+    clean = _field(" ".join(safe.splitlines())).replace("Traceback", "traceback")
+    return redact_diagnostic(clean, secrets)
 
 
 def _field(value: str) -> str:
     return strip_control_chars(value).replace("\u2028", " ").replace("\u2029", " ")
 
 
-def _command_error(message: str, secrets: set[str]) -> int:
-    print(f"mnv: error: {_diagnostic(message, secrets)}", file=sys.stderr)
+_debug = ContextVar("debug", default=False)
+
+
+def _trace(error: BaseException | None, secrets: set[str]) -> None:
+    lines = []
+    if error is None:
+        try:
+            raise RuntimeError("handling point")
+        except RuntimeError as caught:
+            error = caught
+            lines.append("CLI handling point (original exception unavailable)")
+
+    # Keep original frames and chains. Exception text, source and locals can
+    # include raw arguments or credentials that configuration never resolved.
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        lines.append("Traceback (most recent call last):")
+        lines.extend(trace_frames(error.__traceback__, lambda value: _diagnostic(value, secrets), secrets))
+        kind = type(error)
+        name = kind.__name__
+        if kind.__module__ != "builtins" and not kind.__module__.startswith("mnv."):
+            name = _diagnostic(name, secrets)
+        lines.append(name)
+        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+    print("\n".join(lines), file=sys.stderr)
+
+
+def _usage_message(message: str) -> Diagnostic:
+    # argparse supplies the option labels and choices. Its rejected values
+    # are already quoted, so keep them opaque even when they contain punctuation.
+    if message.startswith("unrecognized arguments: "):
+        return Diagnostic("unrecognized arguments: {}", message.removeprefix("unrecognized arguments: "))
+    if message.startswith("ambiguous option: "):
+        option, _, matches = message.removeprefix("ambiguous option: ").rpartition(" could match ")
+        if matches:
+            return Diagnostic("ambiguous option: {} could match " + matches, option)
+    if message.startswith("argument "):
+        prefix, _, reason = message.partition(": ")
+        for label in ("invalid int value: ", "invalid fromisoformat value: ", "ignored explicit argument "):
+            if reason.startswith(label):
+                return Diagnostic(prefix + ": " + label + "{}", reason.removeprefix(label))
+        if reason.startswith("invalid choice: "):
+            value, separator, choices = reason.removeprefix("invalid choice: ").rpartition(" (choose from ")
+            if separator:
+                return Diagnostic(prefix + ": invalid choice: {} (choose from " + choices, value)
+    return Diagnostic(message)
+
+
+def _redact_diagnostic_fields(message: Diagnostic, secrets: set[str], repair: str) -> str:
+    safe = message.redact_fields(lambda value: _diagnostic(value, secrets))
+    parts = list(safe.parts())
+    prefix = "mnv: error: "
+    return mask_boundaries(parts, secrets, prefix=prefix, repair=repair)
+
+
+def _command_error(
+    failure: str | BaseException, secrets: set[str], repair: str = "", *, message: str | None = None
+) -> int:
+    if _debug.get():
+        _trace(failure if isinstance(failure, BaseException) else None, secrets)
+    if message is None:
+        if isinstance(failure, Exception) and len(failure.args) == 1 and isinstance(failure.args[0], Diagnostic):
+            message = failure.args[0]
+        elif isinstance(failure, (ProviderError, duckdb.Error, sqlite3.Error, OSError)):
+            message = Diagnostic("{}", str(failure))
+        else:
+            message = str(failure) if isinstance(failure, BaseException) else failure
+    if isinstance(message, Diagnostic):
+        message = _redact_diagnostic_fields(message, secrets, repair)
+    detail = " ".join(message.splitlines()).strip()
+    if repair:
+        detail = f"{detail.rstrip('.')}. {repair}"
+    print(f"mnv: error: {detail}", file=sys.stderr)
     return 1
 
 
-def _mcp_config_error(message: str, debug: bool) -> int:
-    status = _command_error(message, set())
-    if debug:
-        # Parser exceptions may contain credentials. Print only the stack and safe message.
-        print("Traceback (most recent call last):", file=sys.stderr)
-        traceback.print_tb(sys.exc_info()[2])
-        print(message, file=sys.stderr)
-    return status
+def _config_hint(path: Path | None) -> str:
+    if path is not None:
+        return "the file selected by --config" if path != Path("mnv.yaml") else "mnv.yaml"
+    selected = os.environ.get("MNV_CONFIG")
+    if selected is not None and Path(selected) != Path("mnv.yaml"):
+        return "the file selected by MNV_CONFIG"
+    return "mnv.yaml"
+
+
+def _repair(command: str, error: Exception, path: Path | None) -> str:
+    message = str(error)
+    if message.startswith("Could not load minishlab/"):
+        return "Check the model cache and retry."
+    if message.startswith("Unknown embedder:"):
+        return "Set MNV_EMBEDDER to a supported embedder."
+    if isinstance(error, SearchError) and message.endswith("mnv index <folder>"):
+        return ""
+    if isinstance(error, StoreError) and message.endswith((
+        "run mnv ingest first", "run mnv ingest first.", "run mnv build first",
+        "run mnv ingest or mnv build first", "with mnv build or mnv ingest",
+        "and rebuild it with mnv ingest",
+    )):
+        return ""
+    if message.startswith("unknown collection "):
+        return f"Choose a collection listed in {_config_hint(path)}."
+    if isinstance(error, ConfigError) and not message.startswith(("unknown source ", "no sources ")):
+        return f"Check {_config_hint(path)} and retry."
+    if command in ("add", "index", "ingest"):
+        return "Check the input path and file permissions."
+    if command == "search":
+        return "Run mnv index <folder> and retry."
+    if command == "semantic":
+        return "Check the store path and run mnv ingest."
+    if command in ("find", "show", "ask"):
+        return "Check the store path and run mnv build."
+    if command == "eval":
+        return "Check the evaluation files and options."
+    if command == "sync":
+        return "Check the source settings and access."
+    if command in ("server", "serve"):
+        return "Check the host and port."
+    if command in ("users", "keys", "teams", "grants"):
+        return "Check the catalog and identifiers."
+    return _meeting_repair(message)
+
+
+def _meeting_repair(message: str) -> str:
+    if message == "a build is running":
+        return "Wait for it to finish and retry."
+    return "Check the meeting and configuration."
 
 
 def _print_output(secrets: set[str], *lines: str) -> None:
@@ -200,8 +316,9 @@ def _print_output(secrets: set[str], *lines: str) -> None:
     sys.stdout.write(redact_diagnostic(redaction_marker(secrets) + "\n", secrets))
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> _ArgumentParser:
     parser = _ArgumentParser(prog="mnv", description="Local search over meeting transcripts")
+    parser.add_argument("--debug", action="store_true", help="show error tracebacks")
     parser.add_argument("--config", type=Path, metavar="FILE", help="configuration file")
     subparsers = add_commands(parser)
     register_admin_commands(subparsers)
@@ -316,9 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--record", action="store_true")
     eval_parser.add_argument("--json", action="store_true")
     eval_parser.add_argument("--dry-run", action="store_true")
-    from mnv import mcp_config
 
-    parser.add_argument("--debug", action="store_true", help=argparse.SUPPRESS)
     mcp_parser = subparsers.add_parser("mcp", help="run the local MCP server over stdio")
     mcp_config.register(mcp_parser)
     scope = mcp_parser.add_mutually_exclusive_group()
@@ -387,64 +502,108 @@ def main(argv: list[str] | None = None) -> int:
         "demo", help="search bundled sample meetings", allow_abbrev=False
     )
     demo_parser.add_argument("--download", action="store_true", help="allow model download")
-    help_parser = register_help(subparsers)
+    register_help(subparsers)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
+    # A root option can fail before argparse reaches a later --debug.
+    options = arguments[:arguments.index("--")] if "--" in arguments else arguments
+    token = _debug.set("--debug" in options)
+    try:
+        return _main(arguments)
+    finally:
+        _debug.reset(token)
+
+
+def _main(arguments: list[str]) -> int:
+    parser = _parser()
     args = argparse.Namespace()
     try:
         parser.parse_args(arguments, namespace=args)
         if args.command == "help":
-            return show_all(subparsers)
+            return show_all(args.help_commands)
         if args.command == "semantic" and not args.query.strip():
-            semantic_parser.error("query must not be blank")
+            parser.error("query must not be blank")
         if args.command == "ask" and not args.question.strip():
-            ask_parser.error("question must not be blank")
+            parser.error("question must not be blank")
         if args.command == "find" and not args.query.strip():
-            find_parser.error("query must not be blank")
+            parser.error("query must not be blank")
         if args.command == "find" and args.speaker is not None and not args.speaker.strip():
-            find_parser.error("--speaker must not be blank")
+            parser.error("--speaker must not be blank")
         if args.command == "review":
             chosen = args.collection is not None or args.exclude
             if args.key is not None and not chosen:
-                review_parser.error("give --collection NAME or --exclude with a meeting id")
+                parser.error("give --collection NAME or --exclude with a meeting id")
             if args.key is None and chosen:
-                review_parser.error("--collection and --exclude need a meeting id")
+                parser.error("--collection and --exclude need a meeting id")
         if args.command in ("serve", "server"):
-            listener = serve_parser if args.command == "serve" else server_parser
             if not args.host:
-                listener.error("--host must not be empty")
+                parser.error("--host must not be empty")
             if not 0 <= args.port <= 65535:
-                listener.error("--port must be between 0 and 65535")
+                parser.error("--port must be between 0 and 65535")
     except _UsageError as exc:
-        if getattr(args, "command", None) == "mcp" and "config" in arguments:
-            return _mcp_config_error(
+        command = getattr(args, "command", None)
+        client_command = ("mcp", "config") in pairwise(arguments)
+        nested_debug = client_command and _debug.get()
+        if command is not None:
+            # A failed subparser still leaves the parsed global options available.
+            _debug.set(args.debug)
+        if command in (None, "mcp") and (
+            getattr(args, "mcp_command", None) == "config"
+            or client_command
+            or any(arg.partition("=")[0] == "--client" for arg in arguments)
+        ):
+            # A nested parser can fail before it returns its own --debug flag.
+            return mcp_config.report_error(
                 "invalid options. Use mnv mcp config --client NAME [--config FILE]. "
                 f"Choose {mcp_config.CHOICES}",
-                "--debug" in arguments,
+                _debug.get() or nested_debug,
+                _usage_config(arguments, getattr(args, "config", None)),
             )
-        if exc.parser is demo_parser or getattr(args, "command", None) == "demo":
-            return _command_error("invalid demo arguments. Use mnv demo [--download].", set())
-        if exc.parser is help_parser or (exc.parser is parser and getattr(args, "command", None) == "help"):
-            return _command_error("invalid help arguments. Run mnv help --all.", set())
-        # A failed subparser may leave both comparison configs out of the
-        # namespace. Never echo raw arguments before their secrets are known.
-        if exc.parser is eval_parser or (exc.parser is parser and "eval" in arguments):
-            argparse.ArgumentParser.error(exc.parser, "invalid evaluation arguments")
-        try:
-            config = load_config(_usage_config(arguments, getattr(args, "config", None)))
-        except ConfigError:
-            message = "invalid arguments"
+        secrets = set()
+        if _debug.get() and (command in ("demo", "help", "eval") or (command is None and "eval" in arguments)):
+            secrets = diagnostic_values(_usage_config(arguments, getattr(args, "config", None)))
+        if command == "demo":
+            return _command_error(exc, secrets, message="invalid demo arguments. Use mnv demo [--download].")
+        if command == "help":
+            return _command_error(exc, secrets, message="invalid help arguments. Run mnv help --all.")
+        if command == "eval" or (command is None and "eval" in arguments):
+            # Comparison paths and credentials may be unavailable on parse failure.
+            message = "invalid evaluation arguments"
+            command = "eval"
         else:
-            secrets = credential_values(config.diagnostic_credential_names, os.environ)
-            message = _diagnostic(str(exc), secrets)
-        argparse.ArgumentParser.error(exc.parser, message)
+            path = _usage_config(arguments, getattr(args, "config", None))
+            try:
+                load_config(path, diagnostic_secrets=secrets)
+            except ConfigError:
+                # Only use fixed text when credentials could not be resolved.
+                message = "invalid arguments"
+                if command in ("serve", "server"):
+                    if str(exc) == "argument --port: expected one argument":
+                        message = "--port needs a value"
+                    elif str(exc).startswith(("argument --port: invalid int value:", "--port must ")):
+                        message = "--port must be between 0 and 65535"
+                message += f". Cannot load configuration. Check {_config_hint(path)}"
+            else:
+                message = _usage_message(str(exc))
+        help_command = f"mnv {command}" if command else "mnv"
+        _command_error(exc, secrets, f"Check {help_command} --help.", message=message)
+        raise SystemExit(2) from None
 
     if args.command == "mcp" and args.mcp_command == "config":
         try:
             print(mcp_config.render(args.client, args.config))
+        except OSError:
+            return mcp_config.report_error(
+                "cannot access the configuration file. Check its path and permissions.", args.debug, args.config
+            )
         except ValueError as exc:
-            return _mcp_config_error(str(exc), args.debug)
+            return mcp_config.report_error(str(exc), args.debug, args.config)
         return 0
 
+    _debug.set(args.debug)
     secrets = set()
     try:
         if args.command == "demo":
@@ -453,14 +612,15 @@ def main(argv: list[str] | None = None) -> int:
             return run_demo(download=args.download)
         if args.command == "eval" and args.stage and args.compare:
             return _run_eval(args, None, secrets)
-        config = load_config(args.config)
-        secrets = credential_values(config.diagnostic_credential_names, os.environ)
+        config = load_config(args.config, diagnostic_secrets=secrets)
         return _dispatch(args, config, secrets)
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
-        return _command_error(str(exc), secrets)
+        if args.command == "demo":
+            secrets = diagnostic_values(args.config)
+        return _command_error(exc, secrets, _repair(args.command, exc, args.config))
 
 
 def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
@@ -530,8 +690,7 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
         return 0
 
     for path, name in missing:
-        name = redact_diagnostic(name, secrets)
-        _command_error(f"{path} requires environment variable {name}", secrets)
+        _command_error(Diagnostic("{} requires environment variable {}", path, name), secrets, "Set it and retry.")
     return 1
 
 
@@ -544,9 +703,9 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     if embedder is None:
         embedder = config.models["embed"].provider
         if embedder is None:
-            raise ConfigError("missing required key models.embed.type")
+            raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
-            raise ConfigError("ingest requires the embed role, which is off")
+            raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
     lines = ingest(
         args.path, args.store, embedder, role=config.models["embed"], layers=config.layers
     )
@@ -563,16 +722,26 @@ def _run_mcp(args: argparse.Namespace, config: Config) -> int:
 
 def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if not config.sources:
-        raise ConfigError("no sources configured")
+        raise ConfigError(Diagnostic("no sources configured"))
     if args.source is not None and args.source not in config.sources:
-        raise ConfigError(f"unknown source {args.source}")
+        raise ConfigError(Diagnostic("unknown source {}", args.source))
     # `--source NAME` syncs that one source, so only that one must be complete.
     config.validate_sources(None if args.source is None else [args.source])
     result = sync(config, args.source)
+    # Sync records normalize control characters before they reach the CLI.
+    secrets = secrets | {_field(value) for value in secrets}
     if result.lines:
         _print_output(secrets, *result.lines)
+    for line in result.lines:
+        if line.startswith("error\t"):
+            if isinstance(line, Diagnostic):
+                source, label, reason = line.fields
+            else:
+                _, source, label, reason = line.split("\t", 3)
+            message = Diagnostic("source {}: {}: {}", source, label, reason)
+            _command_error(message, secrets, "Check the source file and retry.")
     for message in result.errors:
-        _command_error(message, secrets)
+        _command_error(message, secrets, "Check the source settings and access.")
     return 1 if result.failed else 0
 
 
@@ -585,7 +754,7 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     for warning in result.warnings:
         print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
     for message in result.errors:
-        _command_error(message, secrets)
+        _command_error(message, secrets, _meeting_repair(message))
     return 1 if result.failed else 0
 
 
@@ -596,7 +765,7 @@ def _run_enrich(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     if result.lines:
         _print_output(secrets, *result.lines)
     for message in result.errors:
-        _command_error(message, secrets)
+        _command_error(message, secrets, _meeting_repair(message))
     return int(result.failed)
 
 
@@ -605,7 +774,7 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     from mnv.routing import all_decisions, decision_line, route_manifest, save_decisions
 
     if not config.collections:
-        raise ConfigError("no collections configured")
+        raise ConfigError(Diagnostic("no collections configured"))
     # Resolution 7: without a manifest there is nothing to route, and opening one would
     # create it, so a dry run on a fresh project writes nothing.
     if not (config.data_dir / MANIFEST_FILE).is_file():
@@ -623,7 +792,7 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     if lines:
         _print_output(secrets, *lines)
     for message in run.errors:
-        _command_error(message, secrets)
+        _command_error(message, secrets, _meeting_repair(message))
     return 1 if run.errors else 0
 
 
@@ -642,7 +811,7 @@ def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     # T-39-18: the name is checked before any manifest is opened.
     check_collection(config, collection)
     if not exists:
-        raise ReviewError(f"unknown meeting id {args.key}")
+        raise ReviewError(Diagnostic("unknown meeting id {}", args.key))
     with closing(open_manifest(config.data_dir)) as conn:
         line = record_decision(conn, config, args.key, collection)
     _print_output(secrets, line)
@@ -849,15 +1018,36 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
 
 
 def _run_listener(args, app, secrets, **options):
+    # Uvicorn logs the original bind exception before exiting with status 3.
+    # Capture it here so only the CLI reports the failure.
+    failures = []
+    started = False
+
+    def capture(record: LogRecord) -> bool:
+        nonlocal started
+        if not started and isinstance(record.msg, OSError):
+            failures.append(record.msg)
+        if str(record.msg).startswith("Uvicorn running on"):
+            started = True
+        return started
+
+    log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
+    log_config["filters"] = {"bind": {"()": lambda: capture}}
+    log_config["handlers"]["default"].update(filters=["bind"])
+    log_config["formatters"]["default"].update(
+        {"()": _ServerDiagnosticFormatter, "secrets": secrets}
+    )
     if secrets:
-        # Uvicorn reports bind and startup failures to stderr itself.
-        log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
-        log_config["formatters"]["default"].update(
-            {"()": _ServerDiagnosticFormatter, "secrets": secrets}
-        )
         log_config["formatters"]["access"].update(
             {"()": _ServerAccessFormatter, "secrets": secrets}
         )
-        options["log_config"] = log_config
-    uvicorn.run(app, host=args.host, port=args.port, workers=1, **options)
+    options["log_config"] = log_config
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, workers=1, **options)
+    except SystemExit as exc:
+        if exc.code != 3:
+            raise
+        failure = failures[0] if failures else "Listener startup failed"
+        _command_error(failure, secrets, "Check the host and port.")
+        return 3
     return 0
