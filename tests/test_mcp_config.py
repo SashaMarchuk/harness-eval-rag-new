@@ -2,6 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import mcp
@@ -11,10 +12,14 @@ MNV = Path(sys.executable).with_name("mnv")
 
 
 def run_cli(*args):
-    return subprocess.run([str(MNV), *args], capture_output=True, text=True, timeout=30)
+    return subprocess.run(
+        [str(MNV), *args], capture_output=True, text=True, timeout=30, check=False
+    )
 
 
-def test_snippet(tmp_path, monkeypatch, offline_network):
+@pytest.mark.parametrize("client", ["claude-desktop", "claude-code", "cursor", "codex", "vscode"])
+@pytest.mark.parametrize("explicit", [False, True])
+def test_snippet(tmp_path, monkeypatch, offline_network, client, explicit):
     monkeypatch.delenv("MNV_CONFIG", raising=False)
     monkeypatch.setenv("MNV_EMBEDDER", "hash")
     monkeypatch.chdir(tmp_path)
@@ -22,21 +27,34 @@ def test_snippet(tmp_path, monkeypatch, offline_network):
     index.mkdir()
     Path("meeting.txt").write_text("Alex: The release is ready for testing.\n")
     run_cli("ingest", "meeting.txt", "--store", str(index / "eng")).check_returncode()
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-credential-marker")
+    args = ["mcp", "config", "--client", client]
     config = tmp_path / "mnv.yaml"
+    if explicit:
+        monkeypatch.setenv("MNV_CONFIG", "unused.yaml")
+        config = tmp_path / r'team "notes" \ café.yaml'
+        args.extend(["--config", config.name])
     config.write_text(json.dumps({"index_dir": str(index), "collections": {"eng": {}}}))
-    result = run_cli("mcp", "config", "--client", "claude-desktop")
+    result = run_cli(*args)
     assert result.returncode == 0, result.stderr
     assert not result.stderr
-    entry = json.loads(result.stdout)["mcpServers"]["mnv"]
+    assert "synthetic-credential-marker" not in result.stdout
+    if client == "codex":
+        entry = tomllib.loads(result.stdout)["mcp_servers"]["mnv"]
+    elif client == "vscode":
+        entry = json.loads(result.stdout)["servers"]["mnv"]
+        assert entry.pop("type") == "stdio"
+    else:
+        entry = json.loads(result.stdout)["mcpServers"]["mnv"]
     assert entry["command"] == str(MNV)
     assert entry["args"] == ["--config", str(config), "mcp"]
     monkeypatch.chdir(index)
 
     async def discover():
-        async with mcp.Client(mcp.StdioServerParameters(**entry)) as client:
-            tools = await client.list_tools()
+        async with mcp.Client(mcp.StdioServerParameters(**entry)) as session:
+            tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == {"describe", "search", "get"}
-            response = await client.call_tool("describe", {})
+            response = await session.call_tool("describe", {})
             collection = json.loads(response.content[0].text)["collections"][0]
             assert collection["name"] == "eng"
             assert collection["meeting_count"] == 1
@@ -44,15 +62,43 @@ def test_snippet(tmp_path, monkeypatch, offline_network):
     asyncio.run(asyncio.wait_for(discover(), timeout=30))
 
 
-@pytest.mark.parametrize("debug", [False, True])
-def test_unknown_client(debug):
-    args = ["mcp", "config", "--client", "unknown"]
-    result = run_cli(*args, *(["--debug"] if debug else []))
+def test_environment_and_root_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_CONFIG", "env.yaml")
+    for root, name in [([], "env.yaml"), (["--config", "root.yaml"], "root.yaml")]:
+        result = run_cli(*root, "mcp", "config", "--client", "cursor")
+        result.check_returncode()
+        entry = json.loads(result.stdout)["mcpServers"]["mnv"]
+        assert entry["args"] == ["--config", str(tmp_path / name), "mcp"]
+
+
+CHOICES = "Choose claude-desktop, claude-code, cursor, codex, vscode"
+USAGE = "invalid options. Use mnv mcp config --client NAME [--config FILE]."
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ([], "missing --client."),
+        (["--client", "unknown"], "unknown client."),
+        (["--client"], USAGE),
+        (["--client", "cursor", "--config"], USAGE),
+    ],
+)
+def test_bad_input(args, message):
+    result = run_cli("mcp", "config", *args)
     assert result.returncode == 1
     assert not result.stdout
-    assert result.stderr.splitlines()[0] == (
-        "mnv: error: unknown client. Choose claude-desktop, claude-code, cursor, codex, vscode"
-    )
-    assert ("Traceback" in result.stderr) == debug
-    if not debug:
-        assert len(result.stderr.splitlines()) == 1
+    assert result.stderr == f"mnv: error: {message} {CHOICES}\n"
+
+
+@pytest.mark.parametrize("debug", [True, False])
+def test_debug(debug):
+    marker = "synthetic-credential-marker"
+    args = ["mcp", "config", "--client", marker]
+    result = run_cli("--debug", *args) if debug else run_cli(*args, "--debug")
+    assert result.returncode == 1
+    assert not result.stdout
+    assert result.stderr.splitlines()[0] == f"mnv: error: unknown client. {CHOICES}"
+    assert "Traceback" in result.stderr
+    assert marker not in result.stderr

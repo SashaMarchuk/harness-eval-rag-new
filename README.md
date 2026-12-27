@@ -325,6 +325,10 @@ Run `uv run mnv mcp config --client claude-desktop [--config FILE]` and paste th
 | Client | Configuration file |
 | --- | --- |
 | `claude-desktop` | [claude_desktop_config.json](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server) |
+| `claude-code` | [Project .mcp.json](https://code.claude.com/docs/en/mcp) |
+| `cursor` | [Project .cursor/mcp.json](https://cursor.com/guides/coding-agent-mcp) |
+| `codex` | [~/.codex/config.toml](https://developers.openai.com/codex/mcp) |
+| `vscode` | [Workspace .vscode/mcp.json](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
 
 For a single store, build the meeting store with `uv run mnv ingest data --store index`. Configure your client to start the server over stdio using the installed `mnv` executable:
 

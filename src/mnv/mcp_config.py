@@ -18,11 +18,23 @@ def register(parser: argparse.ArgumentParser) -> None:
     config.add_argument("--debug", action="store_true", default=argparse.SUPPRESS)
 
 
-def render(client: str, config: Path | None) -> str:
+def render(client: str | None, config: Path | None) -> str:
+    if client is None:
+        raise ValueError(f"missing --client. Choose {CHOICES}")
     if client not in CLIENTS:
         raise ValueError(f"unknown client. Choose {CHOICES}")
     selected = config if config is not None else Path(os.environ.get("MNV_CONFIG", "mnv.yaml"))
     command = str(Path(sys.executable).absolute().with_name("mnv"))
     args = ["--config", str(selected.absolute()), "mcp"]
+    if client == "codex":
+        # JSON string escapes also work in TOML basic strings. Keep Unicode literal.
+        return (
+            "[mcp_servers.mnv]\n"
+            f"command = {json.dumps(command, ensure_ascii=False)}\n"
+            f"args = {json.dumps(args, ensure_ascii=False)}"
+        ).replace("\x7f", r"\u007f")
+
     entry = {"command": command, "args": args}
+    if client == "vscode":
+        return json.dumps({"servers": {"mnv": {"type": "stdio", **entry}}}, indent=2)
     return json.dumps({"mcpServers": {"mnv": entry}}, indent=2)
