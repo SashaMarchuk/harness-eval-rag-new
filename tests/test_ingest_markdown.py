@@ -297,3 +297,13 @@ def test_speaker_rule_after_heading_keeps_later_setext_heading_out(blank):
         ("Ana", "hello", 5),
         ("Ben", "hi", 7 + len(blank)),
     ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_leading_rule_before_fenced_separator(fence):
+    raw = f"---\n\n{fence}\nApproved\n---\n{fence}\nDone".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("Approved ---", 4),
+        ("Done", 7),
+    ]

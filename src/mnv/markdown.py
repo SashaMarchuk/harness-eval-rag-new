@@ -32,6 +32,9 @@ def front_matter(
         ),
         "",
     )
+    # A rule inside a leading code fence cannot close YAML metadata.
+    if re.match(r"^(?:`{3,}|~{3,})", first):
+        return None, None, 0, None
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
