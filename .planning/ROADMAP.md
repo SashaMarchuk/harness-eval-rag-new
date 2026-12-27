@@ -27,7 +27,8 @@
 **Goal:** Doctor
 **Requirements**: ONB-002
 **Depends on:** Nothing
-**Plans:** 0 plans
+**Plans:** 0/1 plans executed
+- [ ] 71-01-PLAN.md
 
 ### Phase 72: Error contract
 

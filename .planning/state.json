@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v11.0 — First useful answer within minutes",
+  "milestone": "v11.0 \u2014 First useful answer within minutes",
   "phases": [
     {
       "number": "70",
@@ -11,7 +11,7 @@
     {
       "number": "71",
       "name": "Doctor",
-      "status": "pending"
+      "status": "planned"
     },
     {
       "number": "72",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 70",
-    "label": "Plan Phase 70",
-    "reason": "Phase 70 has no plans"
+    "command": "$gsd-execute-phase 71",
+    "label": "Execute Phase 71",
+    "reason": "Doctor has one plan ready to execute"
   },
-  "updated_at": "2026-12-27T00:00:37.209Z"
+  "updated_at": "2026-12-27T02:40:42.273Z"
 }
