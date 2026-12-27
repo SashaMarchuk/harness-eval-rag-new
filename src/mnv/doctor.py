@@ -50,11 +50,14 @@ def config_problems(config: Config) -> list[str]:
 
 def diagnostic(message: str, secrets: set[str]) -> str:
     safe = redact_diagnostic(message, secrets)
-    line = strip_control_chars(" ".join(safe.splitlines()))
+    return redact_diagnostic(_printable_line(safe), secrets)
+
+
+def _printable_line(message: str) -> str:
+    line = strip_control_chars(" ".join(message.splitlines()))
     # Escape only characters the terminal cannot print, including YAML surrogates.
     encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
-    printable = line.encode(encoding, "backslashreplace").decode(encoding)
-    return redact_diagnostic(printable, secrets)
+    return line.encode(encoding, "backslashreplace").decode(encoding)
 
 
 def _mask_spans(text: str, secrets: set[str]) -> str:
@@ -177,7 +180,8 @@ def _render(checks: list[Check], secrets: set[str], notices: Iterable[str] = ())
                 # A match across either boundary must not erase a safe URL.
                 if redact_diagnostic(remedy, secrets) != remedy:
                     remedy = endpoint
-            lines.append(("fix: ", diagnostic(remedy, secrets)))
+            # Terminal escaping can create a new match inside a safe path.
+            lines.append(("fix: ", _mask_spans(_printable_line(remedy), secrets)))
     for name in notices:
         notice = f"{name}: add .md to suffixes to read Markdown files"
         lines.append(("info: ", diagnostic(_mask_spans(notice, secrets), secrets)))

@@ -1,10 +1,10 @@
 ---
 phase: 71-doctor
-fixed_at: 2026-12-27T18:18:16Z
+fixed_at: 2026-12-27T18:55:17Z
 review_path: .planning/phases/71-doctor/71-REVIEW.md
 iteration: 1
-findings_in_scope: 2
-fixed: 2
+findings_in_scope: 3
+fixed: 3
 skipped: 0
 status: all_fixed
 ---
@@ -16,7 +16,9 @@ status: all_fixed
 - CR-01. Doctor masks matching spans in local remedies before terminal encoding. A missing-folder test checks the action and the safe part of the path.
 - CR-02. Doctor checks the assembled output and inserts a marker wherever a match crosses a variable field boundary. Four cases cover labels, adjacent checks and the final newline.
 
-All 65 Doctor tests passed. The follow-up review found no open issues.
+- CR-03. The renderer now masks matching spans after terminal escaping. The ASCII path regression failed before this change and passed afterward.
+
+All 66 Doctor tests passed. The follow-up review found no open issues.
 
 ## Earlier review history
 

@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T18:18:16Z
+reviewed: 2026-12-27T18:55:17Z
 depth: standard
 files_reviewed: 6
 files_reviewed_list:
@@ -27,7 +27,17 @@ Reviewed the Doctor changes against the integration branch and the lead's decisi
 
 ## Narrative Findings (AI reviewer)
 
-No open findings. The follow-up review confirmed both fixes in `src/mnv/doctor.py:125-185` and the regression tests in `tests/test_cli_doctor.py:370-387`.
+No open findings. The follow-up review confirmed the fixes in `src/mnv/doctor.py:128-190` and the regression tests in `tests/test_cli_doctor.py:370-401`.
+
+The review applied the fixed-text decision in the phase 71 second plan. Two synthetic matches appeared entirely within literal check labels, one across adjacent labels. Both fall within the approved exception. The review checked variable text separately and retained the status collision tests.
+
+### CR-03 (fixed) — Terminal escaping hides the remedy
+
+**File** `src/mnv/doctor.py:51-60,183`
+
+The ASCII path regression produced only `fix: <redacted>` when the escaped path matched a configured value. The final diagnostic check replaced the entire message. Doctor now checks the printable remedy for matching spans. The test confirms the action and safe path prefix survive and the matching text stays hidden.
+
+The follow-up passed all 66 Doctor tests. The installed command passed the indexed offline, Markdown, unknown key, missing folder and closed-port checks. Both literal-tab errors matched main byte for byte.
 
 ## Resolved findings from the initial review
 

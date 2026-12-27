@@ -367,6 +367,20 @@ def test_collection_detail_is_masked(capsys):
     assert capsys.readouterr().out == "ok store <redacted>\n"
 
 
+def test_ascii_path_collision_preserves_remedy(monkeypatch):
+    configure_provider(monkeypatch, "data_dir: missing-café-test")
+    value = r"caf\xe9-test"
+    monkeypatch.setenv("TEST_KEY", value)
+    with io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict") as stream:
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "stdout", stream)
+            assert main(["doctor", "--offline"]) == 1
+        stream.flush()
+        output = stream.buffer.getvalue().decode("ascii")
+    assert value not in output
+    assert "fix: Set data_dir to a readable directory or repair missing-<redacted>." in output
+
+
 def test_missing_folder_preserves_safe_remedy(capsys, monkeypatch):
     configure_provider(monkeypatch, f"data_dir: missing-{SECRET}")
     output = check(capsys, {**LOCAL, "data folder": "fail"}, "--offline")
