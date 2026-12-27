@@ -1,6 +1,6 @@
 ---
 phase: 71-doctor
-reviewed: 2026-12-27T18:55:17Z
+reviewed: 2026-12-27T20:22:20Z
 depth: standard
 files_reviewed: 6
 files_reviewed_list:
@@ -26,6 +26,12 @@ status: clean
 Reviewed the Doctor changes against the integration branch and the lead's decisions for ticket 236. The findings concern ONB-002 (Doctor checks) and CFG-003 (secret protection). The Markdown notice covers SRC-012 (Markdown opt-in).
 
 ## Narrative Findings (AI reviewer)
+
+No open findings. The only change since the validated Doctor revision (`69237f6`) is the regression test at `tests/test_cli_doctor.py:288-295`. It checks the baseline prefix before configuring the synthetic credential, then compares the complete output. Both calls check the exit code and empty stderr.
+
+The CLI collects the configured value before offline dispatch (`src/mnv/cli.py:446-447`). The test reaches the same renderer as the variable boundary tests at `tests/test_cli_doctor.py:404-413`. The comparison follows the lead’s final decision on ticket 236. No automatic fixes were needed.
+
+## Prior review at 2026-12-27T18:55:17Z
 
 No open findings. The follow-up review confirmed the fixes in `src/mnv/doctor.py:128-190` and the regression tests in `tests/test_cli_doctor.py:370-401`.
 
