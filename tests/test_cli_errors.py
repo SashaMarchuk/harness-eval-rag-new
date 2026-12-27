@@ -900,6 +900,32 @@ def _assert_diagnostic(stderr, expected, debug, secret):
     assert has_frame
 
 
+@pytest.mark.parametrize("secret", ["source team", "team: needs", "e team", "team: n", "openrouter", "anthropic"])
+@pytest.mark.parametrize("debug", [False, True])
+def test_variable_diagnostic_collision(capsys, monkeypatch, debug, secret):
+    monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
+    monkeypatch.setenv("TEST_KEY", secret)
+    if secret in {"openrouter", "anthropic"}:
+        Path("mnv.yaml").write_text(f"models: {{embed: {{type: {secret}, model: example}}}}")
+        args = ["config", "check"]
+        expected = f"models.embed does not accept <redacted>. {_CONFIG}"
+    else:
+        monkeypatch.setitem(sys.modules, "google.auth.exceptions", None)
+        monkeypatch.setenv("TEST_DRIVE_KEY", "missing.json")
+        Path("mnv.yaml").write_text(
+            "models: {embed: {type: hash}}\n"
+            "sources: {team: {type: gdrive, folder_ids: [root], credentials_env: TEST_DRIVE_KEY}}\n"
+        )
+        args = ["sync"]
+        expected = (
+            "source <redacted>: needs the gdrive extra (uv sync --extra gdrive). "
+            "Check the source settings and access."
+        )
+    stderr = run_error(capsys, args, debug, 1)
+    assert secret not in stderr
+    _assert_diagnostic(stderr, expected, debug, secret)
+
+
 @pytest.mark.parametrize(("module", "kind", "template"), [
     pytest.param("drive", "DriveError", "needs the gdrive extra (uv sync --extra gdrive)", id="drive-extra"),
     pytest.param("drive", "DriveError", "probe", id="drive-control"),

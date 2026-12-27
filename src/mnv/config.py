@@ -1145,7 +1145,7 @@ def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
     name = declaration.get("type")
     if isinstance(name, str) and name in PRESETS:
         if role == "embed" and not PRESETS[name].embeddings:
-            raise ConfigError(Diagnostic("{} does not accept {}", path, Diagnostic(name)))
+            raise ConfigError(Diagnostic("{} does not accept {}", path, name))
         declaration = expand_preset(role, declaration)
     provider = declaration.get("type")
     if "type" in declaration and provider not in _providers(role):

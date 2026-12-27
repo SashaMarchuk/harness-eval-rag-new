@@ -40,6 +40,20 @@ class Diagnostic(str):
 
         return Diagnostic(self.template, *(field(value) for value in self.fields))
 
+    def parts(self) -> Iterator[tuple[str, bool]]:
+        """Yield text and whether it came from a variable field."""
+        if not self.fields:
+            yield str(self), False
+            return
+        literals = self.template.split("{}")
+        for literal, value in zip(literals, self.fields):
+            yield literal, False
+            if isinstance(value, Diagnostic):
+                yield from value.parts()
+            else:
+                yield str(value), True
+        yield literals[-1], False
+
     def render(self, redact: Callable[[str], str]) -> str:
         return str(self.redact_fields(redact))
 

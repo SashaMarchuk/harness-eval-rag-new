@@ -214,6 +214,31 @@ def _usage_message(message: str) -> Diagnostic:
     return Diagnostic(message)
 
 
+def _redact_diagnostic_fields(message: Diagnostic, secrets: set[str], repair: str) -> str:
+    safe = message.redact_fields(lambda value: _diagnostic(value, secrets))
+    parts = list(safe.parts())
+    prefix = "mnv: error: "
+    line = prefix + "".join(text for text, _ in parts)
+    if repair:
+        line = line.rstrip(".") + ". " + repair
+    line += "\n"
+
+    # A credential may start or end in fixed text. Hide only the fields
+    # touched by a match, including matches spanning nested diagnostics.
+    offset = len(prefix)
+    marker = redaction_marker(secrets)
+    for index, (text, variable) in enumerate(parts):
+        end = offset + len(text)
+        if variable and text:
+            for secret in secrets:
+                start = line.find(secret, max(0, offset - len(secret) + 1))
+                if 0 <= start < end:
+                    parts[index] = marker, True
+                    break
+        offset = end
+    return "".join(text for text, _ in parts)
+
+
 def _command_error(
     failure: str | BaseException, secrets: set[str], repair: str = "", *, message: str | None = None
 ) -> int:
@@ -227,7 +252,7 @@ def _command_error(
         else:
             message = str(failure) if isinstance(failure, BaseException) else failure
     if isinstance(message, Diagnostic):
-        message = message.render(lambda value: _diagnostic(value, secrets))
+        message = _redact_diagnostic_fields(message, secrets, repair)
     detail = " ".join(message.splitlines()).strip()
     if repair:
         detail = f"{detail.rstrip('.')}. {repair}"
