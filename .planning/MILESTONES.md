@@ -1,5 +1,17 @@
 # Milestones
 
+## v11.0 First useful answer within minutes (Shipped: 2026-12-28)
+
+**Phases completed:** 9 phases (70–78), 15 plans and seven OpenSpec task groups
+
+**Key accomplishments:**
+- The seven groups passed all 19 scenarios. Phase 77 verified macOS test maintenance.
+- The closeout preserved the original verification and review records.
+
+**Closeout:** Ticket 172 preserved the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md). See the [OpenSpec archive](../openspec/changes/archive/2026-12-28-first-answer-in-minutes/proposal.md).
+
+---
+
 ## v10.0 Audit every component against open alternatives (Shipped: 2026-12-27)
 
 **Phases completed:** 12 phases (58–69), 16 plans, 10 OpenSpec tasks and one investigation

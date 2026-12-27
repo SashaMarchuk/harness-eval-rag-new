@@ -11,12 +11,12 @@
     {
       "number": "71",
       "name": "Doctor",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "72",
       "name": "Error contract",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "73",
@@ -36,18 +36,23 @@
     {
       "number": "76",
       "name": "Provider presets",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "77",
       "name": "Ticket 214 - macOS access control test maintenance",
-      "status": "completed"
+      "status": "complete"
+    },
+    {
+      "number": "78",
+      "name": "Milestone closeout",
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 71",
-    "label": "Plan Phase 71",
-    "reason": "Phase 71 has no plans"
+    "command": "",
+    "label": "Milestone complete",
+    "reason": "Nine phases and 15 plans complete"
   },
-  "updated_at": "2026-12-27T05:44:00.911Z"
+  "updated_at": "2026-12-27T23:43:24Z"
 }
