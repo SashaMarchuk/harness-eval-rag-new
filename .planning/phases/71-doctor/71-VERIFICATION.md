@@ -1,8 +1,8 @@
 ---
 phase: 71-doctor
-verified: 2026-12-27T05:10:53Z
+verified: 2026-12-27T06:07:34Z
 status: gaps_found
-score: 4/5 must-haves verified
+score: 3/5 must-haves verified
 covered_files: [
     ".planning/phases/71-doctor/71-01-PLAN.md",
     ".planning/phases/71-doctor/71-01-SUMMARY.md",
@@ -12,100 +12,113 @@ covered_files: [
     "src/mnv/output.py",
     "tests/test_cli_doctor.py"
   ]
-covered_digest: "v4:sha256:7458b3ef8cbe8b6569c18039e0e462dbaa6f763fc06a7ca2fd81fca9c6d53610"
+covered_digest: "v4:sha256:4fe1d8445386c555db45c171c7805a40d0ea3ab3b56f8675d3d41a9218df17c2"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
   previous_score: 4/5
-  gaps_closed: []
+  gaps_closed:
+    - "The two earlier collisions with the data folder label and remedy prefix passed."
   gaps_remaining:
-    - "ONB-002 plan item 4 loses status or remedy text on credential overlap."
-  regressions: []
+    - "A status collision still hides the provider check and its URL."
+  regressions:
+    - "The shortest remedy prefix also matches the fixed failure status."
 gaps:
-  - truth: "ONB-002 plan item 4"
+  - truth: "ONB-002 plan items 3 and 4"
     status: failed
-    reason: "The shared guard masks a full row when both descriptions collide with a configured value."
+    reason: "A collision with the failure status hid the check and removed the endpoint from the remedy."
     artifacts:
       - path: src/mnv/doctor.py
-        issue: "Lines 46–77 try two descriptions. Both data-folder labels use the same first word."
+        issue: "Lines 70–75 retain a conflicting row. The next candidate then fails the cumulative check."
       - path: src/mnv/output.py
-        issue: "Lines 14–17 mask the whole row, including its prefix."
+        issue: "Lines 14–17 mask the entire status row."
     missing:
-      - "Exercise collisions with both labels and the remedy prefix. Resolve the output conflict with CFG-003 (Secrets)."
+      - "Resolve the status collision and test the closed port with this input."
+  - truth: "CFG-003 credential handling during ONB-002 plan item 3"
+    status: failed
+    reason: "The shortest remedy prefix matched the fixed failure status outside the approved prefix."
+    artifacts:
+      - path: src/mnv/doctor.py
+        issue: "Lines 64 and 83 exclude prefix matches from the final guard across all rows."
+    missing:
+      - "Resolve the failure status conflict and test the shortest prefix on a failing check."
 ---
 
 # Phase 71 Doctor verification
 
-I checked revision a71352d, the Doctor output change, against plan 71-01 and the onboarding delta. The earlier two reproductions now pass. Two additional cases still fail plan item 4. The three named scenarios passed.
+I checked the Doctor prefix change at d6cae2e. The three named tests passed. Two additional closed-port runs exposed failures. The lead decision in ticket 166 applies to the remedy prefix. Both findings concern the separate status field.
 
 ## Observable checks
 
 | Plan item | Result | Evidence |
 | --- | --- | --- |
-| 1 | Verified | The installed CLI reported three successes and two warnings with two adjacent remedies. It exited 0. The cached test passed with five checks. |
-| 2 | Verified | The CLI printed `fail configuration` and `fix: Correct your configuration: unknown key models.embed.typo`. It exited 1. |
-| 3 | Verified | The CLI printed a failed summarize provider check. The adjacent remedy contained the precise loopback URL. It exited 1. Neither stream contained the synthetic value. |
-| 4 | Failed | The ordinary and five masking fixtures passed. Two extra runs lost a status or a remedy prefix. See the observations below. |
-| 5 | Verified | Two transport tests each recorded ports 1, 2, 1 for four roles grouped into three providers. The timeout and HTTP 503 cases made one attempt per group. The offline run with the same configured endpoint omitted provider output. |
+| 1 | Verified | Default configuration with one indexed sample produced three successes and two warnings with adjacent remedies. Exit 0. |
+| 2 | Verified | The unknown key run printed `fail configuration` followed by `fix: Correct your configuration: unknown key models.embed.typo`. Exit 1. |
+| 3 | Failed | The ordinary closed-port run passed. Two credential variants failed as shown below. |
+| 4 | Failed | The format assertions passed in the existing tests. The status collision removed a named check in the installed command. |
+| 5 | Verified | Both transport tests observed three requests across four roles. The configured offline run omitted all provider checks. |
+
+## Installed CLI
+
+I used `HF_HUB_OFFLINE=1 uv run --offline python -c` with a temporary directory, an empty cache and an isolated environment. I indexed one synthetic utterance with `mnv ingest sample.txt --embedder hash`. I invoked the installed command with `subprocess.run` and captured both streams. All runs had empty stderr.
+
+The initial `mnv doctor --offline` reported configuration, store and MCP successes. The data folder and cached weights each produced a warning and one remedy. I added the unknown key to mnv.yaml and ran `mnv doctor`. I then replaced the file with an OpenAI summarize role pointing to a bound loopback socket without a listener. The ordinary run used a random synthetic credential. Neither stream contained it. The output ended with these lines.
+
+```text
+fail provider summarize
+fix: Check the endpoint http://127.0.0.1:59963/v1, model and API key.
+```
+
+The command exited 1. The configured offline run exited 0 with no provider line. My first script compared the entire offline outputs. The cached weights result differed after changing the configuration. I reran the checks with a specific assertion for provider omission.
+
+### Closed-port variations
+
+I repeated the indexed setup with a fresh bound port for each run. I changed only the credential for each provider check. I counted matches in memory after removing the fixed prefix from each remedy. Both runs exited 1.
+
+| Synthetic input | Observation |
+| --- | --- |
+| First character of the remedy prefix | One match remained outside the prefix in the failure status. A direct call to `configuration_failure` confirmed the same status collision. |
+| Failure token followed by one space | The provider line became `<redacted>`. The next line retained its prefix but used the generic remedy. The URL assertion failed. A second run confirmed the missing URL. |
+
+The first case bypasses the final guard because `output_secrets` excludes every prefix match. The second case defeats both label choices because the status is common to both. The shared guard masks the row. The cumulative check also selects the alternate remedy even though the URL itself is safe.
 
 ## Artifacts and wiring
 
-GSD `roadmap.get-phase 71` returned Doctor with no separate success criteria. The five checks come from plan 71-01. The `verify.artifacts` query passed all four files. The `verify.key-links` query missed both dotted Python imports. Direct checks confirmed both links.
+The GSD `roadmap.get-phase 71` query returned Doctor without separate success criteria. Plan 71-01 supplies the five checks. The `verify.artifacts` query passed all four declared files. The `verify.key-links` query missed both dotted Python imports. Direct source inspection and the CLI runs confirmed both links.
 
-| Artifact | Evidence |
+| File | Evidence |
 | --- | --- |
-| src/mnv/cli.py | Lines 344–345 register Doctor last. Lines 394–397 handle configuration errors. Lines 448–451 call `run_doctor` with the offline flag. |
-| src/mnv/doctor.py | Lines 29–35 and 186–197 run the same validation as config check at cli.py:466. Python confirmed `cli.config_problems is doctor.config_problems` and `doctor.OpenAIProvider is providers.OpenAIProvider`. |
-| tests/test_cli_doctor.py | Lines 13–41 use the CLI entry point and a real temporary index. The tests compare the complete output and exit code. |
-| README.md | Lines 94–100 include examples, offline usage, remedies and exit codes. |
+| src/mnv/cli.py | Lines 344–345 register the command last. Lines 394–400 and 448–451 route configuration errors and dispatch Doctor. Line 466 shares the validation function. |
+| src/mnv/doctor.py | Lines 29–35 and 192–203 call shared validation and collect checks. Lines 91–149 read directory permissions, query the store, load cached weights and inspect MCP tools. Lines 151–190 group providers and use OpenAIProvider or OpenAIEmbedder without retries. |
+| tests/test_cli_doctor.py | Lines 12–43 exercise the CLI with a temporary index and validate all rows and exit codes. Lines 122–177 use a mock transport and verify requests. |
+| README.md | Lines 94–100 cover command usage, configuration selection, offline mode, provider behavior, remedies and exit codes. |
 
-## Data flow
+## Behavioral evidence
 
-| Source | Evidence in src/mnv/doctor.py |
-| --- | --- |
-| Configuration and folder | Lines 29–35 and 85–94 inspect environment, validation results and filesystem permissions. |
-| Store | Lines 97–111 open guarded readers and query the meetings table. |
-| Cache and MCP | Lines 114–142 use local-only model loading and inspect registered tools. |
-| Providers | Lines 145–183 group roles by URL and credential variable, disable retries and inspect probe results or executable availability. Line 195 gates the branch. |
-| Output | Lines 59–78 choose the description and pass the report to src/mnv/output.py. The return code follows the original check results. |
-
-## Behavioral checks
-
-I ran each named test with `HF_HUB_OFFLINE=1 uv run --offline pytest -q tests/test_cli_doctor.py::NAME`.
+I ran `HF_HUB_OFFLINE=1 uv run --offline pytest -q tests/test_cli_doctor.py::NAME` for each of these checks.
 
 | Test | Result |
 | --- | --- |
 | test_healthy_offline | 1 passed |
 | test_unknown_key | 1 passed |
 | test_unreachable_provider | 1 passed |
+| test_doctor_guards_rendered_output | 7 passed |
+| test_remedy_prefix_survives_redaction | 5 passed |
 | test_one_request_per_provider | 2 passed |
 | test_skip_provider_construction | 1 passed |
-| test_doctor_guards_rendered_output | 5 passed |
 
-The installed `uv run --offline mnv doctor --help` showed the offline flag. No shell probes were declared. I used `HF_HUB_OFFLINE=1 uv run --offline python -c` to run the installed CLI with an empty model cache and a temporary directory. I indexed one synthetic utterance with `mnv ingest sample.txt --embedder hash`. I ran `mnv doctor --offline` with defaults, then `mnv doctor` with the unknown key. I replaced the config with a summarize role pointing to a bound loopback port without a listener. I ran `mnv doctor` with a random synthetic value and compared the full URL in the remedy. All runs had empty stderr.
-
-### Masking observations
-
-I repeated `mnv doctor --offline` with the summarize configuration and one synthetic value at a time in memory. Each run exited 0, printed four successes and kept the synthetic value out of both streams. The counts below cover the other two lines.
-
-| Fixture | Warnings | Remedies | Result |
-| --- | --- | --- | --- |
-| First two fixtures at tests/test_cli_doctor.py:219–220, separately | 1 | 1 | Both passed |
-| Common prefix of both data-folder status lines | 0 | 1 | Missing warning |
-| Remedy prefix alone | 1 | 0 | Missing remedy |
-
-The current and alternate folder names share their first word. The fallback changes only the description. The renderer passes the last candidate to the shared guard even when both match. The guard hides the entire row. The remedy prefix case conflicts directly with CFG-003 (Secrets). Printing the literal prefix would expose the matching value.
+The prefix cases check descriptions and the literal prefix. The shortest prefix fixture uses a warning. The transport tests observed ports 1, 2, 1 for both timeout and HTTP 503. No shell probes were declared.
 
 ## Repository checks
 
 | Command | Result |
 | --- | --- |
-| `HF_HUB_OFFLINE=1 uv run --offline pytest -q` | 2712 passed, 5 deselected, 1 expected failure in 327.01 seconds |
+| `HF_HUB_OFFLINE=1 uv run --offline pytest -q` | 2719 passed, 5 deselected, 1 expected failure in 335.93 seconds |
 | `uv run --offline ruff check .` | Passed |
 | `openspec validate --all --strict` | 25 passed |
-| `git diff --stat 36ceb9a..HEAD` | Four planned files, the shared output guard and planning records. |
+| `git diff --stat 36ceb9a..HEAD` | The Doctor plan changes cover the four declared files, the output guard and planning records. |
 
 ## Coverage and findings
 
-Plan 71-01 covers ONB-002 (Doctor) in openspec/changes/first-answer-in-minutes/specs/onboarding/spec.md. No other requirement maps to this phase. The scan found no unresolved debt markers or stubs. The observed format gap blocks this phase. No later phase covers it. No human checks remain.
+ONB-002 (Doctor) is the only requirement mapped to phase 71. I checked the onboarding delta and CFG-003 (Secrets) in the providers specification. The scan found no unresolved debt markers or stubs. No later phase covers the status collisions. There are no human verification items or advisory findings.
