@@ -25,6 +25,7 @@ def front_matter(
 
     # A blank after the opening rule can introduce a Markdown paragraph.
     starts_with_blank = not lines[1].strip()
+    first = next((line.strip(" \t") for line in lines[1:end] if line.strip()), "")
     try:
         data = yaml.safe_load("\n".join(lines[1:end]))
         if data is None:
@@ -34,11 +35,11 @@ def front_matter(
         if not isinstance(data, dict):
             raise TypeError
         # Lowercase metadata keys take precedence over speaker-like scalar values.
-        speaker_block = is_speaker(lines[1].strip(" \t")) and all(
+        speaker_block = is_speaker(first) and all(
             isinstance(key, str) and not key.islower() and isinstance(value, str)
             for key, value in data.items()
         )
-        if not data.keys() & {"title", "date"} and (starts_with_blank or speaker_block):
+        if not data.keys() & {"title", "date"} and speaker_block:
             return None, None, 0
         title = data.get("title")
         if title is not None:

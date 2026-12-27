@@ -102,6 +102,15 @@ def test_paragraph_between_thematic_breaks(tmp_path):
     assert [u.text for u in meeting.utterances] == ["First point", "Second point"]
 
 
+@pytest.mark.parametrize("metadata", ["author: Alice", "tags: [work]"])
+def test_blank_before_metadata(metadata):
+    raw = f"---\n\n{metadata}\n---\nFirst point\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "First point", 5)
+    ]
+
+
 def test_colon_in_setext_heading(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("Project: planning\n===\nAna: hello\n\nProject: review\n===\nBen: hi\n")
