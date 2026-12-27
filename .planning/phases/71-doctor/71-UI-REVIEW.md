@@ -1,8 +1,8 @@
 # Phase 71 — Doctor UI review
 
-**Audited** 2026-12-27  
-**Baseline** ONB-002 (Doctor) and the six GSD review pillars.  
-**Screenshots** No browser screen changed. The review used terminal text.  
+**Audited** 2026-12-27
+**Baseline** ONB-002 (Doctor) and the six GSD review pillars.
+**Screenshots** No browser screen changed. The review used terminal text.
 **Interaction captures** off
 
 ## Pillar scores
