@@ -2,14 +2,18 @@
 phase: 75-markdown-transcripts
 fixed_at: 2026-12-27
 review_path: .planning/phases/75-markdown-transcripts/75-REVIEW.md
-iteration: 2
-findings_in_scope: 3
-fixed: 3
+iteration: 1
+findings_in_scope: 1
+fixed: 1
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 75 (Markdown transcripts) review fixes
+
+## Review after integration
+
+Commit d74b246 (speech after Markdown headings) fixed CR-01 (lost first speaker). The reader now skips YAML comments when checking for speech between separators. Both new cases failed before the fix. All 30 Markdown tests passed afterward. The follow-up review found no open issues.
 
 ## Third iteration
 
