@@ -413,3 +413,8 @@ def test_readme_proxy_settings(tmp_path):
         assert f"zone={zone}:" in proxy
         assert f"limit_req zone={zone} " in proxy
     assert "limit_req_status 429;" in proxy
+
+
+def test_routing_example_opts_into_markdown(tmp_path):
+    config = _load_readme_example("Routing example", tmp_path, environ={})
+    assert ".md" in config.sources["team"].suffixes

@@ -7,6 +7,21 @@ import pytest
 from mnv.ingest import parse_transcript_bytes, read_transcript
 
 
+@pytest.mark.parametrize("block", [
+    "- Approved launch\n- Set budget",
+    "1. Approved launch\n2. Set budget",
+    "> Approved launch\n> Set budget",
+])
+def test_thematic_break_preserves_list_or_quote(block):
+    raw = f"# Notes\n{block}\n---\n\nFollow up next week\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (2, block.replace("\n", " ")),
+        (6, "Follow up next week"),
+    ]
+
+
 def test_dash_heading_in_separate_block():
     raw = b"Ana: hello\n\nProject: planning\n---\nBen: hi\n"
     meeting = parse_transcript_bytes(raw, filename="notes.md")
@@ -202,3 +217,137 @@ def test_invalid_front_matter(tmp_path, metadata):
     path.write_text(f"---\n{metadata}\n---\nAna: hello\n")
     with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
         read_transcript(path)
+
+
+def test_fenced_decisions_before_literal_separator():
+    raw = b"# Notes\n\n```text\nApproved launch\nSet budget\n---\n```\n\nFollow up next week\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (4, "Approved launch Set budget ---"),
+        (9, "Follow up next week"),
+    ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_literal_headings_with_front_matter(fence):
+    raw = (
+        "---\ntitle: Weekly\ndate: 2026-11-03\n---\n"
+        "# Outside\nSection\n===\n"
+        f"{fence}\n# Inside\nDecision\n---\n{fence}\n"
+        "## Outside again\nFollow up\n"
+    ).encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("Weekly", date(2026, 11, 3))
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (9, "# Inside Decision ---"),
+        (14, "Follow up"),
+    ]
+
+
+def test_indented_code_preserves_heading_markers():
+    raw = b"# Notes\n\n    # Inside\n    Decision\n    ===\n\nNext step\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (3, "# Inside Decision ==="),
+        (7, "Next step"),
+    ]
+
+
+@pytest.mark.parametrize("ending", ["\n```\n", ""])
+def test_unicode_separator_inside_fence_stays_on_one_physical_line(ending):
+    raw = f"# Notes\n\n```text\nAlpha\u2028Beta{ending}".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [(4, "Alpha\u2028Beta")]
+
+
+def test_unclosed_fence_keeps_last_line_without_newline():
+    raw = b"# Notes\n\n```text\nApproved launch\nSet budget"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.source_line, u.text) for u in meeting.utterances] == [
+        (4, "Approved launch Set budget")
+    ]
+
+
+def test_speech_after_heading_and_literal_code():
+    raw = b"# Notes\nAna: hello\n```\n# Inside\n---\n```\n## Next\nBen: hi\n"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello # Inside ---", 2),
+        ("Ben", "hi", 8),
+    ]
+    assert meeting.report.appended_lines == (4, 5)
+
+
+@pytest.mark.parametrize("label", ["Ben", "[Ben]"])
+def test_bracketed_speakers(label):
+    raw = f"# Notes\n[Ana]: hello\n{label}: hi".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 2),
+        ("Ben", "hi", 3),
+    ]
+
+
+@pytest.mark.parametrize("blank", ["", "\n"])
+def test_speaker_rule_after_heading_keeps_later_setext_heading_out(blank):
+    raw = f"---\n\n# Notes\n\nAna: hello\n{blank}---\nBen: hi\n\nNext\n---\n".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "Notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 5),
+        ("Ben", "hi", 7 + len(blank)),
+    ]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_leading_rule_before_fenced_separator(fence):
+    raw = f"---\n\n{fence}\nApproved\n---\n{fence}\nDone".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("Approved ---", 4),
+        ("Done", 7),
+    ]
+
+
+def test_deep_quotes_never_return_partial_transcript():
+    quote = " >" * 19 + "Important"
+    meeting = parse_transcript_bytes(f"A\n\n{quote}".encode(), filename="notes.md")
+    assert [(u.text, u.source_line) for u in meeting.utterances] == [
+        ("A", 1),
+        (quote.strip(), 3),
+    ]
+    with pytest.raises(ValueError, match="Markdown nesting too deep at line 3"):
+        parse_transcript_bytes(f"A\n\n >{quote}".encode(), filename="notes.md")
+
+
+def test_literal_heading_and_label_in_speaker_transcript():
+    raw = b"```\n# Inside\n2026-11-03\n```\nAna: hello\n~~~\nStatus: pending\n~~~"
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert (meeting.title, meeting.date) == ("notes", None)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        (None, "# Inside 2026-11-03", 2),
+        ("Ana", "hello Status: pending", 5)
+    ]
+    assert meeting.report.appended_lines == (7,)
+
+
+def test_literal_label_alone_stays_in_paragraph():
+    meeting = parse_transcript_bytes(b"    Status: pending", filename="notes.md")
+    assert [(u.speaker, u.text) for u in meeting.utterances] == [(None, "Status: pending")]
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_fenced_metadata_after_speech_between_rules(fence):
+    raw = f"---\n\nAna: hello\n{fence}\ntitle: private\n---\n{fence}\nBen: hi".encode()
+    meeting = parse_transcript_bytes(raw, filename="notes.md")
+    assert meeting.title == "notes"
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello title: private ---", 3),
+        ("Ben", "hi", 8),
+    ]
+
+
+def test_invalid_metadata_before_fence_still_fails():
+    raw = b"---\ntitle: 42\n~~~\n---\n~~~\nAna: hello"
+    with pytest.raises(ValueError, match="^invalid Markdown front matter$"):
+        parse_transcript_bytes(raw, filename="notes.md")

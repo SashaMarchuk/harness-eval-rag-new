@@ -13,8 +13,8 @@ state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
 progress:
   total_phases: 8
   completed_phases: 5
-  total_plans: 7
-  completed_plans: 6
+  total_plans: 8
+  completed_plans: 8
   percent: 62.5
 ---
 
@@ -34,6 +34,7 @@ Last activity: 2026-12-27 — Completed phases 70 (Demo), 73 (Short help), 74 (M
 Phase 74 (MCP client config) passed [verification](phases/74-mcp-client-config/74-VERIFICATION.md).
 
 Phase 75 (Markdown transcripts) passed [verification](phases/75-markdown-transcripts/75-VERIFICATION.md).
+Phase 75 completed [plan 75-02](phases/75-markdown-transcripts/75-02-SUMMARY.md) for the Markdown reader follow-up.
 
 Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
 

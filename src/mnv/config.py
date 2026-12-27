@@ -32,7 +32,7 @@ ROLE_DEFAULTS = {
 }
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
 DATA_DIR_DEFAULT = ".mnv"
-DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx", ".md")
+DEFAULT_SUFFIXES = (".txt", ".vtt", ".srt", ".json", ".docx")
 # Lower case (overrides are lower-cased) and no "/", "." or "__": the name becomes
 # a folder under <data_dir>/cache/ and a part of MNV_SOURCES__<NAME>__<KEY>.
 SOURCE_NAME = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")

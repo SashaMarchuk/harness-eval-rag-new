@@ -24,7 +24,7 @@ Required fields must be supplied for the applicable provider. Optional fields ar
 
 Under `sources`, the Provider column names the source type: `folder` or `gdrive`. A source `<name>` uses lower-case letters, digits and single `-` or `_`. A relative `data_dir` or `path` is relative to the working directory. `format` names the reader for every file of that source: `docx`, `whisper`, `webvtt`, `srt`, `speaker-lines` or `paragraphs`. Without `format`, the reader is detected from the file. Any other name is a configuration error. `credentials_env` names an environment variable. That variable holds the path of a service-account or authorized-user JSON file. `mnv sync [--source NAME]` writes `<data_dir>/manifest.sqlite` and `<data_dir>/cache/<source>/`. `mnv sync` and `mnv add FILE [--format READER]` print a `parsed` line with the parse summary after each file they read. A file with no utterances is an error and is not recorded. Set lists such as `suffixes` and `folder_ids` in the file.
 
-Markdown files work by default with `mnv sync`, `mnv add` and `mnv ingest`. To limit a source to text files, set `suffixes: [.txt]`.
+To sync Markdown transcripts, add `.md` to the source’s `suffixes` list. Run `mnv doctor` to find folders with unread Markdown files.
 
 With automatic reader selection, Markdown headings stay out of the spoken text. A single speaker line selects the speaker reader. Otherwise, each paragraph becomes one utterance. You can start the file with a YAML block like this.
 
@@ -76,7 +76,7 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `sources` | — | Any | No sources |
 | `sources.<name>.type` | — | Any | Required |
 | `sources.<name>.format` | — | Any | Optional |
-| `sources.<name>.suffixes` | — | Any | `[.txt, .vtt, .srt, .json, .docx, .md]` |
+| `sources.<name>.suffixes` | — | Any | `[.txt, .vtt, .srt, .json, .docx]` |
 | `sources.<name>.path` | — | `folder` | Required |
 | `sources.<name>.folder_ids` | — | `gdrive` | Required |
 | `sources.<name>.credentials_env` | — | `gdrive` | Required |
@@ -122,6 +122,7 @@ sources:
   team:
     type: folder
     path: meetings
+    suffixes: [.txt, .vtt, .srt, .json, .docx, .md]
 collections:
   eng:
     description: Engineering design reviews, incidents and releases.
