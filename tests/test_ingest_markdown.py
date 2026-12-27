@@ -61,6 +61,24 @@ def test_sparse_speaker_and_headings_keep_line_numbers(tmp_path):
     assert read_transcript(path, format="paragraphs").report.reader == "paragraphs"
 
 
+def test_thematic_breaks_preserve_speakers(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("---\n\nAna: hello\n\n---\n\nBen: hi\n")
+    meeting = read_transcript(path)
+    assert [(u.speaker, u.text, u.source_line) for u in meeting.utterances] == [
+        ("Ana", "hello", 3),
+        ("Ben", "hi", 7),
+    ]
+
+
+def test_leading_hashtag_is_paragraph_text(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text("#topic\n\nFirst point\n")
+    meeting = read_transcript(path)
+    assert meeting.title == "notes"
+    assert [u.text for u in meeting.utterances] == ["#topic", "First point"]
+
+
 def test_paragraph_headings(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("Planning\n========\nFirst point\n## Next\nSecond point\n")

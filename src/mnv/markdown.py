@@ -26,6 +26,9 @@ def front_matter(text: str) -> tuple[str | None, datetime.date | None, int]:
             data = {}
         if not isinstance(data, dict):
             raise TypeError
+        # A blank after an opening rule can introduce the body between separators.
+        if not lines[1].strip() and not data.keys() & {"title", "date"}:
+            return None, None, 0
         title = data.get("title")
         if title is not None:
             if not isinstance(title, str) or not title.strip():
@@ -52,6 +55,8 @@ def separate_headings(
         elif _UNDERLINE.fullmatch(line) and body and body[-1][0] == number - 1:
             previous, title = body.pop()
             headings.append((previous, f"# {title}"))
+        elif line == "---":
+            continue
         else:
             body.append((number, line))
     return headings, body

@@ -276,13 +276,15 @@ def _read_speaker_lines(
 
 def _read_paragraphs(
     numbered: list[tuple[int, str]],
+    *,
+    extract_title: bool = True,
 ) -> tuple[list[str], list[Utterance], list[int]]:
     """35-D19: a first # line is the header; each blank-line-separated block is one utterance.
 
     The blocks have no speaker and no time, and nothing is reported as appended.
     """
     header: list[str] = []
-    if numbered and numbered[0][1].startswith("#"):
+    if extract_title and numbered and numbered[0][1].startswith("#"):
         header.append(numbered[0][1])
         numbered = numbered[1:]
     utterances: list[Utterance] = []
@@ -884,7 +886,7 @@ def parse_transcript_bytes(
             header, utterances, appended = _read_speaker_lines(sorted(body))
         else:
             reader = "paragraphs"
-            header, utterances, appended = _read_paragraphs(body)
+            header, utterances, appended = _read_paragraphs(body, extract_title=False)
             if headings and headings[0][0] == lines[0][0]:
                 header.insert(0, headings[0][1])
     elif format == "docx" or (format is None and _is_docx_name(filename)):
