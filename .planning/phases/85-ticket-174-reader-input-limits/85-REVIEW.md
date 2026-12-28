@@ -1,6 +1,6 @@
 ---
 phase: 85-ticket-174-reader-input-limits
-reviewed: 2026-12-28T03:18:44Z
+reviewed: 2026-12-28T04:28:12Z
 depth: standard
 files_reviewed: 24
 files_reviewed_list:
@@ -44,7 +44,25 @@ The phase summaries lacked task commit rows. The GSD resolver used the phase ran
 
 ## Narrative Findings (AI reviewer)
 
-The automatic re-review found no open issues. Commit `09cdd9b` supplies the remaining compressed input before the final bounded output read. Both exact-size cases passed. The forged-size test confirmed that the decoder stayed within budget.
+The automatic re-review found no open issues.
+
+## Resolved finding
+
+### CR-03: BLOCKER — large integers bypass the depth check
+
+**File:** `src/mnv/ingest.py:661-667`
+
+**Issue:** Python raises a plain `ValueError` when a JSON integer exceeds its digit limit. The reader treats this as invalid syntax and skips the depth check. A valid segment with an extra field containing 65 nested arrays around a 4,301-digit integer returned a paragraph transcript in automatic mode.
+
+**Fix:** Catch `json.JSONDecodeError` separately for text headings. Check depth on other `ValueError` exceptions as on recursion errors. Test the large integer and retain the heading regression.
+
+**Resolution:** The original input now raises `ReaderRefusal` naming `limits.max_json_depth`. All three focused tests passed across both reader entry points and the heading fallback.
+
+`uv run --offline --no-sync pytest -q tests/test_reader_limits.py -k "deep_json or non_json_heading"`
+
+## Prior re-review
+
+Commit `09cdd9b` supplies the remaining compressed input before the final bounded output read. Both exact-size cases passed. The forged-size test confirmed that the decoder stayed within budget.
 
 ## Resolved finding
 

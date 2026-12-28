@@ -654,16 +654,16 @@ def _check_depth(text: str, limits: Limits) -> None:
 def _whisper_segments(text: str, limits: Limits) -> list[object] | None:
     """SRC-005: the segments list of a JSON object, or None when the text is not Whisper JSON.
 
-    Malformed JSON falls back to text readers. Enforce depth even when the decoder
-    reaches Python's recursion limit before it can return the object.
+    Malformed JSON falls back to text readers. Check depth even when the decoder
+    hits Python's recursion or integer conversion limit.
     """
     if not text.lstrip().startswith("{"):
         return None
     try:
         data = json.loads(text)
-    except ValueError:
+    except json.JSONDecodeError:
         return None
-    except RecursionError:
+    except (ValueError, RecursionError):
         _check_depth(text, limits)
         return None
     _check_depth(text, limits)

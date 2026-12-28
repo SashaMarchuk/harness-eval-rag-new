@@ -114,13 +114,19 @@ def test_non_json_heading_preserves_speaker_lines():
 
 @pytest.mark.parametrize("format", [None, "whisper"])
 def test_deep_json(format):
+    import sys
+
     from mnv.config import Limits
     from mnv.ingest import parse_transcript_bytes, transcript_text
 
     raw = b'{"segments":' + b'[' * 999 + b']' * 999 + b'}'
+    digits = b"1" * (sys.get_int_max_str_digits() + 1)
+    nested = b'{"segments":[{"text":"hello","extra":' + b'[' * 65 + digits + b']' * 65 + b'}]}'
     for parse in (parse_transcript_bytes, transcript_text):
         with pytest.raises(ValueError, match="limits.max_json_depth"):
             parse(raw, format=format)
+        with pytest.raises(ValueError, match="limits.max_json_depth"):
+            parse(nested, format=format)
         data = br'{"segments":[{"text":"escaped \" [[{{ \\"}]}'
         assert parse(data, format=format, limits=Limits(max_json_depth=3))
         with pytest.raises(ValueError, match="limits.max_json_depth"):
