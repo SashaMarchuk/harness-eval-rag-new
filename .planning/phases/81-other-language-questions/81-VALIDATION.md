@@ -1,9 +1,9 @@
 ---
 phase: "81"
 slug: other-language-questions
-status: draft
+status: complete
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-28"
 ---
 
@@ -13,23 +13,23 @@ Use pytest with pyproject.toml and offline hash embeddings. Run the task checks 
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| 81-01-01 | 01 | 1 | BEN-007 | — | Local fixtures | inventory | `uv run --offline pytest tests/test_benchmark.py::test_size_and_spread` | yes | pending |
-| 81-01-02 | 01 | 1 | BEN-007 | — | Range validation | counts | `uv run --offline pytest tests/test_benchmark.py::test_other_language_counts` | Wave 0 | pending |
-| 81-01-03 | 01 | 1 | BEN-007 | — | Local evaluation | integration | `uv run --offline pytest tests/test_config_docs.py tests/test_benchmark.py` | yes | pending |
+| 81-01-01 | 01 | 1 | BEN-007 | — | Local fixtures | inventory | `uv run --offline pytest tests/test_benchmark.py::test_size_and_spread` | yes | passed |
+| 81-01-02 | 01 | 1 | BEN-007 | — | Range validation | counts | `uv run --offline pytest tests/test_benchmark.py::test_other_language_counts` | yes | passed |
+| 81-01-03 | 01 | 1 | BEN-007 | — | Local evaluation | integration | `uv run --offline pytest tests/test_config_docs.py tests/test_benchmark.py` | yes | passed |
 
 The count test is created with the new rows. Review question meaning against the cited utterances manually. Follow the plan for CLI evaluation, input isolation, Ruff and strict OpenSpec checks. Run `HF_HUB_OFFLINE=1 uv run --offline pytest` before verification.
 
 ## Validation Sign-Off
 
-- [ ] Task checks and full suite pass
-- [ ] No watch flags or remote calls
-- [ ] Record feedback latency and validation status
+- [x] Task checks and full suite pass
+- [x] No watch flags or remote calls
+- [x] Record feedback latency and validation status
 
-Approval pending.
+[Verification results and timings](81-VERIFICATION.md)
 
 ## Planning checks
 
-GSD found 11 failure conditions. Its path probe does not apply to these commands. The table covers each command occurrence. Execution remains pending.
+GSD found 11 failure conditions. Its path probe does not apply to these commands. The table covers each command occurrence. The verification report records the runtime results.
 
 | Tasks | Command | Status | Evidence or reason |
 |---|---|---|---|

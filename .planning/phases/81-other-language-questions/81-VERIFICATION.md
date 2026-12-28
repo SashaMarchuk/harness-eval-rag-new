@@ -56,4 +56,3 @@ BEN-007 is the sole phase requirement. Its Counts scenario passed. I checked the
 No gaps or human checks remain.
 
 _Verifier: gsd-verifier_
-
