@@ -14,14 +14,42 @@
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
 - ✅ **v11.0 First useful answer within minutes** — Phases 70–78 (completed 2026-12-28) — [archive](milestones/v11.0-ROADMAP.md)
 
+- 🔲 **v12.0 Translate to English** — Phases 80–84 (active)
+
+## Setup history
+
+- Phase 79: Ticket 204 - Open milestone v12.0 for parallel lanes — [summary](phases/79-ticket-204-open-milestone-v12-0-for-parallel-lanes/79-01-SUMMARY.md)
+
+## v12.0 Translate to English
+
 ## Phases
 
-### Phase 79: Ticket 204 - Open milestone v12.0 for parallel lanes
+### Phase 80: Translator choice
 
-**Goal:** [To be planned]
-**Requirements**: TBD
-**Depends on:** Phase 78
+**Requirements**: TRN-002
+**Depends on:** None
 **Plans:** 0 plans
 
-Plans:
-- [ ] TBD (run $gsd-plan-phase 79 to break down)
+### Phase 81: Other-language questions
+
+**Requirements**: BEN-007
+**Depends on:** None
+**Plans:** 0 plans
+
+### Phase 82: Translate role, ingest and store mode
+
+**Requirements**: TRN-001, TRN-003, TRN-005, TRN-007
+**Depends on:** Phase 80 and Phase 81
+**Plans:** 0 plans
+
+### Phase 83: Question translation and results
+
+**Requirements**: TRN-004, TRN-008
+**Depends on:** Phase 82
+**Plans:** 0 plans
+
+### Phase 84: Measure both modes, set the default
+
+**Requirements**: TRN-006
+**Depends on:** Phase 83
+**Plans:** 0 plans
