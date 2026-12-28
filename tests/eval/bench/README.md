@@ -1,6 +1,6 @@
 # Retrieval and answer benchmark
 
-All meetings are synthetic and written for this project. Each row uses one-based inclusive utterance positions. The pair column links meetings on the same topic. Evidence lists the two positions behind the combined question. All questions are in English. The language column describes the meeting.
+All meetings are synthetic and written for this project. Each row uses one-based inclusive utterance positions. The pair column links meetings on the same topic. Evidence lists the two positions behind the combined question. The original retrieval and answer files use English questions. The separate `retrieval-gold-other-language.jsonl` file has 15 questions each in Spanish, French, German and Ukrainian. Each group covers five passages in English and ten passages in other languages. The retrieval and tag counts below cover the original file. The language column describes the meeting.
 
 | Item | Count |
 | --- | ---: |
@@ -12,13 +12,14 @@ All meetings are synthetic and written for this project. Each row uses one-based
 | multi | 40 |
 | srt | 8 |
 | whisper | 8 |
-| speaker-lines | 8 |
+| speaker-lines | 11 |
 | paragraphs | 8 |
 | es | 3 |
 | cross-language | 54 |
 | fr | 3 |
 | de | 3 |
-| meetings | 40 |
+| uk | 3 |
+| meetings | 43 |
 | retrieval | 240 |
 | answers | 60 |
 | unanswerable | 15 |
@@ -67,6 +68,9 @@ All meetings are synthetic and written for this project. Each row uses one-based
 | sternwarte | de | Observatory evening | - | 1,3 |
 | baeckerei | de | Bakery trial | - | 1,3 |
 | kanu | de | Canoe excursion | - | 1,3 |
+| uk-garden | uk | Herb garden | - | 1,3 |
+| uk-theatre | uk | Stage rehearsal | - | 1,3 |
+| uk-workshop | uk | Bicycle repair | - | 1,3 |
 
 ## Stop words
 
@@ -76,3 +80,4 @@ Lowercase each query and its evidence. Compare words after removing the stop wor
 - es el la los las un una de del al en por para con y o que qué cuál quién cuándo dónde cómo es son fue se su
 - fr le la les un une des du de à en pour par avec et ou que qui quel quelle quand où comment est sont a ont se
 - de der die das den dem ein eine einen in von zu für mit und oder was wer wann wo wie ist sind war hat wurde
+- uk що хто де коли як який яка які чи і та або в у на до з за для від під про
