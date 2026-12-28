@@ -9,6 +9,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import regex
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from mnv import local_translation, role_chat
@@ -26,6 +27,31 @@ def _detector():
 
 def detect(text):
     return _detector().classify(text)
+
+
+def meeting_languages(texts):
+    rankings = [_detector().rank(text) for text in texts]
+    votes = Counter()
+    for ranking in rankings:
+        language, probability = ranking[0]
+        votes[language] += probability
+    threshold = sum(votes.values()) * 0.1
+    languages = {"en"} | {code for code, weight in votes.items() if weight >= threshold}
+    return [
+        ranking[0][0] if ranking[0][1] >= 0.9
+        else next(code for code, _ in ranking if code in languages)
+        for ranking in rankings
+    ]
+
+
+_SCRIPT_LETTER = regex.compile(
+    r"[\p{L}&&[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]]",
+    regex.VERSION1,
+)
+
+
+def eligible(text):
+    return len(text.split()) >= 3 or len(_SCRIPT_LETTER.findall(text)) >= 6
 
 
 def messages(text, language):
@@ -76,10 +102,12 @@ class Translations:
         self.secrets = credential_values(config.diagnostic_credential_names, os.environ)
         self.runtime_checked = False
         self.failed = 0
+        self.short = 0
+        self.done = 0
         self.unsupported = Counter()
         self.failed_meetings = set()
 
-    def _reply(self, text, language):
+    def _lookup(self, text, language):
         config = self.config
         role = config.models["translate"]
         if role.provider not in ("local", "openai", "command"):
@@ -96,7 +124,7 @@ class Translations:
                 reply = recording.replies[key]
                 if isinstance(reply, str) and contains_credential(reply, self.secrets):
                     raise ProviderError(Diagnostic("translation contains a credential"))
-                return reply
+                return reply, None, key
             if not recording.record:
                 raise ProviderError(Diagnostic("translate replay miss: {}", key))
         cache_identity = [role.provider, role.options.get("base_url"), model]
@@ -109,26 +137,33 @@ class Translations:
         except PathError as exc:
             raise ProviderError(Diagnostic("invalid translation cache path: {}", exc)) from exc
         reply = path.read_text(encoding="utf-8") if path.is_file() else None
-        cached = _valid(reply, text)
-        if not cached:
-            if role.provider == "local" and not self.runtime_checked:
-                local_translation.check_runtime()
-                self.runtime_checked = True
-            try:
-                reply = translate(config, text, language)
-            except ProviderError:
-                return None
-        if not _valid(reply, text):
-            return None
+        return reply, path, key
+
+    def _finish(self, job, reply, *, cached=False):
+        name, rows, index, path, key = job
+        item = rows[index]
+        if not _valid(reply, item.text):
+            self.failed += 1
+            self.failed_meetings.add(name)
+            return
         if contains_credential(reply, self.secrets):
             raise ProviderError(Diagnostic("translation contains a credential"))
-        if recording is not None:
-            recording.save(key, reply, config)
+        if self.recording is not None and path is not None:
+            self.recording.save(key, reply, self.config)
         if not cached:
             _save(path, reply)
-        return reply
+        rows[index] = replace(item, text=reply)
 
-    def prepare(self, meetings: dict[str, Transcript]):
+    def _progress(self, count, left, files_left):
+        previous = self.done
+        self.done += count
+        if self.done // 100 > previous // 100:
+            print(
+                f"Translated {self.done} utterances, {left} left, {files_left} files left",
+                file=sys.stderr,
+            )
+
+    def prepare(self, meetings: dict[str, Transcript], files_left=0):
         if self.config.language_mode != "english":
             return meetings
         local = self.config.models["translate"].provider == "local"
@@ -137,31 +172,82 @@ class Translations:
         for name, transcript in meetings.items():
             rows = []
             prepared[name] = replace(transcript, utterances=rows)
-            for item in transcript.utterances:
+            languages = meeting_languages(item.text for item in transcript.utterances)
+            for item, language in zip(transcript.utterances, languages, strict=True):
                 text = item.text
-                language, probability = detect(text)
                 rows.append(replace(item, text_original=text, language=language))
-                if len(text.split()) < 3 or language == "en" or probability < 0.9:
+                if language == "en":
                     continue
-                if local and language not in local_translation.SUPPORTED:
+                if not eligible(text):
+                    self.short += 1
+                elif local and language not in local_translation.SUPPORTED:
                     self.unsupported[language] += 1
-                    continue
-                pending.append((name, rows, len(rows) - 1))
-        for count, (name, rows, index) in enumerate(pending, 1):
+                else:
+                    pending.append((name, rows, len(rows) - 1))
+
+        jobs = {}
+        left = len(pending)
+        for name, rows, index in pending:
             item = rows[index]
-            reply = self._reply(item.text, item.language)
-            if _valid(reply, item.text):
-                rows[index] = replace(item, text=reply)
+            reply, path, key = self._lookup(item.text, item.language)
+            job = (name, rows, index, path, key)
+            if path is None or _valid(reply, item.text):
+                self._finish(job, reply, cached=True)
+            elif local:
+                jobs.setdefault(path, []).append(job)
+                continue
             else:
-                self.failed += 1
-                self.failed_meetings.add(name)
-            if count % 100 == 0:
-                print(f"Translated {count} utterances, {len(pending) - count} left", file=sys.stderr)
+                # Finish before the next lookup so repeats reuse the first reply.
+                try:
+                    reply = translate(self.config, item.text, item.language)
+                except ProviderError:
+                    reply = None
+                self._finish(job, reply)
+            left -= 1
+            self._progress(1, left, files_left)
+        if jobs:
+            self._translate_local(list(jobs.values()), left, files_left)
         return prepared
+
+    def _translate_local(self, jobs, left, files_left):
+        if not self.runtime_checked:
+            local_translation.check_runtime()
+            self.runtime_checked = True
+        model = local_translation.load_model()
+        pieces = []
+        replies = []
+        remaining = []
+        for owner, group in enumerate(jobs):
+            _, rows, index, _, _ = group[0]
+            parts = list(local_translation.pieces(rows[index].text))
+            replies.append([None] * len(parts))
+            remaining.append(len(parts))
+            pieces.extend((text, owner, position) for position, text in enumerate(parts))
+        pieces.sort(key=lambda part: len(part[0]))
+        size = 32 if hasattr(model, "batch") else 1
+        for start in range(0, len(pieces), size):
+            batch = pieces[start:start + size]
+            texts = [part[0] for part in batch]
+            results = model.batch(texts) if hasattr(model, "batch") else [model(t) for t in texts]
+            completed = 0
+            for (text, owner, position), reply in zip(batch, results, strict=True):
+                if _valid(reply, text):
+                    replies[owner][position] = reply
+                remaining[owner] -= 1
+                if remaining[owner] == 0:
+                    parts = replies[owner]
+                    reply = None if None in parts else " ".join(parts)
+                    group = jobs[owner]
+                    self._finish(group[0], reply)
+                    for name, rows, index, _, key in group[1:]:
+                        self._finish((name, rows, index, None, key), reply, cached=True)
+                    completed += len(group)
+            left -= completed
+            self._progress(completed, left, files_left)
 
     def summary(self):
         summary = f"translations failed: {self.failed}, unsupported: {sum(self.unsupported.values())}"
         if self.unsupported:
             counts = ", ".join(f"{code}: {count}" for code, count in sorted(self.unsupported.items()))
             summary += f" ({counts})"
-        return summary
+        return f"{summary}, too short: {self.short}"

@@ -6,11 +6,13 @@ import json
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
 import duckdb
 import mcp
+import numpy as np
 import pytest
 
 from mnv import local_translation, translation
@@ -135,7 +137,7 @@ def test_original_kept_and_searchable(monkeypatch, capsys):
 
 @pytest.mark.parametrize("size", [0, 5 * len(SOURCE) + 200, 5 * len(SOURCE) + 201])
 def test_bad_reply(monkeypatch, capsys, size):
-    monkeypatch.setattr(translation, "translate", lambda *_: "a" * size)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: "a" * size)
     assert ingest() == 0
     failed = size != 5 * len(SOURCE) + 200
     assert f"translations failed: {int(failed)}" in capsys.readouterr().out
@@ -145,10 +147,9 @@ def test_bad_reply(monkeypatch, capsys, size):
         )
 
 
-def test_short_and_english(monkeypatch):
+def test_short_and_english():
     texts = (ENGLISH, "ok", "Ada Smith")
     Path("team.txt").write_text("\n".join(f"Ada: {text}" for text in texts))
-    monkeypatch.setattr(translation, "translate", forbidden)
     assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text FROM utterances ORDER BY position").fetchall() == [
@@ -159,13 +160,44 @@ def test_short_and_english(monkeypatch):
         ).fetchone() == (1,)
 
 
-@pytest.mark.parametrize("probability", [0.899, 0.9])
-def test_language_threshold(monkeypatch, probability):
-    calls = []
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", probability))
-    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
-    assert ingest() == 0
-    assert len(calls) == int(probability >= 0.9)
+@pytest.mark.parametrize("probability, expected", [(0.899, "en"), (0.9, "es")])
+def test_language_threshold(monkeypatch, probability, expected):
+    def rank(text):
+        if text == SOURCE:
+            return [("es", probability), ("en", 1 - probability)]
+        return [("en", 1.0)]
+
+    monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=rank))
+    assert translation.meeting_languages([SOURCE] + [ENGLISH] * 10)[0] == expected
+
+
+@pytest.mark.parametrize("weight, expected", [(0.499, "en"), (0.5, "es")])
+def test_short_meeting_votes(monkeypatch, weight, expected):
+    scores = {
+        "sí": [("es", weight), ("en", 0.3)],
+        "yes": [("en", 0.5)],
+    }
+    monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=scores.__getitem__))
+    assert translation.meeting_languages(["sí"] + ["yes"] * 9)[0] == expected
+    assert translation.meeting_languages(["sí"] + ["yes"] * 10)[0] == "en"
+
+
+@pytest.mark.parametrize("letter", list("漢あカกກកက"))
+def test_script_length(letter):
+    assert translation.eligible(letter * 6)
+    assert not translation.eligible(letter * 5 + "?!")
+    assert not translation.eligible("漢字abcd")
+    assert translation.eligible("a\tb c")
+
+
+def test_short_summary(monkeypatch, capsys):
+    texts = ["ok", "はい", "明日の会議は午前十時から始まります", "sí", SOURCE]
+    codes = ["en", "ja", "ja", "es", "es"]
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: codes)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: "")
+    Path("team.txt").write_text("\n".join(f"Ada: {text}" for text in texts))
+    assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
+    assert "translations failed: 1, unsupported: 1 (ja: 1), too short: 2" in capsys.readouterr().out
 
 
 def test_local_runtime(monkeypatch, capsys):
@@ -196,19 +228,18 @@ def test_local_runtime(monkeypatch, capsys):
 
 
 def test_unsupported_language(monkeypatch, capsys):
-    monkeypatch.setattr(translation, "detect", lambda _: ("ja", 1.0))
+    monkeypatch.setattr(translation, "meeting_languages", lambda texts: ["ja" for _ in texts])
     assert ingest() == 0
     assert "unsupported: 1 (ja: 1)" in capsys.readouterr().out
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text, language FROM utterances").fetchone() == (SOURCE, "ja")
 
 
-def test_local_languages(monkeypatch):
+def test_local_languages():
     assert {"no", "sdh"} <= local_translation.SUPPORTED
     assert local_translation.SUPPORTED <= set(translation._detector().nb_classes) - {"en"}
     italian = "La prossima riunione sarà lunedì mattina"
     meeting(italian)
-    monkeypatch.setattr(translation, "detect", lambda _: ("it", 1.0))
     Path("replay").mkdir()
     key = replay_key("translate", translation._model(load_config()), translation.messages(italian, "it"))
     Path("replay/replies.jsonl").write_text(json.dumps({"key": key, "reply": ENGLISH}) + "\n")
@@ -221,14 +252,17 @@ def test_local_languages(monkeypatch):
 def fake_model(monkeypatch):
     calls = []
 
-    def tokenizer(text, **kw):
-        assert text.startswith(">>eng<< ")
-        calls.append(text.removeprefix(">>eng<< "))
-        return {"input_ids": SimpleNamespace(shape=(1, len(text.split())))}
+    def tokenizer(texts, **kw):
+        assert kw["padding"]
+        assert all(text.startswith(">>eng<< ") for text in texts)
+        calls.extend(text.removeprefix(">>eng<< ") for text in texts)
+        lengths = [len(text.split()) for text in texts]
+        mask = np.arange(max(lengths)) < np.array(lengths)[:, None]
+        return {"input_ids": mask, "attention_mask": mask.view(Mask)}
 
     def generate(**kwargs):
         assert kwargs["forced_eos_token_id"] is None
-        return [[0, 1]]
+        return [[0, 1]] * len(kwargs["input_ids"])
 
     model = SimpleNamespace(
         config=SimpleNamespace(max_position_embeddings=len(SOURCE.split()) + 1),
@@ -236,6 +270,10 @@ def fake_model(monkeypatch):
         generate=generate,
     )
     model.cpu = model.eval = lambda: model
+    class Mask(np.ndarray):
+        def sum(self, dim):
+            return np.asarray(self).sum(axis=dim)
+
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=lambda: lambda fn: fn))
     monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
         MarianTokenizer=SimpleNamespace(from_pretrained=lambda *a, **kw: tokenizer),
@@ -247,8 +285,8 @@ def fake_model(monkeypatch):
 
 
 def test_local_input_limit(fake_model, monkeypatch, capsys):
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es", "es"])
     Path("team.txt").write_text(f"Ada: {SOURCE} extra\nAda: {SOURCE}")
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
     assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
     assert "translations failed: 1" in capsys.readouterr().out
     with duckdb.connect(str(DB), read_only=True) as conn:
@@ -261,13 +299,19 @@ def test_end_token_at_limit(fake_model):
     assert local_translation.load_model()(SOURCE) == ENGLISH
 
 
+def test_padded_completion_alongside_exhausted_row(fake_model):
+    model, _ = fake_model
+    model.generate = lambda **kwargs: [[0, 2, 1] + [0] * 254, [0] + [3] * 256]
+    assert local_translation.load_model().batch([SOURCE, SOURCE]) == [ENGLISH, None]
+
+
 def test_ordered_sentences(fake_model, monkeypatch):
     _, calls = fake_model
     sentences = [f"Frase {n}." for n in range(30)]
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es"])
     meeting(" ".join(sentences))
     assert ingest() == 0
-    assert calls == sentences
+    assert calls == sorted(sentences, key=len)
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text FROM utterances").fetchone() == (" ".join([ENGLISH] * 30),)
 
@@ -285,14 +329,14 @@ def test_long_spans(mark):
 def test_sentence_marks():
     text = "Dr. A 3.14... B？！ C… D．E。F！G？H\r\nI"
     pieces = list(local_translation.pieces(text))
-    assert pieces == ["Dr.", "A 3.", "14...", "B？！", "C…", "D．", "E。", "F！", "G？", "H", "I"]
+    assert pieces == ["Dr.", "A 3.14...", "B？！", "C…", "D．", "E。", "F！", "G？", "H", "I"]
     assert "".join(pieces).replace(" ", "") == "".join(text.split())
 
 
 @pytest.mark.parametrize("overflow", [True, False])
 def test_piece_failure_retry(fake_model, monkeypatch, capsys, overflow):
     model, calls = fake_model
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es"])
     source = f"Hola. {SOURCE}"
     meeting(source)
     generate = model.generate
@@ -301,7 +345,7 @@ def test_piece_failure_retry(fake_model, monkeypatch, capsys, overflow):
     else:
         def exhausted(**kwargs):
             if len(calls) == 2:
-                return [[0] * model.generation_config.max_length]
+                return [[0, 1], [0] * model.generation_config.max_length]
             return generate(**kwargs)
 
         model.generate = exhausted
@@ -321,14 +365,13 @@ def test_piece_failure_retry(fake_model, monkeypatch, capsys, overflow):
 
 
 def test_previous_local_cache(monkeypatch):
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
-    identity = json.dumps(["local", None, [local_translation.LOCAL_MODEL_ID, local_translation.LOCAL_REVISION]])
+    identity = json.dumps(["local", None, translation._model(load_config()), 2])
     key = replay_key("translate", identity, translation.messages(SOURCE, "es"))
     folder = DB.parent / ".translations"
     folder.mkdir(parents=True)
     (folder / key).write_text("Incomplete")
     calls = []
-    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: calls.append(text) or ENGLISH)
     assert ingest() == 0
     meeting(SOURCE + " ")
     assert ingest() == 0
@@ -374,6 +417,38 @@ def test_explicit_provider(monkeypatch, role):
         assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)
 
 
+@pytest.mark.parametrize("record", [False, True])
+def test_repeated_provider_utterances(monkeypatch, record):
+    configure(role=PROVIDER)
+    Path("team.txt").write_text(f"Ada: {SOURCE}\nBob: {SOURCE}\n")
+    calls = []
+
+    def reply(*args):
+        calls.append(args)
+        return ENGLISH if len(calls) == 1 else "Different reply"
+
+    monkeypatch.setattr(translation, "translate", reply)
+    progress = []
+    original = translation.Translations._progress
+
+    def track(self, *args):
+        original(self, *args)
+        progress.append(self.done)
+
+    monkeypatch.setattr(translation.Translations, "_progress", track)
+    opts = ["--record", "recorded"] if record else []
+    assert main(["ingest", "team.txt", "--embedder", "hash", *opts]) == 0
+    assert len(calls) == 1
+    assert progress[-1] == 2
+    if record:
+        assert len(Path("recorded/replies.jsonl").read_text().splitlines()) == 1
+        opts = ["--replay", "recorded"]
+    assert main(["ingest", "team.txt", "--embedder", "hash", *opts]) == 0
+    assert len(calls) == 1
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchall() == [(ENGLISH,)] * 2
+
+
 def test_config_override():
     Path("mnv.yaml").write_text("{}")
     assert load_config().language_mode == "multilingual"
@@ -389,23 +464,22 @@ def test_config_override():
 
 
 def test_interrupted_ingest():
-    texts = [f"{SOURCE} {i}" for i in range(120)]
+    texts = [f"{SOURCE} {i:03}" for i in range(120)]
     Path("team.txt").write_text("\n".join(f"Ada: {text}" for text in texts))
     child = """
 import os
 from mnv import translation
 from mnv.cli import main
 
-def fake(config, text, language):
-    if os.environ["INTERRUPT"] == "yes" and text.endswith(" 50"):
+def fake(text):
+    if os.environ["INTERRUPT"] == "yes" and text.endswith(" 050"):
         os._exit(42)
     with open("calls", "a") as output:
         print(text, file=output)
     return "Example " + text.split()[-1]
 
-translation.translate = fake
 translation.local_translation.check_runtime = lambda: None
-translation.detect = lambda text: ("es", 1.0)
+translation.local_translation.load_model = lambda: fake
 raise SystemExit(main(["ingest", "team.txt", "--embedder", "hash"]))
 """
 
@@ -424,14 +498,14 @@ raise SystemExit(main(["ingest", "team.txt", "--embedder", "hash"]))
     result = run("no")
     assert result.returncode == 0, result.stderr
     assert Path("calls").read_text().splitlines() == texts
-    assert "Translated 100 utterances, 20 left" in result.stderr
+    assert "Translated 100 utterances, 20 left, 0 files left" in result.stderr
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (120,)
 
 
 def test_retry_failed(monkeypatch):
     replies = iter(["", ENGLISH])
-    monkeypatch.setattr(translation, "translate", lambda *_: next(replies))
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: next(replies))
     assert ingest() == 0
     assert ingest() == 0
     assert ingest() == 0
@@ -441,7 +515,7 @@ def test_retry_failed(monkeypatch):
 
 def test_cache_identity(monkeypatch):
     calls = []
-    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: calls.append(text) or ENGLISH)
     assert ingest() == 0
 
     def reingest():
@@ -453,8 +527,9 @@ def test_cache_identity(monkeypatch):
     assert len(calls) == 1
     monkeypatch.setattr(local_translation, "LOCAL_REVISION", "other-revision")
     reingest()
-    monkeypatch.setattr(translation, "detect", lambda _: ("fr", 1.0))
+    monkeypatch.setattr(translation, "meeting_languages", lambda texts: ["fr" for _ in texts])
     reingest()
+    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
     configure(role=PROVIDER)
     reingest()
     configure(role=PROVIDER.replace("fake", "new-model"))
@@ -465,7 +540,7 @@ def test_cache_identity(monkeypatch):
 @pytest.mark.parametrize("mode, other", [("english", "multilingual"), ("multilingual", "english")])
 def test_mode_mismatch(monkeypatch, capsys, mode, other):
     configure(mode)
-    monkeypatch.setattr(translation, "translate", lambda *_: ENGLISH)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: ENGLISH)
     assert ingest() == 0
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute(
@@ -475,7 +550,6 @@ def test_mode_mismatch(monkeypatch, capsys, mode, other):
     capsys.readouterr()
     configure(other)
     monkeypatch.setattr(HashEmbedder, "embed", forbidden)
-    monkeypatch.setattr(translation, "translate", forbidden)
     for args in (
         ["find", SOURCE, "--store", "index"],
         ["show", "team", "--store", "index"],
@@ -503,7 +577,7 @@ def test_legacy_store():
 
 
 def test_mixed_stores(monkeypatch, capsys):
-    monkeypatch.setattr(translation, "translate", lambda *_: ENGLISH)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: ENGLISH)
     assert ingest("--store", "index/first") == 0
     configure("multilingual")
     Path("other.txt").write_text(f"Ada: {SOURCE}\n")
@@ -539,7 +613,7 @@ routing:
     path.parent.mkdir(parents=True)
     path.write_text(f"Ada: {SOURCE}\n")
     calls = []
-    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: calls.append(text) or ENGLISH)
     assert main(["sync"]) == 0
     assert main(["build"]) == 0
     db = Path("index/eng/layers.duckdb")
@@ -557,3 +631,76 @@ routing:
     db.rename("old.duckdb")
     assert main(["build"]) == 0
     assert db.exists()
+
+
+@pytest.mark.parametrize("languages", ["sss", "se", "seeee", "sfe", "eee", "jj"])
+def test_meeting_languages(monkeypatch, capsys, languages):
+    texts = {
+        "s": "Vamos a hacerlo",
+        "e": ENGLISH,
+        "f": "Nous avons une réunion demain matin",
+        "j": "明日の会議は午前十時から始まります",
+    }
+    codes = {"s": "es", "e": "en", "f": "fr", "j": "ja"}
+    originals = [texts[code] for code in languages]
+    Path("team.txt").write_text("\n".join(f"Ada: {text}" for text in originals))
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: "Translated " + text)
+    assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
+    assert f"unsupported: {languages.count('j')}" in capsys.readouterr().out
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute(
+            "SELECT language, text_original, text FROM utterances ORDER BY position"
+        ).fetchall() == [
+            (codes[code], texts[code], texts[code] if code in "ej" else "Translated " + texts[code])
+            for code in languages
+        ]
+
+
+@pytest.mark.parametrize("text, count", [
+    ("Das Budget beträgt 1.000 Euro und die Version v1.2.3 läuft auf example.org seit gestern.", 1),
+    ("El coste es 3.14 euros. Mañana enviamos la versión 2.5.1 a los clientes.", 2),
+])
+def test_sentence_identity(monkeypatch, text, count):
+    calls = []
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda t: calls.append(t) or t)
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es"])
+    meeting(text)
+    assert ingest() == 0
+    assert len(calls) == count
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (text,)
+
+
+def test_warning_isolation(fake_model, monkeypatch):
+    tokenizer = sys.modules["transformers"].MarianTokenizer
+    original = tokenizer.from_pretrained
+
+    def load(*args, **kwargs):
+        warnings.warn("Recommended: pip install sacremoses.")
+        warnings.warn("Different warning")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(tokenizer, "from_pretrained", load)
+    with pytest.warns(UserWarning) as caught:
+        local_translation.load_model()
+    assert [str(w.message) for w in caught] == ["Different warning"]
+
+
+def test_sorted_batches_restore_order(monkeypatch):
+    sentences = [f"Frase {i}." for i in reversed(range(40))]
+    batches = []
+
+    def batch(texts):
+        batches.append(texts)
+        return [f"Reply {text.split()[1]}" for text in texts]
+
+    monkeypatch.setattr(local_translation, "load_model", lambda: SimpleNamespace(batch=batch))
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es"])
+    meeting(" ".join(sentences))
+    assert ingest() == 0
+    assert [len(group) for group in batches] == [32, 8]
+    assert batches[0] + batches[1] == sorted(sentences, key=len)
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (
+            " ".join(f"Reply {i}." for i in reversed(range(40))),
+        )
