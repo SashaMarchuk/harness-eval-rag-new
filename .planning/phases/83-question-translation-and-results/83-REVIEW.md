@@ -1,6 +1,6 @@
 ---
 phase: 83-question-translation-and-results
-reviewed: 2026-12-28T18:11:19Z
+reviewed: 2026-12-28T18:11:47Z
 depth: standard
 files_reviewed: 25
 files_reviewed_list:
@@ -31,27 +31,27 @@ files_reviewed_list:
   - tests/test_question_web.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 83 Code Review Report
 
 ## Summary
 
-Reviewed the question preparation, retrieval, answer, quote, MCP and web paths and their offline tests. The web page loses the collection identity of each hit.
+Reviewed the question preparation, retrieval, answer, quote, MCP and web paths and their offline tests. The second review found no open issues.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
+The collection fix passed all seven offline web tests. The branch diff passed `git diff --check`.
 
-### WR-01: BLOCKER — Duplicate meeting links open the wrong transcript
+## Resolved findings
 
-**File:** `src/mnv/api.py:184-196,223-234`, `src/mnv/web.py:154,217-219`
+### WR-01 — Duplicate meeting links opened the wrong transcript
 
-**Issue:** The search projection discards `hit.collection`. Two collections can both contain `team.srt` at second one. Both links point to `/meetings/team#t-1` and the handler returns the first matching meeting. The second link highlights the first collection's row. The mixed-store test uses different meeting IDs and misses this WEB-003 failure.
+The execution head discarded `hit.collection`. When two stores contained `team.srt`, both links pointed to `/meetings/team#t-1` and the handler returned the first matching meeting.
 
-**Fix:** Preserve the collection in multi-store results. Encode it in the link before the fragment and restrict lookup to the matching configured store reference. Preserve existing single-store URLs. Add an offline test that follows both links and verifies the speaker and text at each destination.
+Commit `3edde85` binds multi-store URLs to the configured collection in `src/mnv/api.py:187,229` and `src/mnv/web.py:80,156,222`. The regression test in `tests/test_question_web.py:120` follows both links and checks each speaker, text and timestamp anchor. It also checks that an unknown collection returns 404. The existing single-store URL test still passes.
