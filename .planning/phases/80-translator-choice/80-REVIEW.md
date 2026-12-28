@@ -1,6 +1,6 @@
 ---
 phase: 80-translator-choice
-reviewed: 2026-12-28T02:11:35Z
+reviewed: 2026-12-28T02:19:55Z
 depth: standard
 files_reviewed: 12
 files_reviewed_list:
@@ -18,21 +18,20 @@ files_reviewed_list:
   - tests/test_translation_choice.py
 findings:
   critical: 0
-  warning: 2
+  warning: 0
   info: 0
-  total: 2
-  necessity: 2
-status: issues_found
+  total: 0
+  necessity: 0
+status: clean
 ---
 
 # Phase 80 — Translator choice
 
 The recorded scores, token counts, pin and published table agree under D3 (model selection).
 
-## WR-01 — Worker output path
+## Resolved findings
 
-In `bench/translation.py`, the worker changes its working directory to the repository root. A relative staging path from a caller in another directory can point elsewhere. Pass an absolute staging path.
+- WR-01 (worker output path) now passes an absolute staging path to the worker. The regression test changes the caller's directory.
+- WR-02 (model provenance) now checks the full pinned URL for every file. The regression test changes the model identity while keeping its URLs.
 
-## WR-02 — Model provenance
-
-In `bench/translation_data.py`, the URL checks accept another repository with the same revision string. A matching checksum still leaves the recorded model identity unchecked. Bind each file URL to its declared repository.
+Both fixes are in commit `64fcf68`. The offline suite passed 3,774 tests with one expected failure and five deselected model tests. Ruff and all 26 OpenSpec checks passed.
