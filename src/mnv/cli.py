@@ -60,7 +60,7 @@ from mnv.find import (
     MAX_FIND_LIMIT,
     Filters,
     FindHit,
-    search,
+    search as search_stores,
     resolve_stores,
 )
 from mnv.help_cli import add_commands, register_help, show_all
@@ -969,7 +969,7 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         date_to=args.date_to,
         include_duplicates=args.include_duplicates,
     )
-    hits, question = search(
+    hits, question = search_stores(
         stores, args.query, filters, args.limit, role=config.models["embed"], config=config
     )
     # D-16: one line per requested type that no store table holds yet, in the order given.

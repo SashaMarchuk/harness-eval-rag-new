@@ -18,6 +18,7 @@ from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript
 from mnv.path_checks import PathError, child
 from mnv.providers import OpenAIProvider, ProviderError
+from mnv.read_budget import current_budget
 
 
 @cache
@@ -141,6 +142,9 @@ def prepare_question(config, query, conns):
     fallback = Question(query, query, language, "not translated")
     if local and language not in local_translation.SUPPORTED:
         return fallback
+    budget = current_budget.get()
+    if budget is not None:
+        budget.remaining()
     try:
         reply = translate(config, query, language)
     except Exception:
