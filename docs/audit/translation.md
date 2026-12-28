@@ -22,7 +22,7 @@ The Helsinki-NLP model cards list Apache-2.0. [OPUS-MT](https://github.com/Helsi
 
 ## Run
 
-The lead repeated the full FLORES benchmark with Transformers 5.27.0, torch 2.9.1 and huggingface-hub 2.6.0 and got the same four chrF scores and 26 of 27 protected tokens as with Transformers 4.57.3.
+The lead repeated the full FLORES benchmark with Transformers 5.27.0, torch 2.9.1 and huggingface-hub 2.6.0 and got the same four chrF scores and 26 of 27 protected tokens as with Transformers 4.57.3. The lead repeated the full FLORES benchmark with torch 2.14.1, Transformers 5.27.0 and huggingface-hub 2.6.0 and matched all four chrF scores and 26 of 27 protected tokens.
 
 We used an Apple M4 Pro (Darwin, arm64) with Python 3.13.18, 4 CPU threads and batches of 32. Greedy decoding used one beam and a limit of 256 new tokens. We warmed up with 32 sentences per language. The timer covered translation of 92,640 source words, including tokenization and decoding. Download bytes count each model file once.
 
@@ -51,7 +51,7 @@ All fields matched exactly except elapsed time and the speed derived from it. Bo
 
 ## Long utterances on CPU
 
-On 2026-12-28 we ran the local adapter offline with the selected revision `6b03579ab477751c0642fa61cdc57a56bdfce2a1`. We verified the cached files against the input manifest. We used four CPU threads on macOS with Transformers 5.27.0 and torch 2.9.1.
+On 2026-12-28 we ran the local adapter offline with the selected revision `6b03579ab477751c0642fa61cdc57a56bdfce2a1`. We verified the cached files against the input manifest. We repeated the check on macOS with four CPU threads, torch 2.14.1, Transformers 5.27.0 and huggingface-hub 2.6.0.
 
 For each language we replaced `{}` with each integer from 101 through 140 in order. We joined the 40 sentences with spaces and passed the result to the adapter in one call. We checked each English sentence against its source for the box number and the fact that the box was empty.
 
