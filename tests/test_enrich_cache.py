@@ -300,6 +300,7 @@ def test_prune_collection_links(tmp_path, monkeypatch, capsys, offline_network, 
         assert line.startswith("mnv: error:") and "linked" in line
         assert cache_snapshot(tmp_path) == before
     else:
+        (collection.parent / "report%2F.txt").touch()
         nested = collection.parent / "nested"
         nested.mkdir()
         moved = collection.rename(nested / collection.name)

@@ -424,6 +424,8 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
         try:
             names = []
             for entry in sorted(config.index_dir.iterdir()):
+                if not entry.is_symlink() and not entry.is_dir():
+                    continue
                 if child(config.index_dir, entry.name).is_dir():
                     names.append(entry.name)
         except PathError as exc:
