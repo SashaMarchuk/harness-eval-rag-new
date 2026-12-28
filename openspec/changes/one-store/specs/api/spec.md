@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: API-001 Search endpoint
-The system SHALL serve `GET /api/search?q=<query>&k=<n>` that returns JSON with a list of results from the store, ranked as `mnv find` ranks windows, each with meeting id, meeting title and the citation of SEM-006: speaker, start time in seconds, `hh:mm:ss` time and snippet. A missing or empty `q` SHALL return HTTP 400. `mnv serve`, which serves this endpoint and the pages of WEB-001 to WEB-003 without access control, SHALL refuse a `--host` other than a loopback address with one error line and exit code 1.
+The system SHALL serve `GET /api/search?q=<query>&k=<n>` that returns JSON with the results of `mnv find` over windows, each with meeting id, title and the citation of SEM-006 (speaker, start time in seconds, `hh:mm:ss` time, snippet). A missing or empty `q` SHALL return HTTP 400. `mnv serve`, which serves this endpoint and the pages of WEB-001 to WEB-003 without access control, SHALL refuse a `--host` other than a loopback address with one error line and exit code 1.
 
 #### Scenario: The API finds the billing discussion
 - **WHEN** a client calls `GET /api/search?q=charged twice` on the sample index
