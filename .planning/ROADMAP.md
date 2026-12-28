@@ -63,7 +63,15 @@
 
 **Requirements**: TRN-006
 **Depends on:** Phase 83
-**Plans:** 0 plans
+**Plans:** 0/8 plans executed
+- [ ] 84-01-PLAN.md
+- [ ] 84-02-PLAN.md
+- [ ] 84-03-PLAN.md
+- [ ] 84-04-PLAN.md
+- [ ] 84-05-PLAN.md
+- [ ] 84-06-PLAN.md
+- [ ] 84-07-PLAN.md
+- [ ] 84-08-PLAN.md
 
 ### Phase 85: Ticket 174 - Reader input limits
 

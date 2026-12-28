@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v12.0
 milestone_name: Translate to English
-current_phase: 82
-current_phase_name: Translate role, ingest and store mode
-status: executed
-stopped_at: Phase 82 execution complete
-last_updated: "2026-12-28T16:36:53+00:00"
+current_phase: 84
+current_phase_name: Measure both modes, set the default
+status: planned
+stopped_at: Phase 84 planning complete
+last_updated: "2026-12-28T19:22:24.219Z"
 last_activity: 2026-12-28
 last_activity_desc: Completed meeting language detection and batched ingest
-state_head: cca9927
+state_head: f79045f52f0276b4f304fe89a1a9f551e7170cc5
 progress:
   total_phases: 10
   completed_phases: 8
-  total_plans: 16
-  completed_plans: 16
-  percent: 80
+  total_plans: 29
+  completed_plans: 21
+  percent: 72
 ---
 
 # Project State
@@ -26,9 +26,9 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 82 (Translate role, ingest and store mode) — EXECUTED
-Plan: 5 of 5
-Status: Execution complete
+Phase: 84 (Measure both modes, set the default) — READY TO EXECUTE
+Plan: 0 of 8
+Status: Ready to execute
 Last activity: 2026-12-28 — Completed meeting language detection and batched ingest.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
@@ -37,7 +37,7 @@ Phase 87 completed both [path checks plans](phases/87-ticket-176-path-checks-for
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
 Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
 Phase 90 completed the [public benchmark](phases/90-ticket-179-public-qmsum-benchmark/90-01-SUMMARY.md).
-Next actions: Review phase 82 execution and the phase 80 verification record.
+Next actions: Execute phase 84 after phase 83.
 
 ## Previous milestone
 
