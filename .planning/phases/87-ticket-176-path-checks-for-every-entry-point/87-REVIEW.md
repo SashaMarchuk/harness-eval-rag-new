@@ -75,6 +75,8 @@ The follow-up review found no open findings.
 
 The lead clarified the accepted files rule in comment 12. “SRC-002 wins and stays unchanged.”
 
+Comment 12 supersedes comment 2 for the Drive cases in 87-02-PLAN.md. The eight-file count in 87-02-SUMMARY.md describes the initial run. See the final Drive results in [87-VERIFICATION.md](87-VERIFICATION.md).
+
 CR-01 is superseded. The earlier fix treated two leading-dot titles as exceptions. The current audit expects both to be skipped for both file types. CR-02 is fixed. The punctuation exception is gone. The audit checks the exact fetched IDs, including native documents and uploads with a text suffix. It also checks that extensionless uploads stay out of the manifest.
 
 The Drive loop checks the file ID before fetching. The cache writer checks the suffix and resolves the hashed filename under the source cache. The title still reaches routing and the output formatter. The audit checks cache writes, stored titles and routing in a separate process.
