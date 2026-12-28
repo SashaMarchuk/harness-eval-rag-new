@@ -246,6 +246,7 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         assert initial.returncode == 0, initial.stderr
         before = snapshot(database)
 
+    env = None
     batch = tmp_path / "batch"
     batch.mkdir()
     if case == "missing":
@@ -274,7 +275,16 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         if case == "database":
             # 35-D15 and WR-05 bound every time to 9 hour digits, so no time can overflow.
             # Whisper JSON is read from any file (SRC-005) and may hold a lone surrogate escape,
-            # which DuckDB cannot store as UTF-8, so the database write fails.
+            # which DuckDB cannot store as UTF-8. The reader replaces it, so this process turns
+            # the replacement off to make the database write fail.
+            patch = tmp_path / "patch"
+            patch.mkdir()
+            (patch / "sitecustomize.py").write_text(
+                "import re\nimport mnv.markdown\n"
+                "mnv.markdown.LONE_SURROGATE_RE = re.compile('(?!)')\n",
+                encoding="utf-8",
+            )
+            env = {**os.environ, "PYTHONPATH": str(patch)}
             (batch / "z-invalid.vtt").write_text(
                 '{"segments": [{"start": 1, "end": 2, '
                 '"speaker": "A", "text": "private transcript body \\ud800"}]}\n',
@@ -290,7 +300,9 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
             (batch / "z-invalid.txt").write_bytes(invalid)
             detail = "z-invalid.txt"
 
-    result = run_mnv(tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash")
+    result = run_mnv(
+        tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash", env=env
+    )
 
     assert result.returncode == 1, result.stderr
     assert result.stdout == ""

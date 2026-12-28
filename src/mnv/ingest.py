@@ -334,21 +334,27 @@ def _read_speaker_lines(
     header: list[str] = []
     utterances: list[Utterance] = []
     appended: list[int] = []
+    # Joined once at the end: extending the text line by line is quadratic.
+    parts: list[list[str]] = []
     for number, line in lines:
         literal = literal_lines is not None and number in literal_lines
         parsed = None if literal else _speaker_line(line)
         if parsed is not None:
             # Consecutive lines by one speaker stay separate utterances (ING-001).
             utterances.append(Utterance(*parsed, source_line=number))
+            parts.append([parsed[2]])
         elif not utterances:
             header.append(line)
         else:
-            previous = utterances[-1]
             # An appended line keeps the utterance's start line (D-02).
-            utterances[-1] = replace(previous, text=f"{previous.text} {line}")
+            parts[-1].append(line)
             appended.append(number)
     if not utterances:
         return _read_paragraphs(lines)
+    utterances = [
+        utterance if len(texts) == 1 else replace(utterance, text=" ".join(texts))
+        for utterance, texts in zip(utterances, parts)
+    ]
     return header, utterances, appended
 
 
@@ -534,6 +540,8 @@ def _read_captions(
     """
     header: list[str] = []
     cues: list[_Cue] = []
+    # Stray text per cue index, joined once at the end to stay linear.
+    strays: dict[int, list[str]] = {}
     appended: list[int] = []
     seen_content = False
 
@@ -549,7 +557,7 @@ def _read_captions(
             return
         joined = " ".join(text for _, text in parts)
         if cues:
-            cues[-1] = cues[-1]._replace(text=f"{cues[-1].text} {joined}")
+            strays.setdefault(len(cues) - 1, []).append(joined)
             appended.extend(number for number, _ in parts)
         else:
             # D-14: stray text before the first cue starts at its first kept line.
@@ -618,6 +626,8 @@ def _read_captions(
             speaker, text = _cue_payload(payload, dialect)
             if text:
                 cues.append(_Cue(speaker, start_ms, end_ms, text, line))
+    for index, texts in strays.items():
+        cues[index] = cues[index]._replace(text=" ".join([cues[index].text, *texts]))
     return header, _merge_cues(cues), appended
 
 
@@ -627,6 +637,8 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
     Both cues must be timed. The merged cue keeps the first start and the last end.
     """
     merged: list[_Cue] = []
+    # Joined once at the end: extending the text cue by cue is quadratic.
+    parts: list[list[str]] = []
     for cue in cues:
         previous = merged[-1] if merged else None
         if (
@@ -642,20 +654,22 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
                 previous.speaker,
                 previous.start_ms,
                 cue.end_ms,
-                f"{previous.text} {cue.text}",
+                previous.text,
                 previous.line,
             )
+            parts[-1].append(cue.text)
         else:
             merged.append(cue)
+            parts.append([cue.text])
     return [
         Utterance(
             cue.speaker,
             None if cue.start_ms is None else cue.start_ms // 1000,
-            cue.text,
+            " ".join(texts),
             None if cue.end_ms is None else cue.end_ms / 1000,
             source_line=cue.line,
         )
-        for cue in merged
+        for cue, texts in zip(merged, parts)
     ]
 
 
@@ -702,8 +716,14 @@ def _whisper_segments(text: str, limits: Limits) -> list[object] | None:
     _check_depth(text, limits)
     if isinstance(data, dict) and isinstance(data.get("segments"), list):
         for segment in data["segments"]:
-            if isinstance(segment, dict) and isinstance(segment.get("text"), str):
+            if not isinstance(segment, dict):
+                continue
+            if isinstance(segment.get("text"), str):
                 check_lines(segment["text"], limits)
+            for key in ("text", "speaker"):
+                # A JSON escape can hold half of a surrogate pair, which cannot be stored as UTF-8.
+                if isinstance(segment.get(key), str):
+                    segment[key] = markdown.LONE_SURROGATE_RE.sub("\ufffd", segment[key])
         return data["segments"]
     return None
 

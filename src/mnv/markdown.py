@@ -9,10 +9,21 @@ from markdown_it import MarkdownIt
 
 from mnv.diagnostics import Diagnostic
 
+LONE_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+
 
 def _parser() -> MarkdownIt:
-    # Bracketed speaker labels have the same syntax as link definitions.
-    return MarkdownIt("commonmark").disable("reference")
+    # Bracketed speaker labels have the same syntax as link definitions. Only blocks are used,
+    # and inline parsing takes seconds on a few hundred kilobytes of brackets.
+    return MarkdownIt("commonmark").disable(["reference", "inline"])
+
+
+def _load_yaml(text: str) -> object:
+    try:
+        return yaml.safe_load(text)
+    except (AttributeError, IndexError, KeyError) as error:
+        # PyYAML leaks these for a tag that does not fit its value, such as "!!bool maybe".
+        raise yaml.YAMLError("invalid tagged value") from error
 
 
 def front_matter(
@@ -49,7 +60,7 @@ def front_matter(
                 return None, None, 0, None
             break
     try:
-        data = yaml.safe_load("\n".join(lines[1:end]))
+        data = _load_yaml("\n".join(lines[1:end]))
         if data is None:
             data = {}
         if not isinstance(data, dict) and starts_with_blank:
@@ -69,7 +80,8 @@ def front_matter(
         if title is not None:
             if not isinstance(title, str) or not title.strip():
                 raise ValueError
-            title = title.strip()
+            # A YAML escape can hold half of a surrogate pair, which cannot be stored as UTF-8.
+            title = LONE_SURROGATE_RE.sub("\ufffd", title.strip())
         day = data.get("date")
         if isinstance(day, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
             day = datetime.date.fromisoformat(day)
