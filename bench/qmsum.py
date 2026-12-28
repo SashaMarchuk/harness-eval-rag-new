@@ -22,6 +22,7 @@ from mnv.retrieval_eval import aggregate
 from mnv.retrieval_eval import score as retrieval_score
 
 COMMIT = "83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e"
+AUDIT = Path(__file__).resolve().parents[1] / "docs/audit/qmsum.json"
 FILES = {
     "train": "55964a968e4b4c1c9da2434678f213f3b70c0c3d3cf609f5cd4ecd44cc8d2427",
     "val": "fc7444e241bdbe6997c01720d07f1a58b7357284acb73f909766e5a4700db49f",
@@ -175,8 +176,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.check and args.embedder != "hash":
         parser.error("--check requires the hash embedder")
-    if args.check and args.out and (args.out / "qmsum.json").resolve() == args.check.resolve():
-        parser.error("--out cannot overwrite the baseline")
+    if args.out:
+        output = args.out / "qmsum.json"
+        for baseline in (AUDIT, args.check):
+            if (
+                baseline is not None
+                and baseline.exists()
+                and output.exists()
+                and output.samefile(baseline)
+            ):
+                parser.error("--out cannot overwrite the baseline")
     start = time.monotonic()
     with ThreadPoolExecutor(max_workers=3) as pool:
         files = dict(zip(FILES, pool.map(download, FILES), strict=True))

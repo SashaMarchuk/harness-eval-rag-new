@@ -167,6 +167,28 @@ def test_invalid_baseline(value):
     assert qmsum.check(scores, {"hash": scores}) == 1
 
 
+@pytest.mark.parametrize("alias", ["direct", "symlink", "hardlink"])
+def test_preserve_baseline(monkeypatch, tmp_path, alias):
+    baseline = tmp_path / "audit" / "qmsum.json"
+    baseline.parent.mkdir()
+    baseline.write_text("{}")
+    monkeypatch.setattr(qmsum, "download", lambda split: pytest.fail("Unexpected download"))
+    if alias == "direct":
+        monkeypatch.setattr(qmsum, "AUDIT", baseline)
+        args = ["--out", str(baseline.parent)]
+    else:
+        output = tmp_path / "qmsum.json"
+        args = ["--out", str(tmp_path), "--check", str(baseline)]
+        if alias == "symlink":
+            output.symlink_to(baseline)
+        else:
+            output.hardlink_to(baseline)
+    with pytest.raises(SystemExit) as error:
+        qmsum.main(args)
+    assert error.value.code == 2
+    assert baseline.read_text() == "{}"
+
+
 def test_excluded(monkeypatch, tmp_path):
     fixture(monkeypatch, {"train": 1})
     original = qmsum.evaluate
