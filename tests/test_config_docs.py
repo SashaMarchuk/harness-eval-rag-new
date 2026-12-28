@@ -130,6 +130,15 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     assert documented == expected
 
 
+def test_readme_english_question_search():
+    section = (ROOT / "README.md").read_text().partition("### Questions in English mode")[2]
+    section = section.split("\n## ", 1)[0]
+    assert "one- or two-word questions" in section
+    assert "English-only store" in section
+    assert "mnv find --json" in section and "mnv serve" in section
+    assert "not translated" in section
+
+
 def test_readme_answer_workflow():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.partition("\n## Ask a question\n")[2].split("\n## ", 1)[0]

@@ -15,10 +15,12 @@ from mcp.types import ToolAnnotations
 from pydantic import PlainValidator, StrictInt, TypeAdapter
 
 from mnv.config import Config, RoleConfig, credential_values, redact_diagnostic
-from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef, find
+from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef
+from mnv.find import search as search_stores
 from mnv.path_checks import check_name
+from mnv.providers import ProviderError
 from mnv.search import format_time
-from mnv.semantic import semantic_search
+from mnv.semantic import semantic_result
 from mnv.store import ModeMismatch, StoreError
 
 
@@ -31,7 +33,8 @@ def search_payload(
     *,
     guarded: bool = False,
     role: RoleConfig | None = None,
-) -> dict[str, list[dict[str, object]]]:
+    config: Config | None = None,
+) -> dict[str, object]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError("invalid: query must not be blank")
     if layer not in ("utterance", "segment", "meeting", "all"):
@@ -42,7 +45,11 @@ def search_payload(
     if meeting_id is not None:
         check_name(meeting_id)
     results = []
-    for hit in semantic_search(store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role):
+    hits, question = semantic_result(
+        store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role, config=config,
+        mode=config.language_mode if config else None,
+    )
+    for hit in hits:
         item = {
             "id": hit.item_id,
             "layer": hit.layer,
@@ -53,12 +60,17 @@ def search_payload(
             "parent_id": hit.parent_id,
             "text": hit.text[:300],
         }
+        if hit.text_original is not None:
+            item.update(text_original=hit.text_original[:300], language=hit.language)
+            if hit.source_text is not None:
+                item["source_text"] = hit.source_text[:300]
         if hit.layer == "utterance":
             item["speaker"] = hit.speaker
         else:
             item["speakers"] = hit.speakers
         results.append(item)
-    return {"results": results}
+    metadata = question.payload() if question.status != "multilingual" else {}
+    return {**metadata, "results": results}
 
 
 # Keep literal strings like "null" intact through the SDK's JSON pre-parser.
@@ -110,6 +122,14 @@ def _result(hit: FindHit, concise: bool) -> dict[str, object]:
         "score": hit.fused,
         "untrusted_text": hit.text[:200] if concise else hit.text,
     }
+    if hit.text_original is not None:
+        result.update(
+            text=result["untrusted_text"],
+            text_original=hit.text_original[:200] if concise else hit.text_original,
+            language=hit.language,
+        )
+        if hit.source_text is not None:
+            result["source_text"] = hit.source_text[:200] if concise else hit.source_text
     if hit.item_type == "commitment":
         result["who"] = hit.fields["who"]
         what = hit.fields["what"]
@@ -182,10 +202,13 @@ def register_search(
         size = min(limit, config.limits.max_results if config else 50)
         end = offset + size
         try:
-            hits = find(
+            hits, question = search_stores(
                 selected, query, filters, end + 1,
-                role=config.models["embed"] if config else None,
+                role=config.models["embed"] if config else None, config=config,
             )
+            metadata = question.payload() if question.status != "multilingual" else {}
+        except ProviderError:
+            raise ToolError("error: translation unavailable for this request") from None
         except StoreError as exc:
             if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to search collection") from None
@@ -202,6 +225,7 @@ def register_search(
             # Underlying provider and store errors can contain paths or credentials.
             raise ToolError("error: check the embedder settings and run mnv ingest or mnv build") from None
         return {
+            **metadata,
             "results": [_result(hit, response_format == "concise") for hit in hits[offset:end]],
             "next_cursor": _cursor(scope, end) if len(hits) > end else None,
         }

@@ -25,8 +25,9 @@ from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.path_checks import PathError, child
 from mnv.semantic import check_store_embedder, open_store_embedder
-from mnv.store import FORMAT_VERSION, StoreError, open_store_reader, store_file
+from mnv.store import FORMAT_VERSION, StoreError, check_mode, open_store_reader, store_file
 from mnv.terms import fold, keyword_tokens
+from mnv.translation import Question, prepare_question
 
 RRF_K = 60
 LIST_SIZE = 50
@@ -187,6 +188,9 @@ class Candidate:
     speakers: tuple[str | None, ...]
     text: str
     fields: dict[str, str | None] = field(default_factory=dict)
+    text_original: str | None = None
+    language: str | None = None
+    source_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -204,6 +208,9 @@ class FindHit:
     speakers: tuple[str | None, ...]
     text: str
     fields: dict[str, str | None] = field(default_factory=dict)
+    text_original: str | None = None
+    language: str | None = None
+    source_text: str | None = None
 
 
 def fuse(*ranked: Sequence[str]) -> dict[str, float]:
@@ -247,6 +254,9 @@ def hits_for_store(
                 speakers=item.speakers,
                 text=item.text,
                 fields=item.fields,
+                text_original=item.text_original,
+                language=item.language,
+                source_text=item.source_text,
             )
         )
     return hits
@@ -422,19 +432,32 @@ def find(
     *,
     role: RoleConfig | None,
 ) -> list[FindHit]:
+    return search(stores, query, filters, limit, role=role, config=None)[0]
+
+
+def search(
+    stores: Sequence[StoreRef],
+    query: str,
+    filters: Filters,
+    limit: int,
+    *,
+    role: RoleConfig | None,
+    config: Config | None,
+) -> tuple[list[FindHit], Question]:
     """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003).
 
     Every store is opened and its format checked, then every store's embedder is loaded and
     checked, before the query is embedded. So a missing or old store, or an embedder that does
     not match the configuration, fails before the query is sent to a provider (40-REVIEW WR-01).
     """
-    terms = keyword_tokens(query)
     hits: list[FindHit] = []
     with ExitStack() as stack:
         conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
         # STO-002: every store's stored identity is checked offline first, so a later
         # mismatching store fails before an earlier openai store probes its provider.
         for ref, conn in conns:
+            if not filters.types:
+                continue
             check_store_embedder(conn, role=role, label=f"store {ref.store_dir.as_posix()}")
         backends = [
             (
@@ -446,17 +469,25 @@ def find(
                     )
                 ),
             )
-            for ref, conn in conns
+            for ref, conn in conns if filters.types
         ]
+        question = prepare_question(config, query, [conn for _, conn in conns])
         for ref, conn, backend in backends:
-            query_vector = backend.embed_query(query)
+            english = check_mode(conn, None) == "english"
+            search_text = question.text if english else query
+            terms = keyword_tokens(search_text)
+            query_vector = backend.embed_query(search_text)
             loaded = load_candidates(conn, filters)
             scores = bm25_scores(conn, terms, filters)
             candidates = {item_id: item for item_id, (item, _) in loaded.items()}
+            if english:
+                from mnv.evidence import project
+
+                candidates = project(conn, candidates)
             bm25 = {item_id: score for item_id, score in scores.items() if item_id in candidates}
             vector = {
                 item_id: float(np.dot(embedding, query_vector))
                 for item_id, (_, embedding) in loaded.items()
             }
             hits.extend(hits_for_store(ref.collection, candidates, bm25, vector))
-    return merge_hits(hits, limit)
+    return merge_hits(hits, limit), question

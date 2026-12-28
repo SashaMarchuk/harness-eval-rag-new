@@ -49,7 +49,7 @@ def _uses_command(config: Config) -> bool:
 
 async def _ask(request: Request, config: Config, *, allow_isolated_commands: bool) -> Response:
     try:
-        with read_budget(config.limits.timeout_s) as budget:
+        with read_budget(config.limits.timeout_s, allow_isolated_commands=allow_isolated_commands) as budget:
             # Count actual bytes before copying each chunk, regardless of framing.
             data = bytearray()
             async with timeout(budget.remaining()):
@@ -98,9 +98,10 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
 
 
 class SharedServer(MCPServer):
-    def __init__(self, config):
+    def __init__(self, config, *, allow_isolated_commands: bool = False):
         super().__init__("mnv")
         self.config = config
+        self.allow_isolated_commands = allow_isolated_commands
 
     async def call_tool(self, name, arguments, context=None):
         state = context.request_context.request.state
@@ -114,7 +115,7 @@ class SharedServer(MCPServer):
             return bounded_error("unknown tool: choose a tool returned by tools/list",
                                  request_id, limits.max_response_chars)
         try:
-            with read_budget(limits.timeout_s) as budget:
+            with read_budget(limits.timeout_s, allow_isolated_commands=self.allow_isolated_commands) as budget:
                 async with timeout(budget.remaining()):
                     result = await super().call_tool(name, arguments, context)
                 data = result.structured_content
@@ -170,7 +171,7 @@ def _allowed(request: Request, settings: ServerSettings) -> bool:
 
 
 def create_app(config: Config, *, allow_isolated_commands: bool = False) -> FastAPI:
-    server = SharedServer(config)
+    server = SharedServer(config, allow_isolated_commands=allow_isolated_commands)
     window = RateWindow(config.limits.requests_per_minute)
     register_describe(server, request_stores, config, single_store=False)
     register_search(server, request_stores, config)

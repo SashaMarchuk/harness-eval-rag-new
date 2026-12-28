@@ -72,6 +72,8 @@ def validate_item(
     raw: object, meeting_id: str, segment_id: str,
     utterances: dict[int, tuple[str | None, str]],
     meeting_date: str | None,
+    *,
+    originals: dict[int, str] | None = None,
 ) -> Item:
     """Return a validated item or raise ItemRejected with a safe rejection reason."""
     if not isinstance(raw, dict):
@@ -118,8 +120,13 @@ def validate_item(
         reason = ("quote speaker does not occur in meeting" if kind == "quote"
                   else "commitment who does not occur in meeting")
         raise ItemRejected(reason)
-    if kind == "quote" and normalize(text) not in normalize(" ".join(cited)):
-        raise ItemRejected("quote is not in cited utterances")
+    if kind == "quote":
+        quote = normalize(text)
+        if quote not in normalize(" ".join(cited)):
+            # Never concatenate the two versions: a quote must belong to a single stream.
+            source = [originals[pos] for pos in range(first, last + 1) if originals and pos in originals]
+            if len(source) != len(cited) or quote not in normalize(" ".join(source)):
+                raise ItemRejected("quote is not in cited utterances")
 
     identity = json.dumps([meeting_id, kind, first, last, normalize(text)], ensure_ascii=False)
     item_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()

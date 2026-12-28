@@ -4,16 +4,33 @@ The requirement text lives in openspec/specs/api/spec.md.
 create_app also adds the page routes from mnv.web to the same app.
 """
 
+import json
 import re
 from collections import Counter
+from contextlib import ExitStack, closing
 from math import isfinite
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException
+import duckdb
+from fastapi import FastAPI, HTTPException, Response
 
+from mnv.config import Config, ConfigError
+from mnv.find import Filters, open_find_store, resolve_stores
+from mnv.find import search as search_stores
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
 from mnv.path_checks import check_name
-from mnv.search import Hit, SearchError, display_speaker, format_time, load_index, search
+from mnv.search import (
+    Hit,
+    SearchError,
+    display_speaker,
+    format_time,
+    load_index,
+    make_snippet,
+    search,
+)
+from mnv.store import StoreError, check_mode
+from mnv.translation import Question
 
 MEETING_NOT_FOUND = "meeting not found"
 
@@ -27,7 +44,10 @@ _K_RE = re.compile(r"[0-9]{1,9}")
 # JSON escapes can decode to lone surrogates that cannot be rendered as UTF-8.
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 # /api/search and the search page catch exactly this set of index errors.
-_INDEX_ERRORS = (SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError)
+_INDEX_ERRORS = (
+    SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError,
+    ConfigError, StoreError, duckdb.Error,
+)
 
 
 def parse_k(raw: str | None) -> int:
@@ -146,12 +166,42 @@ def _index_titles(index: dict) -> dict[str, str | None]:
     return titles
 
 
-def _search_results(index_dir: Path, q: str, limit: int) -> list[dict]:
-    """Load and check the index, rank q and return the result fields of the best hits."""
+def _store_refs(index_dir: Path, config: Config):
+    if config.collections:
+        return resolve_stores(config, index_dir=index_dir)
+    return resolve_stores(config, store=index_dir)
+
+
+def _search_results(
+    index_dir: Path, q: str, limit: int, config: Config | None = None
+) -> tuple[list[dict], Question | None]:
+    """Use utterances for store searches so each link points to the matching source row."""
+    if config is not None:
+        hits, question = search_stores(
+            _store_refs(index_dir, config), q, Filters(types=("utterance",)), limit,
+            role=config.models["embed"], config=config,
+        )
+        results = [
+            {
+                "meeting_id": hit.meeting_id,
+                "collection": hit.collection if len(config.collections) > 1 else None,
+                "title": hit.title or hit.meeting_id,
+                "speaker": display_speaker(hit.speakers[0]),
+                "start_seconds": hit.start_seconds,
+                "time": format_time(hit.start_seconds),
+                "snippet": make_snippet(hit.text),
+                "text": hit.text,
+                "text_original": hit.text_original,
+                "language": hit.language,
+                **question.payload(),
+            }
+            for hit in hits
+        ]
+        return results, question
     index = load_index(index_dir)
     titles = _index_titles(index)
     hits = search(index, q, limit)
-    return [result_fields(hit, titles[hit.meeting_id]) for hit in hits]
+    return [result_fields(hit, titles[hit.meeting_id]) for hit in hits], None
 
 
 def _format_utterance(row: dict) -> dict:
@@ -171,7 +221,46 @@ def _format_utterance(row: dict) -> dict:
     }
 
 
-def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
+def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection: str | None) -> dict:
+    """Read the same source rows as the store search, without loading a model."""
+    with ExitStack() as stack:
+        stores = [
+            stack.enter_context(closing(open_find_store(ref)))
+            for ref in _store_refs(index_dir, config)
+            if collection is None or ref.collection == collection
+        ]
+        for conn in stores:
+            row = conn.execute(
+                "SELECT title FROM meetings WHERE meeting_id = ?", [meeting_id]
+            ).fetchone()
+            if row is None:
+                continue
+            evidence = "text_original, language" if check_mode(conn, None) == "english" else "NULL, NULL"
+            utterances = conn.execute(
+                f"SELECT speaker, start_seconds, text, {evidence} "
+                "FROM utterances WHERE meeting_id = ? ORDER BY position", [meeting_id],
+            ).fetchall()
+            return {
+                "meeting_id": meeting_id,
+                "title": row[0] or meeting_id,
+                "utterances": [
+                    {
+                        "speaker": display_speaker(speaker),
+                        "start_seconds": start,
+                        "time": format_time(start),
+                        "text": text,
+                        "text_original": original,
+                        "language": language,
+                    }
+                    for speaker, start, text, original, language in utterances
+                ],
+            }
+    raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
+
+
+def _load_meeting(
+    index_dir: Path, meeting_id: str, config: Config | None = None, collection: str | None = None
+) -> dict:
     """Return the API-002 meeting or raise the 404 or 503 HTTPException; JSON route and page share it."""
     # FastAPI has already decoded the URL segment.
     try:
@@ -179,6 +268,10 @@ def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
     except ValueError:
         raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND) from None
     try:
+        if config is not None:
+            return _store_meeting(index_dir, config, meeting_id, collection)
+        if collection is not None:
+            raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
         index = load_index(index_dir)
         if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:
             raise SearchError("unsupported index format")
@@ -201,35 +294,43 @@ def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
                 "title": title or meeting_id,
                 "utterances": [_format_utterance(utterance) for utterance in utterances],
             }
-    except (SearchError, KeyError, TypeError):
+    except _INDEX_ERRORS:
         # One fixed message: the SearchError text can hold the path and the OS error.
         raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
     raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
 
 
-def create_app(index_dir: Path = DEFAULT_INDEX_DIR) -> FastAPI:
+def create_app(index_dir: Path | None = None, *, config: Config | None = None) -> FastAPI:
     """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
+    if config is not None and config.language_mode != "english":
+        config = None
+    if index_dir is None:
+        index_dir = config.index_dir if config else DEFAULT_INDEX_DIR
     # Lazy: mnv.web imports this module for the lookups, so a top-level import would be a cycle.
     from mnv.web import register_meeting_page, register_search_page
 
     @app.get("/api/search")
-    def api_search(q: str | None = None, k: str | None = None) -> list[dict]:
+    def api_search(response: Response, q: str | None = None, k: str | None = None) -> list[dict]:
         if q is None or not q.strip():
             raise HTTPException(status_code=400, detail=BAD_QUERY)
         limit = parse_k(k)
         try:
-            return _search_results(index_dir, q, limit)
+            results, question = _search_results(index_dir, q, limit, config)
+            if question is not None and not results:
+                # Preserve the list response even when there is no hit to carry the question.
+                response.headers["X-MNV-Question"] = quote(json.dumps(question.payload()), safe="")
+            return results
         except _INDEX_ERRORS:
             # Never forward the exception: its text can hold the path or the OS error.
             raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
 
-    register_search_page(app, index_dir)
+    register_search_page(app, index_dir, config)
 
     @app.get("/api/meetings/{meeting_id}")
-    def api_meeting(meeting_id: str) -> dict:
-        return _load_meeting(index_dir, meeting_id)
+    def api_meeting(meeting_id: str, collection: str | None = None) -> dict:
+        return _load_meeting(index_dir, meeting_id, config, collection)
 
-    register_meeting_page(app, index_dir)
+    register_meeting_page(app, index_dir, config)
 
     return app

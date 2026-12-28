@@ -58,9 +58,11 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 
 The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) for local translation.
 
+The table lists the loader defaults. Set `language.mode` to `english` to translate meetings and questions. The `models.translate` setting selects the translator for both. See [Questions in English mode](#questions-in-english-mode).
+
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
-| Key | Roles | Provider | Default or presence |
+| Configuration key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
 | `language.mode` | — | Any | `multilingual` |
@@ -157,9 +159,21 @@ The benchmark measured Spanish, French, German and Ukrainian. The local translat
 
 The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
 
-An external provider configured for `models.translate` receives transcript text. A configured command receives that text on standard input.
+An external provider configured for `models.translate` receives transcript text and questions that need translation. A configured command receives that text on standard input.
 
 To switch modes, move the old store aside and run `mnv ingest data --store index` again. For collections, move the old collection stores aside and run `mnv build`. Each store records its mode. Older stores count as multilingual.
+
+### Questions in English mode
+
+Ask in your own language with `mnv find`, `mnv semantic`, `mnv ask`, the MCP search tool or the local web page. English questions go straight to search. For other languages, check the English search text next to your question. If translation fails or is unavailable, the search uses your original words and reports `not translated`.
+
+At 40% confidence or higher, the search keeps the detected language. If the translator does not support that language, the search uses the original question and reports the language and `not translated`. Only below 40% confidence does the detector pick the best match among English and languages that account for at least 10% of utterances in any searched collection. There is no minimum length. In an English-only store, one- or two-word questions in another language may stay untranslated.
+
+Use `mnv find --json "¿Cuándo será la próxima reunión?" --store index` to see the original question, the search text and the results. The hit fields `text_original`, `text` and `language` show the original words, the indexed text and the source language. Answers from `mnv ask` and `POST /api/ask` use the question's language.
+
+In English mode, `mnv serve` searches the store in `index_dir` or its configured collections. The page links each result to the matching utterance. The local `GET /api/search` response includes the question fields on each hit. For an empty list, read the percent-encoded JSON in the `X-MNV-Question` header.
+
+### Record translations
 
 Record replies in a private folder and replay them into a fresh store with the same translator configuration.
 

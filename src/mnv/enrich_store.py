@@ -3,7 +3,7 @@
 import json
 from collections import defaultdict
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import duckdb
@@ -24,6 +24,7 @@ class Segment:
     # Owned, complete utterances for meeting-wide citation and language checks.
     utterances: list[tuple[int, str | None, str]]
     prompt_lines: list[tuple[int, str | None, str]]
+    originals: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -36,23 +37,27 @@ class Meeting:
     published: str | None = None
 
 
-def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Segment]:
+def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str, *, english=False) -> list[Segment]:
     owned = defaultdict(list)
     members = defaultdict(list)
     sources = {}
+    originals = defaultdict(dict)
+    original = "text_original" if english else "NULL"
     rows = conn.execute(
-        "SELECT position, speaker, text, segment_id, window_ids, start_seconds FROM utterances "
+        f"SELECT position, speaker, text, segment_id, window_ids, {original}, start_seconds FROM utterances "
         "WHERE meeting_id = ? ORDER BY position", [meeting_id],
     ).fetchall()
-    for position, speaker, text, owner, _, _ in rows:
+    for position, speaker, text, owner, _, source, _ in rows:
         owned[owner].append((position, speaker, text))
+        if source is not None:
+            originals[owner][position] = source
         sources[position] = (speaker, " ".join(text.split()))
 
     # Match build_meeting_layers' record order when interpreting window text.
     # A stable sort preserves source position for equal timestamps.
-    if all(start is not None for _, _, _, _, _, start in rows):
+    if all(row[-1] is not None for row in rows):
         rows.sort(key=lambda row: row[-1])
-    for position, _, _, _, window_ids, _ in rows:
+    for position, _, _, _, window_ids, _, _ in rows:
         for window_id in window_ids:
             members[window_id].append(position)
 
@@ -85,7 +90,7 @@ def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Seg
     for segment_id, bounds in spans.items():
         lines = [(pos, sources[pos][0], sources[pos][1][start:end])
                  for pos, (start, end) in sorted(bounds.items())]
-        segments.append(Segment(segment_id, owned[segment_id], lines))
+        segments.append(Segment(segment_id, owned[segment_id], lines, originals[segment_id]))
     return segments
 
 
@@ -93,7 +98,7 @@ def read_meetings(
     store: Path, meeting: str | None = None, *, include_duplicates: bool = False, mode=None,
 ) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
-        check_mode(conn, mode, "mnv build")
+        english = check_mode(conn, mode, "mnv build") == "english"
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         published = dict(conn.execute("SELECT meeting_id, cache_digest FROM enrichment_state").fetchall()) \
             if "enrichment_state" in tables else {}
@@ -104,7 +109,7 @@ def read_meetings(
         ).fetchall()
         meetings = []
         for meeting_id, title, date, metadata in rows:
-            segments = _read_segments(conn, meeting_id)
+            segments = _read_segments(conn, meeting_id, english=english)
             meetings.append(Meeting(meeting_id, title, date, metadata, segments, published.get(meeting_id)))
     return meetings
 

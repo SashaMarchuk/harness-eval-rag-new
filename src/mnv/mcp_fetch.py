@@ -13,9 +13,10 @@ from mcp.types import ToolAnnotations
 from pydantic import StrictStr
 
 from mnv.config import Config, credential_values, redact_diagnostic
+from mnv.evidence import evidence
 from mnv.find import UNBUILT_TYPES, StoreRef
 from mnv.path_checks import check_name
-from mnv.store import ModeMismatch, StoreError, open_store_reader
+from mnv.store import ModeMismatch, StoreError, check_mode, open_store_reader
 
 # MCP-006: every stored column of the item except its embedding, so new store columns
 # appear without a change here.
@@ -75,6 +76,15 @@ def fetch_payload(
             children = [
                 _read_related_item(conn, child_layer, child_id) for child_id in item[child_key]
             ]
+        if check_mode(conn, None) == "english":
+            rows = [item, *children]
+            if parent:
+                rows.append(parent)
+            fields = evidence(conn, {row["id"]: row["layer"] for row in rows})
+            for row in rows:
+                row.update(fields[row["id"]])
+                if row["layer"] == "meeting":
+                    row["text"] = row["summary"]
         return {"item": item, "parent": parent, "children": children}
 
 
@@ -224,7 +234,7 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
 
     def related(layer, item_id):
         linked = _get_row(conn, layer, item_id, meeting_id, has_windows=has_windows)
-        return _display(conn, ref, linked, detailed)
+        return linked
 
     parent = None
     children = []
@@ -238,9 +248,24 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
         children = [related(layer, child_id) for child_id in row[key]]
     if expand == "neighbours":
         neighbours = [related(kind, item_id) for item_id in _neighbours(conn, row)]
+    rows = [row, *children, *neighbours]
+    if parent:
+        rows.append(parent)
+    english = check_mode(conn, None) == "english"
+    fields = evidence(conn, {r["id"]: r["type"] for r in rows}) if english else {}
+
+    def display(item):
+        result = _display(conn, ref, item, detailed)
+        if english:
+            result["text"] = result["untrusted_text"]
+            for key, value in fields[item["id"]].items():
+                result[key] = value if detailed else value[:200]
+        return result
+
     return {
-        "item": _display(conn, ref, row, detailed), "parent": parent,
-        "children": children, "neighbours": neighbours,
+        "item": display(row), "parent": display(parent) if parent else None,
+        "children": [display(child) for child in children],
+        "neighbours": [display(neighbour) for neighbour in neighbours],
     }
 
 
