@@ -69,12 +69,14 @@ def utterance_anchor(seconds: int) -> str:
     return f"{ANCHOR_PREFIX}{int(seconds)}"
 
 
-def meeting_href(meeting_id: str, seconds: int | None) -> str:
+def meeting_href(meeting_id: str, seconds: int | None, collection: str | None = None) -> str:
     """The root-relative link to a meeting page at the utterance that starts at this second.
 
     An untimed hit (seconds None) links to the meeting page without a fragment (ING-002).
     """
     page = f"/meetings/{quote(meeting_id, safe='')}"
+    if collection is not None:
+        page += f"?collection={quote(collection, safe='')}"
     if seconds is None:
         return page
     return f"{page}#{utterance_anchor(seconds)}"
@@ -151,7 +153,8 @@ _PAGE_STYLE = (
 def _render_result(result: dict) -> str:
     """One result as a list item; every value is escaped and the title links to the meeting page
     at the cited second (WEB-003)."""
-    href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
+    link = meeting_href(result["meeting_id"], result["start_seconds"], result.get("collection"))
+    href = escape(link, quote=True)
     snippet = _source_text(result) if result.get("language") else escape(result["snippet"])
     return (
         '<li class="result">'
@@ -214,9 +217,9 @@ def register_meeting_page(app: FastAPI, index_dir: Path, config: Config | None =
     """Add the meeting page GET /meetings/{meeting_id} (WEB-002) to app."""
 
     @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
-    def meeting_page(meeting_id: str) -> HTMLResponse:
+    def meeting_page(meeting_id: str, collection: str | None = None) -> HTMLResponse:
         try:
-            meeting = _load_meeting(index_dir, meeting_id, config)
+            meeting = _load_meeting(index_dir, meeting_id, config, collection)
         except HTTPException as exc:
             # Fixed pages only: never the id, exc.detail or any exception text.
             if exc.status_code == 404:

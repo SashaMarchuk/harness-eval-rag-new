@@ -184,6 +184,7 @@ def _search_results(
         results = [
             {
                 "meeting_id": hit.meeting_id,
+                "collection": hit.collection if len(config.collections) > 1 else None,
                 "title": hit.title or hit.meeting_id,
                 "speaker": display_speaker(hit.speakers[0]),
                 "start_seconds": hit.start_seconds,
@@ -220,12 +221,13 @@ def _format_utterance(row: dict) -> dict:
     }
 
 
-def _store_meeting(index_dir: Path, config: Config, meeting_id: str) -> dict:
+def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection: str | None) -> dict:
     """Read the same source rows as the store search, without loading a model."""
     with ExitStack() as stack:
         stores = [
             stack.enter_context(closing(open_find_store(ref)))
             for ref in _store_refs(index_dir, config)
+            if collection is None or ref.collection == collection
         ]
         for conn in stores:
             row = conn.execute(
@@ -256,7 +258,9 @@ def _store_meeting(index_dir: Path, config: Config, meeting_id: str) -> dict:
     raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
 
 
-def _load_meeting(index_dir: Path, meeting_id: str, config: Config | None = None) -> dict:
+def _load_meeting(
+    index_dir: Path, meeting_id: str, config: Config | None = None, collection: str | None = None
+) -> dict:
     """Return the API-002 meeting or raise the 404 or 503 HTTPException; JSON route and page share it."""
     # FastAPI has already decoded the URL segment.
     try:
@@ -265,7 +269,9 @@ def _load_meeting(index_dir: Path, meeting_id: str, config: Config | None = None
         raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND) from None
     try:
         if config is not None:
-            return _store_meeting(index_dir, config, meeting_id)
+            return _store_meeting(index_dir, config, meeting_id, collection)
+        if collection is not None:
+            raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
         index = load_index(index_dir)
         if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:
             raise SearchError("unsupported index format")
@@ -322,8 +328,8 @@ def create_app(index_dir: Path | None = None, *, config: Config | None = None) -
     register_search_page(app, index_dir, config)
 
     @app.get("/api/meetings/{meeting_id}")
-    def api_meeting(meeting_id: str) -> dict:
-        return _load_meeting(index_dir, meeting_id, config)
+    def api_meeting(meeting_id: str, collection: str | None = None) -> dict:
+        return _load_meeting(index_dir, meeting_id, config, collection)
 
     register_meeting_page(app, index_dir, config)
 

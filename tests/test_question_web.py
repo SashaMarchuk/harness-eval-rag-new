@@ -1,6 +1,7 @@
 """Offline web and HTTP checks for the English store."""
 
 import json
+import re
 from html import escape
 from pathlib import Path
 from urllib.parse import unquote
@@ -116,6 +117,39 @@ def test_empty_results_keep_question(tmp_path, monkeypatch):
     assert metadata["question"] == TRANSLATED
 
 
+def test_duplicate_meeting_links(client):
+    Path("notes").rename("alpha")
+    Path("notes").mkdir()
+    Path("alpha").rename("notes/alpha")
+    Path("team.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:04,250\nBrian: The finance team owns the budget."
+    )
+    assert cli.main(["ingest", "team.srt", "--store", "notes/beta", "--embedder", "hash"]) == 0
+    Path("mnv.yaml").write_text(
+        "index_dir: notes\nlanguage: {mode: english}\nmodels: {embed: {type: hash}}\n"
+        "collections: {alpha: {}, beta: {}}\n"
+    )
+    config = load_config()
+    web = TestClient(create_app(config.index_dir, config=config))
+    page = web.get("/", params={"q": "Who owns the budget?"})
+    links = re.findall(r'href="(/meetings/team[^"]*)"', page.text)
+    assert len(links) == 2
+    assert len(set(links)) == 2
+    for collection, speaker, text in [
+        ("alpha", "Ada", SOURCE),
+        ("beta", "Brian", "The finance team owns the budget."),
+    ]:
+        link = f"/meetings/team?collection={collection}#t-1"
+        assert link in links
+        meeting = web.get(link)
+        assert 'id="t-1"' in meeting.text
+        assert speaker in meeting.text and escape(text) in meeting.text
+        row, = web.get("/api" + link).json()["utterances"]
+        assert row["speaker"] == speaker
+        assert (row["text_original"] or row["text"]) == text
+    assert web.get("/meetings/team?collection=unknown").status_code == 404
+
+
 def test_mixed_collection_links(client, monkeypatch):
     Path("notes").rename("english")
     Path("notes").mkdir()
@@ -131,7 +165,7 @@ def test_mixed_collection_links(client, monkeypatch):
     mixed = TestClient(create_app(config.index_dir, config=config))
     monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
     page = mixed.get("/", params={"q": QUESTION})
-    assert 'href="/meetings/team#t-1"' in page.text
-    assert 'href="/meetings/plan"' in page.text
-    assert "Review the budget." in mixed.get("/meetings/plan").text
-    assert escape(SOURCE) in mixed.get("/meetings/team").text
+    assert 'href="/meetings/team?collection=translated#t-1"' in page.text
+    assert 'href="/meetings/plan?collection=raw"' in page.text
+    assert "Review the budget." in mixed.get("/meetings/plan?collection=raw").text
+    assert escape(SOURCE) in mixed.get("/meetings/team?collection=translated").text
