@@ -1,19 +1,22 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-verified: 2026-12-28T10:54:49Z
-status: passed
-score: 9/9
+verified: 2026-12-28T11:24:33Z
+status: human_needed
+score: 9/10
 covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
 covered_digest: "v4:sha256:0a4d86cb6f7a965d8d3b2686710960c87e8d03def71fc5d0b11e7d3fe9af938f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 8/9
+  previous_status: passed
+  previous_score: 9/9
   gaps_closed: []
   gaps_remaining: []
   regressions: []
-gaps: []
+human_verification:
+  - test: "SEC-004 hosted audit for ticket 254"
+    expected: "A successful audit job on the candidate pull request head."
+    why_human: "The engine controls pull request creation. The operator must confirm the hosted result."
 shipping_gates:
   - id: SEC-004
     status: pending
@@ -24,7 +27,18 @@ shipping_gates:
 
 ## Plan 04, ticket 254 (long translations and CPU audit)
 
-The roadmap lists four plans. The six earlier checks appear below with their original evidence. Plan 04 adds three local checks. The original report in commit 4d8f4eb counted the missing hosted audit as a verification failure. The operator clarified the timing in ticket 254. Plan 82-04 lines 106 and 115 require the hosted audit at shipping. The engine must open the candidate pull request before the operator can check its exact combined head. Merge remains blocked until the job passes.
+The six earlier checks and three local checks passed. The tenth check covers the hosted audit. Plan 82-04 schedules it at shipping. Ticket 254 has no candidate pull request yet.
+
+### Current verification
+
+- The full offline suite ran with `uv run --offline --frozen pytest -q`. It finished with 3943 passed, 5 deselected and 1 expected failure in 538.44 seconds.
+
+- The verifier repeated all four synthetic translations offline with the pinned model and four CPU threads. Each of the four joined replies matched the documented English text exactly, including every number from 101 through 140. The runtime reported torch 2.14.1, Transformers 5.27.0 and huggingface-hub 2.6.0.
+- Separate offline runs of `test_ordered_sentences`, `test_piece_failure_retry`, `test_previous_local_cache` and `test_cpu_pin` passed six cases. The worker ran 64 targeted tests successfully. Ruff passed. Strict OpenSpec validation passed all 26 items. The locked local audit reported zero findings across 108 packages.
+- The Linux dry run selected torch 2.14.1+cpu. The integration comparison showed no benchmark or ignore changes. All three plan artifacts passed. Manual tracing confirmed both Python links described below. The evidence fingerprint matched the previous report.
+- `gh pr list --head harness/20261227-232310-581956/t254 --json number` returned an empty list. Pull request 253 (earlier translation integration) showed failed and skipped audit checks on its older head. The operator needs a successful job on the candidate head to close this gap.
+
+### Earlier evidence
 
 | ID | Result | Evidence |
 | --- | --- | --- |
