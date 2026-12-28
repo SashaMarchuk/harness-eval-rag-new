@@ -116,3 +116,13 @@
 **Plans:** 1 plan
 
 - [x] 90-01-PLAN.md — Public QMSum benchmark
+
+### Phase 91: Ticket 210 - Close milestone v12.0 and archive both changes
+
+**Goal:** Audit merged evidence and complete GSD before separate OpenSpec maintenance.
+**Requirements**: TRN-001, TRN-002, TRN-003, TRN-004, TRN-005, TRN-006, TRN-007, TRN-008, BEN-007, SEC-001, SEC-002, SEC-003, SEC-004, SEC-005, QLT-001, QLT-002, QLT-003
+**Depends on:** Phase 79, Phase 80, Phase 81, Phase 82, Phase 83, Phase 84, Phase 85, Phase 87, Phase 88, Phase 89, Phase 90
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 91 to break down)
