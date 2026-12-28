@@ -750,6 +750,8 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
                 _, source, label, reason = line.split("\t", 3)
             message = Diagnostic("source {}: {}: {}", source, label, reason)
             _command_error(message, secrets, "Check the source file and retry.")
+    for message in result.refusals:
+        _command_error(message, secrets, "Use a smaller file or raise the limit and retry.")
     for message in result.errors:
         _command_error(message, secrets, "Check the source settings and access.")
     return 1 if result.failed else 0

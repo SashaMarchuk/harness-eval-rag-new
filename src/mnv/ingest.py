@@ -20,6 +20,25 @@ from typing import NamedTuple
 
 from mnv import markdown
 from mnv.diagnostics import Diagnostic
+from mnv.limits import Limits
+
+
+class ReaderRefusal(ValueError):
+    def __init__(self, key: str):
+        self.key = f"limits.{key}"
+        super().__init__(Diagnostic("exceeds {}", self.key))
+
+
+def check_size(raw: bytes, limits: Limits) -> None:
+    if len(raw) > limits.max_file_mb << 20:
+        raise ReaderRefusal("max_file_mb")
+
+
+def read_bytes(path: Path, limits: Limits) -> bytes:
+    with path.open("rb") as stream:
+        raw = stream.read((limits.max_file_mb << 20) + 1)
+    check_size(raw, limits)
+    return raw
 
 
 @dataclass(frozen=True)
@@ -61,6 +80,7 @@ def read_transcript(
     format: str | None = None,
     meeting_id: str | None = None,
     drive_created_time: datetime.datetime | None = None,
+    limits: Limits = Limits(),
 ) -> Transcript:
     """Read one transcript file by content through parse_transcript_bytes (SRC-005).
 
@@ -69,7 +89,8 @@ def read_transcript(
     """
     path = Path(path)
     return parse_transcript_bytes(
-        path.read_bytes(),
+        read_bytes(path, limits),
+        limits=limits,
         filename=path.name,
         format=format,
         meeting_id=meeting_id,
@@ -868,12 +889,14 @@ def parse_transcript_bytes(
     format: str | None = None,
     meeting_id: str | None = None,
     drive_created_time: datetime.datetime | None = None,
+    limits: Limits = Limits(),
 ) -> Transcript:
     """Read one transcript file's bytes with the chosen or the named reader (SRC-005).
 
     Raises ValueError for an unknown reader name or bytes that cannot be decoded, and
     EmptyTranscriptError (a ValueError) when the file has no utterances (SRC-009).
     """
+    check_size(raw, limits)
     if format is not None and format not in READERS:
         readers = Diagnostic(", ".join(READERS))
         raise ValueError(Diagnostic("unknown reader {}: expected one of {}", repr(format), readers))

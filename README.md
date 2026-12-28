@@ -104,10 +104,16 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 | `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
 | `server.allowed_origins` | — | Any | `[]` |
 | `audit.log_queries` | — | Any | `false` |
+| `limits.max_file_mb` | — | Any | `50` |
+| `limits.max_unpacked_mb` | — | Any | `200` |
+| `limits.max_json_depth` | — | Any | `64` |
+| `limits.max_line_chars` | — | Any | `100000` |
 | `limits.max_results` | — | Any | `50` |
 | `limits.max_response_chars` | — | Any | `20000` |
 | `limits.timeout_s` | — | Any | `10` |
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
+
+Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
