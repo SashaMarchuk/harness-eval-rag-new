@@ -134,7 +134,7 @@ def prepare_question(config, query, conns):
     local = role.provider == "local"
     ranking = _detector().rank(query)
     language, probability = ranking[0]
-    if probability < 0.4 or (local and language not in local_translation.SUPPORTED | {"en"}):
+    if probability < 0.4:
         languages = {"en"}
         for conn in stores:
             languages.update(store_languages(conn))

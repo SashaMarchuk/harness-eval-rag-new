@@ -880,6 +880,12 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
     return 0
 
 
+def _hit_text_fields(hit, *, single_limit: int = 200) -> tuple[str, ...]:
+    if hit.text_original is None:
+        return (_field(hit.text[:single_limit]),)
+    return _field(hit.text[:200]), _field(hit.text_original[:200]), _field(hit.language or "")
+
+
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.semantic import semantic_result
 
@@ -897,7 +903,7 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
             _field(hit.label),
-            _field(hit.text[:160]),
+            *_hit_text_fields(hit, single_limit=160),
         )
         summaries.append("\t".join(fields))
     if summaries:
@@ -964,7 +970,7 @@ def _find_line(hit: FindHit) -> str:
         _field(hit.date or "no date"),
         format_time(hit.start_seconds),
         _field(", ".join(display_speaker(speaker) for speaker in hit.speakers)),
-        _field(hit.text[:200]),
+        *_hit_text_fields(hit),
     )
     return "\t".join(fields)
 
@@ -999,10 +1005,7 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return 0
     lines = [_field(line) for line in question.lines()]
     for hit in hits:
-        line = _find_line(hit)
-        if hit.text_original is not None:
-            line += f"\t{_field(hit.text_original)}\t{_field(hit.language or '')}"
-        lines.append(line)
+        lines.append(_find_line(hit))
     if lines:
         _print_output(secrets, *lines)
     return 0

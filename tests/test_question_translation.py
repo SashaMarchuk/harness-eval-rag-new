@@ -80,7 +80,7 @@ def test_ukrainian_find_json(config, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(("leader", "probability", "expected"), [
-    ("uk", 0.4, "uk"), ("uk", 0.399, "es"), ("zh", 0.9, "es"), ("en", 0.4, "en"),
+    ("uk", 0.4, "uk"), ("uk", 0.399, "es"), ("zh", 0.9, "zh"), ("en", 0.4, "en"),
 ])
 def test_threshold(config, stores, monkeypatch, leader, probability, expected):
     ranking = [(leader, probability), ("es", 0.3), ("en", 0.2)]
@@ -89,7 +89,7 @@ def test_threshold(config, stores, monkeypatch, leader, probability, expected):
     monkeypatch.setattr(translation, "translate", lambda c, t, lang: calls.append(lang) or REPLY)
     question = translation.prepare_question(config, "X", [stores(["es"] + ["en"] * 9)])
     assert question.language == expected
-    assert calls == ([] if expected == "en" else [expected])
+    assert calls == ([] if expected in {"en", "zh"} else [expected])
 
 
 def test_collection_shares(config, stores, monkeypatch):
@@ -99,7 +99,7 @@ def test_collection_shares(config, stores, monkeypatch):
     empty = stores([])
     monkeypatch.setattr(translation, "translate", lambda *args: REPLY)
     for code in ("fr", "es"):
-        ranking = [("zh", 0.5), ("de", 0.2), (code, 0.15), ("en", 0.1)]
+        ranking = [("zh", 0.35), ("de", 0.2), (code, 0.15), ("en", 0.1)]
         monkeypatch.setattr(translation, "_detector", lambda ranking=ranking: SimpleNamespace(rank=lambda _: ranking))
         question = translation.prepare_question(config, "X", [first, second, below, empty])
         assert question.language == code
@@ -151,6 +151,14 @@ def test_offline_accuracy(config, stores, monkeypatch, bilingual):
     for text in ("Atlas budget", "pricing decision", "who owns billing"):
         assert translation.prepare_question(config, text, [english]).text == text
     assert not calls
+
+
+def test_unsupported_japanese(config, stores, monkeypatch):
+    text = "週末の予定は？"
+    monkeypatch.setattr(translation, "translate", lambda *args: pytest.fail("unexpected translation"))
+    question = translation.prepare_question(config, text, [stores(["en"])])
+    assert question == translation.Question(text, text, "ja", "not translated")
+    assert question.lines() == [f"Question (ja): {text}", f"Search (not translated): {text}"]
 
 
 def test_unsupported_and_unavailable(config, stores, monkeypatch):

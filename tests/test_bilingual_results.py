@@ -83,6 +83,21 @@ def test_find_output(bilingual, capsys):
     assert SOURCE in payload["results"][0]["text_original"]
 
 
+def test_long_original_output(bilingual, capsys):
+    original = "á" * 200 + "tail"
+    english = "a" * 200 + "tail"
+    with duckdb.connect(str(bilingual / "layers.duckdb")) as conn:
+        conn.execute("UPDATE utterances SET text_original = ?, text = ?", [original, english])
+    for command, option in [("find", "--type"), ("semantic", "--layer")]:
+        args = [command, QUERY, option, "utterance", "--limit", "1", "--store", "index"]
+        assert main(args) == 0
+        line, = capsys.readouterr().out.splitlines()
+        assert line.split("\t")[-3:-1] == [english[:200], original[:200]]
+    assert main(["find", QUERY, "--type", "utterance", "--store", "index", "--json"]) == 0
+    hit = json.loads(capsys.readouterr().out)["results"][0]
+    assert (hit["text"], hit["text_original"]) == (english, original)
+
+
 def test_cited_range(bilingual):
     with duckdb.connect(str(bilingual / "layers.duckdb")) as conn:
         segment, = conn.execute("SELECT segment_id FROM segments").fetchone()

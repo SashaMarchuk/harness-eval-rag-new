@@ -21,7 +21,7 @@ Ingest stores that language before applying the following rules in order.
 3. An unsupported language keeps its original text and adds one to that language's count.
 4. Ingest translates the rest. A failed translation keeps the original text, adds one to the failure count and is retried on re-ingest.
 
-For questions, py3langid ranks each question independently. Use its top language if its probability is at least 0.4 and it is English or supported by the configured translate role. Otherwise use the highest-scoring language among English and the languages of the searched stores. A language qualifies when at least 10% of the utterances in a store have that language. With multiple collections, take the union of the languages that qualify in each searched collection.
+For questions, py3langid ranks each question independently. Use its top language if its probability is at least 0.4. If the configured translate role does not support that language, search with the original question and report the detected language and "not translated". Below 0.4, use the highest-scoring language among English and the languages of the searched stores. A language qualifies when at least 10% of the utterances in a store have that language. With multiple collections, take the union of the languages that qualify in each searched collection.
 
 Questions have no minimum length. Never send English questions to the translator. In English mode, translate other questions before search and show both forms. If translation fails or is unavailable, search with the original question and say it was not translated. Multilingual stores search the original question.
 
