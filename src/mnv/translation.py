@@ -185,31 +185,31 @@ class Translations:
                 else:
                     pending.append((name, rows, len(rows) - 1))
 
-        jobs = []
+        jobs = {}
+        left = len(pending)
         for name, rows, index in pending:
             item = rows[index]
             reply, path, key = self._lookup(item.text, item.language)
             job = (name, rows, index, path, key)
             if path is None or _valid(reply, item.text):
                 self._finish(job, reply, cached=True)
+            elif local:
+                jobs.setdefault(path, []).append(job)
+                continue
             else:
-                jobs.append(job)
-        self._progress(len(pending) - len(jobs), len(jobs), files_left)
-        if jobs and local:
-            self._translate_local(jobs, files_left)
-        elif jobs:
-            for count, job in enumerate(jobs, 1):
-                _, rows, index, _, _ = job
-                item = rows[index]
+                # Finish before the next lookup so repeats reuse the first reply.
                 try:
                     reply = translate(self.config, item.text, item.language)
                 except ProviderError:
                     reply = None
                 self._finish(job, reply)
-                self._progress(1, len(jobs) - count, files_left)
+            left -= 1
+            self._progress(1, left, files_left)
+        if jobs:
+            self._translate_local(list(jobs.values()), left, files_left)
         return prepared
 
-    def _translate_local(self, jobs, files_left):
+    def _translate_local(self, jobs, left, files_left):
         if not self.runtime_checked:
             local_translation.check_runtime()
             self.runtime_checked = True
@@ -217,13 +217,13 @@ class Translations:
         pieces = []
         replies = []
         remaining = []
-        for owner, (_, rows, index, _, _) in enumerate(jobs):
+        for owner, group in enumerate(jobs):
+            _, rows, index, _, _ = group[0]
             parts = list(local_translation.pieces(rows[index].text))
             replies.append([None] * len(parts))
             remaining.append(len(parts))
             pieces.extend((text, owner, position) for position, text in enumerate(parts))
         pieces.sort(key=lambda part: len(part[0]))
-        left = len(jobs)
         size = 32 if hasattr(model, "batch") else 1
         for start in range(0, len(pieces), size):
             batch = pieces[start:start + size]
@@ -236,8 +236,12 @@ class Translations:
                 remaining[owner] -= 1
                 if remaining[owner] == 0:
                     parts = replies[owner]
-                    self._finish(jobs[owner], None if None in parts else " ".join(parts))
-                    completed += 1
+                    reply = None if None in parts else " ".join(parts)
+                    group = jobs[owner]
+                    self._finish(group[0], reply)
+                    for name, rows, index, _, key in group[1:]:
+                        self._finish((name, rows, index, None, key), reply, cached=True)
+                    completed += len(group)
             left -= completed
             self._progress(completed, left, files_left)
 

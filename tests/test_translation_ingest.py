@@ -299,6 +299,12 @@ def test_end_token_at_limit(fake_model):
     assert local_translation.load_model()(SOURCE) == ENGLISH
 
 
+def test_padded_completion_alongside_exhausted_row(fake_model):
+    model, _ = fake_model
+    model.generate = lambda **kwargs: [[0, 2, 1] + [0] * 254, [0] + [3] * 256]
+    assert local_translation.load_model().batch([SOURCE, SOURCE]) == [ENGLISH, None]
+
+
 def test_ordered_sentences(fake_model, monkeypatch):
     _, calls = fake_model
     sentences = [f"Frase {n}." for n in range(30)]
@@ -409,6 +415,38 @@ def test_explicit_provider(monkeypatch, role):
     assert len(calls) == 1
     with duckdb.connect("second/layers.duckdb", read_only=True) as conn:
         assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)
+
+
+@pytest.mark.parametrize("record", [False, True])
+def test_repeated_provider_utterances(monkeypatch, record):
+    configure(role=PROVIDER)
+    Path("team.txt").write_text(f"Ada: {SOURCE}\nBob: {SOURCE}\n")
+    calls = []
+
+    def reply(*args):
+        calls.append(args)
+        return ENGLISH if len(calls) == 1 else "Different reply"
+
+    monkeypatch.setattr(translation, "translate", reply)
+    progress = []
+    original = translation.Translations._progress
+
+    def track(self, *args):
+        original(self, *args)
+        progress.append(self.done)
+
+    monkeypatch.setattr(translation.Translations, "_progress", track)
+    opts = ["--record", "recorded"] if record else []
+    assert main(["ingest", "team.txt", "--embedder", "hash", *opts]) == 0
+    assert len(calls) == 1
+    assert progress[-1] == 2
+    if record:
+        assert len(Path("recorded/replies.jsonl").read_text().splitlines()) == 1
+        opts = ["--replay", "recorded"]
+    assert main(["ingest", "team.txt", "--embedder", "hash", *opts]) == 0
+    assert len(calls) == 1
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchall() == [(ENGLISH,)] * 2
 
 
 def test_config_override():

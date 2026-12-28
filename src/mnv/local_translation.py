@@ -84,7 +84,7 @@ def load_model():
         )
         for index, output in zip(valid, outputs, strict=True):
             if (len(output) >= model.generation_config.max_length
-                    and output[-1] != model.generation_config.eos_token_id):
+                    and model.generation_config.eos_token_id not in output[1:]):
                 continue
             reply = tokenizer.decode(output, skip_special_tokens=True).strip()
             if reply and len(reply) <= 5 * len(texts[index]) + 200:

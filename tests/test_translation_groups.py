@@ -118,6 +118,20 @@ def test_changed_during_preflight_is_not_imported(translator, monkeypatch):
     assert not translator
 
 
+def test_repeated_local_utterances_and_cached_progress(translator, capsys):
+    path = write("team", *([SOURCE] * 201))
+    store.ingest(path, DB.parent, "hash", config=load_config(), record=Path("recorded"))
+    assert translator == [SOURCE]
+    assert len(Path("recorded/replies.jsonl").read_text().splitlines()) == 1
+    capsys.readouterr()
+    ingest(write("second", *([SOURCE] * 201)))
+    assert translator == [SOURCE]
+    assert capsys.readouterr().err.splitlines() == [
+        "Translated 100 utterances, 101 left, 0 files left",
+        "Translated 200 utterances, 1 left, 0 files left",
+    ]
+
+
 def test_progress_across_groups(translator, capsys):
     ingest(write("team00", SOURCE))
     translator.clear()
