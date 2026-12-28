@@ -14,7 +14,7 @@
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
 - ✅ **v11.0 First useful answer within minutes** — Phases 70–78 (completed 2026-12-28) — [archive](milestones/v11.0-ROADMAP.md)
 
-- 🔲 **v12.0 Translate to English** — Phases 80–88 (active)
+- 🔲 **v12.0 Translate to English** — Phases 80–89 (active)
 
 ## Setup history
 
@@ -77,3 +77,11 @@
 **Plans:** 1 plan
 
 - [ ] 88-01-PLAN.md — Dependency audit in CI
+
+### Phase 89: Ticket 178 - Synthetic generator and scale floors
+
+**Requirements**: QLT-001, QLT-002
+**Depends on:** None
+**Plans:** 1 plan
+
+- [x] 89-01-PLAN.md — Synthetic generator and scale floors
