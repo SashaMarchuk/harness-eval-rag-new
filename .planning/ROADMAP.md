@@ -79,4 +79,6 @@
 
 **Requirements**: QLT-003
 **Depends on:** Phase 89
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 90-01-PLAN.md — Public QMSum benchmark
