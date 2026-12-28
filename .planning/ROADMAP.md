@@ -67,11 +67,12 @@
 
 **Requirements**: SEC-001
 **Depends on:** None
-**Plans:** 3 plans
+**Plans:** 4 plans
 
 - [x] 85-01-PLAN.md — Folder sync and configuration
 - [x] 85-02-PLAN.md — Format checks and Drive
 - [x] 85-03-PLAN.md — Direct and cached ingestion
+- [x] 85-04-PLAN.md — Ticket 249, one-line Whisper JSON
 
 ### Phase 87: Ticket 176 - Path checks for every entry point
 
