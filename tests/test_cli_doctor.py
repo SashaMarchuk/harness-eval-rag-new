@@ -44,10 +44,8 @@ def setup(tmp_path, monkeypatch, request):
     monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("loaded translator"))
 
 
-MISSING_TRANSLATE = (
-    "warn translate package missing. Only needed for meetings and questions in other "
-    "languages. Run uv sync --extra translate"
-)
+MISSING_TRANSLATE = "warn translate package missing"
+TRANSLATE_FIX = "fix: Only needed for meetings and questions in other languages. Run uv sync --extra translate"
 
 
 def check(capsys, expected, *args):
@@ -109,6 +107,7 @@ def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
         "ok store",
         "ok language.mode english (default)",
         lines[5],
+        *([TRANSLATE_FIX] if lines[5] == MISSING_TRANSLATE else []),
         "warn cached weights",
         "fix: Run mnv ingest online to cache model2vec.",
         "ok MCP server",
@@ -167,7 +166,7 @@ def test_doctor_language_status(monkeypatch, capsys, installed):
         lines = capsys.readouterr().out.splitlines()
         package = "ok translate package installed" if installed else MISSING_TRANSLATE
         assert [line for line in lines if "translate package" in line] == ([package] if english else [])
-        assert not any(line.startswith("fix: ") and "translate" in line for line in lines)
+        assert (TRANSLATE_FIX in lines) == (english and not installed)
         return [line for line in lines if line.startswith("ok language.mode ")]
 
     assert status(english=False) == ["ok language.mode multilingual (store)"]
