@@ -393,7 +393,7 @@ def _remove_missing(
 
 def _refuse(
     conn: sqlite3.Connection, result: SyncResult, source: str, key: str, label: str,
-    name: str, error: ReaderRefusal,
+    name: str, error: ReaderRefusal, *, strip_suffix: bool = True,
 ) -> None:
     now = now_utc()
     conn.execute("BEGIN IMMEDIATE")
@@ -403,7 +403,7 @@ def _refuse(
             (now, source, key),
         )
         if not updated.rowcount:
-            meeting_id = assign_meeting_id(conn, source, key, name)
+            meeting_id = assign_meeting_id(conn, source, key, name, strip_suffix=strip_suffix)
             conn.execute(
                 "INSERT INTO files (source, source_file_id, name, size, sha256, first_sync,"
                 " last_sync, status, meeting_id, origin, source_path)"
@@ -539,7 +539,7 @@ def _sync_drive(
         try:
             content = gdrive.fetch(service, item, limits)
         except ReaderRefusal as exc:
-            _refuse(conn, result, name, item.id, item.label, item.name, exc)
+            _refuse(conn, result, name, item.id, item.label, item.name, exc, strip_suffix=strip_suffix)
             continue
         except gdrive.DriveError as exc:
             result.lines.append(format_line("error", name, item.label, exc.args[0]))
@@ -556,7 +556,7 @@ def _sync_drive(
                 limits=limits,
             )
         except ReaderRefusal as exc:
-            _refuse(conn, result, name, item.id, item.label, item.name, exc)
+            _refuse(conn, result, name, item.id, item.label, item.name, exc, strip_suffix=strip_suffix)
             continue
         except ValueError as exc:
             result.lines.append(format_line("error", name, item.label, parse_error_reason(exc)))

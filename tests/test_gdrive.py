@@ -1245,3 +1245,21 @@ def test_streaming_refusal(fake_drive, tmp_path, capsys, monkeypatch, headers):
     assert [(row["status"], row["cache_path"]) for row in _rows(tmp_path)] == [
         ("refused", None), ("refused", None)
     ]
+
+
+@pytest.mark.parametrize(("limit", "size"), [
+    ("MAX_FILE_MB", (1 << 20) + 1),
+    ("MAX_LINE_CHARS", 2),
+])
+def test_doc_id_after_refusal(fake_drive, tmp_path, capsys, monkeypatch, limit, size):
+    _meeting_tree(fake_drive)
+    fake_drive.blobs["d1"] = b"x" * size
+    monkeypatch.setenv(f"MNV_LIMITS__{limit}", "1")
+    code, out, _ = _sync(capsys)
+    assert code == 0
+    assert "refused\tdrive\tMeetings/Q3 plan v2.1" in out
+
+    monkeypatch.delenv(f"MNV_LIMITS__{limit}")
+    _meeting_tree(fake_drive)
+    _sync_ok(capsys)
+    assert _rows(tmp_path)[0]["meeting_id"] == "q3-plan-v2-1"
