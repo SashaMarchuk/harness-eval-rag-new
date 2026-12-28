@@ -1,0 +1,60 @@
+{"qid":"other-uk-01","language":"uk","query":"Де посадять м’яту?","relevant":[{"meeting_id":"uk-garden","first":1,"last":1}]}
+{"qid": "other-es-01", "language": "es", "query": "¿Cuánto tiempo se pueden llevar prestadas las novelas?", "relevant": [{"meeting_id": "library-loans", "first": 1, "last": 1}]}
+{"qid": "other-es-02", "language": "es", "query": "¿De qué color son los recibos de devolución?", "relevant": [{"meeting_id": "library-loans", "first": 2, "last": 2}]}
+{"qid": "other-es-03", "language": "es", "query": "¿Qué flores rojas cultivarán en North Garden?", "relevant": [{"meeting_id": "north-garden", "first": 1, "last": 1}]}
+{"qid": "other-es-04", "language": "es", "query": "¿Qué color tendrá el esmalte de los cuencos?", "relevant": [{"meeting_id": "clay-studio", "first": 3, "last": 3}]}
+{"qid": "other-es-05", "language": "es", "query": "¿Hasta dónde llega ahora la señal de radio?", "relevant": [{"meeting_id": "hill-radio", "first": 5, "last": 5}]}
+{"qid": "other-es-06", "language": "es", "query": "¿Cuántos cajones de madera hacen falta para los plantones?", "relevant": [{"meeting_id": "uk-garden", "first": 2, "last": 2}]}
+{"qid": "other-es-07", "language": "es", "query": "¿A qué hora del día regarán los bancales?", "relevant": [{"meeting_id": "uk-garden", "first": 4, "last": 4}]}
+{"qid": "other-es-08", "language": "es", "query": "¿De qué color debe ser el telón al empezar la obra?", "relevant": [{"meeting_id": "uk-theatre", "first": 1, "last": 1}]}
+{"qid": "other-es-09", "language": "es", "query": "¿A qué día pasaron el ensayo de teatro?", "relevant": [{"meeting_id": "uk-theatre", "first": 4, "last": 4}]}
+{"qid": "other-es-10", "language": "es", "query": "¿Por qué hay que cambiar los pedales?", "relevant": [{"meeting_id": "uk-workshop", "first": 2, "last": 2}]}
+{"qid": "other-es-11", "language": "es", "query": "¿Dónde probarán los frenos tras la reparación?", "relevant": [{"meeting_id": "uk-workshop", "first": 5, "last": 5}]}
+{"qid": "other-es-12", "language": "es", "query": "¿Qué dobló la barandilla de la escalera del faro?", "relevant": [{"meeting_id": "faros", "first": 2, "last": 2}]}
+{"qid": "other-es-13", "language": "es", "query": "¿Qué le pasó a la reina de la tercera colonia?", "relevant": [{"meeting_id": "ruches", "first": 2, "last": 2}]}
+{"qid": "other-es-14", "language": "es", "query": "¿Qué harina usarán en la primera prueba de pan?", "relevant": [{"meeting_id": "baeckerei", "first": 1, "last": 1}]}
+{"qid": "other-es-15", "language": "es", "query": "¿Dónde están los chalecos salvavidas?", "relevant": [{"meeting_id": "kanu", "first": 4, "last": 4}]}
+{"qid": "other-fr-01", "language": "fr", "query": "Pourquoi le scanner ne lit-il pas certains codes-barres de la bibliothèque ?", "relevant": [{"meeting_id": "library-loans", "first": 3, "last": 3}]}
+{"qid": "other-fr-02", "language": "fr", "query": "À quelle heure ferme la bibliothèque ?", "relevant": [{"meeting_id": "library-loans", "first": 5, "last": 5}]}
+{"qid": "other-fr-03", "language": "fr", "query": "Chez qui a-t-on commandé les bulbes de North Garden ?", "relevant": [{"meeting_id": "north-garden", "first": 2, "last": 2}]}
+{"qid": "other-fr-04", "language": "fr", "query": "À qui sont réservées les grandes tables de l’atelier de poterie ?", "relevant": [{"meeting_id": "clay-studio", "first": 2, "last": 2}]}
+{"qid": "other-fr-05", "language": "fr", "query": "Comment le transmetteur de la colline est-il alimenté ?", "relevant": [{"meeting_id": "hill-radio", "first": 1, "last": 1}]}
+{"qid": "other-fr-06", "language": "fr", "query": "Où garde-t-on les graines d’aneth ?", "relevant": [{"meeting_id": "uk-garden", "first": 3, "last": 3}]}
+{"qid": "other-fr-07", "language": "fr", "query": "Qui s’est proposé pour réparer le portillon du jardin ?", "relevant": [{"meeting_id": "uk-garden", "first": 5, "last": 5}]}
+{"qid": "other-fr-08", "language": "fr", "query": "La première scène sera-t-elle jouée en musique ?", "relevant": [{"meeting_id": "uk-theatre", "first": 2, "last": 2}]}
+{"qid": "other-fr-09", "language": "fr", "query": "Par quelle porte le public entrera-t-il au théâtre ?", "relevant": [{"meeting_id": "uk-theatre", "first": 5, "last": 5}]}
+{"qid": "other-fr-10", "language": "fr", "query": "De quel métal sera fait le cadre du vélo ?", "relevant": [{"meeting_id": "uk-workshop", "first": 1, "last": 1}]}
+{"qid": "other-fr-11", "language": "fr", "query": "Quand la nouvelle chaîne du vélo arrivera-t-elle ?", "relevant": [{"meeting_id": "uk-workshop", "first": 3, "last": 3}]}
+{"qid": "other-fr-12", "language": "fr", "query": "Combien de personnes monteront ensemble au phare ?", "relevant": [{"meeting_id": "faros", "first": 3, "last": 3}]}
+{"qid": "other-fr-13", "language": "fr", "query": "Qui a prêté son enfumoir aux apiculteurs ?", "relevant": [{"meeting_id": "ruches", "first": 4, "last": 4}]}
+{"qid": "other-fr-14", "language": "fr", "query": "De quoi sera faite la croûte des petits pains ?", "relevant": [{"meeting_id": "baeckerei", "first": 4, "last": 4}]}
+{"qid": "other-fr-15", "language": "fr", "query": "Où se termine la sortie en canoë ?", "relevant": [{"meeting_id": "kanu", "first": 1, "last": 1}]}
+{"qid": "other-de-01", "language": "de", "query": "Wie soll das Bibliothekspersonal die Codes eingeben?", "relevant": [{"meeting_id": "library-loans", "first": 4, "last": 4}]}
+{"qid": "other-de-02", "language": "de", "query": "Wo ist das Dach des Gartenschuppens undicht?", "relevant": [{"meeting_id": "north-garden", "first": 3, "last": 3}]}
+{"qid": "other-de-03", "language": "de", "query": "Wo treffen sich die Helfer im North Garden?", "relevant": [{"meeting_id": "north-garden", "first": 4, "last": 4}]}
+{"qid": "other-de-04", "language": "de", "query": "Wie viele Teilnehmer passen in den Töpferkurs?", "relevant": [{"meeting_id": "clay-studio", "first": 5, "last": 5}]}
+{"qid": "other-de-05", "language": "de", "query": "Was hat den Sendemast letzte Nacht verbogen?", "relevant": [{"meeting_id": "hill-radio", "first": 3, "last": 3}]}
+{"qid": "other-de-06", "language": "de", "query": "An welchem Tag wird die Minze gepflanzt?", "relevant": [{"meeting_id": "uk-garden", "first": 1, "last": 1}]}
+{"qid": "other-de-07", "language": "de", "query": "Aus welchem Material sollen die Kästen für die Setzlinge sein?", "relevant": [{"meeting_id": "uk-garden", "first": 2, "last": 2}]}
+{"qid": "other-de-08", "language": "de", "query": "Wo liegen die Ersatzmasken für das Theaterstück?", "relevant": [{"meeting_id": "uk-theatre", "first": 3, "last": 3}]}
+{"qid": "other-de-09", "language": "de", "query": "Was wurde auf Donnerstag verschoben?", "relevant": [{"meeting_id": "uk-theatre", "first": 4, "last": 4}]}
+{"qid": "other-de-10", "language": "de", "query": "Woher bekommen die Mechaniker eine Luftpumpe?", "relevant": [{"meeting_id": "uk-workshop", "first": 4, "last": 4}]}
+{"qid": "other-de-11", "language": "de", "query": "Welche Teile des Fahrrads haben Risse?", "relevant": [{"meeting_id": "uk-workshop", "first": 2, "last": 2}]}
+{"qid": "other-de-12", "language": "de", "query": "Wer bringt die Ersatztaschenlampen zum Leuchtturm mit?", "relevant": [{"meeting_id": "faros", "first": 4, "last": 4}]}
+{"qid": "other-de-13", "language": "de", "query": "Wie viele Brutrahmen sollen die Imker mitbringen?", "relevant": [{"meeting_id": "ruches", "first": 3, "last": 3}]}
+{"qid": "other-de-14", "language": "de", "query": "Wo soll der Teig über Nacht ruhen?", "relevant": [{"meeting_id": "baeckerei", "first": 3, "last": 3}]}
+{"qid": "other-de-15", "language": "de", "query": "Was muss jeder zur Kanutour mitbringen?", "relevant": [{"meeting_id": "kanu", "first": 5, "last": 5}]}
+{"qid": "other-uk-02", "language": "uk", "query": "Коли почнуть висаджувати квіти в північному саду?", "relevant": [{"meeting_id": "north-garden", "first": 5, "last": 5}]}
+{"qid": "other-uk-03", "language": "uk", "query": "Що треба замінити, щоб піч нагрілася до потрібної температури?", "relevant": [{"meeting_id": "clay-studio", "first": 1, "last": 1}]}
+{"qid": "other-uk-04", "language": "uk", "query": "Коли пропонують зачиняти гончарну майстерню?", "relevant": [{"meeting_id": "clay-studio", "first": 4, "last": 4}]}
+{"qid": "other-uk-05", "language": "uk", "query": "Куди перенесли антену на пагорбі?", "relevant": [{"meeting_id": "hill-radio", "first": 2, "last": 2}]}
+{"qid": "other-uk-06", "language": "uk", "query": "Чим інженери укріпили щоглу?", "relevant": [{"meeting_id": "hill-radio", "first": 4, "last": 4}]}
+{"qid": "other-uk-07", "language": "uk", "query": "Що зголосився полагодити сусід?", "relevant": [{"meeting_id": "uk-garden", "first": 5, "last": 5}]}
+{"qid": "other-uk-08", "language": "uk", "query": "Де зберігають запасні маски?", "relevant": [{"meeting_id": "uk-theatre", "first": 3, "last": 3}]}
+{"qid": "other-uk-09", "language": "uk", "query": "Як глядачі потраплять до театру?", "relevant": [{"meeting_id": "uk-theatre", "first": 5, "last": 5}]}
+{"qid": "other-uk-10", "language": "uk", "query": "Коли привезуть новий ланцюг?", "relevant": [{"meeting_id": "uk-workshop", "first": 3, "last": 3}]}
+{"qid": "other-uk-11", "language": "uk", "query": "Що перевірять на подвір’ї після ремонту?", "relevant": [{"meeting_id": "uk-workshop", "first": 5, "last": 5}]}
+{"qid": "other-uk-12", "language": "uk", "query": "Де починається екскурсія до маяка?", "relevant": [{"meeting_id": "faros", "first": 1, "last": 1}]}
+{"qid": "other-uk-13", "language": "uk", "query": "О котрій годині відходить останній човен?", "relevant": [{"meeting_id": "faros", "first": 5, "last": 5}]}
+{"qid": "other-uk-14", "language": "uk", "query": "Коли оглядатимуть вулики в саду?", "relevant": [{"meeting_id": "ruches", "first": 1, "last": 1}]}
+{"qid": "other-uk-15", "language": "uk", "query": "Хто скуштує хліб у п’ятницю?", "relevant": [{"meeting_id": "baeckerei", "first": 5, "last": 5}]}
