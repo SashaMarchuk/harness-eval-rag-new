@@ -31,7 +31,9 @@ The prune tests reproduced both failures before the fix. The internal link case 
 - An advancing clock reproduced the refused replacement failure. Both unreadable cache cases passed. After the fix all three passed.
 - Ruff passed on the five changed Python files.
 
-The phase executor coordinates the full suite and shared milestone records.
+- `uv run --offline pytest` passed 3,873 tests with one expected failure and five deselected model tests.
+- `uv run --offline ruff check .` passed.
+- `openspec validate --all --strict` passed all 26 items.
 
 ## Self-Check
 
