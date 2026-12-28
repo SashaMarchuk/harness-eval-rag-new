@@ -1,10 +1,10 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-verified: 2026-12-28T14:45:37Z
+verified: 2026-12-28T16:57:56Z
 status: human_needed
-score: 9/10
-covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_build_lifecycle.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
-covered_digest: "v4:sha256:4ec0b239037eb6dc09b1e585e052d6fcdedb794b4c08e9ad61cbbdad8ec8395c"
+score: 16/17
+covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-05-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-05-SUMMARY.md","README.md","bench/language_detection.py","bench/translation.py","bench/translation_data.py","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","openspec/changes/translate-to-english/specs/translation/spec.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_build_lifecycle.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_bench.py","tests/test_translation_choice.py","tests/test_translation_groups.py","tests/test_translation_ingest.py","uv.lock"]
+covered_digest: "v4:sha256:e7da4fea0c31aeb21dc60b0fda1a19624499077c388323f1517edd356b860252"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -24,6 +24,47 @@ shipping_gates:
 ---
 
 # Phase 82 verification
+
+## Plan 05, ticket 252 (meeting language detection and batched ingest)
+
+Candidate `09a8665` (review fixes). The roadmap lists five plans and four phase IDs. All seven checks in plan 05 passed. The earlier nine local checks stand. The sole pending item is the hosted SEC-004 dependency audit from plan 04 at shipping.
+
+### Observable checks
+
+| Plan 05 | Status | Evidence |
+| --- | --- | --- |
+| 1. TRN-003, D4 | Verified | `translation.py:32–45,166–183` feeds each transcript's ranked scores into the vote and stores the chosen code. `test_meeting_languages` queried ordered language, original and output columns for sss, se, seeee, sfe, eee and jj using the real detector and a fake translator. `test_language_threshold` and `test_short_meeting_votes` exercised both boundaries. |
+| 2. TRN-003, D4 | Verified | `translation.py:48–54,177–186,248–253` feeds the summary. `test_script_length` covered seven scripts, punctuation, mixed Han and Latin, and whitespace. `test_short_summary` observed one failed, one unsupported (ja) and two short. `test_unsupported_language` and `test_piece_failure_retry` passed. |
+| 3. TRN-001, D2 | Verified | `local_translation.py:10,44–68` uses adapter version 3. `test_sentence_identity` compared exact stored strings, including spaces, with one German and two Spanish pieces. `test_sentence_marks`, `test_long_spans`, `test_previous_local_cache` and `test_warning_isolation` checked boundaries, old cache exclusion and visibility of a second warning. |
+| 4. TRN-003, TRN-005, STO-001 | Verified | `test_live_parsed_meetings` counted 70 weak references in each mode, within 32 and one respectively, with zero survivors and 70 stored rows. `store.py:518–528,587–616` calls the same preparation as `build.py:352–361`. `test_sorted_batches_restore_order` observed 32 and 8 sorted pieces and exact source order in the store. `test_collection_build` passed. |
+| 5. TRN-007, STO-002 | Verified | `store.py:547–619` commits once. `test_rollback_after_first_group_keeps_translations` observed 32 inserts, only the original row after rollback and one new translation on retry. `test_reingest_old_english_meeting` recovered the skipped Spanish text with one call and reused the compatible reply. `test_interrupted_ingest` observed exit 42 after 50, no database, 70 more calls and the line `Translated 100 utterances, 20 left, 0 files left`. `test_progress_across_groups` observed 100 done, 28 left and six files left. |
+| 6. TRN-003, D4 | Verified | `bench/language_detection.py:23–108` uses the shared detector, seed 7, the first 500 devtest rows and complete groups. I verified the cached parquet against the manifest and recalculated the audit's 16 rows. The 40-piece maxima were 5/392 (1.28%) and 20/1573 (1.27%). At 12 pieces the Spanish minority case missed 56/394 (14.21%). The audit explains the vote threshold and cites the lead's 11.3% trial. |
+| 7. TRN-001, D2, D3 | Verified | The committed offline run in `docs/audit/translation.md` records six separate successes for `3.14`, `2.5.1`, `v1.2.3`, `4.18.2`, `config.yaml` and `example.org`. One model instance translated 200 ten-word sentences in 32.866 s and 2.899 s (11.34×), with 0/200 differences. The audit records matching unrounded batched chrF scores and 26/27 protected tokens. I checked the script and the saved measurement. |
+
+### Review regressions
+
+- `test_repeated_provider_utterances` passed with and without recording. Two identical Spanish inputs produced one call, two progress completions and two identical rows. Recording produced one entry. Replay made no further call. The worker also replayed the recording into a second file and observed four stored rows. `translation.py:188–207` now saves before the next lookup.
+- `test_padded_completion_alongside_exhausted_row` passed with `[0, 2, 1] + [0] * 254` and `[0] + [3] * 256`. The result was `[ENGLISH, None]`. `local_translation.py:72–89` checks the generated portion of each row independently, with maximum length 257 and forced end disabled.
+- `test_repeated_local_utterances_and_cached_progress` observed one call for 201 repeats and one recorded entry. The cached run reported 100 and 200 with 101 and one left. `translation.py:157–164,212–246` handles the final piece, shared replies and progress.
+
+### Artifacts, links and coverage
+
+`verify.artifacts` passed 3/3 for plan 05. The literal path checker `verify.key-links` returned 0/3. Manual tracing confirmed all three Python imports and calls. `store.py:36,528` calls `Translations.prepare`. `translation.py:15,216,222` calls the local model and splitter. `bench/language_detection.py` calls `meeting_languages` and `eligible` and writes computed counts to the audit. The named tests exercised the ingest links. The benchmark tests cover the mix, unsupported counts, thresholds and ordering.
+
+`git diff --name-only a1d8206 HEAD` confirmed plan 05 scope. The design covers D2 and D4, the delta spec covers TRN-003 and TRN-007, and README lines 152–156 document the behavior. All four phase IDs map to plans. No other phase changed. The question detector, model identity and ranking code match the planning base. The tests use synthetic inputs. No FLORES corpus was added. No unresolved debt markers or shell probes surfaced.
+
+### Commands
+
+- `HF_HUB_OFFLINE=1 uv run --offline --no-sync pytest -q tests/test_translation_ingest.py::<name>` ran the eight named checks below separately. The same command with `test_translation_groups.py` ran five more. All 22 cases passed.
+- Ingest checks `test_padded_completion_alongside_exhausted_row`, `test_repeated_provider_utterances`, `test_interrupted_ingest`, `test_sentence_identity`, `test_meeting_languages`, `test_sorted_batches_restore_order`, `test_warning_isolation`, `test_piece_failure_retry`.
+- Group checks `test_live_parsed_meetings`, `test_progress_across_groups`, `test_rollback_after_first_group_keeps_translations`, `test_reingest_old_english_meeting`, `test_repeated_local_utterances_and_cached_progress`.
+- `uv run --offline --no-sync ruff check .` passed. `OPENSPEC_TELEMETRY=0 openspec validate --all --strict` passed 26/26. `git diff --check a1d8206 HEAD` passed.
+- `UV_OFFLINE=1 uv run --offline --no-sync python -c` checked the cached manifest and audit arithmetic. All 16 rows, six tokens and the timing ratio passed. The original measurement command appears in the audit.
+- `UV_OFFLINE=1 HF_HUB_OFFLINE=1 uv run --offline --no-sync pytest -q` finished with 4018 passed, 5 deselected and 1 expected failure in 444.15 seconds.
+
+### Notes
+
+The pending hosted dependency audit belongs to shipping. No outstanding ticket 252 checks.
 
 ## Plan 04, ticket 254 (long translations and CPU audit)
 

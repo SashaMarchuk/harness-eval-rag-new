@@ -1,4 +1,5 @@
 import json
+import random
 import socket
 import sys
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
+import language_detection as detection
 import translation
 import translation_data as data
 
@@ -18,6 +20,67 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(translation, "load_model", forbidden)
     monkeypatch.setattr(data, "urlopen", forbidden)
+    monkeypatch.setattr(detection.local_translation, "load_model", forbidden)
+
+
+def test_detection_seed_and_sentence_limit():
+    sentences = [" ".join(str(n) for n in range(23)), "one two", "three four five"]
+    pieces = list(detection.cut(sentences, random.Random(7)))
+    assert [len(text.split()) for text in pieces] == [8, 5, 9, 3]
+    assert " ".join(pieces).split() == [str(n) for n in range(22)] + ["three", "four", "five"]
+    assert len(list(detection.cut(["one two three"] * 501, random.Random(7)))) == 500
+
+
+def test_detection_mix_continues_across_meetings():
+    pieces = {"es": ["uno dos tres"] * 5, "en": ["one two three"] * 20}
+    groups = detection.meetings(pieces, detection.CASES["es/en 1:4"], 12)
+    labels = [[lang for lang, _ in group] for group in groups]
+    assert [len(group) for group in labels] == [12, 12]
+    assert labels[0] + labels[1] == (["es"] + ["en"] * 4) * 4 + ["es", "en", "en", "en"]
+
+
+def test_detection_counts_unsupported_and_wrong_english(monkeypatch):
+    monkeypatch.setattr(
+        detection.translation, "meeting_languages", lambda _: ["ja", "en", "es", "fr", "en"]
+    )
+    group = [(lang, "one two three") for lang in ("es", "de", "es", "en", "en")]
+    assert detection.measure([group]) == (2, 3, 1, 2)
+    assert detection.rate(0, 0) == "N/A"
+    assert detection.rate(1, 2) == "1/2 (50.00%)"
+
+
+def test_timing_uses_same_pieces_and_restores_order(monkeypatch):
+    single = []
+    batches = []
+
+    def model(text):
+        single.append(text)
+        return text
+
+    def batch(texts):
+        batches.append(texts)
+        return texts
+
+    model.batch = batch
+    times = iter([0, 8, 9, 11])
+    monkeypatch.setattr(detection, "perf_counter", lambda: next(times))
+    assert detection.timing(model) == (8, 2, 0)
+    assert sum(len(text.split()) for text in single) == 2000
+    assert [len(group) for group in batches] == [1] + [32] * 6 + [8]
+    assert [text for group in batches[1:] for text in group] == sorted(single, key=len)
+
+
+@pytest.mark.parametrize(
+    "counts, expected",
+    [((3, 100, 2, 100), []), ((4, 100, 2, 100), ["es"]), ((3, 100, 3, 100), ["es"])],
+)
+def test_detection_limits_apply_only_to_40(monkeypatch, counts, expected):
+    monkeypatch.setattr(detection, "CASES", {"es": ("es",)})
+    results = iter([counts, (12, 12, 12, 12)])
+    monkeypatch.setattr(detection, "measure", lambda groups: next(results))
+    table, failures = detection.detection_table({lang: [] for lang in data.COLUMNS})
+    assert failures == expected
+    assert "| 12 | es | 12/12 (100.00%) | 12/12 (100.00%) |" in table
 
 
 def replay(output, *, inputs=None, responses=None):

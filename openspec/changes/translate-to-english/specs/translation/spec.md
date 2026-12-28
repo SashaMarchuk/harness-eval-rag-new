@@ -26,7 +26,21 @@ The `translate` model role SHALL take `type: local` (default), any OpenAI-compat
 - **THEN** it records at least 95% of those tokens unchanged
 
 ### Requirement: TRN-003 English mode at ingest
-With `language.mode: english`, ingest SHALL detect each utterance's language and translate as design D4 states, and store the original text, the English text and the language. Windows and vectors SHALL use the English text; the keyword index SHALL hold both texts.
+English ingest SHALL classify each meeting independently and apply design D4 in order. It SHALL store the assigned language and both texts. Windows and vectors SHALL use the English text. The keyword index SHALL hold both texts. The summary SHALL count short non-English utterances once in one total, remaining unsupported utterances by language and failed translations separately.
+
+#### Scenario: Grouped ingest
+- **GIVEN** changed meetings in English mode
+- **WHEN** `mnv ingest` runs
+- **THEN** it reads, stores and releases groups of at most 32 meetings
+- **AND** the local adapter sorts each group's pieces by length, translates in batches of at most 32 and restores original order
+
+#### Scenario: Multilingual ingest
+- **WHEN** `mnv ingest` runs in multilingual mode
+- **THEN** it reads, stores and releases one transcript at a time
+
+#### Scenario: Collection build
+- **WHEN** `mnv build` runs in English mode
+- **THEN** it uses the same translation batching with its existing transcript lifetime
 
 #### Scenario: Original kept and searchable
 - **GIVEN** a Spanish SRT meeting and recorded translations
@@ -62,12 +76,25 @@ Both modes SHALL be measured on the BEN-001 and BEN-007 questions with cached we
 - **THEN** the mode is `english`, and the README states it and how to switch
 
 ### Requirement: TRN-007 Resumable translation
-Translations SHALL be cached by text hash, model and revision outside the store transaction, so an interrupted ingest keeps finished translations, and ingest SHALL print progress every 100 utterances with the count left. Re-ingest SHALL retry utterances whose translation failed.
+Ingest SHALL use one store transaction across groups and roll it back on error. It SHALL cache completed translations after each batch outside that transaction by text hash, source language, model, revision and local adapter version. Re-ingest SHALL retry failures and reconsider meetings stored under the old rule.
+
+#### Scenario: Progress across groups
+- **GIVEN** utterances selected for translation, including cache hits
+- **WHEN** an utterance's last piece finishes
+- **THEN** it counts once toward the total done across all groups
+- **AND** each multiple of 100 reached or crossed triggers one progress line, at most once per batch
+- **AND** the line shows the total done, the utterances left to translate in the current group and the changed files left after that group
+
+#### Scenario: Previous detection rule
+- **GIVEN** an unchanged source stored under the previous detection rule
+- **WHEN** ingest runs again
+- **THEN** it applies D4 again and reuses only compatible cached translations
 
 #### Scenario: Interrupted ingest
 - **GIVEN** a fake translator that stops the process after 50 of 120 utterances
 - **WHEN** ingest runs again
 - **THEN** only the remaining 70 utterances are sent to the translator
+- **AND** progress reports `Translated 100 utterances, 20 left, 0 files left`
 
 ### Requirement: TRN-008 Both texts in results
 In english mode, hits of `find`, `ask`, the HTTP API, the MCP search and get tools and the web page SHALL carry `text_original` and `language` besides `text`; `mnv show` SHALL print as TRN-003 states. This extends SEM-005, MCP-008, MCP-009 and STO-001; the closeout folds it into their text.

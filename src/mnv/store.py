@@ -38,6 +38,9 @@ from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
 FAILED_PREFIX = "translation_failed:"
+POLICY_PREFIX = "translation_policy:"
+TRANSLATION_POLICY = "meeting-votes-v1"
+ENGLISH_GROUP_SIZE = 32
 DOC_DATE_PREFIX = "doc_date:"
 FORMAT_VERSION = "2"
 
@@ -307,6 +310,7 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
     """Delete every row of one meeting from a format 2 store."""
     conn.execute("DELETE FROM store_info WHERE key = ?", [DOC_DATE_PREFIX + meeting_id])
     conn.execute("DELETE FROM store_info WHERE key = ?", [FAILED_PREFIX + meeting_id])
+    conn.execute("DELETE FROM store_info WHERE key = ?", [POLICY_PREFIX + meeting_id])
     # terms has no meeting id, so its rows go through term_docs. Never match by
     # id prefix: meeting `a` would take the rows of meeting `a#b`.
     conn.execute(
@@ -429,6 +433,9 @@ def insert_meeting(
     )
     placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
     if translated:
+        conn.execute(
+            "INSERT INTO store_info VALUES (?, ?)", [POLICY_PREFIX + meeting_id, TRANSLATION_POLICY]
+        )
         columns += ", text_original, language"
         placeholders += ", ?, ?"
     conn.executemany(
@@ -500,6 +507,27 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
     raise StoreError(Diagnostic("transcript file or directory not found: {}", path))
 
 
+def _read_source(source: Path, limits: Limits) -> tuple[bytes, str]:
+    try:
+        raw = read_bytes(source, limits)
+    except OSError as exc:
+        raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
+    return raw, sha256(raw).hexdigest()
+
+
+def _prepare_group(
+    group: list[tuple[Path, str, bool]], limits: Limits, translations: Translations, files_left: int
+) -> dict[str, Transcript]:
+    meetings = {}
+    for source, expected, _ in group:
+        raw, digest = _read_source(source, limits)
+        if digest != expected:
+            raise StoreError(Diagnostic("transcript changed during ingest: {}", source.name))
+        meetings[source.stem] = _parse(source, raw, limits)
+        del raw
+    return translations.prepare(meetings, files_left=files_left)
+
+
 def _write_store(
     database: Path,
     sources: list[Path],
@@ -534,51 +562,58 @@ def _write_store(
                 metadata, database.as_posix(), backend, remote_role
             )
 
-        meetings = {}
-        changes = {}
-        for source in sources:
-            meeting_id = source.stem
-            try:
-                raw = read_bytes(source, limits)
-            except OSError as exc:
-                raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
-            digest = sha256(raw).hexdigest()
-            previous = None if initialize else conn.execute(
-                "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
-            ).fetchone()
-            if (previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata
-                    and not (translations and translations.recording and mode == "english")):
-                continue
-            changes[meeting_id] = (digest, previous)
-            meetings[meeting_id] = _parse(source, raw, limits)
         replaying = bool(translations and translations.recording and not translations.recording.record)
-        if translations:
-            if replaying and remote_role:
-                raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
-            meetings = translations.prepare(meetings)
-        if initialize:
-            if remote_role is not None:
-                embedder = load_embedder(alias, backend, remote_role, resources, None)
-            create_store_schema(conn, embedder if embedder is not None else backend, remote_role, mode)
+        if replaying and remote_role:
+            raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
+        report = {}
 
-        lines = []
-        for source in sources:
+        def store_meeting(source: Path, digest: str, replacing: bool, transcript: Transcript):
+            nonlocal embedder
             meeting_id = source.stem
-            if meeting_id not in changes:
-                lines.append(f"{meeting_id}: unchanged")
-                continue
-            digest, previous = changes[meeting_id]
             if embedder is None:
                 embedder = load_embedder(
                     alias, backend, remote_role, resources, stored_width, local_files_only=replaying
                 )
-            if previous is not None:
+                if initialize:
+                    create_store_schema(conn, embedder, remote_role, mode)
+            if replacing:
                 delete_meeting(conn, meeting_id)
-            lines.append(insert_meeting(
-                conn, meeting_id, meetings[meeting_id], source_file=source.name, digest=digest,
+            report[meeting_id] = insert_meeting(
+                conn, meeting_id, transcript, source_file=source.name, digest=digest,
                 embedder=embedder, settings=settings,
                 translation_failed=bool(translations and meeting_id in translations.failed_meetings),
-            ))
+            )
+
+        # English progress needs the number of changed files before the first group.
+        # Keep only paths and digests across groups, and verify each file on re-read.
+        changes = []
+        for source in sources:
+            meeting_id = source.stem
+            raw, digest = _read_source(source, limits)
+            previous = None if initialize else conn.execute(
+                "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
+            ).fetchone()
+            refresh = mode == "english" and (
+                metadata.get(POLICY_PREFIX + meeting_id) != TRANSLATION_POLICY
+                or bool(translations and translations.recording)
+            )
+            if previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata and not refresh:
+                report[meeting_id] = f"{meeting_id}: unchanged"
+            elif mode == "english":
+                changes.append((source, digest, previous is not None))
+            else:
+                store_meeting(source, digest, previous is not None, _parse(source, raw, limits))
+            del raw
+
+        if translations and mode == "english":
+            for start in range(0, len(changes), ENGLISH_GROUP_SIZE):
+                group = changes[start:start + ENGLISH_GROUP_SIZE]
+                files_left = len(changes) - start - len(group)
+                meetings = _prepare_group(group, limits, translations, files_left)
+                for source, digest, replacing in group:
+                    store_meeting(source, digest, replacing, meetings[source.stem])
+                del meetings
+        lines = [report[source.stem] for source in sources]
         if translations and mode == "english":
             lines.append(translations.summary())
         conn.commit()
