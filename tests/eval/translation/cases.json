@@ -1,0 +1,14 @@
+[
+  {"language": "es", "text": "Ana aprobó 42 pedidos el 2025-03-15.", "protected": ["Ana", "42", "2025-03-15"]},
+  {"language": "es", "text": "El presupuesto de Carlos es de $250.", "protected": ["Carlos", "$250"]},
+  {"language": "es", "text": "Marta revisó el archivo config.json.", "protected": ["Marta", "config.json"]},
+  {"language": "fr", "text": "Alice a envoyé 18 copies le 2025-04-12.", "protected": ["Alice", "18", "2025-04-12"]},
+  {"language": "fr", "text": "Paul a payé 300 EUR pour le serveur.", "protected": ["Paul", "300 EUR"]},
+  {"language": "fr", "text": "Le fichier app.py contient 25 lignes.", "protected": ["app.py", "25"]},
+  {"language": "de", "text": "Anna hat am 2025-08-23 genau 57 Pakete verschickt.", "protected": ["Anna", "2025-08-23", "57"]},
+  {"language": "de", "text": "Max hat 120 EUR für die Fahrt bezahlt.", "protected": ["Max", "120 EUR"]},
+  {"language": "de", "text": "Lisa hat die Datei main.py gespeichert.", "protected": ["Lisa", "main.py"]},
+  {"language": "uk", "text": "Анна отримала 36 листів 2025-05-12.", "protected": ["36", "2025-05-12"]},
+  {"language": "uk", "text": "Компанія Orion заплатила 500 USD за сервер.", "protected": ["Orion", "500 USD"]},
+  {"language": "uk", "text": "Файл server.py містить 85 рядків.", "protected": ["server.py", "85"]}
+]
