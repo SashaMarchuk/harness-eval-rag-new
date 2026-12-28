@@ -81,6 +81,21 @@ def test_fallback(store_fixture, monkeypatch, error):
     assert "private provider" not in str(output)
 
 
+@pytest.mark.parametrize("mode", ["english", "multilingual"])
+def test_mcp_unset_mode(store_fixture, mode):
+    if mode == "multilingual":
+        Path("mnv.yaml").write_text("language: {mode: multilingual}\n")
+        assert main(["ingest", "team.srt", "--store", "raw", "--embedder", "hash"]) == 0
+        store_fixture = Path("raw")
+    Path("mnv.yaml").write_text("{}")
+    output = call(create_server(store_fixture, config=load_config()), query=QUESTION)
+    if mode == "english":
+        assert output["question"] == QUERY
+    else:
+        assert "question" not in output
+        assert output["results"]
+
+
 def test_scope(store_fixture, monkeypatch):
     Path("mnv.yaml").write_text("language: {mode: multilingual}\n")
     assert main(["ingest", "team.srt", "--store", "other", "--embedder", "hash"]) == 0
@@ -99,6 +114,17 @@ def test_scope(store_fixture, monkeypatch):
     output = call(server, query=QUESTION)
     assert inputs == [QUERY, QUESTION]
     assert {hit["collection"] for hit in output["results"]} == {"index", "other"}
+    inputs.clear()
+
+    async def mismatch():
+        async with mcp.Client(server) as client:
+            return await client.call_tool("search", {"query": QUESTION, "collections": ["other"]})
+
+    error = asyncio.run(mismatch())
+    assert error.is_error
+    message = error.content[0].text
+    assert all(word in message for word in ("english", "multilingual", "mnv ingest"))
+    assert not inputs
 
 
 def test_excluded_store_does_not_influence_language(store_fixture, monkeypatch):

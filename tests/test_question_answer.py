@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mnv import local_translation, role_contracts, translation
+from mnv import local_translation, role_chat, role_contracts, translation
 from mnv.catalog import open_catalog
 from mnv.catalog_keys import create_key
 from mnv.cli import main
@@ -23,7 +23,7 @@ TRANSLATED = "When is the meeting?"
 
 
 @pytest.fixture
-def service(tmp_path, monkeypatch, capsys, offline_network):
+def bilingual_store(tmp_path, monkeypatch, capsys, offline_network):
     monkeypatch.chdir(tmp_path)
     Path("mnv.yaml").write_text(
         "language: {mode: english}\nmodels: {embed: {type: hash}}\n"
@@ -38,17 +38,24 @@ def service(tmp_path, monkeypatch, capsys, offline_network):
     assert main(["sync"]) == 0
     assert main(["build"]) == 0
     capsys.readouterr()
-    config = load_config()
-    with open_catalog(config.data_dir) as db:
-        db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
-        key, _ = create_key(db, "alex", None)
-    calls = []
     inputs = []
     embed = HashEmbedder.embed_query
 
     def spy(self, text):
         inputs.append(text)
         return embed(self, text)
+
+    monkeypatch.setattr(HashEmbedder, "embed_query", spy)
+    return inputs
+
+
+@pytest.fixture
+def service(bilingual_store, monkeypatch):
+    config = load_config()
+    with open_catalog(config.data_dir) as db:
+        db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
+        key, _ = create_key(db, "alex", None)
+    calls = []
 
     def translate(config, text, language):
         calls.append((text, language))
@@ -62,10 +69,9 @@ def service(tmp_path, monkeypatch, capsys, offline_network):
         window = next(line[4:] for line in prompt.splitlines() if line.startswith("ID: "))
         return {"claims": [{"text": "У понеділок", "citations": [window]}]}
 
-    monkeypatch.setattr(HashEmbedder, "embed_query", spy)
     monkeypatch.setattr(translation, "translate", translate)
     monkeypatch.setattr(role_contracts, "chat_role_json", reply)
-    return config, {"Authorization": f"Bearer {key}"}, calls, inputs
+    return config, {"Authorization": f"Bearer {key}"}, calls, bilingual_store
 
 
 def check_result(result):
@@ -93,8 +99,63 @@ def test_cli_answer(service, capsys):
     assert calls == [(QUESTION, "uk")] * 2 and inputs == [TRANSLATED] * 2
 
 
-def test_http_answer(service, monkeypatch):
+@pytest.mark.parametrize("mode", ["english", "multilingual"])
+def test_answer_eval_provider_parity(bilingual_store, capsys, monkeypatch, mode):
+    question = "¿Cuándo se celebrará la reunión?"
+    config = Path("mnv.yaml")
+    config.write_text(
+        f"language: {{mode: {mode}}}\n"
+        "models: {embed: {type: hash}, translate: {type: command, argv: [fake]}}\n"
+    )
+    store = str(load_config().index_dir / "team")
+    if mode == "multilingual":
+        store = "other"
+        assert main(["ingest", "meetings/team/plan.srt", "--store", store]) == 0
+        capsys.readouterr()
+    row = {
+        "qid": "one", "query": question, "reference_answer": "El lunes",
+        "relevant": [{"meeting_id": "plan", "first": 1, "last": 1}],
+    }
+    Path("gold.jsonl").write_text(json.dumps(row) + "\n")
+    calls = []
+
+    def provider(config, role, messages, schema):
+        assert config.models[role].provider == "command"
+        calls.append(messages)
+        return TRANSLATED
+
+    def reply(config, role, messages, schema, **kwargs):
+        if role == "judge":
+            return {"verdict": 1, "reason": "Correct"}
+        assert role == "answer"
+        prompt = messages[0]["content"]
+        assert question in prompt
+        assert (ENGLISH if mode == "english" else ORIGINAL) in prompt
+        window = next(line[4:] for line in prompt.splitlines() if line.startswith("ID: "))
+        return {"claims": [{"text": "El lunes", "citations": [window]}]}
+
+    monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("unexpected local model"))
+    monkeypatch.setattr(role_chat, "chat_role_json", provider)
+    monkeypatch.setattr(role_contracts, "chat_role_json", reply)
+    options = ["--store", store, "--json"]
+    assert main(["find", question, *options]) == 0
+    capsys.readouterr()
+    for stage in ("retrieval", "answer"):
+        assert main(["eval", stage, "--gold", "gold.jsonl", *options]) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert report["translate_provider"] == "command"
+    assert report["metrics"]["faithfulness"] == report["metrics"]["correctness"] == 1
+    assert bilingual_store == [TRANSLATED if mode == "english" else question] * 3
+    assert calls == ([translation.messages(question, "es")] * 3 if mode == "english" else [])
+
+
+@pytest.mark.parametrize("unset", [False, True])
+def test_http_unset_mode(service, monkeypatch, unset):
     config, headers, calls, inputs = service
+    if unset:
+        from dataclasses import replace
+
+        config = replace(config, mode_explicit=False)
     translate = translation.translate
 
     def timed(*args):

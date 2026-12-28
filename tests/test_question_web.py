@@ -117,6 +117,15 @@ def test_empty_results_keep_question(tmp_path, monkeypatch):
     assert metadata["question"] == TRANSLATED
 
 
+def test_web_unset_mode(client, monkeypatch):
+    Path("mnv.yaml").write_text("index_dir: notes\nmodels: {embed: {type: hash}}\n")
+    monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
+    web = TestClient(create_app(config=load_config()))
+    response = web.get("/api/search", params={"q": QUESTION})
+    assert response.status_code == 200
+    assert response.json()[0]["text_original"] == SOURCE
+
+
 def test_duplicate_meeting_links(client):
     Path("notes").rename("alpha")
     Path("notes").mkdir()
@@ -154,7 +163,7 @@ def test_mixed_collection_links(client, monkeypatch):
     Path("notes").rename("english")
     Path("notes").mkdir()
     Path("english").rename("notes/translated")
-    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
+    Path("mnv.yaml").write_text("language: {mode: multilingual}\nmodels: {embed: {type: hash}}\n")
     Path("plan.txt").write_text("Sam: Review the budget.")
     assert cli.main(["ingest", "plan.txt", "--store", "notes/raw", "--embedder", "hash"]) == 0
     Path("mnv.yaml").write_text(

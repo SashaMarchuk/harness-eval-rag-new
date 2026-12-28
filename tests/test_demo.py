@@ -22,6 +22,9 @@ def isolated(tmp_path, monkeypatch):
         assert (name, quiet, local_files_only) == ("model2vec", True, True)
         raise ModelLoadError("empty cache")
 
+    from mnv import local_translation
+
+    monkeypatch.setattr(local_translation, "load_model", forbidden)
     monkeypatch.setattr(demo, "get_embedder", missing)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))

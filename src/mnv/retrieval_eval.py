@@ -15,7 +15,7 @@ import duckdb
 from mnv.config import Config, ConfigError, load_config, redact_diagnostic
 from mnv.diagnostics import Diagnostic
 from mnv.eval import EvalError
-from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store, resolve_stores
+from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, open_find_store, resolve_stores, search
 from mnv.openai_embeddings import input_limit, prepare_input
 from mnv.role_chat import replay
 from mnv.semantic import check_store_embedder, read_stored_embedder
@@ -192,6 +192,8 @@ def _evaluate(config, prepared, gold, filters, args, secrets, stage):
     elif args.collection:
         config = replace(config, collections={ref.collection: config.collections[ref.collection] for ref in stores})
     report = {"stage": args.stage, "config_hash": config_hash(config), "n": len(gold)}
+    if args.stage in ("retrieval", "answer"):
+        report["translate_provider"] = redact_diagnostic(config.models["translate"].provider or "unset", secrets)
     if args.dry_run:
         counts = stage.calls(gold, config, stores) if stage is not None else {}
         if args.stage not in ("retrieval", "answer"):
@@ -206,7 +208,9 @@ def _evaluate(config, prepared, gold, filters, args, secrets, stage):
     label = "qid" if args.stage in ("retrieval", "answer") else "meeting_id"
     for row in gold:
         if stage is None:
-            ranked = find(stores, row["query"], filters, max(10, *args.k), role=config.models["embed"])
+            ranked, _ = search(
+                stores, row["query"], filters, max(10, *args.k), role=config.models["embed"], config=config
+            )
             hits = [
                 (hit.meeting_id, *positions[hit.collection][hit.item_type, hit.item_id])
                 for hit in ranked
@@ -227,6 +231,8 @@ def _display(value):
 
 def _text(report):
     lines = [f"{report['stage']}: {report['n']} rows", f"config_hash: {report['config_hash']}"]
+    if "translate_provider" in report:
+        lines.append(f"translate_provider: {report['translate_provider']}")
     if "calls" in report:
         for role, count in report["calls"].items():
             suffix = " calls" if isinstance(count, int) else ""
@@ -280,6 +286,8 @@ def _compare(args, configs, gold, filters, secrets, stage):
     if args.json:
         return json.dumps({**result, "difference": difference})
     lines = [f"{args.stage}: {len(gold)} rows", f"metric | {labels[0]} | {labels[1]} | B minus A"]
+    if "translate_provider" in a:
+        lines.append(f"translate_provider | {a['translate_provider']} | {b['translate_provider']} |")
     for name, delta in difference.items():
         values = [_display(report["metrics"].get(name)) for report in (a, b)]
         excluded = [str(report["excluded"].get(name, len(gold))) for report in (a, b)]

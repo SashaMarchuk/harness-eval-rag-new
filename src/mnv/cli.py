@@ -82,7 +82,7 @@ from mnv.search import (
 )
 from mnv.show import show_meeting
 from mnv.sources import SourceError, format_line, sync
-from mnv.store import StoreError
+from mnv.store import STORE_FILE, StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
@@ -731,12 +731,15 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
+    warnings = []
     with _report_skips("ingest", secrets) as skipped:
         lines = ingest(
             args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
             config=config, replay=args.replay, record=args.record,
-            skipped=skipped, limits=config.limits,
+            skipped=skipped, warnings=warnings, limits=config.limits,
         )
+    for warning in warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
     _print_output(secrets, *lines)
     return 0
 
@@ -891,7 +894,7 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
 
     hits, question = semantic_result(
         args.store, args.query, args.layer, args.limit, role=config.models["embed"],
-        mode=config.language_mode, config=config,
+        mode=config.requested_mode, config=config,
     )
 
     summaries = [_field(line) for line in question.lines()]
@@ -1038,7 +1041,7 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
         print(run(args, config, secrets))
         return 0
     assert config is not None
-    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.language_mode)
+    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.requested_mode)
 
     _print_output(
         secrets,
@@ -1077,7 +1080,7 @@ def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    if config.language_mode == "english":
+    if config.requested_mode == "english" or config.collections or (config.index_dir / STORE_FILE).exists():
         app = create_app(config.index_dir, config=config)
     else:
         app = create_app(DEFAULT_INDEX_DIR)

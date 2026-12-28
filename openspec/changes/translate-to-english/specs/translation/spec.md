@@ -61,7 +61,15 @@ In english mode, every search entry point (`find`, `semantic`, `ask`, `POST /api
 - **THEN** the search uses the English question and the JSON output holds both forms
 
 ### Requirement: TRN-005 Store mode
-A store SHALL record its language mode; a store without a recorded mode SHALL count as `multilingual`. Every entry point SHALL refuse to search or ingest into a store of the other mode with one ONB-003 error naming both modes and the rebuild command. Several stores searched together SHALL each be searched in their own mode.
+A store SHALL record its language mode. Without a recorded mode it SHALL count as `multilingual`. Without an explicit setting each read and write SHALL use the store's mode. A mismatch with an explicit setting SHALL produce one ONB-003 error naming both modes and the rebuild command.
+
+#### Scenario: Existing stores
+- **WHEN** the user searches or extends a multilingual store with no mode set
+- **THEN** the store stays multilingual, including when its mode is missing from metadata
+
+#### Scenario: Mixed collections
+- **WHEN** build runs with no mode set across existing and new collections
+- **THEN** existing stores keep their modes and new stores use English
 
 #### Scenario: Mode mismatch
 - **GIVEN** a store built in multilingual mode and `language.mode: english`
@@ -69,11 +77,46 @@ A store SHALL record its language mode; a store without a recorded mode SHALL co
 - **THEN** stderr is one line naming both modes and the rebuild command, and the exit code is 1
 
 ### Requirement: TRN-006 Modes measured, English by default
-Both modes SHALL be measured on the BEN-001 and BEN-007 questions with cached weights and recorded per tag in `docs/audit/language-modes.json` and `.md` with the D5 computation. `language.mode` SHALL default to `english`. CI SHALL evaluate both modes with recorded translations and the `hash` embedder and fail when `recall@5` drops more than 0.02 below the values recorded in the same file.
+New stores SHALL default to `english`. Both modes SHALL be measured on BEN-001 and BEN-007 with cached weights as in D5. Record results in `docs/audit/language-modes.json` and `.md`. CI SHALL use recorded translations and `hash` and fail when either mode's recall@5 drops more than 0.02 below its recorded baseline.
 
 #### Scenario: Default
-- **WHEN** the configuration has no `language.mode`
+- **WHEN** a new store is created without `language.mode`
 - **THEN** the mode is `english`, and the README states it and how to switch
+
+#### Scenario: Missing local package
+- **WHEN** ingest or build needs local translation without the extra and no mode is set
+- **THEN** it succeeds with original text, marks meetings untranslated and warns once with the utterance count and `uv sync --extra translate`
+- **AND** the next run retries after installation
+
+#### Scenario: Explicit English
+- **WHEN** local translation needs the missing extra and English is set explicitly
+- **THEN** ingest or build fails with the install hint
+
+#### Scenario: No translation needed
+- **WHEN** demo runs or only English text is imported
+- **THEN** no translation warning appears
+
+#### Scenario: Download failure
+- **WHEN** the installed translator cannot download its model
+- **THEN** the ordinary translation failure path applies
+
+#### Scenario: Doctor
+- **WHEN** doctor runs
+- **THEN** it shows the effective mode, whether set or defaulted, and translate package status
+
+#### Scenario: Evaluation
+- **WHEN** retrieval or answer evaluation searches an English store
+- **THEN** it uses the configured translate role and sends the same query as find
+- **AND** the report names the provider
+
+#### Scenario: Measurement
+- **WHEN** both modes are measured
+- **THEN** the reports include the paired gain and interval overall for English questions, by tag and separately by other language
+- **AND** an overall English lower bound below -0.02 is flagged in the first paragraph without changing the default
+
+#### Scenario: Regression
+- **WHEN** replay recall@5 drops more than 0.02 below its recorded hash baseline in either mode
+- **THEN** CI fails
 
 ### Requirement: TRN-007 Resumable translation
 Ingest SHALL use one store transaction across groups and roll it back on error. It SHALL cache completed translations after each batch outside that transaction by text hash, source language, model, revision and local adapter version. Re-ingest SHALL retry failures and reconsider meetings stored under the old rule.

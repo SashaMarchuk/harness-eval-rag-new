@@ -58,14 +58,14 @@ Under `routing.rules`, each rule needs at least one condition and exactly one ac
 
 The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) for local translation.
 
-The table lists the loader defaults. Set `language.mode` to `english` to translate meetings and questions. The `models.translate` setting selects the translator for both. See [Questions in English mode](#questions-in-english-mode).
+The table lists the loader defaults. New stores use `english` by default. The `models.translate` setting selects the translator for meetings and questions. See [Questions in English mode](#questions-in-english-mode).
 
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
 | Configuration key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
-| `language.mode` | — | Any | `multilingual` |
+| `language.mode` | — | Any | `english` |
 | `models.translate` | — | Any | `local` |
 | `models.<role>` | Embed | Any | `model2vec` |
 | `models.summarize` | — | Any | `off` |
@@ -144,11 +144,13 @@ Google Drive sources need the optional extra `gdrive`. Install it with `uv sync 
 
 ## Translate meetings at ingest
 
-The default `language.mode: multilingual` indexes the original words. To index English translations, set this in `mnv.yaml`.
+New stores use `language.mode: english` by default. Leave the mode unset to read and update each existing store in its own mode. This also applies to each collection in `mnv build`. Stores without a recorded mode count as multilingual.
+
+To use the original words without translation, set `language.mode: multilingual` in `mnv.yaml`.
 
 ```yaml
 language:
-  mode: english
+  mode: multilingual
 ```
 
 English mode keeps the original words, speaker and times. Keyword search covers both texts. Each utterance votes for its most likely language, weighted by confidence. At 90% confidence or higher, ingest keeps that choice. Otherwise it picks the best match among English and languages with at least 10% of the meeting's vote weight.
@@ -157,11 +159,15 @@ Ingest translates supported non-English utterances with at least three words or 
 
 The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count.
 
-The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
+The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. Install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed.
+
+The extra adds about 634 MB on macOS with Apple silicon and Python 3.13. This is the sum of installed file sizes in the wheel RECORD files for the locked dependencies added by `translate`. The model download adds about 925 MB, measured in [the translation benchmark](bench/results/translation/big.json).
+
+With the mode unset and the extra missing, ingest and build keep the original text and warn once with the number of affected utterances. Install the extra and repeat the command to retry translation. If you explicitly set `language.mode: english`, a missing extra stops an import that needs local translation. A failed model download counts as a translation failure and the next run retries it.
 
 An external provider configured for `models.translate` receives transcript text and questions that need translation. A configured command receives that text on standard input.
 
-To switch modes, move the old store aside and run `mnv ingest data --store index` again. For collections, move the old collection stores aside and run `mnv build`. Each store records its mode. Older stores count as multilingual.
+To switch modes, set `language.mode` to `english` or `multilingual`. Move the old store aside and run `mnv ingest data --store index` again. For collections, move the affected stores aside and run `mnv build`. An explicit setting must match each store you use.
 
 ### Questions in English mode
 
@@ -186,7 +192,7 @@ Replay reads translations from `replies/replies.jsonl` and stops on a missing re
 
 ## Diagnose setup problems
 
-Run `uv run mnv doctor` from your project directory. To inspect a specific file, run `uv run mnv --config FILE doctor`. Use `uv run mnv doctor --offline` to skip provider checks.
+Run `uv run mnv doctor` from your project directory. It shows the effective mode, whether you set it and whether the translate package is installed. To inspect a specific file, run `uv run mnv --config FILE doctor`. Use `uv run mnv doctor --offline` to skip provider checks.
 
 Doctor checks the configuration, data folder, stores, cached embedding weights and local MCP tools. It checks command providers by locating their executables. For remote providers it sends one synthetic test per endpoint and credential. It never sends meeting text or downloads weights.
 

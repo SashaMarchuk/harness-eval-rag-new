@@ -23,13 +23,17 @@ SUPPORTED = frozenset({
 })
 
 
+class MissingExtra(ProviderError):
+    """The optional translation dependencies are unavailable."""
+
+
 def check_runtime():
     try:
         import sentencepiece  # noqa: F401
         import torch  # noqa: F401
         from transformers import MarianMTModel, MarianTokenizer  # noqa: F401
     except ImportError:
-        raise ProviderError(Diagnostic(
+        raise MissingExtra(Diagnostic(
             "local translation needs the translate extra. Run uv sync --extra translate "
             "or set language.mode: multilingual"
         )) from None

@@ -148,7 +148,7 @@ def resolve_stores(
     a full `mnv build` writes a store for every configured collection, an empty one included.
     """
     if store is not None:
-        return [store_ref(store, config.language_mode)]
+        return [store_ref(store, config.requested_mode)]
     if collections:
         names = sorted(set(collections))
         for name in names:
@@ -161,7 +161,7 @@ def resolve_stores(
                 Diagnostic("no collections configured; add collections to the configuration or pass --store DIR")
             )
     base = config.index_dir if index_dir is None else index_dir
-    mode = config.language_mode if len(names) == 1 else None
+    mode = config.requested_mode if len(names) == 1 else None
     try:
         return [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
     except PathError as exc:

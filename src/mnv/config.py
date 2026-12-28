@@ -411,7 +411,12 @@ class Config:
     answer: AnswerSettings = field(default_factory=AnswerSettings)
     server: ServerSettings = field(default_factory=ServerSettings)
     audit: AuditSettings = field(default_factory=AuditSettings)
-    language_mode: str = "multilingual"
+    language_mode: str = "english"
+    mode_explicit: bool = False
+
+    @property
+    def requested_mode(self) -> str | None:
+        return self.language_mode if self.mode_explicit else None
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -1245,6 +1250,7 @@ def load_config(
         server=ServerSettings(**settings["server"]),
         audit=AuditSettings(**settings["audit"]),
         enrich=_build_enrich(settings["enrich"]),
-        language_mode=settings["language"].get("mode", "multilingual"),
+        language_mode=settings["language"].get("mode", "english"),
+        mode_explicit="mode" in settings["language"],
         answer=AnswerSettings(**settings["answer"]),
     )

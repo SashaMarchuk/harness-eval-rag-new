@@ -18,13 +18,9 @@ from pathlib import Path
 
 from generate import generate
 
-from mnv.config import Config
-
 
 def configure(root: Path) -> None:
-    config = "models:\n  embed: {type: hash}\n"
-    if "language" in Config.__annotations__:
-        config += "language: {mode: multilingual}\n"
+    config = "models:\n  embed: {type: hash}\nlanguage: {mode: multilingual}\n"
     (root / "mnv.yaml").write_text(config, encoding="utf-8")
 
 

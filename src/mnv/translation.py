@@ -169,6 +169,7 @@ class Translations:
             self.recording = role_chat.Recording(replay or record, record is not None)
         self.secrets = credential_values(config.diagnostic_credential_names, os.environ)
         self.runtime_checked = False
+        self.missing_extra = 0
         self.failed = 0
         self.short = 0
         self.done = 0
@@ -279,9 +280,20 @@ class Translations:
 
     def _translate_local(self, jobs, left, files_left):
         if not self.runtime_checked:
-            local_translation.check_runtime()
+            try:
+                local_translation.check_runtime()
+            except local_translation.MissingExtra:
+                if self.config.requested_mode is not None:
+                    raise
+                self.missing_extra += left
+                self._fail_jobs(jobs, files_left)
+                return
             self.runtime_checked = True
-        model = local_translation.load_model()
+        try:
+            model = local_translation.load_model()
+        except (ProviderError, OSError, RuntimeError, ValueError, ImportError):
+            self._fail_jobs(jobs, files_left)
+            return
         pieces = []
         replies = []
         remaining = []
@@ -312,6 +324,20 @@ class Translations:
                     completed += len(group)
             left -= completed
             self._progress(completed, left, files_left)
+
+    def _fail_jobs(self, jobs, files_left):
+        for group in jobs:
+            for job in group:
+                self._finish(job, None)
+        self._progress(sum(map(len, jobs)), 0, files_left)
+
+    def missing_warning(self):
+        unit = "utterance" if self.missing_extra == 1 else "utterances"
+        return (f"{self.missing_extra} {unit} not translated. Run uv sync --extra translate "
+                "and repeat the import.")
+
+    def has_summary(self):
+        return bool(self.config.mode_explicit or self.done or self.short or self.unsupported)
 
     def summary(self):
         summary = f"translations failed: {self.failed}, unsupported: {sum(self.unsupported.values())}"

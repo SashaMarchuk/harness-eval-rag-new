@@ -50,7 +50,7 @@ def create_server(
     if store_dir is not None and index_dir is not None:
         raise ValueError(Diagnostic("choose either store_dir or index_dir"))
     if store_dir is not None:
-        stores = [store_ref(store_dir, config.language_mode if config else None)]
+        stores = [store_ref(store_dir, config.requested_mode if config else None)]
         if not store_file(store_dir).is_file():
             raise StoreError(Diagnostic("layer store is missing. Please run mnv ingest first."))
         _has_local_embedder(store_dir, stores[0].mode)

@@ -26,7 +26,13 @@ For questions, py3langid ranks each question independently. Use its top language
 Questions have no minimum length. Never send English questions to the translator. In English mode, translate other questions before search and show both forms. If translation fails or is unavailable, search with the original question and say it was not translated. Multilingual stores search the original question.
 
 ## D5. Default mode
-`english` is the default: the owner chose it as the main mode. `multilingual` here means today's behaviour without translation; milestone 14 improves it and measures both modes again. Both modes are measured per tag; if english mode loses on English questions (lower bound of the D4 gain below -0.02), the report says so and a follow-up ticket is opened, but the default stays.
+With no `language.mode`, each existing store keeps its mode for reads and writes. A store without a mode is multilingual. New stores use `english`. Build resolves this independently for each collection. An explicit setting must match each store in use.
+
+For implicit English with the local translator, a missing translate extra leaves eligible utterances in the original language. Mark the meetings for retry and warn once per command with the count and `uv sync --extra translate`. Explicit English still requires the extra. A model download failure follows D4's translation failure path. Doctor reports the effective mode per store, its source and the package status.
+
+Retrieval and answer evaluation use the same question preparation and configured translate role as find. Reports name the provider.
+
+Use D4 of `openspec/changes/archive/2026-12-27-audit-open-alternatives` and `bootstrap` in `bench/compare.py`. For each question subtract multilingual recall@5 from English-mode recall@5 using the same embedder. Report the mean gain and paired bootstrap interval (10,000 resamples, seed 0, 2.5th and 97.5th percentiles). Report all 240 English questions overall and by tag. Report other questions separately by language. If the overall English lower bound falls below -0.02, state this in the first paragraph and propose a follow-up ticket. The default stays English.
 
 ## D6. Answers and quotes
 The answer is written in the question's language. Citations show the original text with its speaker and time, and the English text under it. Quote validation (ENR-004) accepts a quote from either text.

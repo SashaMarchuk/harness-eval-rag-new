@@ -47,7 +47,7 @@ def search_payload(
     results = []
     hits, question = semantic_result(
         store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role, config=config,
-        mode=config.language_mode if config else None,
+        mode=config.requested_mode if config else None,
     )
     for hit in hits:
         item = {
@@ -193,7 +193,7 @@ def register_search(
             raise ToolError("invalid: choose collections listed by describe")
         selected = [allowed[name] for name in sorted(names & allowed.keys())]
         if len(selected) == 1 and config is not None:
-            selected[0] = replace(selected[0], mode=config.language_mode)
+            selected[0] = replace(selected[0], mode=config.requested_mode)
         filters = Filters(kinds, speaker, date_from, date_to)
         scope = repr((query, selected, filters))
         offset = _offset(cursor, scope, len(selected))

@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import duckdb
 
-from mnv import embeddings
+from mnv import embeddings, local_translation
 from mnv.config import (
     DATA_DIR_DEFAULT,
     Config,
@@ -29,7 +29,7 @@ from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
 from mnv.sources import SourceError, accepted, walk_folder
-from mnv.store import StoreError
+from mnv.store import StoreError, check_mode
 
 
 class Check(NamedTuple):
@@ -211,8 +211,13 @@ def _stores(config: Config) -> list[Check]:
     checks = []
     for ref in refs:
         detail = ref.collection if ref.configured else ""
+        mode = config.language_mode
+        source = "set" if config.requested_mode is not None else "default"
         try:
             with closing(open_find_store(ref)) as reader:
+                mode = check_mode(reader, config.requested_mode)
+                if config.requested_mode is None and mode != config.language_mode:
+                    source = "store"
                 check_store_embedder(reader, role=config.models["embed"])
                 reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
         except (duckdb.Error, StoreError, OSError):
@@ -221,7 +226,16 @@ def _stores(config: Config) -> list[Check]:
             checks.append(Check("store", "fail", remedy, detail))
         else:
             checks.append(Check("store", detail=detail))
+        checks.append(Check("language.mode", detail=f"{detail} {mode} ({source})".strip()))
     return checks
+
+
+def _translate_package() -> Check:
+    try:
+        local_translation.check_runtime()
+    except ProviderError:
+        return Check("translate package", detail="missing")
+    return Check("translate package", detail="installed")
 
 
 def _weights(config: Config) -> Check:
@@ -316,7 +330,7 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
         return configuration_failure(str(exc), secrets)
     if problems:
         return configuration_failure(", ".join(problems), secrets)
-    checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
+    checks = [Check("configuration"), _data_folder(config), *_stores(config), _translate_package(), _weights(config)]
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))

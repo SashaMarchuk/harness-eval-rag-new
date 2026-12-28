@@ -130,6 +130,18 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     assert documented == expected
 
 
+def test_language_mode_documentation():
+    section = (ROOT / "README.md").read_text().partition("## Translate meetings at ingest")[2]
+    section = section.split("\n## ", 1)[0]
+    assert "language.mode: english` by default" in section
+    assert "language.mode: multilingual" in section
+    assert "Move the old store aside" in section
+    assert "uv sync --extra translate" in section
+    assert "634 MB" in section and "Apple silicon" in section
+    report = json.loads((ROOT / "bench/results/translation/big.json").read_text())
+    assert f"{report['download_bytes'] / 1e6:.0f} MB" in section
+
+
 def test_readme_english_question_search():
     section = (ROOT / "README.md").read_text().partition("### Questions in English mode")[2]
     section = section.split("\n## ", 1)[0]

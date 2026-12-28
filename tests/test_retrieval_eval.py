@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from mnv import local_translation, role_chat, translation
 from mnv.cli import main
 from mnv.config import load_config
+from mnv.embeddings import HashEmbedder
 from mnv.find import Filters, find, open_find_store, store_ref
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -51,6 +53,41 @@ def test_retrieval_cli(gold, capsys):
     assert report["metrics"]["mrr@10"] == pytest.approx(1 / rank)
     assert report["metrics"]["recall@5"] == float(rank <= 5)
     assert report["metrics"]["ndcg@10"] == pytest.approx(1 / math.log2(rank + 1))
+
+
+def test_retrieval_find_provider_parity(gold, capsys, monkeypatch, offline_network):
+    question = "¿Cuándo será la próxima reunión?"
+    translated = "When is the next meeting?"
+    gold.write_text(json.dumps(ROW | {"query": question}) + "\n")
+    Path("mnv.yaml").write_text(
+        "language: {mode: english}\n"
+        "models: {embed: {type: hash}, translate: {type: command, argv: [fake]}}\n"
+    )
+    Path("meeting.txt").write_text("The next meeting is on Monday morning.\n")
+    calls, queries = [], []
+    embed = HashEmbedder.embed_query
+
+    def provider(config, role, messages, schema):
+        assert config.models[role].provider == "command"
+        calls.append((role, messages))
+        return translated
+
+    def spy(self, text):
+        queries.append(text)
+        return embed(self, text)
+
+    monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("unexpected local model"))
+    monkeypatch.setattr(role_chat, "chat_role_json", provider)
+    monkeypatch.setattr(HashEmbedder, "embed_query", spy)
+    assert main(["ingest", "meeting.txt"]) == 0
+    capsys.readouterr()
+    assert main(["find", question, "--store", "index", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["question"] == translated
+    assert run(capsys, "--json")["translate_provider"] == "command"
+    assert "translate_provider: command" in run(capsys)
+    assert run(capsys, "--dry-run", "--json")["translate_provider"] == "command"
+    assert calls == [("translate", translation.messages(question, "es"))] * 3
+    assert queries == [translated] * 3
 
 
 def test_long_turn_segments(gold, capsys):
@@ -198,7 +235,8 @@ def test_config_options_and_formats(gold, capsys):
     capsys.readouterr()
     gold.write_text(json.dumps(ROW | {"qid": "запит"}, ensure_ascii=False) + "\n", encoding="utf-8")
     report = run(capsys, "--config", str(config), "--json")
-    assert set(report) == {"stage", "config_hash", "n", "excluded", "metrics", "rows"}
+    assert set(report) == {"stage", "config_hash", "n", "excluded", "metrics", "rows", "translate_provider"}
+    assert report["translate_provider"] == "local"
     assert report["stage"] == "retrieval"
     assert report["n"] == 1
     assert report["rows"][0]["qid"] == "запит"

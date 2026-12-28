@@ -1,0 +1,237 @@
+{
+  "metadata": {
+    "date": "2026-12-29",
+    "platform": "Darwin 25.5.0 arm64",
+    "python": "3.13.18",
+    "packages": {
+      "duckdb": "2.0.1",
+      "numpy": "2.5.5",
+      "py3langid": "0.4.0",
+      "model2vec": "0.12.1",
+      "torch": "2.14.1",
+      "transformers": "5.27.0",
+      "sentencepiece": "0.2.1"
+    },
+    "translator": "Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa@6b03579ab477751c0642fa61cdc57a56bdfce2a1",
+    "adapter": 3,
+    "embedder": "minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23",
+    "commands": {
+      "model2vec": "UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run --extra translate python bench/language_modes.py record",
+      "hash": "UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run python bench/language_modes.py replay"
+    },
+    "inputs_sha256": {
+      "tests/eval/bench/meetings/baeckerei.txt": "b719de497b87ecf48c905ac7d52462b713dce2b2b0b33e54344ac3bfdea1ad61",
+      "tests/eval/bench/meetings/book-counter.json": "448e019b54a6b4a17e576d87e2901c952ca505a615bccdf70a88ef02c8cb02af",
+      "tests/eval/bench/meetings/bottle-plant.txt": "a1dc3548008d2f098713b84840ddecf234619a5f1d4d4079fd0535bdaaf199e4",
+      "tests/eval/bench/meetings/brass-rehearsal.srt": "5e36078a2ecabdbfc9656e97a1ca855e573c4bbe9231ee1096e8c60a869d2f01",
+      "tests/eval/bench/meetings/canal-lock.txt": "1dd25b098fa8594fe3b8d9bc344d014d1ab858260e24765828810ec63cbcddc6",
+      "tests/eval/bench/meetings/ceramic-line.txt": "2e5abdc723f5ac36fb6ef664c42fbe05e4535792ec87c78ac83fb22b1bdf13af",
+      "tests/eval/bench/meetings/ceramica.txt": "24ab52656a867e9ef64bd3eca560ae142c8d2eb1fd369526b8ef2a9b0afd0c31",
+      "tests/eval/bench/meetings/clay-studio.txt": "e41a968403d451f5b3bdd7d355f21434c3be0222875f9f85ac7fac06420fc5d9",
+      "tests/eval/bench/meetings/costumes.vtt": "9758afbd720483fafcd3e30a026edb6f5693ba55afe284c2119865afc501297f",
+      "tests/eval/bench/meetings/faros.srt": "a68190902b636c9a738fbc9777a848523e9baec01376ff80ae61e541fd211837",
+      "tests/eval/bench/meetings/glass-show.json": "24c5fb975595785cf138cdf9a41c57b8fba88c18c4de52ca9b5fc6b6bd9bdb78",
+      "tests/eval/bench/meetings/harbor-east.srt": "1abce9bcf9beaaf33600aa019e6591aa0b22dcc391321bbeddf5b48b6036d668",
+      "tests/eval/bench/meetings/harbor-west.vtt": "c5c2bea0ea672614b56130b8c0cf5da534de64ef4f67afe3f3f3ddf1927b403e",
+      "tests/eval/bench/meetings/hill-radio.txt": "8cd8592d44ccb74affde06e305e9dcaf5af19f0c4d226e01df865630f6977366",
+      "tests/eval/bench/meetings/huerto.json": "10fc3c8349db192deed270192e91727e528856b8afb8465cee65b35fce2f8280",
+      "tests/eval/bench/meetings/ice-core.srt": "f438e034ce3a1a199b32ed177988d0d7694e2f83168914a144cc547e3264e2fc",
+      "tests/eval/bench/meetings/indoor-league.json": "445873a48b634d65f3d66f8512a4c7f478d492e84b63a1f08815aaab48e634a9",
+      "tests/eval/bench/meetings/kanu.txt": "24432a786eca21ed4079a930f00ab39ad4fb23ee17e22c62ea22eda57238e981",
+      "tests/eval/bench/meetings/lamp-assembly.vtt": "24ff63a4cbb76354775c52bde1aa811876157849c0ffc6e2a396246c1cffe28e",
+      "tests/eval/bench/meetings/library-loans.txt": "c5ceb01d3f19314c98b3cd6b73ed0bfde24b31d9983084d7da77cd5d0783bfc6",
+      "tests/eval/bench/meetings/market-stall.vtt": "873ef8bff054c877b41d97766f1226ef165454d37408cc2b8f7597611812a460",
+      "tests/eval/bench/meetings/mural-planning.vtt": "141dab7aba0abfc66b6d998045c679b4a33ed0eedcbe013935654c780a1cc796",
+      "tests/eval/bench/meetings/north-garden.txt": "ab247bc4d81461beb2fb730e04f69547b25082d346c0679ad55cbe1ecaad2839",
+      "tests/eval/bench/meetings/oak-school.txt": "f1a9b7157800ed133aa496c49159cf0a08dc8b41d3e5ad9c1b1c20a371b07642",
+      "tests/eval/bench/meetings/orchard-frost.json": "cbf3f6e10495033877b9e35c7a1ee4806407d10511f48e3422d65e0c5914b2cc",
+      "tests/eval/bench/meetings/otter-count.vtt": "276f3e30ba8f566cc1b619c766b90aee42c603ec17483e7685860d439231a43f",
+      "tests/eval/bench/meetings/pine-school.json": "186cc721a03dd6712e447e83d92d396691b63db5b06d7bae936deb5dbd3fef78",
+      "tests/eval/bench/meetings/pottery-kiln.srt": "71b82c562ebc56dcd04ba91e6b1f2a858a2b09653f85e979ffefcabf8e31a824",
+      "tests/eval/bench/meetings/reef-dive.txt": "354493b86859d0324841ee1c5854c549e0dc77e066825cad38526bb141c90bb7",
+      "tests/eval/bench/meetings/river-relay.srt": "86ec963aab30a834011d9ef4c1b85fb6bb3dc6a54ee3fe15da6cc37ee44663b5",
+      "tests/eval/bench/meetings/roof-solar.json": "71195aab1767799aca39bd6f7e1441e5181665b5967fd44679659bc48910eced",
+      "tests/eval/bench/meetings/ruches.txt": "c706729965d6d63d395c763b6c65f49f9b1a111e3902ccf95960057b20a0d9dc",
+      "tests/eval/bench/meetings/shadow-puppets.txt": "627badb85998f9a68cb331816ca4a375cd53e997c260bdfc804801e563bde0a1",
+      "tests/eval/bench/meetings/shoe-shop.srt": "ddc5bc1a20aa5caa931b5a3cc966a1f8ab4e1902b28aa9caa95b0585bbf4417a",
+      "tests/eval/bench/meetings/south-garden.vtt": "697a2c2d8f0110fd78827cb915bca65299d1149187afb08f11cedd0cad03b90b",
+      "tests/eval/bench/meetings/sternwarte.json": "49f9803eae314befbdf820d57196ba20b8df41b87408f4520e15193ac2aeb9c1",
+      "tests/eval/bench/meetings/swim-trials.txt": "91fe24b6d8744f8a27bd6332fc55f5eb99f84e05f28107eaaa51405db8111cc4",
+      "tests/eval/bench/meetings/trail-cycling.txt": "b58c68415b08bea687790ae1f4ff002207c4f0bf049aa337d792c884f4b3132d",
+      "tests/eval/bench/meetings/uk-garden.txt": "0c2f4daac3bd298ec4b0b524fe030bc3da21540241d22e62c06afda04bf6dd9f",
+      "tests/eval/bench/meetings/uk-theatre.txt": "a302e2d37baf72fb5d2476f27c86ad121a33d1a1838e6da083803ca4901213f8",
+      "tests/eval/bench/meetings/uk-workshop.txt": "d4d10d41b6fdc4478fb774b9d61f5c27afffb931b70f093a950a530e6de9391b",
+      "tests/eval/bench/meetings/velos.srt": "e7fbec0542e50400caa1f9b372f284b59bee55df178811ee35e4829f92c6a56a",
+      "tests/eval/bench/meetings/winter-shelter.vtt": "6ee2a54539e8c2863e311601735a6fd3d9fc6678b1b1590fbf0d33d3c85c7745",
+      "tests/eval/bench/retrieval-gold-other-language.jsonl": "b2d4b35a37af885744fe87f85fff359c5d6fd6b12018383c375b5c4418adb2cf",
+      "tests/eval/bench/retrieval-gold.jsonl": "1565ad190763e6c14f6e61056137d87818e966903908ea3eacf7c74c71260992"
+    },
+    "replies_sha256": "49640c97bcb31f6aa8c0d01c7fb025431d30657dbd0ed22a534f67ea418ca854"
+  },
+  "runs": {
+    "model2vec": {
+      "English": {
+        "n": 240,
+        "multilingual": 0.5583333333333333,
+        "english": 0.6875,
+        "gain": 0.12916666666666668,
+        "lower": 0.07083333333333333,
+        "upper": 0.1875
+      },
+      "language: de": {
+        "n": 15,
+        "multilingual": 0.3333333333333333,
+        "english": 0.9333333333333333,
+        "gain": 0.6,
+        "lower": 0.3333333333333333,
+        "upper": 0.8666666666666667
+      },
+      "language: es": {
+        "n": 15,
+        "multilingual": 0.2,
+        "english": 1.0,
+        "gain": 0.8,
+        "lower": 0.6,
+        "upper": 1.0
+      },
+      "language: fr": {
+        "n": 15,
+        "multilingual": 0.26666666666666666,
+        "english": 0.8666666666666667,
+        "gain": 0.6,
+        "lower": 0.3333333333333333,
+        "upper": 0.8666666666666667
+      },
+      "language: uk": {
+        "n": 15,
+        "multilingual": 0.4666666666666667,
+        "english": 0.8666666666666667,
+        "gain": 0.4,
+        "lower": 0.0,
+        "upper": 0.7333333333333333
+      },
+      "tag: cross-language": {
+        "n": 54,
+        "multilingual": 0.018518518518518517,
+        "english": 0.8148148148148148,
+        "gain": 0.7962962962962963,
+        "lower": 0.6851851851851852,
+        "upper": 0.8888888888888888
+      },
+      "tag: multi": {
+        "n": 40,
+        "multilingual": 0.775,
+        "english": 1.0,
+        "gain": 0.225,
+        "lower": 0.1,
+        "upper": 0.35
+      },
+      "tag: paraphrase": {
+        "n": 126,
+        "multilingual": 0.31746031746031744,
+        "english": 0.42857142857142855,
+        "gain": 0.1111111111111111,
+        "lower": 0.015873015873015872,
+        "upper": 0.20634920634920634
+      },
+      "tag: speaker": {
+        "n": 25,
+        "multilingual": 1.0,
+        "english": 1.0,
+        "gain": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      },
+      "tag: time": {
+        "n": 19,
+        "multilingual": 0.21052631578947367,
+        "english": 0.10526315789473684,
+        "gain": -0.10526315789473684,
+        "lower": -0.2631578947368421,
+        "upper": 0.0
+      }
+    },
+    "hash": {
+      "English": {
+        "n": 240,
+        "multilingual": 0.4708333333333333,
+        "english": 0.5708333333333333,
+        "gain": 0.1,
+        "lower": 0.05,
+        "upper": 0.15416666666666667
+      },
+      "language: de": {
+        "n": 15,
+        "multilingual": 0.26666666666666666,
+        "english": 0.8666666666666667,
+        "gain": 0.6,
+        "lower": 0.26666666666666666,
+        "upper": 0.8666666666666667
+      },
+      "language: es": {
+        "n": 15,
+        "multilingual": 0.2,
+        "english": 0.8,
+        "gain": 0.6,
+        "lower": 0.3333333333333333,
+        "upper": 0.8666666666666667
+      },
+      "language: fr": {
+        "n": 15,
+        "multilingual": 0.3333333333333333,
+        "english": 0.8666666666666667,
+        "gain": 0.5333333333333333,
+        "lower": 0.26666666666666666,
+        "upper": 0.8
+      },
+      "language: uk": {
+        "n": 15,
+        "multilingual": 0.5333333333333333,
+        "english": 0.8666666666666667,
+        "gain": 0.3333333333333333,
+        "lower": 0.0,
+        "upper": 0.6666666666666666
+      },
+      "tag: cross-language": {
+        "n": 54,
+        "multilingual": 0.0,
+        "english": 0.6296296296296297,
+        "gain": 0.6296296296296297,
+        "lower": 0.5,
+        "upper": 0.7592592592592593
+      },
+      "tag: multi": {
+        "n": 40,
+        "multilingual": 0.775,
+        "english": 0.9,
+        "gain": 0.125,
+        "lower": -0.025,
+        "upper": 0.275
+      },
+      "tag: paraphrase": {
+        "n": 126,
+        "multilingual": 0.18253968253968253,
+        "english": 0.30158730158730157,
+        "gain": 0.11904761904761904,
+        "lower": 0.03968253968253968,
+        "upper": 0.20634920634920634
+      },
+      "tag: speaker": {
+        "n": 25,
+        "multilingual": 0.92,
+        "english": 0.92,
+        "gain": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      },
+      "tag: time": {
+        "n": 19,
+        "multilingual": 0.21052631578947367,
+        "english": 0.10526315789473684,
+        "gain": -0.10526315789473684,
+        "lower": -0.2631578947368421,
+        "upper": 0.0
+      }
+    }
+  }
+}
