@@ -1,12 +1,18 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-verified: 2026-12-28T04:20:18Z
+verified: 2026-12-28T05:07:40Z
 status: passed
 score: 3/3 must-haves verified
 covered_files: [".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-01-PLAN.md",".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-01-SUMMARY.md","README.md","src/mnv/api.py","src/mnv/audit.py","src/mnv/build.py","src/mnv/catalog.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/doctor.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/index.py","src/mnv/ingest.py","src/mnv/manifest.py","src/mnv/mcp_fetch.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/path_checks.py","src/mnv/retrieval_eval.py","src/mnv/role_chat.py","src/mnv/routing.py","src/mnv/search.py","src/mnv/semantic.py","src/mnv/sources.py","src/mnv/store.py","src/mnv/upload.py","tests/test_cli_add.py","tests/test_cli_sync.py","tests/test_path_checks.py","tests/test_path_local.py","tests/test_path_requests.py","tests/test_web.py"]
-covered_digest: "v4:sha256:26f3d5509db57da12fa437255374de9a718fbc0388048c14d1e6abba3c15d16d"
+covered_digest: "v4:sha256:6022c1b91a5191c0a43c891589e613e17e9e0ab42e608847ea7e142be5221d62"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 3/3
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage:
   honored: 7
   total: 7
@@ -19,6 +25,8 @@ Fresh verification of plan 87-01 against SEC-003 in `openspec/changes/quality-an
 
 Ticket 176, comment 3 governs the verdict. “A path the local user states is that person's own authority. A name or path that comes from a file, a store, a request or an agent is not.” The lead also specified that “The stated path, resolved once, becomes the root for everything read below it.”
 
+Ticket 176, comment 21 accepts the behavior at commit `6bc6f51` (recursive folder discovery). “There are no upload or static-file routes in this product now. No route is added for this ticket.” The lead also ruled that “Everything else is a remark, not a failure: further unusual names of files that lie inside the root, differences between commands in the wording of a skip, and more rows for the escape table.”
+
 ## Observable truths
 
 | Check | Status | Evidence |
@@ -29,7 +37,7 @@ Ticket 176, comment 3 governs the verdict. “A path the local user states is th
 
 ## Evidence by entry point
 
-- `tests/test_path_local.py:18` checks index, ingest, direct directory reads and sync. The outside file and directory links produced no outside open. The CLI reported skips. The new cases at line 23 checked both commands with only an escaping link. Each returned one error naming the skipped link. Index and ingest retained the internal file link. Sync skips all discovered links under its existing policy. The file probe guard at line 99 confirms containment before `is_file`.
+- `tests/test_path_local.py:20` checks index, ingest, direct directory reads and sync. The outside file and directory links produced no outside open. The CLI reported skips. The cases at line 25 checked both commands with only an escaping link. Each returned one error naming the skipped link. Index and ingest retained the internal file link. Sync skips all discovered links under its existing policy. The file probe guard at line 117 confirms containment before `is_file`. The new audit assertion at line 91 records only `valid.txt` in the input folder. Lines 103–107 check the skip output for the three filename forms and the encoded directory. The control records one outside open. `ingest.py:109–113` checks the name and target before the file probe. `sources.py:157–160` skips unsafe directories before recursion. Lines 446–454 report skipped entries and check each filename before reading.
 - `tests/test_path_checks.py:30` covers parent, absolute, drive, drive-relative, UNC, mixed and encoded forms. The manifest cases exercise routing, sync, stale removal, rollback and link targets. Other cases check source and collection names, Drive IDs and titles, staging, database sidecars and index files. The subprocesses assert the outside directory retains only the original sentinel with its original contents.
 - `tests/test_path_checks.py:285` reads a DOCX with parent and absolute member names. The reader returned the synthetic paragraph and left the sentinel intact.
 - `tests/test_path_requests.py:26` covers the HTTP and MCP matrix through actual dispatch. It checks raw and encoded requests, including double encoding, and one error per rejected tool call. It confirms tool schemas and checks the database's explicit refusal of external SQL reads. The shared HTTP guard returned an empty 503 for a collection link redirected to an outside store. The audit hook recorded no open there. The HTTP apps lack upload and static routes. Multipart and static requests returned 404 with no outside open.
@@ -38,11 +46,11 @@ Ticket 176, comment 3 governs the verdict. “A path the local user states is th
 
 Both declared artifacts passed `verify.artifacts`. Pytest executed the matrix. The README examples match the tested local paths, link handling and request behavior.
 
-The generic `verify.key-links` matcher reported 0/2 for the prose descriptions in the plan. Direct inspection verified both Python imports and live calls.
+Direct inspection verified both Python imports and live calls.
 
 | Link | Evidence | Status |
 | --- | --- | --- |
-| sources.py → path_checks.py | Lines 26, 214, 226 and 308–316 validate destination and stored paths before reuse, rollback and removal. Line 397 checks stale rows before unlink. | Verified |
+| sources.py → path_checks.py | Lines 26, 219, 231 and 313–321 validate destination and stored paths before reuse, rollback and removal. Line 402 checks stale rows before unlink. | Verified |
 | routing.py → path_checks.py | Lines 26 and 163–164 validate the meeting ID and pass the stored source and cache path to `cache_path` before reading bytes. | Verified |
 
 The GSD `verify.key-links` command reported 0/2 because it looked for file paths. Both callers import `mnv.path_checks` and call `cache_path` as shown above. The manifest test feeds real SQLite rows through both callers. The shared helper checks the source prefix and each resolved component. The request tests use synthetic indexed meetings and a local catalog. The Drive fixture supplies metadata independently of the cache code.
@@ -51,12 +59,12 @@ The GSD `verify.key-links` command reported 0/2 because it looked for file paths
 
 | Command | Result |
 | --- | --- |
-| `uv run --offline --frozen pytest -q tests/test_path_{checks,local,requests}.py` | 19 passed in 10.22 s |
-| `uv run --offline --frozen pytest -q` | 3,778 passed, 5 model tests deselected, 1 expected failure in 397.12 s |
+| `uv run --offline --frozen pytest -q tests/test_path_{checks,local,requests}.py` | 19 passed in 13.84 s |
+| `uv run --offline --frozen pytest -q` | 3,778 passed, 5 model tests deselected, 1 expected failure in 517.14 s |
 | `uv run --offline --frozen ruff check .` | All checks passed |
 | `OPENSPEC_TELEMETRY=0 openspec validate --all --strict` | 26 passed, 0 failed |
 
-Individual pytest spot checks passed for `test_only_escaping_link_is_reported[index]`, `test_only_escaping_link_is_reported[ingest]`, `test_request_escapes` and `test_result_link_preserves_literal_percent_escape`. The last test used the ASGI transport to check both the page and API. The plan declares no separate shell probes.
+Four individual `uv run --offline --frozen pytest -q` checks passed. The cases `tests/test_path_local.py::test_local_discovery_audit[sync]`, `[index]` and `[ingest]` each passed in under two seconds. The case `tests/test_web.py::test_result_link_preserves_literal_percent_escape` passed in 0.66 s. The plan declares no separate shell probes.
 
 ### Decision coverage
 
@@ -65,6 +73,10 @@ All seven context decisions matched shipped artifacts. The plan and roadmap both
 ### Test quality audit
 
 All 19 path tests ran. No disabled cases or circular expected values surfaced. The checks compare fixed input, error counts, preserved file contents and recorded open events. The scan found no unresolved debt markers or placeholder implementations. `_PLACEHOLDER` in `command_provider.py` is a regular expression for argument substitution.
+
+### Advisory
+
+None.
 
 ### Human verification and gaps
 
