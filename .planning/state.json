@@ -6,7 +6,7 @@
     {
       "number": "80",
       "name": "Translator choice",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "81",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 80",
-    "label": "Plan Translator choice",
-    "reason": "Phase 81 completed independently"
+    "command": "$gsd-plan-phase 82",
+    "label": "Plan Translate role, ingest and store mode",
+    "reason": "Phases 80 and 81 completed"
   },
-  "updated_at": "2026-12-28T00:50:19Z"
+  "updated_at": "2026-12-28T03:18:46Z"
 }

@@ -4,17 +4,17 @@ milestone: v12.0
 milestone_name: Translate to English
 current_phase: 80
 current_phase_name: Translator choice
-status: planning
-stopped_at: v12.0 opened
-last_updated: "2026-12-28T00:50:19Z"
+status: complete
+stopped_at: Phase 80 verification passed
+last_updated: "2026-12-28T03:18:46Z"
 last_activity: 2026-12-28
-last_activity_desc: Opened v12.0
+last_activity_desc: Verified both phase 80 plans
 progress:
   total_phases: 7
-  completed_phases: 3
-  total_plans: 3
-  completed_plans: 3
-  percent: 43
+  completed_phases: 4
+  total_plans: 5
+  completed_plans: 5
+  percent: 57
 ---
 
 # Project State
@@ -26,13 +26,13 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 ## Current Position
 
 Phase: 80 of 89 (Translator choice)
-Plan: 0 of 0
-Status: Ready to plan
-Last activity: 2026-12-28 — Opened v12.0 with five pending phases.
+Plan: 2 of 2
+Status: Complete
+Last activity: 2026-12-28 — Passed [translator choice verification](phases/80-translator-choice/80-VERIFICATION.md).
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
-Phase 88 completed the [dependency audit](phases/88-ticket-177-dependency-audit-in-ci/88-01-SUMMARY.md).
+Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
 Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
-Next action: `$gsd-plan-phase 80`.
+Next action: Plan phase 82 (Translate role, ingest and store mode).
 
 ## Previous milestone
 
@@ -394,4 +394,4 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: v12.0 opened
+Stopped at: Phase 80 verification passed
