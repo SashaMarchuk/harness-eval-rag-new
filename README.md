@@ -42,11 +42,14 @@ Both fields are optional. Without a title, the reader uses the heading, then the
 
 Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
 
+The [translation benchmark](docs/audit/translation.md) selected the local model for the planned translation role. The download size covers the files used for local inference.
+
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
+| `models.translate` | Planned | `local` | `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) |
 | `models.<role>` | Embed | Any | `model2vec` |
 | `models.<role>` | Chat | Any | `off` |
 | `models.<role>.type` | All | Any | Required |

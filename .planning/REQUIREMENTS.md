@@ -3,7 +3,7 @@
 - [x] **BEN-007**: Questions in other languages — openspec/changes/translate-to-english/specs/benchmark/spec.md
 - [x] **SEC-001**: Reader input limits — openspec/changes/quality-and-security/specs/security/spec.md
 - [ ] **TRN-001**: Translate role — openspec/changes/translate-to-english/specs/translation/spec.md
-- [ ] **TRN-002**: Local translator choice — openspec/changes/translate-to-english/specs/translation/spec.md
+- [x] **TRN-002**: Local translator choice — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-003**: English mode at ingest — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-004**: Question translation — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-005**: Store mode — openspec/changes/translate-to-english/specs/translation/spec.md
@@ -20,7 +20,7 @@
 | BEN-007 | Phase 81 | Complete |
 | SEC-001 | Phase 85 | Implemented |
 | TRN-001 | Phase 82 | Pending |
-| TRN-002 | Phase 80 | Pending |
+| TRN-002 | Phase 80 | Complete |
 | TRN-003 | Phase 82 | Pending |
 | TRN-004 | Phase 83 | Pending |
 | TRN-005 | Phase 82 | Pending |
