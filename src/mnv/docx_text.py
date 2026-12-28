@@ -66,6 +66,12 @@ def _check_stream(archive: zipfile.ZipFile, entry: zipfile.ZipInfo, budget: int)
             if not block and remaining:
                 raise EOFError()
             remaining -= len(block)
+        # Give zlib the end marker before the last output buffer fills. Empty
+        # blocks can span several reads, and a further output probe would
+        # exceed the budget. The compressed input is bounded by max_file_mb.
+        if entry.compress_type == zipfile.ZIP_DEFLATED and remaining and budget - actual <= 65536:
+            block += archive.fp.read(remaining)
+            remaining = 0
         chunk = decoder.decompress(block, min(budget - actual, 65536))
         if not chunk and not block and not decoder.eof:
             raise zipfile.BadZipFile("truncated stream")

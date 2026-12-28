@@ -170,6 +170,37 @@ def test_file_boundary():
         parse_transcript_bytes(raw + b"\n", limits=limits)
 
 
+def test_exact_budget_with_empty_deflate_blocks(monkeypatch):
+    import io
+    import zipfile
+    import zlib
+
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes
+
+    class PaddedDeflate:
+        def __init__(self):
+            self.stream = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+
+        def compress(self, data):
+            return self.stream.compress(data)
+
+        def flush(self):
+            # Place the end marker beyond the first compressed input chunk.
+            empty_block = b"\x00\x00\x00\xff\xff"
+            return self.stream.flush(zlib.Z_SYNC_FLUSH) + empty_block * 14000 + self.stream.flush()
+
+    raw = io.BytesIO(document_bytes("Hello"))
+    with zipfile.ZipFile(raw, "a", zipfile.ZIP_DEFLATED) as archive:
+        spare = (1 << 20) - sum(info.file_size for info in archive.infolist())
+        monkeypatch.setattr(zipfile, "_get_compressor", lambda *args: PaddedDeflate())
+        archive.writestr("pad", b"x" * spare)
+    with zipfile.ZipFile(raw) as archive:
+        assert archive.read("pad") == b"x" * spare
+    limits = Limits(max_unpacked_mb=1)
+    assert parse_transcript_bytes(raw.getvalue(), format="docx", limits=limits).utterances
+
+
 @pytest.mark.parametrize("forged", [False, True])
 def test_archive_boundary(forged, monkeypatch):
     import io
