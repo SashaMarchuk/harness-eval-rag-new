@@ -35,10 +35,14 @@ def check_size(raw: bytes, limits: Limits) -> None:
 
 
 def read_bytes(path: Path, limits: Limits) -> bytes:
+    budget = limits.max_file_mb << 20
+    raw = bytearray()
     with path.open("rb") as stream:
-        raw = stream.read((limits.max_file_mb << 20) + 1)
-    check_size(raw, limits)
-    return raw
+        while chunk := stream.read(min(65536, budget - len(raw) + 1)):
+            raw.extend(chunk)
+            if len(raw) > budget:
+                raise ReaderRefusal("max_file_mb")
+    return bytes(raw)
 
 
 @dataclass(frozen=True)

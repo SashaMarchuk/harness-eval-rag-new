@@ -150,6 +150,15 @@ def test_bomb(tmp_path, monkeypatch):
     assert unpacked == 0
 
 
+def test_large_file_limit(tmp_path):
+    from mnv.config import Limits
+    from mnv.ingest import read_bytes
+
+    path = tmp_path / "small.txt"
+    path.write_bytes(b"Hello")
+    assert read_bytes(path, Limits(max_file_mb=10**14)) == b"Hello"
+
+
 def test_file_boundary():
     from mnv.config import Limits
     from mnv.ingest import parse_transcript_bytes
@@ -173,6 +182,8 @@ def test_archive_boundary(forged):
     with zipfile.ZipFile(raw, "a", zipfile.ZIP_DEFLATED) as archive:
         spare = (1 << 20) - sum(info.file_size for info in archive.infolist())
         archive.writestr("pad", b"x" * (spare + int(forged)))
+        if not forged:
+            archive.writestr("empty", b"")
     data = bytearray(raw.getvalue())
     if forged:
         offset = data.rindex(b"PK\x01\x02") + 24
