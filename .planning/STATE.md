@@ -10,11 +10,11 @@ last_updated: "2026-12-28T00:50:19Z"
 last_activity: 2026-12-28
 last_activity_desc: Opened v12.0
 progress:
-  total_phases: 6
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 17
+  total_phases: 7
+  completed_phases: 3
+  total_plans: 3
+  completed_plans: 3
+  percent: 43
 ---
 
 # Project State
@@ -29,7 +29,10 @@ Phase: 80 of 89 (Translator choice)
 Plan: 0 of 0
 Status: Ready to plan
 Last activity: 2026-12-28 — Opened v12.0 with five pending phases.
-Next action: `$gsd-plan-phase 80` and `$gsd-plan-phase 81` can run independently.
+Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
+Phase 88 completed the [dependency audit](phases/88-ticket-177-dependency-audit-in-ci/88-01-SUMMARY.md).
+Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
+Next action: `$gsd-plan-phase 80`.
 
 ## Previous milestone
 
@@ -219,6 +222,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 88 added: Ticket 177 - Dependency audit in CI
 - Phase 79 added: Ticket 204 - Open milestone v12.0 for parallel lanes
 - Phase 78 added: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
 - Phase 73 short help executed. See [plan 73-01](milestones/v11.0-phases/73-short-help/73-01-SUMMARY.md).

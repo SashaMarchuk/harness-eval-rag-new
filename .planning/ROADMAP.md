@@ -14,7 +14,7 @@
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
 - ✅ **v11.0 First useful answer within minutes** — Phases 70–78 (completed 2026-12-28) — [archive](milestones/v11.0-ROADMAP.md)
 
-- 🔲 **v12.0 Translate to English** — Phases 80–84 (active)
+- 🔲 **v12.0 Translate to English** — Phases 80–89 (active)
 
 ## Setup history
 
@@ -34,7 +34,8 @@
 
 **Requirements**: BEN-007
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 1 plan
+- [x] 81-01 — [Other-language benchmark](phases/81-other-language-questions/81-01-PLAN.md)
 
 ### Phase 82: Translate role, ingest and store mode
 
@@ -53,6 +54,14 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 88: Ticket 177 - Dependency audit in CI
+
+**Requirements**: SEC-004
+**Depends on:** None
+**Plans:** 1 plan
+
+- [x] 88-01-PLAN.md — Dependency audit in CI
 
 ### Phase 89: Ticket 178 - Synthetic generator and scale floors
 

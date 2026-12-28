@@ -11,7 +11,7 @@
     {
       "number": "81",
       "name": "Other-language questions",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "82",
@@ -29,6 +29,11 @@
       "status": "pending"
     },
     {
+      "number": "88",
+      "name": "Ticket 177 - Dependency audit in CI",
+      "status": "complete"
+    },
+    {
       "number": "89",
       "name": "Ticket 178 - Synthetic generator and scale floors",
       "status": "complete"
@@ -37,7 +42,7 @@
   "next": {
     "command": "$gsd-plan-phase 80",
     "label": "Plan Translator choice",
-    "reason": "Phase 81 can be planned independently"
+    "reason": "Phase 81 completed independently"
   },
   "updated_at": "2026-12-28T00:50:19Z"
 }
