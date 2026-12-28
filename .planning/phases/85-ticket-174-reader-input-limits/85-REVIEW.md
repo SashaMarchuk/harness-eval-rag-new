@@ -71,3 +71,11 @@ The phase summaries lacked task commit rows. The GSD resolver used the phase ran
 **Issue:** The initial refusal strips the final dotted component of a Google Doc title. The next successful sync reuses that ID. A first refusal of `Q3 plan v2.1` produces `q3-plan-v2` instead of the ID in the existing Drive test.
 
 **Fix:** Forward the same suffix policy as the successful Drive path to both refusal calls. Check the ID after a retry.
+
+## Automatic re-review
+
+- CR-01 fixed in `1a6237d`. Chunked reads keep each request within 64 KiB. The large-limit test reads a short file successfully.
+- WR-01 fixed in `1a6237d`. The decoder can consume an empty member at the boundary. The forged-size case still fails as expected.
+- WR-02 fixed in `5c3c06a`. Both Drive refusal paths preserve the title when assigning the meeting ID. Retry tests cover size and line limits.
+
+All four regression cases reproduced before the fixes and passed afterward. The follow-up review found no open issues.
