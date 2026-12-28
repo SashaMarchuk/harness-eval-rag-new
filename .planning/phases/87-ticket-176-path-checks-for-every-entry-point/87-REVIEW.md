@@ -1,8 +1,8 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T02:39:00Z
+reviewed: 2026-12-28T04:04:20Z
 depth: standard
-files_reviewed: 32
+files_reviewed: 33
 files_reviewed_list:
   - src/mnv/api.py
   - src/mnv/audit.py
@@ -36,27 +36,26 @@ files_reviewed_list:
   - tests/test_path_checks.py
   - tests/test_path_local.py
   - tests/test_path_requests.py
+  - tests/test_web.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 87: Code Review Report
 
+## Summary
+
+Reviewed all 33 source and test files for SEC-003 through commit 754b2f8, including the skipped-link diagnostics and the literal percent escape regression. Both warnings are closed. See the [fix report](87-REVIEW-FIX.md).
+
 ## Narrative Findings (AI reviewer)
 
-Reviewed the changes for SEC-003 against ticket 176, comment 3. Traced file discovery, cache access, store selection, HTTP routes and MCP calls through the checks and their tests.
+WR-01 covered database sidecars. The shared path check now covers both the original database name and its resolved target before opening either.
 
-## Warnings
+WR-02 covered an unhandled configuration error for an escaping collection link. The HTTP guard now returns an empty 503 response before dispatch. The request test checks that response and watches for file opens under the external store.
 
-### WR-01: Database links can hide an external sidecar
-
-**File:** `src/mnv/manifest.py:109`, `src/mnv/catalog.py:56`, `src/mnv/store.py:38`
-
-**Issue:** The checks covered sidecars next to the requested file only. An internal link to a nested database leaves the target's journal or write-ahead log unchecked. The manifest snapshot opens the resolved target directly. The new database test reproduced the missing refusal before the fix.
-
-**Fix:** Check both sets of names before returning the original database path. Exercise the manifest, catalog and store with an internal link and an external sidecar under the audit hook.
+No findings remain open.
