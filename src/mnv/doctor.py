@@ -239,9 +239,9 @@ def _translate_package() -> Check:
         local_translation.check_runtime()
     except ProviderError:
         return Check(
-            "translate package missing",
+            "translate package missing. Only needed for meetings and questions in other "
+            "languages. Run uv sync --extra translate",
             "warn",
-            "Only needed for meetings and questions in other languages. Run uv sync --extra translate",
         )
     return Check("translate package", detail="installed")
 
