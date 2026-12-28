@@ -22,10 +22,10 @@
 
 ### Phase 92: Ticket 197 - Open milestone v14.0 for parallel lanes
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Open v14.0 for ranking in every language.
+**Requirements**: SEM-003, RNK-001, RNK-002, RNK-003, ANS-003, SRC-011
 **Depends on:** Phase 91
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 92 to break down)
+- [ ] 92-01-PLAN.md — Register the four task groups and verify the milestone records.
