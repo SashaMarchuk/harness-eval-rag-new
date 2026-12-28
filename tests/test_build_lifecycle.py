@@ -232,6 +232,7 @@ PLANNING = ("eng/2026-01-19 eng planning.txt", "Ivan: The next sprint starts on 
 
 
 def test_refused_replacement_keeps_indexed_meeting(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("mnv.routing.now_utc", lambda: "2026-01-01T00:00:00+00:00")
     _project(tmp_path, monkeypatch, ENG)
     monkeypatch.setenv("MNV_LIMITS__MAX_FILE_MB", "1")
     _sync_and_build(capsys)
