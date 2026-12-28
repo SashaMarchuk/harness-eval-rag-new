@@ -23,6 +23,7 @@ from mnv.config import Config, SourceConfig
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import format_parse_report, parse_transcript_bytes
 from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
+from mnv.path_checks import PathError, cache_path, check_name, child, contained
 from mnv.search import strip_control_chars
 
 
@@ -31,7 +32,7 @@ class SourceError(Exception):
 
 
 # What one file's cache and manifest write can raise; it fails that file only (SRC-003).
-RECORD_ERRORS = (OSError, sqlite3.Error, ManifestError, UnicodeError)
+RECORD_ERRORS = (OSError, sqlite3.Error, ManifestError, UnicodeError, PathError)
 
 
 @dataclass
@@ -101,6 +102,7 @@ def safe_name(name: str) -> str:
 
 def cache_name(source_file_id: str, suffix: str) -> str:
     """Untrusted names never become path parts: the cache file is named by a hash."""
+    check_name(suffix)
     return hashlib.sha256(source_file_id.encode("utf-8")).hexdigest()[:16] + suffix
 
 
@@ -174,6 +176,13 @@ def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
     return listing
 
 
+def _check_drive_file(key: str, name: str) -> None:
+    # Drive titles can contain slashes. Only the hash and suffix reach disk.
+    check_name(key)
+    for part in name.split("/"):
+        check_name(part)
+
+
 def record_entry(
     conn: sqlite3.Connection,
     data_dir: Path,
@@ -197,8 +206,12 @@ def record_entry(
     Every write sets it, so the path follows a Drive move with unchanged content. An
     upload passes none and keeps NULL.
     """
+    check_name(source)
+    if is_doc_export is not None:
+        _check_drive_file(key, name)
     digest = hashlib.sha256(content).hexdigest()
     target = (PurePosixPath("cache") / source / cache_name(key, cache_suffix)).as_posix()
+    destination = cache_path(data_dir, source, target)
     now = now_utc()
     written = stale = previous = None
     row = None
@@ -207,21 +220,25 @@ def record_entry(
         row = conn.execute(
             "SELECT * FROM files WHERE source = ? AND source_file_id = ?", (source, key)
         ).fetchone()
+        if row is not None:
+            check_name(row["meeting_id"])
+            if row["cache_path"] is not None:
+                cache_path(data_dir, source, row["cache_path"])
         if row is not None and row["status"] != "removed" and row["sha256"] == digest:
             status, meeting_id = "unchanged", row["meeting_id"]
-            cache_path = row["cache_path"]
-            if cache_path != target or not (data_dir / target).is_file():
+            stored_path = row["cache_path"]
+            if stored_path != target or not destination.is_file():
                 # The cache name follows the suffix (a Drive rename from .vtt to .srt),
                 # and a cache copy deleted outside mnv is written again.
-                write_cache(data_dir / target, content)
-                stale = cache_path if cache_path != target else None
-                written, cache_path = target, target
+                write_cache(destination, content)
+                stale = stored_path if stored_path != target else None
+                written, stored_path = target, target
             conn.execute(
                 "UPDATE files SET name = ?, modified_time = ?, last_sync = ?, status = ?,"
                 " format = ?, created_time = ?, cache_path = ?, source_path = ?"
                 " WHERE source = ? AND source_file_id = ?",
                 (
-                    name, modified_time, now, status, format, created_time, cache_path,
+                    name, modified_time, now, status, format, created_time, stored_path,
                     source_path, source, key,
                 ),
             )
@@ -237,8 +254,8 @@ def record_entry(
                 elif row["cache_path"] == target:
                     # The committed copy is overwritten: keep it to put back on failure.
                     with suppress(OSError):
-                        previous = (data_dir / target).read_bytes()
-            write_cache(data_dir / target, content)
+                        previous = destination.read_bytes()
+            write_cache(destination, content)
             written = target
             if row is None:
                 conn.execute(
@@ -288,15 +305,15 @@ def record_entry(
         if written is not None and previous is not None:
             # The committed row points at this copy, so it gets its old bytes back.
             with suppress(OSError):
-                write_cache(data_dir / written, previous)
+                write_cache(cache_path(data_dir, source, written), previous)
         elif written is not None and (row is None or row["cache_path"] != written):
             # A cache file that no committed row points at is removed again.
-            (data_dir / written).unlink(missing_ok=True)
+            cache_path(data_dir, source, written).unlink(missing_ok=True)
         raise
     if stale is not None:
         # The row is committed: a copy left behind must not turn it into an error.
         with suppress(OSError):
-            (data_dir / stale).unlink(missing_ok=True)
+            cache_path(data_dir, source, stale).unlink(missing_ok=True)
     return status, meeting_id
 
 
@@ -375,14 +392,15 @@ def _remove_missing(
             continue
         # The copy goes first: if that fails, the row stays and the next sync retries.
         try:
+            check_name(row["meeting_id"])
             if row["cache_path"] is not None:
-                (data_dir / row["cache_path"]).unlink(missing_ok=True)
+                cache_path(data_dir, source, row["cache_path"]).unlink(missing_ok=True)
             conn.execute(
                 "UPDATE files SET status = 'removed', last_sync = ?, cache_path = NULL"
                 " WHERE source = ? AND source_file_id = ?",
                 (now_utc(), source, key),
             )
-        except (OSError, sqlite3.Error) as exc:
+        except (OSError, sqlite3.Error, PathError) as exc:
             lines.append(format_line("error", source, row[label_column], _write_reason(exc)))
             continue
         lines.append(format_line("removed", source, row[label_column], row["meeting_id"]))
@@ -408,6 +426,7 @@ def _sync_folder(
         # A folder beside the cache (such as <data_dir>/raw) is read as usual.
         result.errors.append(Diagnostic("source {}: folder {} lies inside data_dir", name, source.path))
         return
+    child(data, "cache", name)
     try:
         listing = walk_folder(Path(source.path), exclude=(data, cache))
     except SourceError as exc:
@@ -423,8 +442,12 @@ def _sync_folder(
             continue
         present.add(label)
         try:
-            content = path.read_bytes()
+            check_name(path.name)
+            content = contained(root, path).read_bytes()
             modified_time = _modified_time(path)
+        except PathError:
+            result.lines.append(format_line("skipped", name, label))
+            continue
         except OSError as exc:
             result.lines.append(format_line("error", name, label, exc.strerror or Diagnostic("cannot read")))
             with suppress(sqlite3.Error):
@@ -485,6 +508,12 @@ def _sync_drive(
     # Accepted Drive ids still listed, including files that failed to download.
     present: set[str] = set()
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
+        try:
+            _check_drive_file(item.id, item.name)
+        except PathError as exc:
+            present.add(item.id)
+            result.lines.append(format_line("error", name, item.label, str(exc)))
+            continue
         is_doc_export = item.mime_type == gdrive.DOC_MIME
         if item.name.startswith("."):
             accept = False
@@ -559,6 +588,8 @@ def sync(config: Config, selected: str | None = None) -> SyncResult:
             source = config.sources[name]
             sync_source = _sync_drive if source.type == "gdrive" else _sync_folder
             try:
+                if source.type == "gdrive":
+                    child(config.data_dir, "cache", name)
                 sync_source(conn, config.data_dir, source, result)
             except RECORD_ERRORS as exc:
                 # The lines gathered so far are kept, and the other sources still sync.

@@ -13,13 +13,14 @@ import math
 import os
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
 from mnv import markdown
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import PathError, contained
 
 
 @dataclass(frozen=True)
@@ -91,10 +92,34 @@ def read_txt(path: str | os.PathLike[str]) -> Transcript:
     return read_transcript(path)
 
 
+def discover_files(
+    folder: Path, accepts: Callable[[Path], bool], *, skipped: list[str] | None = None
+) -> list[Path]:
+    """Select top-level files without probing an escaping link's target."""
+    try:
+        root = folder.resolve()
+    except RuntimeError as exc:
+        raise OSError("cannot resolve folder") from exc
+    files = []
+    for entry in sorted(root.iterdir()):
+        accepted = accepts(entry)
+        if not accepted and not entry.is_symlink():
+            continue
+        try:
+            contained(root, entry)
+        except PathError:
+            if skipped is not None:
+                skipped.append(entry.name)
+            continue
+        if accepted and entry.is_file():
+            files.append(entry)
+    return files
+
+
 def read_txt_dir(directory: str | os.PathLike[str]) -> list[tuple[Path, Transcript]]:
     """Read the top-level .txt files (lowercase suffix) of a folder, sorted by path."""
-    paths = sorted(p for p in Path(directory).iterdir() if p.suffix == ".txt" and p.is_file())
-    return [(path, read_transcript(path)) for path in paths]
+    paths = discover_files(Path(directory), lambda p: p.suffix == ".txt")
+    return [(Path(directory) / path.name, read_transcript(path)) for path in paths]
 
 
 def parse_vtt(text: str) -> Transcript:

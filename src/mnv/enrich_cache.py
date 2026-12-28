@@ -12,6 +12,7 @@ from pathlib import Path
 from jsonschema.validators import validator_for
 
 from mnv.config import RoleConfig
+from mnv.path_checks import child, contained
 
 # Change these when prompt semantics or validation rules change.
 PROMPT_VERSION = 1
@@ -53,7 +54,7 @@ class EnrichCache:
     ) -> tuple[dict | None, bool | None]:
         """Return the validated reply and its writer's segment context, if known."""
         try:
-            entry = json.loads((self.directory / f"{key.key}.json").read_text(encoding="utf-8"))
+            entry = json.loads(child(self.directory, f"{key.key}.json").read_text(encoding="utf-8"))
             if not isinstance(entry, dict) or entry.get("source") != key.source:
                 return None, False
             reply = entry.get("reply")
@@ -71,7 +72,7 @@ class EnrichCache:
             # Several transcript revisions or meetings may produce the same summary
             # prompt. Keep their provenance separate from the reusable prompt key.
             try:
-                old = json.loads((self.directory / f"{key.key}.json").read_text(encoding="utf-8"))
+                old = json.loads(child(self.directory, f"{key.key}.json").read_text(encoding="utf-8"))
             except (FileNotFoundError, ValueError, RecursionError):
                 old = None
             owners = old.get("owners") if isinstance(old, dict) else None
@@ -89,7 +90,7 @@ class EnrichCache:
                 tmp.flush()
                 os.fsync(tmp.fileno())
                 tmp.close()
-                os.replace(path, self.directory / f"{key.key}.json")
+                os.replace(path, child(self.directory, f"{key.key}.json"))
             finally:
                 path.unlink(missing_ok=True)
 
@@ -99,7 +100,7 @@ class EnrichCache:
             if not re.fullmatch(r"[a-f0-9]{64}", path.stem):
                 continue
             try:
-                entry = json.loads(path.read_text(encoding="utf-8"))
+                entry = json.loads(contained(self.directory, path).read_text(encoding="utf-8"))
             except (ValueError, RecursionError):
                 continue
             source = entry.get("source") if isinstance(entry, dict) else None

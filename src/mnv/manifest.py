@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import PathError, child
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -105,12 +106,21 @@ def _enable_wal(conn: sqlite3.Connection) -> None:
         raise ManifestError(Diagnostic("manifest needs a local filesystem (WAL mode unavailable)"))
 
 
+def _manifest_file(data_dir: Path) -> Path:
+    try:
+        for suffix in ("-wal", "-shm", "-journal"):
+            child(data_dir, MANIFEST_FILE + suffix)
+        return child(data_dir, MANIFEST_FILE)
+    except PathError as exc:
+        raise ManifestError(Diagnostic("invalid manifest path: {}", exc)) from exc
+
+
 def open_manifest(data_dir: Path) -> sqlite3.Connection:
     """Open `<data_dir>/manifest.sqlite` in WAL mode, creating it when needed."""
     data_dir.mkdir(parents=True, exist_ok=True)
     # isolation_level=None: transactions are explicit (BEGIN IMMEDIATE per file).
     # The autocommit keyword does not exist on Python 3.11.
-    conn = sqlite3.connect(data_dir / MANIFEST_FILE, timeout=_BUSY_TIMEOUT, isolation_level=None)
+    conn = sqlite3.connect(_manifest_file(data_dir), timeout=_BUSY_TIMEOUT, isolation_level=None)
     try:
         conn.row_factory = sqlite3.Row
         _enable_wal(conn)
@@ -137,7 +147,7 @@ def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
     when it closes, so the data folder is left as it was. The backup writes nothing; only a
     WAL left by a crashed writer is folded into the main file on close, as `open_manifest` does.
     """
-    source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=rw"
+    source_uri = f"{_manifest_file(data_dir).resolve().as_uri()}?mode=rw"
     with tempfile.TemporaryDirectory(prefix="mnv-manifest-") as folder:
         copy_dir = Path(folder)
         with (

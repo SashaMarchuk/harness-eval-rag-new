@@ -16,6 +16,7 @@ import httpx
 from mnv.command_provider import CommandProvider
 from mnv.config import ROLE_DEFAULTS, Config, contains_credential, credential_values
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import child
 from mnv.provider_json import request_json, validated_json_reply
 from mnv.providers import OpenAIProvider, ProviderError
 
@@ -52,7 +53,7 @@ def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
 
 class _Replay:
     def __init__(self, directory: Path, record: bool):
-        self.path = directory / "replies.jsonl"
+        self.path = child(directory, "replies.jsonl")
         self.record = record
         self.replies: dict[str, str | bytes] = {}
         try:

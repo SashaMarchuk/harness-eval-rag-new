@@ -23,6 +23,7 @@ from mnv.config import Config, ConfigError, RoutingRule, credential_values, reda
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript, parse_transcript_bytes, transcript_text
 from mnv.manifest import name_suffix, now_utc
+from mnv.path_checks import cache_path, check_name
 from mnv.providers import ProviderError
 from mnv.role_contracts import classify
 from mnv.sources import format_line, parse_error_reason
@@ -159,7 +160,8 @@ def _rule_path(row: sqlite3.Row, config: Config) -> str | None:
 
 
 def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
-    raw = (config.data_dir / row["cache_path"]).read_bytes()
+    check_name(row["meeting_id"])
+    raw = cache_path(config.data_dir, row["source"], row["cache_path"]).read_bytes()
     name = row["name"]
     doc_export = row["is_doc_export"]
     if doc_export is None:

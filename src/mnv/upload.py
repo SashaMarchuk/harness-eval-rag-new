@@ -54,7 +54,7 @@ def add_file(
     if source in config.sources:
         raise SourceError(Diagnostic("source {} is configured in sources; use another --source name", source))
     try:
-        info = os.lstat(path)
+        info = os.stat(path)
     except OSError:
         raise SourceError(Diagnostic("{}: not a regular file", label)) from None
     if not stat.S_ISREG(info.st_mode):

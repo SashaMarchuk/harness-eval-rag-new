@@ -1208,6 +1208,16 @@ def test_sync_never_enters_the_cache_through_a_linked_folder(tmp_path, monkeypat
     (tmp_path / ".mnv").mkdir()
     (tmp_path / ".mnv" / "cache").symlink_to(Path("..") / "store")
 
+    # An external cache link must fail before it can write to the linked folder.
+    assert _sync(capsys) == (1, [], [_source_error("source team: path outside allowed folder")])
+    assert not list((tmp_path / "store").iterdir())
+    assert not _rows(tmp_path)
+
+    # A link inside data_dir still supports sync without re-importing cached files.
+    cache = tmp_path / ".mnv" / "cache"
+    cache.unlink()
+    (cache.parent / "store").mkdir()
+    cache.symlink_to("store", target_is_directory=True)
     first = _sync(capsys)
     assert first[0] == 0
     assert "new\tteam\ta.txt\ta" in first[1]

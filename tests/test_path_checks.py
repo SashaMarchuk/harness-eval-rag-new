@@ -1,0 +1,312 @@
+"""SEC-003 derived paths. Install the audit hook only in a disposable child."""
+
+import io
+import os
+import subprocess
+import sys
+import zipfile
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+import docx
+import pytest
+
+from mnv import gdrive
+from mnv.audit import audit_change
+from mnv.build import LOCK_FILE, build, staged_store
+from mnv.catalog import open_catalog
+from mnv.config import ConfigError, load_config
+from mnv.docx_text import docx_lines
+from mnv.find import open_find_store, resolve_stores
+from mnv.index import INDEX_FILE, IndexBuildError, save_index
+from mnv.manifest import MANIFEST_FILE, ManifestError, open_manifest
+from mnv.path_checks import PathError
+from mnv.role_chat import replay
+from mnv.routing import route_manifest
+from mnv.search import SearchError, load_index
+from mnv.sources import cache_name, record_entry, sync
+from mnv.store import StoreError
+
+FORMS = {
+    "parent": "../outside.txt",
+    "absolute": None,
+    "drive": r"C:\outside.txt",
+    "drive-relative": "C:outside.txt",
+    "unc": r"\\host\share\outside.txt",
+    "mixed": r"one/..\outside.txt",
+    "encoded": "%2e%2e%2foutside.txt",
+}
+CONTENT = b"Speaker: Synthetic example.\n"
+
+
+@contextmanager
+def audit(outside):
+    events = []
+    root = outside.resolve()
+
+    def hook(event, args):
+        if (
+            event == "open"
+            and not isinstance(args[0], int)
+            and Path(os.fsdecode(args[0])).resolve().is_relative_to(root)
+        ):
+            events.append(args)
+
+    sys.addaudithook(hook)
+    try:
+        yield events
+    finally:
+        assert not events, events
+
+
+def config():
+    path = Path("mnv.yaml")
+    path.write_text(
+        "sources:\n  team: {type: folder, path: input}\n"
+        "collections:\n  eng: {}\n"
+        "routing:\n  rules:\n    - source: team\n      collection: eng\n"
+    )
+    return load_config(path)
+
+
+def error_count(result):
+    return len(result.errors) + sum(line.startswith("error\t") for line in result.lines)
+
+
+def manifest_case(outside):
+    cfg = config()
+    file = Path("input/nested/call.txt")
+    file.parent.mkdir(parents=True)
+    file.write_bytes(CONTENT)
+    assert not sync(cfg).failed
+    with closing(open_manifest(cfg.data_dir)) as conn:
+        row = conn.execute("SELECT * FROM files").fetchone()
+        assert row["source_file_id"] == "nested/call.txt"
+        cache = cfg.data_dir / row["cache_path"]
+        assert cache.read_bytes() == CONTENT
+        assert not route_manifest(conn, cfg).errors
+        with audit(outside):
+            for form, raw in FORMS.items():
+                value = raw or str(outside / "outside.txt")
+                with pytest.raises(PathError):
+                    record_entry(
+                        conn, cfg.data_dir, source=value, key="call.txt", name="call.txt",
+                        content=CONTENT, modified_time=None, origin="sync", format=None,
+                        cache_suffix=".txt",
+                    )
+                with pytest.raises(PathError):
+                    cache_name("nested/call.txt", value)
+                conn.execute("UPDATE files SET cache_path = ?", (value,))
+                assert len(route_manifest(conn, cfg).errors) == 1, form
+                assert error_count(sync(cfg)) == 1, form
+                file.unlink()
+                assert error_count(sync(cfg)) == 1, form
+                file.write_bytes(CONTENT)
+            conn.execute("UPDATE files SET cache_path = ?", ("../outside/outside.txt",))
+            assert len(route_manifest(conn, cfg).errors) == 1
+            assert error_count(sync(cfg)) == 1
+            conn.execute("UPDATE files SET cache_path = ?", (row["cache_path"],))
+            for form, raw in FORMS.items():
+                value = raw or str(outside / "outside.txt")
+                conn.execute("UPDATE files SET meeting_id = ?", (value,))
+                assert len(route_manifest(conn, cfg).errors) == 1, form
+                assert error_count(sync(cfg)) == 1, form
+            conn.execute("UPDATE files SET meeting_id = ?", (row["meeting_id"],))
+            other = cfg.data_dir / "cache/other/call.txt"
+            other.parent.mkdir()
+            other.write_bytes(CONTENT)
+            conn.execute("UPDATE files SET cache_path = 'cache/other/call.txt'")
+            assert len(route_manifest(conn, cfg).errors) == 1
+            assert error_count(sync(cfg)) == 1
+            assert other.read_bytes() == CONTENT
+            other.unlink()
+            other.parent.rmdir()
+            conn.execute("UPDATE files SET cache_path = ?", (row["cache_path"],))
+            conn.execute(
+                "CREATE TRIGGER reject_update BEFORE UPDATE ON files "
+                "BEGIN SELECT RAISE(ABORT, 'test rollback'); END"
+            )
+            file.write_bytes(CONTENT + b"Speaker: Changed.\n")
+            assert error_count(sync(cfg)) == 1
+            assert cache.read_bytes() == CONTENT
+            conn.execute("DROP TRIGGER reject_update")
+            file.write_bytes(CONTENT)
+        cache.unlink()
+        cache.symlink_to(outside / "outside.txt")
+        with audit(outside):
+            assert len(route_manifest(conn, cfg).errors) == 1
+            assert error_count(sync(cfg)) == 1
+            file.write_bytes(CONTENT + b"Speaker: Changed.\n")
+            assert error_count(sync(cfg)) == 1
+            assert cache.is_symlink()
+        cache.unlink()
+        cache.parent.rmdir()
+        cache.parent.symlink_to(outside, target_is_directory=True)
+        with audit(outside):
+            assert error_count(sync(cfg)) == 1
+            assert len(route_manifest(conn, cfg).errors) == 1
+        cache.parent.unlink()
+        cache.parent.parent.rmdir()
+        cache.parent.parent.symlink_to(outside, target_is_directory=True)
+        with audit(outside):
+            assert error_count(sync(cfg)) == 1
+            assert len(route_manifest(conn, cfg).errors) == 1
+
+
+def database_case(outside):
+    data = Path("data")
+    data.mkdir()
+    with audit(outside):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            link = data / (MANIFEST_FILE + suffix)
+            link.symlink_to(outside / "outside.txt")
+            with pytest.raises(ManifestError, match="invalid manifest path"):
+                open_manifest(data)
+            link.unlink()
+
+
+def _enter(manager):
+    with manager:
+        pytest.fail("unsafe path was used")
+
+
+def auxiliary_case(outside):
+    root = Path("local")
+    root.mkdir()
+    with audit(outside):
+        for name, operation, error in (
+            (INDEX_FILE, lambda: load_index(root), SearchError),
+            (INDEX_FILE, lambda: save_index({}, root), IndexBuildError),
+            ("audit.jsonl", lambda: audit_change(root, "test", "sample"), PathError),
+            ("catalog.sqlite", lambda: _enter(open_catalog(root)), PathError),
+            ("replies.jsonl", lambda: _enter(replay(root)), PathError),
+        ):
+            link = root / name
+            link.symlink_to(outside / "outside.txt")
+            with pytest.raises(error):
+                operation()
+            assert link.is_symlink()
+            link.unlink()
+
+
+def drive_case(outside):
+    path = Path("mnv.yaml")
+    path.write_text(
+        "sources:\n  team: {type: gdrive, credentials_env: TEST_DRIVE, folder_ids: [root]}\n"
+    )
+    cfg = load_config(path)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TEST_DRIVE", "unused")
+        patch.setattr(gdrive, "open_drive", lambda _: object())
+        fetched = []
+        listing = gdrive.DriveListing([])
+
+        def fetch(service, item):
+            fetched.append(item.id)
+            return CONTENT
+
+        patch.setattr(gdrive, "fetch", fetch)
+        patch.setattr(gdrive, "list_tree", lambda *args: listing)
+        with audit(outside):
+            for form, raw in FORMS.items():
+                value = raw or str(outside / "outside.txt")
+                for key, name in ((value, "call.txt"), ("valid", value)):
+                    item = gdrive.DriveFile(key, name, name, "text/plain", None, None)
+                    listing.files[:] = [item]
+                    assert error_count(sync(cfg)) == 1, (form, key, name)
+            assert not fetched
+            item = gdrive.DriveFile("valid", "call.txt", "call.txt", "text/plain", None, None)
+            listing.files[:] = [item]
+            assert not sync(cfg).failed
+            item = gdrive.DriveFile("valid", "moved.txt", "moved.txt", "text/plain", None, None)
+            listing.files[:] = [item]
+            result = sync(cfg)
+            assert not result.failed
+            assert result.lines[0].endswith("\tcall")
+
+
+def collection_case(outside):
+    cfg = config()
+    index = cfg.index_dir
+    index.mkdir()
+    collection = index / "eng"
+    store = collection / "layers.duckdb"
+    with audit(outside):
+        lock = index / LOCK_FILE
+        lock.symlink_to(outside / "outside.txt")
+        with pytest.raises(PathError):
+            build(cfg)
+        lock.unlink()
+        for raw in FORMS.values():
+            value = raw or str(outside)
+            invalid = Path("invalid.yaml")
+            invalid.write_text(f"sources:\n  '{value}': {{type: folder, path: input}}\n")
+            with pytest.raises(ConfigError):
+                load_config(invalid)
+            with pytest.raises((ConfigError, ValueError)):
+                resolve_stores(cfg, collections=[value])
+            with pytest.raises((ConfigError, ValueError)):
+                build(cfg, collection=value)
+        collection.symlink_to(outside, target_is_directory=True)
+        with pytest.raises(PathError):
+            build(cfg)
+        with pytest.raises(ConfigError, match="invalid collection path"):
+            resolve_stores(cfg)
+        collection.unlink()
+        collection.mkdir()
+        for link in (store, collection / "layers.duckdb.wal", collection / "layers.duckdb.tmp"):
+            link.symlink_to(outside / "outside.txt")
+            with pytest.raises(StoreError, match="invalid store path"):
+                build(cfg)
+            with pytest.raises(StoreError, match="invalid store path"):
+                open_find_store(resolve_stores(cfg)[0])
+            link.unlink()
+        for name in (".layers-staging", ".layers-staging-old", "layers.duckdb.tmp"):
+            link = collection / name
+            link.symlink_to(outside, target_is_directory=True)
+            with pytest.raises(PathError), staged_store(store, exists=False):
+                pytest.fail("unsafe staging path was used")
+            link.unlink()
+
+
+def archive_case(outside):
+    document = docx.Document()
+    document.add_paragraph("Speaker: Synthetic example.")
+    raw = io.BytesIO()
+    document.save(raw)
+    with zipfile.ZipFile(raw, "a") as archive:
+        archive.writestr("../outside/outside.txt", b"bad")
+        archive.writestr(str(outside / "outside.txt"), b"bad")
+    with audit(outside):
+        assert docx_lines(raw.getvalue()) == ["Speaker: Synthetic example."]
+
+
+def control_case(outside):
+    alias = Path("alias")
+    alias.symlink_to(outside / "outside.txt")
+    with pytest.raises(AssertionError), audit(outside) as events:
+        alias.read_bytes()
+    assert len(events) == 1 and events[0][2] & os.O_ACCMODE == os.O_RDONLY
+
+
+@pytest.mark.parametrize(
+    "case", ["control", "manifest", "database", "auxiliary", "drive", "collection", "archive"]
+)
+def test_derived_paths(tmp_path, case):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "outside.txt"
+    sentinel.write_bytes(CONTENT)
+    work = tmp_path / "work"
+    work.mkdir()
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), case, str(outside)],
+        cwd=work, capture_output=True, text=True, check=False,
+    )
+    assert sentinel.read_bytes() == CONTENT
+    assert list(outside.iterdir()) == [sentinel]
+    assert result.returncode == 0, result.stderr
+
+
+if __name__ == "__main__":
+    globals()[sys.argv[1] + "_case"](Path(sys.argv[2]))

@@ -26,6 +26,7 @@ from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
 from mnv.mcp_search import register_search
+from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
 from mnv.store import StoreError
@@ -60,7 +61,9 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             # Keep rejected input out of validation responses and the audit query.
             try:
                 body = AskBody.model_validate_json(data)
-            except ValidationError:
+                for name in body.collections:
+                    check_name(name)
+            except ValueError:
                 return Response(status_code=400)
             if not body.question.strip() or any(not name.strip() for name in body.collections):
                 return Response(status_code=400)
