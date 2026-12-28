@@ -14,6 +14,7 @@
 - [x] **QLT-001**: Synthetic meeting generator — openspec/changes/quality-and-security/specs/scale/spec.md
 - [x] **QLT-002**: Load and size floors — openspec/changes/quality-and-security/specs/scale/spec.md
 - [ ] **SEC-004**: Dependency audit — openspec/changes/quality-and-security/specs/security/spec.md
+- [ ] **QLT-003**: Public benchmark — openspec/changes/quality-and-security/specs/scale/spec.md
 
 ## Traceability
 
@@ -33,3 +34,4 @@
 | SEC-004 | Phase 88 | Pending |
 | QLT-001 | Phase 89 | Complete |
 | QLT-002 | Phase 89 | Complete |
+| QLT-003 | Phase 90 | Pending |

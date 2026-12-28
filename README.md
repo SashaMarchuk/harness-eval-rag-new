@@ -136,7 +136,7 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `limits.timeout_s` | — | Any | `10` |
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
 
-Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
+Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters in each text line. For Whisper JSON, the reader checks each line of segment text. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
@@ -687,6 +687,31 @@ uv run python bench/scale.py check --baseline docs/audit/scale.json --current sc
 ```
 
 See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+
+### Public QMSum benchmark
+
+Run the benchmark from the repository root. It downloads the three pinned QMSum files and verifies their SHA-256 checksums before processing. The default embedder is `hash`. Use `--out DIR` to save aggregate results in `DIR/qmsum.json`. The script removes the transcripts, queries and indexes when it finishes.
+
+```bash
+uv run python bench/qmsum.py
+uv run python bench/qmsum.py --embedder hash --out results/hash
+uv run python bench/qmsum.py --embedder model2vec --out results/model2vec
+```
+
+The model2vec run requires the cached default weights. Both runs use every specific query in train, val and test. The report gives each split and the overall average across queries. Use only train and val for future ranking work.
+
+- `corpus` searches one index of all meetings. Many questions omit the meeting name, which lowers recall here.
+- `meeting` searches only the source meeting, as in the published task.
+
+The benchmark preserves the published span numbers. It maps zero to the first stored position and keeps placeholders for empty turns. A window earns credit when it overlaps a relevant range. These broad ranges measure segment retrieval alongside the [BEN-001 benchmark](tests/eval/bench/README.md).
+
+The [audit](docs/audit/qmsum.json) records both runs. Every Monday, CI checks both overall hash recall@10 scores. A drop greater than 0.02 in either scope fails the job. The model2vec result is informational.
+
+```bash
+uv run --offline --locked python bench/qmsum.py --embedder hash --check docs/audit/qmsum.json
+```
+
+[QMSum](https://github.com/Yale-LILY/QMSum) by Yale-LILY uses the MIT license. The [AMI](https://groups.inf.ed.ac.uk/ami/corpus/) and [ICSI](https://groups.inf.ed.ac.uk/ami/icsi/) meeting corpora use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Dependency audit
 

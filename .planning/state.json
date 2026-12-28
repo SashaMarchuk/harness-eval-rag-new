@@ -37,6 +37,11 @@
       "number": "89",
       "name": "Ticket 178 - Synthetic generator and scale floors",
       "status": "complete"
+    },
+    {
+      "number": "90",
+      "name": "Ticket 179 - Public QMSum benchmark",
+      "status": "pending"
     }
   ],
   "next": {

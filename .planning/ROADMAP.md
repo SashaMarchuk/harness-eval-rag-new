@@ -14,7 +14,7 @@
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
 - ✅ **v11.0 First useful answer within minutes** — Phases 70–78 (completed 2026-12-28) — [archive](milestones/v11.0-ROADMAP.md)
 
-- 🔲 **v12.0 Translate to English** — Phases 80–89 (active)
+- 🔲 **v12.0 Translate to English** — Phases 80–90 (active)
 
 ## Setup history
 
@@ -68,19 +68,21 @@
 
 **Requirements**: SEC-001
 **Depends on:** None
-**Plans:** 3 plans
+**Plans:** 4 plans
 
 - [x] 85-01-PLAN.md — Folder sync and configuration
 - [x] 85-02-PLAN.md — Format checks and Drive
 - [x] 85-03-PLAN.md — Direct and cached ingestion
+- [x] 85-04-PLAN.md — Ticket 249, one-line Whisper JSON
 
 ### Phase 87: Ticket 176 - Path checks for every entry point
 
 **Requirements**: SEC-003
 **Depends on:** Phase 79
-**Plans:** 1 plan
+**Plans:** 2 plans
 
-- [ ] 87-01-PLAN.md — Ticket 176 path checks and verification
+- [x] 87-01-PLAN.md — Ticket 176 path checks and verification
+- [x] 87-02-PLAN.md — Ticket 251 Drive sync, linked stores and routing tests
 
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
@@ -97,3 +99,11 @@
 **Plans:** 1 plan
 
 - [x] 89-01-PLAN.md — Synthetic generator and scale floors
+
+### Phase 90: Ticket 179 - Public QMSum benchmark
+
+**Requirements**: QLT-003
+**Depends on:** Phase 89
+**Plans:** 1 plan
+
+- [x] 90-01-PLAN.md — Public QMSum benchmark
