@@ -28,7 +28,12 @@
 
 **Requirements**: TRN-002
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 2 plans
+**Wave 1**
+- [ ] 80-01-PLAN.md — Benchmark and input checks
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 80-02-PLAN.md — Selection and verification
 
 ### Phase 81: Other-language questions
 
