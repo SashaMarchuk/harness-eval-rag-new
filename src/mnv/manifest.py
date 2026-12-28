@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import PathError, database_path
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -35,7 +36,7 @@ CREATE TABLE IF NOT EXISTS files (
     first_sync      TEXT NOT NULL,
     last_sync       TEXT NOT NULL,
     status          TEXT NOT NULL
-        CHECK (status IN ('new', 'changed', 'unchanged', 'removed', 'error')),
+        CHECK (status IN ('new', 'changed', 'unchanged', 'removed', 'error', 'refused')),
     meeting_id      TEXT NOT NULL UNIQUE,
     origin          TEXT NOT NULL CHECK (origin IN ('sync', 'add')),
     format          TEXT,
@@ -105,19 +106,26 @@ def _enable_wal(conn: sqlite3.Connection) -> None:
         raise ManifestError(Diagnostic("manifest needs a local filesystem (WAL mode unavailable)"))
 
 
+def _manifest_file(data_dir: Path) -> Path:
+    try:
+        return database_path(data_dir, MANIFEST_FILE, "-wal", "-shm", "-journal")
+    except PathError as exc:
+        raise ManifestError(Diagnostic("invalid manifest path: {}", exc)) from exc
+
+
 def open_manifest(data_dir: Path) -> sqlite3.Connection:
     """Open `<data_dir>/manifest.sqlite` in WAL mode, creating it when needed."""
     data_dir.mkdir(parents=True, exist_ok=True)
     # isolation_level=None: transactions are explicit (BEGIN IMMEDIATE per file).
     # The autocommit keyword does not exist on Python 3.11.
-    conn = sqlite3.connect(data_dir / MANIFEST_FILE, timeout=_BUSY_TIMEOUT, isolation_level=None)
+    conn = sqlite3.connect(_manifest_file(data_dir), timeout=_BUSY_TIMEOUT, isolation_level=None)
     try:
         conn.row_factory = sqlite3.Row
         _enable_wal(conn)
         # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version < SCHEMA_VERSION or _missing_provenance_columns(conn):
+        if version < SCHEMA_VERSION or _missing_provenance_columns(conn) or _needs_refusal_status(conn):
             _migrate(conn)
     except BaseException:
         conn.close()
@@ -137,7 +145,7 @@ def manifest_snapshot(data_dir: Path) -> Iterator[sqlite3.Connection]:
     when it closes, so the data folder is left as it was. The backup writes nothing; only a
     WAL left by a crashed writer is folded into the main file on close, as `open_manifest` does.
     """
-    source_uri = f"{(data_dir / MANIFEST_FILE).resolve().as_uri()}?mode=rw"
+    source_uri = f"{_manifest_file(data_dir).resolve().as_uri()}?mode=rw"
     with tempfile.TemporaryDirectory(prefix="mnv-manifest-") as folder:
         copy_dir = Path(folder)
         with (
@@ -154,6 +162,11 @@ def _missing_provenance_columns(conn: sqlite3.Connection) -> set[str]:
     return {"legacy_sha256", "legacy_created_time"} - {row[1] for row in columns}
 
 
+def _needs_refusal_status(conn: sqlite3.Connection) -> bool:
+    schema = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'files'").fetchone()[0]
+    return "'refused'" not in schema
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Upgrade older manifests, including those already tracking Drive exports."""
     # BEGIN IMMEDIATE serializes two processes opening an old manifest at once.
@@ -162,6 +175,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
         if "source_path" not in columns:
             conn.execute("ALTER TABLE files ADD COLUMN source_path TEXT")
+        if _needs_refusal_status(conn):
+            conn.execute("ALTER TABLE files RENAME TO old_files")
+            conn.execute(SCHEMA.split(";", 1)[0])
+            columns = ", ".join(row[1] for row in conn.execute("PRAGMA table_info(files)"))
+            conn.execute(f"INSERT INTO files ({columns}) SELECT {columns} FROM old_files")
+            conn.execute("DROP TABLE old_files")
         for column in sorted(_missing_provenance_columns(conn)):
             conn.execute(f"ALTER TABLE drive_file_provenance ADD COLUMN {column} TEXT")
         if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:

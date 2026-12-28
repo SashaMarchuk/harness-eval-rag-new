@@ -7,7 +7,7 @@ from typing import NamedTuple
 from mnv.config import RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.semantic import SemanticHit, open_store_embedder, rank_vector
-from mnv.store import STORE_FILE, StoreError, open_store_reader
+from mnv.store import StoreError, open_store_reader, store_file
 
 
 class EvalError(Exception):
@@ -53,12 +53,12 @@ def _has_hit(hits: list[SemanticHit], expected: str | None) -> bool:
     return any(hit.item_id == expected for hit in hits)
 
 
-def evaluate(path: Path, store_dir: Path, *, role: RoleConfig | None = None) -> EvalRates:
+def evaluate(path: Path, store_dir: Path, *, role: RoleConfig | None = None, mode=None) -> EvalRates:
     questions = _load_questions(path)
-    database = store_dir / STORE_FILE
+    database = store_file(store_dir)
     if not database.exists():
         raise StoreError(Diagnostic("eval store missing; run mnv ingest first"))
-    with open_store_reader(store_dir, guarded=False) as conn:
+    with open_store_reader(store_dir, guarded=False, mode=mode) as conn:
         parents = dict(conn.execute("SELECT utterance_id, segment_id FROM utterances").fetchall())
 
         utterance_hits = segment_hits = meeting_hits = 0

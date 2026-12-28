@@ -24,6 +24,7 @@ from mnv.config import (
 )
 from mnv.find import open_find_store, resolve_stores
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import child
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
@@ -301,7 +302,7 @@ def _unread_markdown_folders(config: Config) -> Iterator[str]:
             continue
         try:
             data = config.data_dir.resolve()
-            listing = walk_folder(Path(source.path), exclude=(data, data / "cache"))
+            listing = walk_folder(Path(source.path), exclude=(data, child(data, "cache")))
         except (SourceError, OSError, ValueError):
             continue
         if any(path and accepted(path.name, (".md",)) for _, path in listing.entries):

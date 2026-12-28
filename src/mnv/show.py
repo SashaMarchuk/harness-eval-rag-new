@@ -21,8 +21,8 @@ from mnv.store import StoreError
 class ShownMeeting:
     title: str
     date: str | None
-    # Each utterance is (position, start seconds, speaker, text), ordered by position.
-    utterances: tuple[tuple[int, int | None, str | None, str], ...]
+    # Each utterance is (position, start seconds, speaker, text, original), ordered by position.
+    utterances: tuple[tuple[int, int | None, str | None, str, str | None], ...]
 
 
 def show_meeting(stores: Iterable[StoreRef], meeting_id: str) -> ShownMeeting:
@@ -40,8 +40,10 @@ def show_meeting(stores: Iterable[StoreRef], meeting_id: str) -> ShownMeeting:
             ).fetchone()
             if meeting is None:
                 continue
+            columns = {row[0] for row in conn.execute("DESCRIBE utterances").fetchall()}
+            original = "text_original" if "text_original" in columns else "NULL"
             rows = conn.execute(
-                "SELECT position, start_seconds, speaker, text FROM utterances "
+                f"SELECT position, start_seconds, speaker, text, {original} FROM utterances "
                 "WHERE meeting_id = ? ORDER BY position",
                 [meeting_id],
             ).fetchall()

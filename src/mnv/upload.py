@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.diagnostics import Diagnostic
+from mnv.ingest import read_bytes
 from mnv.manifest import open_manifest
 from mnv.sources import (
     SourceError,
@@ -54,7 +55,7 @@ def add_file(
     if source in config.sources:
         raise SourceError(Diagnostic("source {} is configured in sources; use another --source name", source))
     try:
-        info = os.lstat(path)
+        info = os.stat(path)
     except OSError:
         raise SourceError(Diagnostic("{}: not a regular file", label)) from None
     if not stat.S_ISREG(info.st_mode):
@@ -64,11 +65,11 @@ def add_file(
             Diagnostic('{}: not an accepted file (a name must not start with "." and its suffix must be one of {})', label, Diagnostic(', '.join(DEFAULT_SUFFIXES)))
         )
     try:
-        content = path.read_bytes()
+        content = read_bytes(path, config.limits)
     except OSError as exc:
         raise SourceError(Diagnostic("cannot read {}: {}", label, exc.strerror or Diagnostic("read failed"))) from None
     try:
-        summary = parse_summary(content, filename=path.name, format=format)
+        summary = parse_summary(content, filename=path.name, format=format, limits=config.limits)
     except ValueError as exc:
         raise SourceError(Diagnostic("cannot read {}: {}", label, parse_error_reason(exc))) from None
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")

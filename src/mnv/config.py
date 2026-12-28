@@ -21,6 +21,7 @@ import yaml
 from mnv.diagnostics import Diagnostic
 from mnv.gdrive import DRIVE_ID
 from mnv.ingest import READERS
+from mnv.limits import Limits
 from mnv.provider_presets import PRESETS, expand_preset
 from mnv.windows import LayerSettings
 
@@ -30,6 +31,7 @@ ROLE_DEFAULTS = {
     "answer": "off",
     "judge": "off",
     "classify": "off",
+    "translate": "local",
 }
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
 DATA_DIR_DEFAULT = ".mnv"
@@ -218,6 +220,8 @@ def provider_fields(role: str, provider: str) -> dict[str, Field]:
 
 
 def _providers(role: str) -> tuple[str, ...]:
+    if role == "translate":
+        return ("local", "openai", "command")
     return ("model2vec", "hash", "openai", "off") if role == "embed" else ("openai", "command", "off")
 
 
@@ -337,14 +341,6 @@ class AuditSettings:
     log_queries: bool = False
 
 
-@dataclass(frozen=True)
-class Limits:
-    max_results: int = 50
-    max_response_chars: int = 20000
-    timeout_s: float = 10
-    requests_per_minute: int | None = None
-
-
 def _host_pattern(value: str) -> bool:
     match = re.fullmatch(r"(\[[^\]]+\]|[a-zA-Z0-9._-]+)(?::(\*|[0-9]{1,5}))?", value)
     if not match:
@@ -359,6 +355,7 @@ def _host_pattern(value: str) -> bool:
 
 
 SECTION_FIELDS = {
+    "language": {"mode": Field(lambda value: value in ("english", "multilingual"))},
     "answer": {
         "retrieve_k": Field(_positive_int),
         "context_k": Field(_positive_int),
@@ -385,6 +382,10 @@ SECTION_FIELDS = {
     },
     "audit": {"log_queries": Field(lambda value: type(value) is bool)},
     "limits": {
+        "max_file_mb": Field(_positive_int),
+        "max_unpacked_mb": Field(_positive_int),
+        "max_json_depth": Field(_positive_int),
+        "max_line_chars": Field(_positive_int),
         "max_results": Field(_positive_int),
         "max_response_chars": Field(_positive_int),
         "timeout_s": Field(_positive_number),
@@ -410,6 +411,7 @@ class Config:
     answer: AnswerSettings = field(default_factory=AnswerSettings)
     server: ServerSettings = field(default_factory=ServerSettings)
     audit: AuditSettings = field(default_factory=AuditSettings)
+    language_mode: str = "multilingual"
 
     @property
     def embedder_env_is_credential(self) -> bool:
@@ -1137,7 +1139,7 @@ def _apply_overrides(
 
 def _build_role(role: str, declaration: Any, secrets: set[str]) -> RoleConfig:
     path = Diagnostic(f"models.{role}")
-    if declaration == "off":
+    if declaration == "off" and role != "translate":
         return RoleConfig("off")
     if not isinstance(declaration, dict):
         raise ConfigError(Diagnostic("{} must be a mapping or off", path))
@@ -1217,6 +1219,7 @@ def load_config(
     models = _file_models(document, secrets)
     settings = _file_sources(document, secrets)
     _apply_overrides(models, settings, overrides, environ, credentials, secrets)
+    models.setdefault("translate", {"type": ROLE_DEFAULTS["translate"]})
     roles = {role: _build_role(role, models.get(role, "off"), secrets) for role in ROLE_DEFAULTS}
     data_dir, sources = _build_sources(settings, secrets)
     layers = _build_layers(settings["layers"])
@@ -1242,5 +1245,6 @@ def load_config(
         server=ServerSettings(**settings["server"]),
         audit=AuditSettings(**settings["audit"]),
         enrich=_build_enrich(settings["enrich"]),
+        language_mode=settings["language"].get("mode", "multilingual"),
         answer=AnswerSettings(**settings["answer"]),
     )

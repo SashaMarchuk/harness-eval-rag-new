@@ -21,8 +21,9 @@ from pathlib import PurePosixPath
 
 from mnv.config import Config, ConfigError, RoutingRule, credential_values, redact_diagnostic
 from mnv.diagnostics import Diagnostic
-from mnv.ingest import Transcript, parse_transcript_bytes, transcript_text
+from mnv.ingest import Transcript, parse_transcript_bytes, read_bytes, transcript_text
 from mnv.manifest import name_suffix, now_utc
+from mnv.path_checks import cache_path, check_name
 from mnv.providers import ProviderError
 from mnv.role_contracts import classify
 from mnv.sources import format_line, parse_error_reason
@@ -159,7 +160,9 @@ def _rule_path(row: sqlite3.Row, config: Config) -> str | None:
 
 
 def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
-    raw = (config.data_dir / row["cache_path"]).read_bytes()
+    check_name(row["meeting_id"])
+    path = cache_path(config.data_dir, row["source"], row["cache_path"])
+    raw = read_bytes(path, config.limits)
     name = row["name"]
     doc_export = row["is_doc_export"]
     if doc_export is None:
@@ -169,6 +172,7 @@ def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
     filename = None if doc_export else name
     transcript = parse_transcript_bytes(
         raw,
+        limits=config.limits,
         filename=filename,
         format=row["format"],
         meeting_id=row["meeting_id"],
@@ -186,7 +190,7 @@ def _read_file(row: sqlite3.Row, config: Config) -> ManifestFile:
         first_sync=row["first_sync"],
         raw=raw,
         transcript=transcript,
-        text=transcript_text(raw, filename=filename, format=row["format"])[:TEXT_CHARS],
+        text=transcript_text(raw, filename=filename, format=row["format"], limits=config.limits)[:TEXT_CHARS],
         is_doc_export=bool(row["is_doc_export"]),
     )
 
@@ -237,6 +241,7 @@ def route_manifest(conn: sqlite3.Connection, config: Config) -> RoutingRun:
     rows = conn.execute(
         "SELECT files.*, is_doc_export FROM files"
         " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
+        # A refused replacement retains the last successful cache, just like a read error.
         " WHERE status != 'removed' AND cache_path IS NOT NULL"
         " ORDER BY meeting_id"
     ).fetchall()

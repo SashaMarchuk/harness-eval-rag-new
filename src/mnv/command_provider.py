@@ -20,6 +20,7 @@ from mnv.config import (
     redact_diagnostic,
 )
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import contained
 from mnv.provider_json import with_schema_instruction
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
@@ -148,7 +149,7 @@ class CommandProvider:
                 if completed.returncode:
                     raise self.error(self._exit_detail(completed), exit_code=completed.returncode)
                 if "{out_file}" in self._tokens:
-                    return output_file.read_bytes()
+                    return contained(Path(directory), output_file).read_bytes()
                 return completed.stdout
         except subprocess.TimeoutExpired:
             detail = Diagnostic("timed out")

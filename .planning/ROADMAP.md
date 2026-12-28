@@ -46,7 +46,10 @@
 
 **Requirements**: TRN-001, TRN-003, TRN-005, TRN-007
 **Depends on:** Phase 80 and Phase 81
-**Plans:** 0 plans
+**Plans:** 3 plans
+- [x] 82-01 — [Plan 1](phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md)
+- [x] 82-02 — [Plan 2](phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md)
+- [x] 82-03 — [Plan 3](phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md)
 
 ### Phase 83: Question translation and results
 
@@ -59,6 +62,25 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 85: Ticket 174 - Reader input limits
+
+**Requirements**: SEC-001
+**Depends on:** None
+**Plans:** 3 plans
+
+- [x] 85-01-PLAN.md — Folder sync and configuration
+- [x] 85-02-PLAN.md — Format checks and Drive
+- [x] 85-03-PLAN.md — Direct and cached ingestion
+
+### Phase 87: Ticket 176 - Path checks for every entry point
+
+**Requirements**: SEC-003
+**Depends on:** Phase 79
+**Plans:** 1 plan
+
+- [ ] 87-01-PLAN.md — Ticket 176 path checks and verification
+
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
 **Requirements**: SEC-004

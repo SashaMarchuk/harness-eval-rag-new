@@ -36,6 +36,7 @@ def test_config_check_defaults(tmp_path, monkeypatch, capsys):
         "answer: off",
         "judge: off",
         "classify: off",
+        "translate: local",
     ]
 
     monkeypatch.chdir(tmp_path)
@@ -74,6 +75,7 @@ def test_config_check_explicit_hash(tmp_path):
         "answer: off",
         "judge: off",
         "classify: off",
+        "translate: local",
     ]
 
 
@@ -306,6 +308,7 @@ models:
         "answer: openai (env: ANSWER_ENV)",
         "judge: openai (env: JUDGE_ENV)",
         "classify: openai (env: CLASSIFY_ENV)",
+        "translate: local",
     ]
     assert result.stderr.splitlines() == [
         "mnv: error: models.answer requires environment variable ANSWER_ENV. Set it and retry.",
@@ -619,6 +622,7 @@ def test_config_check_redacts_credential_spanning_success_summary_lines(tmp_path
         "answer: openai (env: TEST_KEY)",
         "judge: off",
         "classify: off",
+        "translate: local",
     ]
 
 
@@ -653,6 +657,7 @@ def test_success_summary_marker_cannot_create_another_credential(tmp_path):
         "answer: openai (env: TEST_KEY)",
         "judge: openai (env: OTHER_KEY)",
         "classify: off",
+        "translate: local",
     ]
     assert first not in result.stdout
     assert second not in result.stdout

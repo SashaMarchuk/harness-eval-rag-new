@@ -13,6 +13,7 @@ from pathlib import Path
 
 from mnv.diagnostics import Diagnostic
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
+from mnv.path_checks import contained
 
 MAX_RESULTS = 5
 SNIPPET_CHARS = 160
@@ -42,7 +43,7 @@ def load_index(directory: Path = DEFAULT_INDEX_DIR) -> dict:
     """Read the saved index; a missing, unreadable or not-JSON file raises SearchError."""
     path = directory / INDEX_FILE
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(contained(directory, path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise SearchError(
             Diagnostic("no index at {}; build it first with: mnv index <folder>", path.as_posix())
