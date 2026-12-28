@@ -17,16 +17,27 @@ from mnv.mcp_server import MCPServer
 
 @pytest.mark.parametrize("entry", ["index", "ingest", "read_txt_dir", "sync", "control"])
 def test_local_discovery_audit(tmp_path, entry):
+    check_discovery(tmp_path, entry, only_escape=False)
+
+
+@pytest.mark.parametrize("entry", ["index", "ingest"])
+def test_only_escaping_link_is_reported(tmp_path, entry):
+    check_discovery(tmp_path, entry, only_escape=True)
+
+
+def check_discovery(tmp_path, entry, *, only_escape):
     folder = tmp_path / "folder"
     folder.mkdir()
-    (folder / "valid.txt").write_text("A: valid input\n")
-    (folder / "inside.txt").symlink_to("valid.txt")
+    if not only_escape:
+        (folder / "valid.txt").write_text("A: valid input\n")
+        (folder / "inside.txt").symlink_to("valid.txt")
     outside = tmp_path / "outside"
     outside.mkdir()
     sentinel = outside / "secret.txt"
     sentinel.write_text("B: outside input\n")
     (folder / "escape.txt").symlink_to(sentinel)
-    (folder / "linked.txt").symlink_to(outside, target_is_directory=True)
+    if not only_escape:
+        (folder / "linked.txt").symlink_to(outside, target_is_directory=True)
     (tmp_path / "root").symlink_to(folder, target_is_directory=True)
     (tmp_path / "mnv.yaml").write_text("sources:\n  team:\n    type: folder\n    path: root\n")
     result = subprocess.run(
@@ -56,10 +67,10 @@ try:
     else:
         commands = {"index": ["index", "root"], "ingest": ["ingest", "root", "--embedder", "hash"],
                     "sync": ["sync"]}
-        assert main(commands[entry]) == 0
+        assert main(commands[entry]) == int(sys.argv[2])
 finally:
     print(json.dumps(events))
-""", entry],
+""", entry, str(int(only_escape))],
         cwd=tmp_path, capture_output=True, text=True, check=False,
     )
     output, _, events = result.stdout.rstrip().rpartition("\n")
@@ -71,11 +82,14 @@ finally:
         assert isinstance(flags, int)
     else:
         assert log == []
-        if entry != "read_txt_dir":
+        if only_escape:
+            assert "skipped" in result.stderr and "escape.txt" in result.stderr
+            assert "no " in result.stderr and "transcripts" in result.stderr
+        elif entry != "read_txt_dir":
             assert "skipped" in output and "escape.txt" in output and "linked.txt" in output
-        if entry == "index":
+        if not only_escape and entry == "index":
             assert "meetings: 2" in output
-        elif entry in {"read_txt_dir", "ingest"}:
+        elif not only_escape and entry in {"read_txt_dir", "ingest"}:
             assert "inside" in output and "valid" in output
     assert result.returncode == 0, result.stderr
     assert sentinel.read_text() == "B: outside input\n"

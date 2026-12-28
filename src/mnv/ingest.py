@@ -116,6 +116,11 @@ def discover_files(
     return files
 
 
+def skipped_names(skipped: list[str]) -> str:
+    """Quote names so control characters cannot split the error line."""
+    return ", ".join(repr(name) for name in skipped)
+
+
 def read_txt_dir(directory: str | os.PathLike[str]) -> list[tuple[Path, Transcript]]:
     """Read the top-level .txt files (lowercase suffix) of a folder, sorted by path."""
     paths = discover_files(Path(directory), lambda p: p.suffix == ".txt")

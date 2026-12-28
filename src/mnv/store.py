@@ -17,7 +17,13 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.ingest import EmptyTranscriptError, Transcript, discover_files, parse_transcript_bytes
+from mnv.ingest import (
+    EmptyTranscriptError,
+    Transcript,
+    discover_files,
+    parse_transcript_bytes,
+    skipped_names,
+)
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path
@@ -435,8 +441,16 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
                 path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
             if not sources:
+                suffixes = Diagnostic(", ".join(DEFAULT_SUFFIXES))
+                if skipped:
+                    raise StoreError(
+                        Diagnostic(
+                            "no transcripts of an accepted type ({}) in {}. skipped: {}",
+                            suffixes, path, skipped_names(skipped),
+                        )
+                    )
                 raise StoreError(
-                    Diagnostic("no transcripts of an accepted type ({}) in {}", Diagnostic(', '.join(DEFAULT_SUFFIXES)), path)
+                    Diagnostic("no transcripts of an accepted type ({}) in {}", suffixes, path)
                 )
             seen = set()
             for source in sources:

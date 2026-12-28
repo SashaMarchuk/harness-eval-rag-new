@@ -13,7 +13,13 @@ from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
 from mnv.diagnostics import Diagnostic
-from mnv.ingest import EmptyTranscriptError, Utterance, discover_files, read_transcript
+from mnv.ingest import (
+    EmptyTranscriptError,
+    Utterance,
+    discover_files,
+    read_transcript,
+    skipped_names,
+)
 from mnv.path_checks import PathError, child
 
 K1 = 1.5
@@ -160,6 +166,10 @@ def index_folder(
     except OSError as exc:
         raise IndexBuildError(Diagnostic("cannot list transcripts in {}: {}", folder, exc)) from exc
     if not paths:
+        if skipped:
+            raise IndexBuildError(
+                Diagnostic("no .txt or .vtt transcripts in {}. skipped: {}", folder, skipped_names(skipped))
+            )
         raise IndexBuildError(Diagnostic("no .txt or .vtt transcripts in {}", folder))
 
     # The meeting id is the file name without extension (ING-003), so it must be unique.
