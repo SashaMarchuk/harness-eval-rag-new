@@ -1,8 +1,8 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T06:09:37Z
+reviewed: 2026-12-28T08:21:25Z
 depth: standard
-files_reviewed: 33
+files_reviewed: 35
 files_reviewed_list:
   - src/mnv/api.py
   - src/mnv/audit.py
@@ -33,6 +33,8 @@ files_reviewed_list:
   - src/mnv/upload.py
   - tests/test_cli_add.py
   - tests/test_cli_sync.py
+  - tests/test_build_lifecycle.py
+  - tests/test_enrich_cache.py
   - tests/test_path_checks.py
   - tests/test_path_local.py
   - tests/test_path_requests.py
@@ -65,3 +67,16 @@ WR-02 covered an unhandled configuration error for an escaping collection link. 
 WR-03 covered recursive folder sync. The walker checked the filename but entered directories with unsafe names. It now checks each directory before descent. The audit test records opens at every depth and confirms that only the valid transcript opens.
 
 No findings remain open.
+
+## Ticket 251 review
+
+The incremental review covered the five Python files in the Drive, prune and routing changes. The prune scan validates links before reading stores or removing entries. The routing test patches the clock at its lookup site. Drive IDs and cache paths retain their checks.
+
+### CR-01: Native Google Docs skip two acceptance cases
+
+**Severity:** Critical, fixed
+**File:** `src/mnv/sources.py:553-561`, `tests/test_path_checks.py:235-242`
+**Issue:** The audit uses only `text/plain`. A native Google Doc titled `...` or `../../outside.txt` reaches the leading-dot branch and returns `skipped` before export. The new plain-text branch also admits `.draft`, which the existing hidden-name filter excluded. See SRC-002 and `tests/test_gdrive.py:429-445`.
+**Resolution:** The hidden-name check now distinguishes dot-only titles and relative display titles from hidden files. The audit checks both MIME types for the two affected titles and verifies that plain-text .draft stays skipped.
+
+The second review confirmed that the new cases use the existing file ID and cache checks. The audit passed. No findings remain open.

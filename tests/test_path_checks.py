@@ -240,6 +240,9 @@ def drive_case(outside):
                 gdrive.DriveFile(f"file-{i}", title, title, "text/plain", None, None)
                 for i, title in enumerate(titles)
             ]
+            for i, title in enumerate(("...", "../../outside.txt")):
+                listing.files.append(gdrive.DriveFile(f"doc-{i}", title, title, gdrive.DOC_MIME, None, None))
+            listing.files.append(gdrive.DriveFile("hidden", ".draft", ".draft", "text/plain", None, None))
             writes = []
             manifest = (cfg.data_dir / MANIFEST_FILE).resolve()
             database = {manifest.with_name(manifest.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
@@ -253,17 +256,20 @@ def drive_case(outside):
             sys.addaudithook(record_writes)
             result = sync(cfg)
             assert not result.failed
-            assert len(result.lines) == 2 * len(titles)
+            assert "skipped\tteam\t.draft" in result.lines
+            assert len(result.lines) == 2 * (len(titles) + 2) + 1
             for title in titles:
                 label = title.replace("\n", " ")
-                assert any(line.startswith(f"new\tteam\t{label}\t") for line in result.lines)
+                expected = 2 if title in ("...", "../../outside.txt") else 1
+                assert sum(line.startswith(f"new\tteam\t{label}\t") for line in result.lines) == expected
             cache = (cfg.data_dir / "cache" / "team").resolve()
             assert len(writes) >= len(titles)
             assert all(target.parent == cache for target in writes), writes
             with closing(open_manifest(cfg.data_dir)) as conn:
                 rows = {row["source_file_id"]: row for row in conn.execute("SELECT * FROM files")}
-                assert len(rows) == len(titles)
-                for item in listing.files:
+                assert len(rows) == len(titles) + 2
+                assert "hidden" not in rows
+                for item in listing.files[:-1]:
                     row = rows[item.id]
                     assert row["name"] == item.name
                     target = cfg.data_dir / row["cache_path"]
