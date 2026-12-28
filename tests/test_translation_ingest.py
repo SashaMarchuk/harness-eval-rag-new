@@ -182,9 +182,23 @@ def test_local_runtime(monkeypatch, capsys):
 def test_unsupported_language(monkeypatch, capsys):
     monkeypatch.setattr(translation, "detect", lambda _: ("ja", 1.0))
     assert ingest() == 0
-    assert "unsupported: 1" in capsys.readouterr().out
+    assert "unsupported: 1 (ja: 1)" in capsys.readouterr().out
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text, language FROM utterances").fetchone() == (SOURCE, "ja")
+
+
+def test_local_languages(monkeypatch):
+    assert {"no", "sdh"} <= local_translation.SUPPORTED
+    assert local_translation.SUPPORTED <= set(translation._detector().nb_classes) - {"en"}
+    italian = "La prossima riunione sarà lunedì mattina"
+    meeting(italian)
+    monkeypatch.setattr(translation, "detect", lambda _: ("it", 1.0))
+    Path("replay").mkdir()
+    key = replay_key("translate", translation._model(load_config()), translation.messages(italian, "it"))
+    Path("replay/replies.jsonl").write_text(json.dumps({"key": key, "reply": ENGLISH}) + "\n")
+    assert ingest("--replay", "replay") == 0
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text, language FROM utterances").fetchone() == (ENGLISH, "it")
 
 
 def test_local_adapter(monkeypatch):

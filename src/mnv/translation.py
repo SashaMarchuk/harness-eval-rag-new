@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from collections import Counter
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
@@ -73,7 +74,8 @@ class Translations:
             self.recording = role_chat.Recording(replay or record, record is not None)
         self.secrets = credential_values(config.diagnostic_credential_names, os.environ)
         self.runtime_checked = False
-        self.failed = self.unsupported = 0
+        self.failed = 0
+        self.unsupported = Counter()
         self.failed_meetings = set()
 
     def _reply(self, text, language):
@@ -134,7 +136,7 @@ class Translations:
                 if len(text.split()) < 3 or language == "en" or probability < 0.9:
                     continue
                 if local and language not in local_translation.SUPPORTED:
-                    self.unsupported += 1
+                    self.unsupported[language] += 1
                     continue
                 pending.append((name, rows, len(rows) - 1))
         for count, (name, rows, index) in enumerate(pending, 1):
@@ -150,4 +152,8 @@ class Translations:
         return prepared
 
     def summary(self):
-        return f"translations failed: {self.failed}, unsupported: {self.unsupported}"
+        summary = f"translations failed: {self.failed}, unsupported: {sum(self.unsupported.values())}"
+        if self.unsupported:
+            counts = ", ".join(f"{code}: {count}" for code, count in sorted(self.unsupported.items()))
+            summary += f" ({counts})"
+        return summary
