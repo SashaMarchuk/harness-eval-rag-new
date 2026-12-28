@@ -2,45 +2,52 @@
 gsd_state_version: "1.0"
 milestone: v11.0
 milestone_name: First useful answer within minutes
-current_phase: 71
-current_phase_name: Doctor
-status: executing
-stopped_at: Phase 71 execution complete
-last_updated: "2026-12-27T18:10:02Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 71 Doctor plans executed
-state_head: f4d982d6efeaa6d454b92ba14ca276c5658704a1
+current_phase: 78
+current_phase_name: Milestone closeout
+status: completed
+stopped_at: v11.0 complete
+last_updated: "2026-12-27T23:43:24Z"
+last_activity: 2026-12-28
+last_activity_desc: Completed v11.0
 progress:
-  total_phases: 8
-  completed_phases: 7
-  total_plans: 11
-  completed_plans: 11
-  percent: 87.5
+  total_phases: 9
+  completed_phases: 9
+  total_plans: 15
+  completed_plans: 15
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) and [REQUIREMENTS.md](REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md) and the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
 
 ## Current Position
 
-Phase: 71 of 77 (Doctor)
-Plan: 3 of 3
-Status: Executed
-Last activity: 2026-12-27 — Phase 71 Doctor plans executed
+Phase: 78 of 78 (Milestone closeout)
+Plan: 1 of 1
+Status: Complete
+Last activity: 2026-12-28 — Completed v11.0 with nine phases and 15 plans.
 
-Phase 70 (Demo) passed [verification](phases/70-demo/70-VERIFICATION.md).
+Phase 70 (Demo) passed [verification](milestones/v11.0-phases/70-demo/70-VERIFICATION.md).
 
-Phase 74 (MCP client config) passed [verification](phases/74-mcp-client-config/74-VERIFICATION.md).
+Phase 74 (MCP client config) passed [verification](milestones/v11.0-phases/74-mcp-client-config/74-VERIFICATION.md).
 
-Phase 75 (Markdown transcripts) passed [verification](phases/75-markdown-transcripts/75-VERIFICATION.md).
-Phase 75 completed [plan 75-02](phases/75-markdown-transcripts/75-02-SUMMARY.md) for the Markdown reader follow-up.
+Phase 75 (Markdown transcripts) passed [verification](milestones/v11.0-phases/75-markdown-transcripts/75-VERIFICATION.md).
+Phase 75 completed [plan 75-02](milestones/v11.0-phases/75-markdown-transcripts/75-02-SUMMARY.md) for the Markdown reader follow-up.
 
-Phase 76 (Provider presets) passed [verification](phases/76-provider-presets/76-VERIFICATION.md).
+Phase 76 (Provider presets) passed [verification](milestones/v11.0-phases/76-provider-presets/76-VERIFICATION.md).
 
-Phase 77 (macOS access control test maintenance) passed [verification](phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
+Phase 77 (macOS access control test maintenance) passed [verification](milestones/v11.0-phases/77-ticket-214-macos-access-control-test-maintenance/77-VERIFICATION.md).
+
+Phase 71 passed [verification](milestones/v11.0-phases/71-doctor/71-VERIFICATION.md).
+
+Phase 72 passed [verification](milestones/v11.0-phases/72-error-contract/72-VERIFICATION.md).
+
+Phase 73 passed [verification](milestones/v11.0-phases/73-short-help/73-VERIFICATION.md).
+
+Phase 78 passed [verification](milestones/v11.0-phases/78-ticket-172-close-milestone-v11-0-and-archive-first-answer-in/78-VERIFICATION.md).
 
 ## Segment language follow-up
 
@@ -200,7 +207,8 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
-- Phase 73 short help executed. See [plan 73-01](phases/73-short-help/73-01-SUMMARY.md).
+- Phase 78 added: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
+- Phase 73 short help executed. See [plan 73-01](milestones/v11.0-phases/73-short-help/73-01-SUMMARY.md).
 - Phase 77 added: Ticket 214 - macOS access control test maintenance
 - Phase 77 planned: 77-01-PLAN.md
 
@@ -369,4 +377,4 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: Phase 71 execution complete
+Stopped at: v11.0 complete

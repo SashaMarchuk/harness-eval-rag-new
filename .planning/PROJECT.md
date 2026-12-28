@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v11.0 First useful answer within minutes** completed 2026-12-28. See the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
+
 **v10.0 Audit every component against open alternatives** completed 2026-12-27. See the [roadmap](milestones/v10.0-ROADMAP.md), [index](milestones/v10.0-REQUIREMENTS.md) and [audit](milestones/v10.0-MILESTONE-AUDIT.md).
 
 **v9.0 Answers with citations and per-stage evals** completed 2026-12-26. See the [roadmap](milestones/v9.0-ROADMAP.md), [index](milestones/v9.0-REQUIREMENTS.md) and [audit](milestones/v9.0-MILESTONE-AUDIT.md).
@@ -33,6 +35,8 @@ v1.0 Search core shipped 2026-12-06: `.txt` and `.vtt` readers, chunking with sp
 
 ## Milestone closeout
 
+The [OpenSpec archive](../openspec/changes/archive/2026-12-28-first-answer-in-minutes/proposal.md) follows PR 240 (Doctor integration) in a separate maintenance commit.
+
 The [component audit](../openspec/changes/archive/2026-12-27-audit-open-alternatives/proposal.md) follows the last implementation merge in a separate maintenance commit.
 
 The [OpenSpec change](../openspec/changes/archive/2026-12-26-add-answers-and-evals/proposal.md) was archived separately after the three implementation merges.
@@ -46,4 +50,4 @@ The [OpenSpec change](../openspec/changes/archive/2026-12-26-add-answers-and-eva
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-27 for milestone v10.0*
+*Last updated: 2026-12-28 for milestone v11.0*
