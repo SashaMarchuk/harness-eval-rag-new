@@ -1,4 +1,4 @@
-"""Offline checks for the synthetic benchmark (BEN-001 and BEN-002)."""
+"""Offline checks for the synthetic benchmark (BEN-001, BEN-002 and BEN-007)."""
 
 import json
 import math
@@ -19,6 +19,7 @@ from mnv.retrieval_eval import read_gold, valid_query_row
 
 BENCH = Path(__file__).parent / "eval" / "bench"
 GOLD = BENCH / "retrieval-gold.jsonl"
+OTHER_LANGUAGE_GOLD = BENCH / "retrieval-gold-other-language.jsonl"
 ANSWERS = BENCH / "answer-gold.jsonl"
 BASELINE = BENCH.parents[2] / "docs/audit/baseline.json"
 FLOORS = ("recall@5", "mrr@10")
@@ -58,6 +59,40 @@ def test_valid_gold(meetings, gold):
     check_gold(meetings, *gold)
 
 
+def test_other_language_counts(meetings, inventory, gold):
+    rows = read_gold(OTHER_LANGUAGE_GOLD)
+    check_gold(meetings, rows, [])
+    original_ids = {row["qid"] for row in gold[0]}
+    languages = Counter(row["language"] for row in rows)
+    assert languages.keys() == {"es", "fr", "de", "uk"}
+    assert sum(languages.values()) >= 60
+    assert all(count >= 15 for count in languages.values())
+
+    records, _ = inventory
+    english = 0
+    non_english = 0
+    ukrainian = set()
+    for row in rows:
+        assert row["qid"] not in original_ids
+        assert row["query"].strip()
+        referenced = set()
+        for span in row["relevant"]:
+            key = span["meeting_id"]
+            language = records[key][0]
+            referenced.add(language)
+            if language == "uk":
+                ukrainian.add(key)
+            utterances = evidence(meetings, span)
+            assert len(utterances) == span["last"] - span["first"] + 1, span
+            assert all(u.text.strip() for u in utterances), span
+        english += "en" in referenced
+        non_english += bool(referenced - {"en"})
+
+    assert english >= 15
+    assert non_english > 0
+    assert {"uk-garden", "uk-theatre", "uk-workshop"} <= ukrainian
+
+
 @pytest.fixture(scope="module")
 def hash_metrics(tmp_path_factory, gold):
     store = tmp_path_factory.mktemp("benchmark") / "index"
@@ -92,6 +127,7 @@ STOP_WORDS = {
     ),
     "es": "el la los las un una de del al en por para con y o que qué cuál quién cuándo dónde cómo es son fue se su",
     "fr": "le la les un une des du de à en pour par avec et ou que qui quel quelle quand où comment est sont a ont se",
+    "uk": "що хто де коли як який яка які чи і та або в у на до з за для від під про",
     "de": "der die das den dem ein eine einen in von zu für mit und oder was wer wann wo wie ist sind war hat wurde",
 }
 TAGS = {"paraphrase", "speaker", "time", "cross-language", "multi"}

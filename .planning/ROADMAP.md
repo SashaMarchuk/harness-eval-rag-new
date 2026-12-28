@@ -39,7 +39,8 @@
 
 **Requirements**: BEN-007
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 1 plan
+- [x] 81-01 — [Other-language benchmark](phases/81-other-language-questions/81-01-PLAN.md)
 
 ### Phase 82: Translate role, ingest and store mode
 
