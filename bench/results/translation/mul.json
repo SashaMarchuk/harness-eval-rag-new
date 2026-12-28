@@ -1,0 +1,54 @@
+{
+  "id": "mul",
+  "model": "Helsinki-NLP/opus-mt-mul-en",
+  "revision": "848eae0c1676cfce9bb791c200e8228e5a6396ff",
+  "license": "apache-2.0",
+  "inputs": {
+    "dataset": {
+      "devtest.parquet": "6789f1e378704f19adadd2b6082069cf43377ba1e297114f892fb344d58676bd"
+    },
+    "model": {
+      "config.json": "7253aeecb4f20d42ed1c6cd1fc7cfd270e3e0f5a88919a4992e8001bd50f4695",
+      "generation_config.json": "701433bb7e2a562cb86a58922c79e7299de226eb8935da94b5cce0c7ae3037dd",
+      "pytorch_model.bin": "33ff438ec37160a105f0700819a5b78a07918e1913fc2f249184b1f46a248e4e",
+      "source.spm": "c4a99ea3602b29fbf901ade8b93a45efa3d7c64eab8fc5fa812383efa327a87d",
+      "target.spm": "c6dce5fa58fcd7dde9e81e279b8c075bf42ee558278f73d6fb48e342029d7f19",
+      "tokenizer_config.json": "e3af06817cc9f5d7d47bb84dfbd1d547465e9e9ea53c375f05b0ef26bcdcd1cf",
+      "vocab.json": "6f223b108c7ea7622561eb943a09ffd2329f493387bf12ab0e3aa341d355f837"
+    },
+    "cases": "604e0fbb8039e0b1c4b5a762b971bfa97e0874a815564d14671e63fb60499688"
+  },
+  "scores": {
+    "es": 52.08418622030649,
+    "fr": 58.46573618037826,
+    "de": 56.882939507428134,
+    "uk": 50.532358407445535
+  },
+  "kept": 24,
+  "total": 27,
+  "elapsed_seconds": 102.07278933299676,
+  "words": 92640,
+  "seconds_per_1000_words": 1.1018219919364935,
+  "download_bytes": 313309691,
+  "metric": "nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.5.1",
+  "runtime": {
+    "device": "cpu",
+    "system": "Darwin",
+    "machine": "arm64",
+    "python": "3.13.18",
+    "threads": 4,
+    "batch_size": 32,
+    "num_beams": 1,
+    "do_sample": false,
+    "max_new_tokens": 256,
+    "warmup_per_language": 32,
+    "packages": {
+      "transformers": "4.57.3",
+      "torch": "2.9.1",
+      "sentencepiece": "0.2.1",
+      "sacrebleu": "2.5.1",
+      "pyarrow": "22.0.0"
+    }
+  },
+  "command": "uv run python bench/translation.py --candidate mul"
+}
