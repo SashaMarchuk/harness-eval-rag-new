@@ -1,6 +1,6 @@
 ---
 phase: 90-ticket-179-public-qmsum-benchmark
-reviewed: 2026-12-28T08:13:07Z
+reviewed: 2026-12-28T11:06:23Z
 depth: standard
 files_reviewed: 5
 files_reviewed_list:
@@ -20,7 +20,11 @@ status: clean
 
 ## Narrative Findings (AI reviewer)
 
-No open findings after one fix and re-review. Checked QLT-003 (public benchmark), EVAL-003 (retrieval scoring), the audit and the scheduled job.
+No open findings. Reviewed dd3f817 (weekly recall boundary fix) against QLT-003 (public benchmark) and EVAL-003 (retrieval scoring).
+
+The lead specified that the weekly floor “applies to both numbers with the `hash` embedder.” The check compares each score directly with its computed floor. The new tests use both recorded values and exercise equality and a larger drop independently. The scheduled job selects hash, and the audit includes the separate model2vec run.
+
+The local run time in the audit does not establish the hosted runner time.
 
 ### CR-01 — Output can destroy the audit (fixed)
 
