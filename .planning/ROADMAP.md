@@ -57,4 +57,6 @@
 
 **Requirements**: SEC-004
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 88-01-PLAN.md — Dependency audit in CI
