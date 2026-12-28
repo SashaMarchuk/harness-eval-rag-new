@@ -37,7 +37,7 @@ from uvicorn.logging import AccessFormatter, DefaultFormatter
 
 from mnv import mcp_config
 from mnv.admin_cli import register_admin_commands, run_admin
-from mnv.answer import build_answer
+from mnv.answer import answer_result
 from mnv.api import MAX_K, create_app
 from mnv.build import BuildError
 from mnv.catalog import CatalogError
@@ -60,8 +60,10 @@ from mnv.find import (
     MAX_FIND_LIMIT,
     Filters,
     FindHit,
-    search as search_stores,
     resolve_stores,
+)
+from mnv.find import (
+    search as search_stores,
 )
 from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
@@ -914,13 +916,27 @@ def _citation_line(citation: dict) -> str:
     )
 
 
+def _citation_lines(citations: list[dict]) -> list[str]:
+    lines = []
+    for citation in citations:
+        lines.append(_citation_line(citation))
+        if "text_original" in citation:
+            original = citation["text_original"]
+            english = citation.get("source_text", citation["text"])
+            lines.append(f"    {_field(original)}")
+            if english != original:
+                lines.append(f"    {_field(english)}")
+    return lines
+
+
 def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     stores = resolve_stores(config, store=args.store, collections=args.collections)
-    result = build_answer(config, stores, args.question)
+    answer = answer_result(config, stores, args.question)
+    result = answer.public
     if args.json:
         _print_output(secrets, json.dumps(result, ensure_ascii=False))
         return 0
-    lines = []
+    lines = [_field(line) for line in answer.question.lines()]
     if result["abstained"]:
         lines.append(result["message"])
     for claim in result["claims"]:
@@ -932,10 +948,10 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
         # Keep claim layout while filtering terminal control sequences.
         text = re.sub(r"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", " ", claim["text"])
         lines.append(text + label)
-        lines.extend(_citation_line(citation) for citation in claim["citations"])
+        lines.extend(_citation_lines(claim["citations"]))
     if result["closest_hits"]:
         lines.append("Closest hits")
-        lines.extend(_citation_line(hit) for hit in result["closest_hits"])
+        lines.extend(_citation_lines(result["closest_hits"]))
     _print_output(secrets, *lines)
     return 0
 

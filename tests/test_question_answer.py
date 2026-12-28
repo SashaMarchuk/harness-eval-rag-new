@@ -1,0 +1,180 @@
+"""Exercise the answer surfaces with synthetic evidence and recorded replies."""
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from mnv import local_translation, role_contracts, translation
+from mnv.catalog import open_catalog
+from mnv.catalog_keys import create_key
+from mnv.cli import main
+from mnv.config import RoleConfig, load_config
+from mnv.embeddings import HashEmbedder
+from mnv.http_server import create_app
+from mnv.providers import ProviderError
+from mnv.read_budget import current_budget
+
+ORIGINAL = "La reunión será el lunes por la mañana"
+ENGLISH = "The meeting is on Monday morning"
+QUESTION = "Коли відбудеться зустріч?"
+TRANSLATED = "When is the meeting?"
+
+
+@pytest.fixture
+def service(tmp_path, monkeypatch, capsys, offline_network):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "language: {mode: english}\nmodels: {embed: {type: hash}}\n"
+        "sources: {team: {type: folder, path: meetings}}\n"
+        "collections: {team: {}}\nrouting: {rules: [{folder: team/, collection: team}]}\n"
+    )
+    folder = Path("meetings/team")
+    folder.mkdir(parents=True)
+    (folder / "plan.srt").write_text(f"1\n00:00:04,000 --> 00:00:06,000\nAda: {ORIGINAL}")
+    monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: {ORIGINAL: ENGLISH}[text])
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    config = load_config()
+    with open_catalog(config.data_dir) as db:
+        db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
+        key, _ = create_key(db, "alex", None)
+    calls = []
+    inputs = []
+    embed = HashEmbedder.embed_query
+
+    def spy(self, text):
+        inputs.append(text)
+        return embed(self, text)
+
+    def translate(config, text, language):
+        calls.append((text, language))
+        return TRANSLATED
+
+    def reply(config, role, messages, schema, **kwargs):
+        prompt = messages[0]["content"]
+        assert role == "answer"
+        assert QUESTION in prompt and "question's language (uk)" in prompt
+        assert ENGLISH in prompt
+        window = next(line[4:] for line in prompt.splitlines() if line.startswith("ID: "))
+        return {"claims": [{"text": "У понеділок", "citations": [window]}]}
+
+    monkeypatch.setattr(HashEmbedder, "embed_query", spy)
+    monkeypatch.setattr(translation, "translate", translate)
+    monkeypatch.setattr(role_contracts, "chat_role_json", reply)
+    return config, {"Authorization": f"Bearer {key}"}, calls, inputs
+
+
+def check_result(result):
+    assert result["question_original"] == QUESTION
+    assert result["question"] == TRANSLATED
+    assert result["question_language"] == "uk"
+    assert result["translation_status"] == "translated"
+    claim, = result["claims"]
+    assert claim["text"] == "У понеділок"
+    citation, = claim["citations"]
+    assert citation["speakers"] == ["Ada"] and citation["time"] == "00:00:04"
+    assert citation["collection"] == "team" and citation["language"] == "es"
+    assert ORIGINAL in citation["text_original"] and ENGLISH in citation["text"]
+
+
+def test_cli_answer(service, capsys):
+    _, _, calls, inputs = service
+    assert main(["ask", QUESTION, "--json"]) == 0
+    check_result(json.loads(capsys.readouterr().out))
+    assert main(["ask", QUESTION]) == 0
+    output = capsys.readouterr().out
+    for value in (QUESTION, TRANSLATED, "У понеділок", "Ada", "00:00:04", "team"):
+        assert value in output
+    assert output.index(ORIGINAL) < output.index(ENGLISH)
+    assert calls == [(QUESTION, "uk")] * 2 and inputs == [TRANSLATED] * 2
+
+
+def test_http_answer(service, monkeypatch):
+    config, headers, calls, inputs = service
+    translate = translation.translate
+
+    def timed(*args):
+        assert 0 < current_budget.get().remaining() <= config.limits.timeout_s
+        return translate(*args)
+
+    monkeypatch.setattr(translation, "translate", timed)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        body = {"question": QUESTION}
+        assert client.post("/api/ask", json=body).status_code == 401
+        assert client.post("/api/ask", headers=headers, json={**body, "collections": []}).json()["abstained"]
+        assert not calls and not inputs
+        response = client.post("/api/ask", headers=headers, json=body)
+        assert response.status_code == 200
+        check_result(response.json())
+    assert calls == [(QUESTION, "uk")] and inputs == [TRANSLATED]
+
+
+def test_command_gate(service):
+    config, headers, calls, inputs = service
+    config.models["translate"] = RoleConfig("command", {"argv": ["unused"]})
+    for allowed, expected in ((False, 503), (True, 200)):
+        app = create_app(config, allow_isolated_commands=allowed)
+        with TestClient(app, base_url="http://localhost:8765") as client:
+            response = client.post("/api/ask", headers=headers, json={"question": QUESTION})
+            assert response.status_code == expected
+            if allowed:
+                check_result(response.json())
+            else:
+                assert not calls and not inputs and not response.content
+
+
+def test_command_not_needed_for_english(service, monkeypatch):
+    config, headers, calls, inputs = service
+    config.models["translate"] = RoleConfig("command", {"argv": ["unused"]})
+    monkeypatch.setattr(role_contracts, "chat_role_json", lambda *a, **kw: {"claims": []})
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=headers, json={"question": TRANSLATED})
+        assert response.status_code == 200
+        assert response.json()["translation_status"] == "english"
+    assert not calls and inputs == [TRANSLATED]
+
+
+def test_cli_redacts_question_and_claim(service, monkeypatch, capsys):
+    secret = "synthetic-credential-value"
+    monkeypatch.setenv("TEST_KEY", secret)
+    path = Path("mnv.yaml")
+    path.write_text(path.read_text().replace(
+        "embed: {type: hash}",
+        "embed: {type: hash}, answer: {type: openai, base_url: local, model: fake, api_key_env: TEST_KEY}",
+    ))
+    monkeypatch.setattr(role_contracts, "chat_role_json", lambda *a, **kw: {
+        "claims": [{"text": secret, "citations": []}],
+    })
+    assert main(["ask", f"{QUESTION} {secret}"]) == 0
+    output = capsys.readouterr().out
+    assert secret not in output and "<redacted>" in output
+
+
+@pytest.mark.parametrize("failure", ["failed", "unavailable"])
+def test_answer_fallback(service, monkeypatch, capsys, failure):
+    config, headers, _, inputs = service
+
+    def fail(*args):
+        if failure == "unavailable":
+            raise ImportError("private detail")
+        raise ProviderError("private detail")
+
+    monkeypatch.setattr(translation, "translate", fail)
+    monkeypatch.setattr(role_contracts, "chat_role_json", lambda *a, **kw: {"claims": []})
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post("/api/ask", headers=headers, json={"question": QUESTION})
+        assert response.status_code == 200
+        assert "private detail" not in response.text
+        result = response.json()
+        assert result["abstained"] and result["translation_status"] == "not translated"
+        assert result["question"] == result["question_original"] == QUESTION
+        hit, = result["closest_hits"]
+        assert ORIGINAL in hit["text_original"] and ENGLISH in hit["text"] and hit["language"] == "es"
+    assert main(["ask", QUESTION]) == 0
+    output = capsys.readouterr().out
+    assert "not translated" in output.lower() and "private detail" not in output
+    assert inputs == [QUESTION, QUESTION]

@@ -79,11 +79,14 @@ def _valid_claim_text(reply: dict) -> bool:
     return True
 
 
-def answer(question: str, passages: dict[str, str], *, config: Config) -> list[dict]:
+def answer(
+    question: str, passages: dict[str, str], *, config: Config, language: str | None = None,
+) -> list[dict]:
+    instruction = f"Write all claims in the question's language ({language}).\n" if language else ""
     message = _data_message(
         "Answer using only the passages below. Return claims with their passage IDs "
         "as citations. Return no claims if the passages do not answer the question.\n"
-        f"Question: {question}",
+        f"{instruction}Question: {question}",
         [f"ID: {key}\n{text}" for key, text in passages.items()],
     )
     return chat_role_json(config, "answer", [message], _ANSWER_SCHEMA, check=_valid_claim_text)["claims"]

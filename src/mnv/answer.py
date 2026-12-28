@@ -5,9 +5,10 @@ from dataclasses import dataclass
 
 from mnv import role_contracts
 from mnv.config import AnswerSettings, Config
-from mnv.find import Filters, FindHit, StoreRef, find
+from mnv.find import Filters, FindHit, StoreRef, find, search
 from mnv.read_budget import current_budget
 from mnv.search import format_time
+from mnv.translation import Question
 from mnv.windows import token_count
 
 
@@ -60,7 +61,7 @@ def _context(hits: list[FindHit], settings: AnswerSettings) -> dict[str, FindHit
 
 
 def _citation(hit: FindHit) -> dict:
-    return {
+    citation = {
         "id": hit.item_id,
         "collection": hit.collection,
         "title": hit.title,
@@ -69,6 +70,11 @@ def _citation(hit: FindHit) -> dict:
         "start_seconds": hit.start_seconds,
         "time": format_time(hit.start_seconds),
     }
+    if hit.text_original is not None:
+        citation.update(text=hit.text, text_original=hit.text_original, language=hit.language)
+        if hit.source_text is not None:
+            citation["source_text"] = hit.source_text
+    return citation
 
 
 @dataclass
@@ -76,10 +82,11 @@ class AnswerResult:
     public: dict
     context: dict[str, FindHit]
     evidence: list[list[str]]
+    question: Question
 
 
 def _claims(
-    config: Config, question: str, context: dict[str, FindHit]
+    config: Config, question: Question, context: dict[str, FindHit]
 ) -> tuple[list[dict], list[list[str]]]:
     if not context:
         return [], []
@@ -88,7 +95,8 @@ def _claims(
     claims = []
     evidence = []
     _check_deadline()
-    for claim in role_contracts.answer(question, passages, config=config):
+    options = {"language": question.language} if question.language else {}
+    for claim in role_contracts.answer(question.original, passages, config=config, **options):
         ids = dict.fromkeys(claim["citations"])
         cited = bool(ids) and all(key in context for key in ids)
         texts = [passages[key] for key in ids] if cited else []
@@ -110,10 +118,15 @@ def _claims(
 
 def answer_result(config: Config, stores: Sequence[StoreRef], question: str) -> AnswerResult:
     """Resolve citations only against windows sent to the answer role."""
-    hits = find(stores, question, Filters(), config.answer.retrieve_k, role=config.models["embed"])
-    hits, relevant = _rank(config, question, hits)
+    role = config.models["embed"]
+    if all(store.mode == "multilingual" for store in stores):
+        hits = find(stores, question, Filters(), config.answer.retrieve_k, role=role)
+        prepared = Question(question, question, None, "multilingual")
+    else:
+        hits, prepared = search(stores, question, Filters(), config.answer.retrieve_k, role=role, config=config)
+    hits, relevant = _rank(config, prepared.text, hits)
     context = _context(hits, config.answer) if relevant else {}
-    claims, evidence = _claims(config, question, context)
+    claims, evidence = _claims(config, prepared, context)
     abstained = not any(not claim["uncited"] for claim in claims)
     public = {
         "abstained": abstained,
@@ -121,7 +134,9 @@ def answer_result(config: Config, stores: Sequence[StoreRef], question: str) -> 
         "claims": claims,
         "closest_hits": [{**_citation(hit), "text": hit.text} for hit in hits] if abstained else [],
     }
-    return AnswerResult(public, context, evidence)
+    if prepared.language is not None:
+        public.update(prepared.payload())
+    return AnswerResult(public, context, evidence, prepared)
 
 
 def build_answer(config: Config, stores: Sequence[StoreRef], question: str) -> dict:

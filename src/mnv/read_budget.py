@@ -9,7 +9,8 @@ import duckdb
 
 
 class ReadBudget:
-    def __init__(self, seconds: float):
+    def __init__(self, seconds: float, *, allow_isolated_commands: bool = False):
+        self.allow_isolated_commands = allow_isolated_commands
         self.deadline = monotonic() + seconds
         self.cancelled = Event()
         self.readers = []
@@ -25,8 +26,8 @@ current_budget: ContextVar[ReadBudget | None] = ContextVar("read_budget", defaul
 
 
 @contextmanager
-def read_budget(seconds: float):
-    budget = ReadBudget(seconds)
+def read_budget(seconds: float, *, allow_isolated_commands: bool = False):
+    budget = ReadBudget(seconds, allow_isolated_commands=allow_isolated_commands)
     token = current_budget.set(budget)
     try:
         yield budget
