@@ -95,17 +95,17 @@ def _run():
         key, _ = create_key(db, "admin", None)
     root = Path("index").resolve()
     outside = root.parent / "outside.txt"
+    external_store = root.parent / "eng"
     outside.write_text("name\nsentinel\n")
     (root / "link").symlink_to(outside.parent, target_is_directory=True)
     matrix = _matrix(outside)
     events = []
 
     def audit(event, args):
-        if (
-            event == "open"
-            and isinstance(args[0], (str, bytes, os.PathLike))
-            and Path(os.fsdecode(args[0])).resolve() == outside
-        ):
+        if event != "open" or not isinstance(args[0], (str, bytes, os.PathLike)):
+            return
+        target = Path(os.fsdecode(args[0])).resolve()
+        if target == outside or target.is_relative_to(external_store):
             events.append(args)
 
     with TestClient(create_app(root)) as api, TestClient(
@@ -119,6 +119,12 @@ def _run():
         try:
             _http(api, shared, headers, matrix)
             asyncio.run(_stdio(root / "eng", outside, matrix))
+            # The guard resolves authorized stores before dispatching either endpoint.
+            (root / "eng").rename(external_store)
+            (root / "eng").symlink_to(external_store, target_is_directory=True)
+            response = shared.post("/api/ask", headers=headers, json={"question": "budget"})
+            assert response.status_code == 503
+            assert response.content == b""
         finally:
             assert not events, events
     assert outside.read_text() == "name\nsentinel\n"

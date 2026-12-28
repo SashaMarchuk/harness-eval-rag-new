@@ -19,7 +19,7 @@ from starlette.requests import ClientDisconnect
 from mnv.answer import build_answer
 from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
-from mnv.config import Config, ServerSettings
+from mnv.config import Config, ConfigError, ServerSettings
 from mnv.embeddings import ModelLoadError
 from mnv.find import StoreRef, resolve_stores
 from mnv.http_limits import RateWindow, bounded_error, bounded_result
@@ -202,7 +202,10 @@ def create_app(config: Config, *, allow_isolated_commands: bool = False) -> Fast
             return Response(status_code=403)
         if not window.admit(identity.key_id):
             return Response(status_code=429)
-        request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
+        try:
+            request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
+        except ConfigError:
+            return Response(status_code=503)
         # The SDK binds sessions to the principal and releases ownership on termination.
         request.scope["user"] = AuthenticatedUser(
             AccessToken(token="", client_id="mnv", subject=identity.user, scopes=[])
