@@ -64,11 +64,21 @@ def scan():
             stdout=subprocess.DEVNULL,
         )
         expected = {}
-        for line in requirements.read_text(encoding="utf-8").splitlines():
+        lines = requirements.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
             if line.strip() and not line.lstrip().startswith("#"):
                 pin = Requirement(line)
+                specifier, = pin.specifier
+                if specifier.operator != "==":
+                    raise ValueError(f"Expected exact pin: {pin.name}")
+                version = Version(specifier.version)
+                if version.local is not None:
+                    lines[index] = line.replace(specifier.version, version.public, 1)
                 if pin.marker is None or pin.marker.evaluate():
-                    expected[canonicalize_name(pin.name)] = pin.specifier
+                    expected[canonicalize_name(pin.name)] = Version(version.public)
+                    if version.local is not None:
+                        print(f"{pin.name} {version} (lookup {version.public})")
+        requirements.write_text("\n".join(lines) + "\n", encoding="utf-8")
         result = subprocess.run(
             ["pip-audit", "--no-deps", "--disable-pip", "--format", "json", "-r", str(requirements)],
             check=False,
@@ -85,7 +95,7 @@ def scan():
         if "skip_reason" in dep:
             raise ValueError(f"Skipped {dep['name']}: {dep['skip_reason']}")
         name = canonicalize_name(dep["name"])
-        if name not in expected or Version(dep["version"]) not in expected.pop(name):
+        if name not in expected or Version(dep["version"]) != expected.pop(name):
             raise ValueError(f"Unexpected package or version: {name}")
     if expected:
         raise ValueError(f"Missing packages: {', '.join(sorted(expected))}")

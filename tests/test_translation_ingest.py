@@ -53,7 +53,7 @@ def offline(tmp_path, monkeypatch, request):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(OpenAIProvider, "__init__", forbidden)
     monkeypatch.setattr(CommandProvider, "__init__", forbidden)
-    if request.node.name != "test_local_input_limit":
+    if "fake_model" not in request.fixturenames:
         monkeypatch.setattr(local_translation, "load_model", forbidden)
     if request.node.name != "test_local_runtime":
         monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
@@ -217,16 +217,23 @@ def test_local_languages(monkeypatch):
         assert conn.execute("SELECT text, language FROM utterances").fetchone() == (ENGLISH, "it")
 
 
-def test_local_input_limit(monkeypatch, capsys):
-    Path("team.txt").write_text(f"Ada: {SOURCE} extra\nAda: {SOURCE}")
-    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+@pytest.fixture
+def fake_model(monkeypatch):
+    calls = []
+
     def tokenizer(text, **kw):
+        assert text.startswith(">>eng<< ")
+        calls.append(text.removeprefix(">>eng<< "))
         return {"input_ids": SimpleNamespace(shape=(1, len(text.split())))}
+
+    def generate(**kwargs):
+        assert kwargs["forced_eos_token_id"] is None
+        return [[0, 1]]
 
     model = SimpleNamespace(
         config=SimpleNamespace(max_position_embeddings=len(SOURCE.split()) + 1),
-        generation_config=SimpleNamespace(),
-        generate=lambda **kw: [[1]],
+        generation_config=SimpleNamespace(eos_token_id=1),
+        generate=generate,
     )
     model.cpu = model.eval = lambda: model
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=lambda: lambda fn: fn))
@@ -235,13 +242,98 @@ def test_local_input_limit(monkeypatch, capsys):
         MarianMTModel=SimpleNamespace(from_pretrained=lambda *a, **kw: model),
     ))
     tokenizer.decode = lambda *a, **kw: ENGLISH
-    try:
-        assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
-    finally:
-        local_translation.load_model.cache_clear()
+    yield model, calls
+    local_translation.load_model.cache_clear()
+
+
+def test_local_input_limit(fake_model, monkeypatch, capsys):
+    Path("team.txt").write_text(f"Ada: {SOURCE} extra\nAda: {SOURCE}")
+    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
     assert "translations failed: 1" in capsys.readouterr().out
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text FROM utterances").fetchall() == [(SOURCE + " extra",), (ENGLISH,)]
+
+
+def test_end_token_at_limit(fake_model):
+    model, _ = fake_model
+    model.generate = lambda **kwargs: [[0] * 256 + [1]]
+    assert local_translation.load_model()(SOURCE) == ENGLISH
+
+
+def test_ordered_sentences(fake_model, monkeypatch):
+    _, calls = fake_model
+    sentences = [f"Frase {n}." for n in range(30)]
+    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    meeting(" ".join(sentences))
+    assert ingest() == 0
+    assert calls == sentences
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (" ".join([ENGLISH] * 30),)
+
+
+@pytest.mark.parametrize("mark", ["", ",", ";", ":"])
+def test_long_spans(mark):
+    words = [str(n) for n in range(100)]
+    for n in (10, 21, 30, 60):
+        words[n - 1] += mark
+    pieces = list(local_translation.pieces(" ".join(words)))
+    assert [len(piece.split()) for piece in pieces] == ([30, 30, 40] if mark else [40, 40, 20])
+    assert " ".join(pieces).split() == words
+
+
+def test_sentence_marks():
+    text = "Dr. A 3.14... B？！ C… D．E。F！G？H\r\nI"
+    pieces = list(local_translation.pieces(text))
+    assert pieces == ["Dr.", "A 3.", "14...", "B？！", "C…", "D．", "E。", "F！", "G？", "H", "I"]
+    assert "".join(pieces).replace(" ", "") == "".join(text.split())
+
+
+@pytest.mark.parametrize("overflow", [True, False])
+def test_piece_failure_retry(fake_model, monkeypatch, capsys, overflow):
+    model, calls = fake_model
+    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    source = f"Hola. {SOURCE}"
+    meeting(source)
+    generate = model.generate
+    if overflow:
+        model.config.max_position_embeddings = 3
+    else:
+        def exhausted(**kwargs):
+            if len(calls) == 2:
+                return [[0] * model.generation_config.max_length]
+            return generate(**kwargs)
+
+        model.generate = exhausted
+    assert ingest("--record", "recorded") == 0
+    assert "translations failed: 1" in capsys.readouterr().out
+    assert not list((DB.parent / ".translations").glob("*"))
+    assert not Path("recorded/replies.jsonl").exists()
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text, text_original FROM utterances").fetchone() == (source, source)
+    model.config.max_position_embeddings = 512
+    model.generate = generate
+    assert ingest() == 0
+    assert ingest() == 0
+    assert calls == ["Hola.", SOURCE] * 2
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (f"{ENGLISH} {ENGLISH}",)
+
+
+def test_previous_local_cache(monkeypatch):
+    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    identity = json.dumps(["local", None, [local_translation.LOCAL_MODEL_ID, local_translation.LOCAL_REVISION]])
+    key = replay_key("translate", identity, translation.messages(SOURCE, "es"))
+    folder = DB.parent / ".translations"
+    folder.mkdir(parents=True)
+    (folder / key).write_text("Incomplete")
+    calls = []
+    monkeypatch.setattr(translation, "translate", lambda *args: calls.append(args) or ENGLISH)
+    assert ingest() == 0
+    meeting(SOURCE + " ")
+    assert ingest() == 0
+    assert len(calls) == 1
+    assert len(list(folder.iterdir())) == 2
 
 
 def test_local_adapter(monkeypatch):
@@ -263,6 +355,7 @@ def test_local_adapter(monkeypatch):
 )
 def test_explicit_provider(monkeypatch, role):
     configure(role=role)
+    meeting(SOURCE + ". " + SOURCE)
     calls = []
 
     def reply(self, messages, *args, **kwargs):
@@ -274,7 +367,7 @@ def test_explicit_provider(monkeypatch, role):
         monkeypatch.setattr(adapter, method, reply)
     monkeypatch.setattr(OpenAIProvider, "close", lambda self: None)
     assert ingest("--record", "recorded") == 0
-    assert calls == [translation.messages(SOURCE, "es")]
+    assert calls == [translation.messages(SOURCE + ". " + SOURCE, "es")]
     assert ingest("--store", "second", "--replay", "recorded") == 0
     assert len(calls) == 1
     with duckdb.connect("second/layers.duckdb", read_only=True) as conn:

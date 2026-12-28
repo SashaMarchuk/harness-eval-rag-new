@@ -1,45 +1,20 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-reviewed: 2026-12-28T06:55:21Z
+reviewed: 2026-12-28T14:15:14Z
 depth: standard
-files_reviewed: 36
+files_reviewed: 11
 files_reviewed_list:
+  - docs/audit/translation.md
+  - openspec/changes/translate-to-english/design.md
   - pyproject.toml
-  - src/mnv/build.py
-  - src/mnv/cli.py
-  - src/mnv/config.py
-  - src/mnv/enrich.py
-  - src/mnv/enrich_store.py
-  - src/mnv/eval.py
-  - src/mnv/find.py
-  - src/mnv/http_server.py
-  - src/mnv/ingest.py
-  - src/mnv/layers.py
+  - security/audit.py
   - src/mnv/local_translation.py
-  - src/mnv/mcp_describe.py
-  - src/mnv/mcp_fetch.py
-  - src/mnv/mcp_query.py
-  - src/mnv/mcp_query_safety.py
-  - src/mnv/mcp_search.py
-  - src/mnv/mcp_server.py
-  - src/mnv/role_chat.py
-  - src/mnv/semantic.py
-  - src/mnv/show.py
-  - src/mnv/store.py
   - src/mnv/translation.py
-  - tests/test_cli_config.py
-  - tests/test_cli_errors.py
-  - tests/test_cli_ingest.py
-  - tests/test_config.py
-  - tests/test_config_docs.py
+  - tests/test_build_lifecycle.py
   - tests/test_console_script.py
-  - tests/test_eval_ci.py
-  - tests/test_http_answer.py
-  - tests/test_mcp_query.py
-  - tests/test_sources_config.py
-  - tests/test_store.py
-  - tests/test_translation_choice.py
+  - tests/test_dependency_audit.py
   - tests/test_translation_ingest.py
+  - uv.lock
 findings:
   critical: 0
   warning: 0
@@ -79,3 +54,27 @@ No open findings. The manifest and lock still require human review.
 Resolved one warning in the HTTP answer handler (TRN-005). The handler opened a single store twice. It now assigns the mode after filtering and lets search validate the store before any provider call. The regression test runs the real answer path with a fake provider for both collection configurations. The response includes only the modes and rebuild hint.
 
 No findings remain open. Human review of the dependency files remains pending.
+
+## Narrative Findings (AI reviewer)
+
+### Plan 04 review for ticket 254 (long utterances and CPU audit)
+
+No open findings. Checked the changes against TRN-001, TRN-003, TRN-007 and SEC-004.
+
+The splitter returned 30 pieces for 30 sentences. A 121-word input produced pieces of 40, 40, 40 and 1 words. The installed generation configuration accepted the override that disables forced ending tokens. A failed piece raises before the adapter returns a joined reply. The ingest path records the failure before the next run checks the meeting digest. The local cache key includes the adapter version and the replay key stays compatible with recorded replies.
+
+The locked export carries separate Linux and non-Linux markers for PyTorch. The scanner preserves those markers and checks the public version against the report. The tests exercise missing packages, skipped scans, version mismatches and findings with and without fixes. The benchmark pins match the measured versions. The audit document lists all box numbers from 101 through 140 in order.
+
+_Reviewer: gsd-code-reviewer_
+
+### Follow-up review after the routing clock correction
+
+Reviewed the ticket diff through `a7b22b7` (routing clock correction). No open findings.
+
+The only source change since local verification is the first line of `test_refused_replacement_keeps_indexed_meeting`. The patch targets the clock that `save_decisions` reads in `src/mnv/routing.py:276`. Both builds now use the same timestamp. The test still compares all routing rows and checks the refused file status and indexed meeting.
+
+For TRN-001, TRN-003 and TRN-007, the adapter checks the prefixed input and the final generated token before decoding. The failed second piece never reaches the cache or recording writes. The retry test checks both failure paths. The local cache version leaves the replay identity unchanged.
+
+For TRN-002, the audit lists the selected revision and all 40 box numbers in order. For SEC-004, the lock selects PyTorch 2.14.1+cpu on Linux. The scanner retains the platform marker and checks the public version. The tests cover both outcomes for a known vulnerability and reject incomplete reports.
+
+The lead's merge condition remains in force. “The hosted audit stays pending until the pull request exists and is a condition of the merge, not of verification or validation.”

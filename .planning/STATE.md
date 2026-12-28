@@ -8,13 +8,13 @@ status: executed
 stopped_at: Phase 82 execution complete
 last_updated: "2026-12-28T05:33:51.176748+00:00"
 last_activity: 2026-12-28
-last_activity_desc: Executed translation ingest and store mode
+last_activity_desc: Completed the long translation and CPU audit correction
 state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
   total_phases: 10
   completed_phases: 8
-  total_plans: 14
-  completed_plans: 14
+  total_plans: 15
+  completed_plans: 15
   percent: 80
 ---
 
@@ -27,12 +27,13 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 ## Current Position
 
 Phase: 82 (Translate role, ingest and store mode) — EXECUTED
-Plan: 3 of 3
+Plan: 4 of 4
 Status: Execution complete
-Last activity: 2026-12-28 — Executed translation ingest and store mode.
+Last activity: 2026-12-28 — Completed the long translation and CPU audit correction.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 85 (reader input limits) completed all four plans.
+Phase 87 completed both [path checks plans](phases/87-ticket-176-path-checks-for-every-entry-point/87-02-SUMMARY.md).
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
 Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
 Phase 90 completed the [public benchmark](phases/90-ticket-179-public-qmsum-benchmark/90-01-SUMMARY.md).

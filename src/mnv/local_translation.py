@@ -1,10 +1,12 @@
 """Pinned identity for the local translator."""
 
+import re
 from functools import cache
 
 from mnv.diagnostics import Diagnostic
 from mnv.providers import ProviderError
 
+ADAPTER_VERSION = 2
 LOCAL_MODEL_ID = "Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa"
 LOCAL_REVISION = "6b03579ab477751c0642fa61cdc57a56bdfce2a1"
 
@@ -32,6 +34,22 @@ def check_runtime():
         )) from None
 
 
+def pieces(text):
+    for span in re.split(r"(?<=[.!?…．。！？])(?=[^.!?…．。！？])|[\r\n]+", text):
+        words = span.split()
+        start = 0
+        while len(words) - start > 40:
+            end = start + 40
+            for index in range(end - 1, start + 19, -1):
+                if words[index].endswith((",", ";", ":")):
+                    end = index + 1
+                    break
+            yield " ".join(words[start:end])
+            start = end
+        if start < len(words):
+            yield " ".join(words[start:])
+
+
 @cache
 def load_model():
     check_runtime()
@@ -47,10 +65,20 @@ def load_model():
 
     @torch.inference_mode()
     def translate(text):
+        return " ".join(translate_piece(piece) for piece in pieces(text))
+
+    def translate_piece(text):
         tokens = tokenizer(">>eng<< " + text, return_tensors="pt")
         if tokens["input_ids"].shape[-1] > model.config.max_position_embeddings:
             raise ProviderError(Diagnostic("utterance exceeds the local translator input limit"))
-        output = model.generate(**tokens, num_beams=1, do_sample=False)
-        return tokenizer.decode(output[0], skip_special_tokens=True)
+        output = model.generate(
+            **tokens, num_beams=1, do_sample=False, forced_eos_token_id=None
+        )[0]
+        if len(output) >= model.generation_config.max_length and output[-1] != model.generation_config.eos_token_id:
+            raise ProviderError(Diagnostic("local translation reached the output limit"))
+        reply = tokenizer.decode(output, skip_special_tokens=True).strip()
+        if not reply or len(reply) > 5 * len(text) + 200:
+            raise ProviderError(Diagnostic("invalid local translation piece"))
+        return reply
 
     return translate
