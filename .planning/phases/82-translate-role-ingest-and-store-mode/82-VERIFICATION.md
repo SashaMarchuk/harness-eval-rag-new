@@ -1,6 +1,6 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-verified: 2026-12-28T14:26:42Z
+verified: 2026-12-28T14:45:37Z
 status: human_needed
 score: 9/10
 covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_build_lifecycle.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
@@ -30,6 +30,18 @@ shipping_gates:
 The six earlier checks and three local checks passed. The tenth check covers the hosted audit. Plan 82-04 schedules it at shipping. Ticket 254 has no candidate pull request yet.
 
 ### Current verification
+
+I verified the candidate at `602c635`. The phase evidence fingerprint matched. The roadmap lists four plans. All nine local checks passed. The hosted audit remains pending. Ticket 254 comment 18 states, “The hosted audit stays pending until the pull request exists and is a condition of the merge, not of verification or validation.”
+
+- `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run --offline --locked pytest -q tests/test_translation_ingest.py tests/test_translation_choice.py tests/test_dependency_audit.py tests/test_build_lifecycle.py::test_refused_replacement_keeps_indexed_meeting` passed 69 tests. Separate runs of `test_ordered_sentences`, `test_piece_failure_retry`, `test_previous_local_cache`, `test_cpu_pin` and `test_cpu_scan_errors` passed all nine cases.
+- `uv run --offline --locked ruff check .` passed. `CI=1 OPENSPEC_TELEMETRY=0 openspec validate --all --strict` passed all 26 items. `uv run --locked python security/audit.py` scanned 108 packages with zero findings and zero blocking. The CI workflow calls that command on Ubuntu.
+- `uv lock --offline --check` resolved 115 packages. The Linux dry run below selected torch 2.14.1+cpu. The integration diff showed only the cache identity change in `translation.py`. The benchmark and ignore list had empty diffs. Design D2 gained one sentence.
+- I expanded the four documented source templates and checked each split against the ordered source list. All 160 matched. The recorded English text matched the 40 expected sentences exactly. The revision matched the adapter. The previous offline model run below compared all four replies to that text.
+- The GSD artifact check passed all three entries. The literal link check missed both Python links. I traced the local call and cache identity in `translation.py` and the scanner import and `main` calls in `test_dependency_audit.py`. The named tests exercised both paths. No disabled tests or unresolved debt markers appeared in the checked files.
+
+The full suite evidence below applies to this candidate. `git diff --name-only a7b22b7 HEAD` lists only the phase review and verification records. I reused the successful run. The earlier validator run on `d765d14` reported a command slot timeout in `tests/test_command_provider.py` in the full suite. The isolated run passed on that commit. The execution summary lacks the exact parameter ID. The refused replacement test failed alone there. The clock correction resolved it. The subsequent full suite passed both cases.
+
+### Execution evidence after the clock correction
 
 The routing clock correction in `a7b22b7` matches the reference test in `5a4ce44`. The first line fixes the time read by `save_decisions` in `src/mnv/routing.py:276`. Both builds still compare complete routing rows. The follow-up review in `fca1f1a` changed only the review record.
 
