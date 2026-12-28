@@ -1,40 +1,36 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
 verified: 2026-12-28T10:54:49Z
-status: gaps_found
-score: 8/9
+status: passed
+score: 9/9
 covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
 covered_digest: "v4:sha256:0a4d86cb6f7a965d8d3b2686710960c87e8d03def71fc5d0b11e7d3fe9af938f"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: passed
-  previous_score: 6/6
+  previous_status: gaps_found
+  previous_score: 8/9
   gaps_closed: []
   gaps_remaining: []
   regressions: []
-gaps:
-  - truth: "SEC-004, plan 82-04, ticket 254 pull request audit"
-    status: partial
-    reason: "The local scan passed. There is no pull request for this branch and no successful Linux audit job for this revision."
-    artifacts:
-      - path: .github/workflows/ci.yml
-        issue: "The audit job has no passing result for the correction."
-    missing:
-      - "A successful audit job on the pull request for the corrected branch."
+gaps: []
+shipping_gates:
+  - id: SEC-004
+    status: pending
+    check: "The operator must confirm a successful hosted audit on the exact combined pull request head before merge."
 ---
 
 # Phase 82 verification
 
 ## Plan 04, ticket 254 (long translations and CPU audit)
 
-The roadmap lists four plans. The six earlier checks appear below with their original evidence. Plan 04 adds three checks. The local checks passed. The pull request audit remains open.
+The roadmap lists four plans. The six earlier checks appear below with their original evidence. Plan 04 adds three local checks. The original report in commit 4d8f4eb counted the missing hosted audit as a verification failure. The operator clarified the timing in ticket 254. Plan 82-04 lines 106 and 115 require the hosted audit at shipping. The engine must open the candidate pull request before the operator can check its exact combined head. Merge remains blocked until the job passes.
 
 | ID | Result | Evidence |
 | --- | --- | --- |
 | TRN-001, TRN-003, TRN-007 | Verified | `test_piece_failure_retry` passed both cases. The second piece exceeded the input limit or stopped at 257 tokens without an end token. The store retained both original fields. Ingest counted one failure and wrote no cache or recording. The next ingest translated both pieces again. A third ingest reused the completed result. |
 | TRN-002 | Verified | The revision in `docs/audit/translation.md` matches `LOCAL_REVISION`. The recorded offline run used torch 2.14.1, Transformers 5.27.0 and huggingface-hub 2.6.0. Spanish, French, German and Ukrainian each recorded 40/40. I checked the shared English output against the ordered list of empty boxes numbered 101 through 140. |
-| SEC-004 | Partial | `test_cpu_pin` passed both policy cases. `test_cpu_scan_errors` rejected skipped, missing and mismatched packages. The locked scan passed locally. No successful pull request audit exists for this branch. |
+| SEC-004 | Verified locally | `test_cpu_pin` passed both policy cases. `test_cpu_scan_errors` rejected skipped, missing and mismatched packages. The locked scan passed locally. The hosted audit is pending at shipping. |
 
 ### Translation and cache evidence
 
@@ -50,7 +46,7 @@ The Linux dry run selected torch 2.14.1+cpu. The fake scanner received 2.9.1 for
 
 The lead confirmed the benchmark result in ticket comment 7. “The quality condition for the merge is met.” The audit records equal scores in all four languages and 26 of 27 protected tokens. The lead retains final review of the lock diff.
 
-The local command `uv run --locked python security/audit.py` scanned 108 packages with zero findings and zero blocking. `gh pr list --head harness/20261227-232310-581956/t254 --state all` returned an empty list. Pull request 253 covers the earlier integration commit. Its audit showed failure and skipped results. The plan assigns the Linux job check to shipping.
+The local command `uv run --locked python security/audit.py` scanned 108 packages with zero findings and zero blocking. The earlier verification found no pull request for the correction. Pull request 253 covers the earlier integration commit. Its failed and skipped checks apply only to that revision. The candidate audit remains pending.
 
 ### Checks and wiring
 
