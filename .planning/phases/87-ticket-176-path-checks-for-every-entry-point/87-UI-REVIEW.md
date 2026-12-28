@@ -41,3 +41,23 @@ The lead directed “Decode a URL once, then check.” The search link fails for
 ## Files audited
 
 `src/mnv/web.py`, `src/mnv/api.py`, `src/mnv/index.py`, `src/mnv/ingest.py`, `src/mnv/path_checks.py`, `tests/test_web.py`, `openspec/specs/web/spec.md`, `openspec/changes/quality-and-security/specs/security/spec.md`.
+
+## Current browser check
+
+The earlier broken link now works. The lead directed “Decode a URL once, then check.” Headless Chromium at 900 × 600 opened both results and highlighted the first line.
+
+- [Zebra search](87-live-search-zebra.png) opened [demo%2e](87-live-zebra.png) at `/meetings/demo%252e#t-1`.
+- [Tiger search](87-live-search-tiger.png) opened [ordinary](87-live-tiger.png) at `/meetings/ordinary#t-1`.
+- [Encoded traversal](87-live-404.png) returned HTTP 404.
+- With `index.json` linked outside the index folder, [search](87-live-search-503.png) and [meeting](87-live-meeting-503.png) returned HTTP 503 and showed the rebuild command.
+
+| Area | Score | Observation |
+| --- | --- | --- |
+| Copywriting | 3/4 | The missing meeting message repeats the heading. |
+| Visuals | 4/4 | The outline marks the linked line. |
+| Color | 3/4 | The timestamp has lower contrast than the speaker name. |
+| Typography | 4/4 | Bold names distinguish speakers. |
+| Spacing | 4/4 | Each snippet sits below the meeting details. |
+| Experience design | 4/4 | Both links opened the intended line. |
+
+Total 22/24.
