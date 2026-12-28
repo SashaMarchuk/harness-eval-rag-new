@@ -245,7 +245,7 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
 def _get_payload(stores, item_id, expand, detailed):
     match = None
     for ref in stores:
-        with closing(open_store_reader(ref.store_dir, guarded=True)) as conn:
+        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, command="mnv build")) as conn:
             tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
                 if f"{kind}s" not in tables:

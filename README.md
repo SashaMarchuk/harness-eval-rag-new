@@ -18,7 +18,9 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
-In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The provider presets below also work with these roles. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, `classify` or `translate`. Chat means all roles except `embed`. For evaluations, `answer` generates claims and `judge` scores answers and summaries.
+
+Configure each role with a mapping that includes `type`. The embed role accepts `model2vec`, `hash`, `openai` and compatible presets. Chat roles accept `openai`, provider presets and `command`. Only `translate` accepts `local`. It defaults to `local` even when you omit it from `models`. You can set any other role to `off` directly. When you supply a `models` mapping, other omitted roles are `off`.
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
 
@@ -42,16 +44,20 @@ Both fields are optional. Without a title, the reader uses the heading, then the
 
 Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
 
-The [translation benchmark](docs/audit/translation.md) selected the local model for the planned translation role. The download size covers the files used for local inference.
+The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) for local translation.
 
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
-| `models.translate` | Planned | `local` | `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) |
+| `language.mode` | — | Any | `multilingual` |
+| `models.translate` | — | Any | `local` |
 | `models.<role>` | Embed | Any | `model2vec` |
-| `models.<role>` | Chat | Any | `off` |
+| `models.summarize` | — | Any | `off` |
+| `models.answer` | — | Any | `off` |
+| `models.judge` | — | Any | `off` |
+| `models.classify` | — | Any | `off` |
 | `models.<role>.type` | All | Any | Required |
 | `models.<role>.base_url` | All | `openai` | Required |
 | `models.<role>.model` | All | `openai` | Required |
@@ -115,6 +121,32 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
+
+## Translate meetings at ingest
+
+The default `language.mode: multilingual` indexes the original words. To index English translations, set this in `mnv.yaml`.
+
+```yaml
+language:
+  mode: english
+```
+
+English mode keeps the original words, speaker and times. Keyword search covers both texts. Ingest translates each utterance with at least three words when it detects a language other than English with at least 90% confidence. It keeps the original text for unsupported languages and failed translations. It counts both, caches successful translations and retries failures on the next ingest.
+
+The default local translator supports Spanish, French, German and Ukrainian. It sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
+
+An external provider configured for `models.translate` receives transcript text. A configured command receives that text on standard input.
+
+To switch modes, move the old store aside and run `mnv ingest data --store index` again. For collections, move the old collection stores aside and run `mnv build`. Each store records its mode. Older stores count as multilingual.
+
+Record replies in a private folder and replay them into a fresh store with the same translator configuration.
+
+```sh
+mnv ingest data --store index --record replies
+mnv ingest data --store replay-index --replay replies
+```
+
+Replay reads translations from `replies/replies.jsonl` and stops on a missing reply. Translation ingest tests use only synthetic meetings, fake translators and recorded replies. They run offline.
 
 ## Diagnose setup problems
 
@@ -291,7 +323,7 @@ On either platform, if cleanup cannot be confirmed, the timed-out invocation ret
 
 ### Where meeting text goes
 
-The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
+The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, `classify` and `translate`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
 
 Enrichment caches validated replies under `<data_dir>/enrich-cache/`. Set
 `enrich.max_calls` and/or `enrich.max_tokens` to whole nonnegative numbers to

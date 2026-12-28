@@ -50,7 +50,7 @@ def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
     return False
 
 
-class _Replay:
+class Recording:
     def __init__(self, directory: Path, record: bool):
         self.path = directory / "replies.jsonl"
         self.record = record
@@ -106,14 +106,14 @@ class _Replay:
         self.replies[key] = reply
 
 
-_active: ContextVar[_Replay | None] = ContextVar("replay", default=None)
+_active: ContextVar[Recording | None] = ContextVar("replay", default=None)
 
 
 @contextmanager
 def replay(directory: Path | None, record: bool = False) -> Iterator[None]:
     if directory is None and record:
         raise ProviderError(Diagnostic("--record requires --replay DIR"))
-    token = _active.set(_Replay(directory, record) if directory is not None else None)
+    token = _active.set(Recording(directory, record) if directory is not None else None)
     try:
         yield
     finally:

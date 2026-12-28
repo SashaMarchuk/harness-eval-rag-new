@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from mnv.config import DEFAULT_SUFFIXES, RoleConfig, provider_fields
+from mnv.config import DEFAULT_SUFFIXES, Config, RoleConfig, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.embeddings import (
     HashEmbedder,
@@ -23,9 +23,11 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 from mnv.sources import accepted
+from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
+FAILED_PREFIX = "translation_failed:"
 DOC_DATE_PREFIX = "doc_date:"
 FORMAT_VERSION = "2"
 
@@ -73,7 +75,20 @@ def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | 
     return stored_width
 
 
-def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConnection:
+def check_mode(conn, mode, command="mnv ingest"):
+    row = conn.execute("SELECT value FROM store_info WHERE key = 'language.mode'").fetchone()
+    stored = row[0] if row else "multilingual"
+    if stored not in ("english", "multilingual"):
+        raise StoreError(Diagnostic("invalid store language mode. Rebuild with {}", Diagnostic(command)))
+    if mode is not None and stored != mode:
+        raise StoreError(Diagnostic(
+            "store mode {} differs from language.mode {}. Move the old store and rebuild with {}",
+            stored, mode, Diagnostic(command),
+        ))
+    return stored
+
+
+def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, command="mnv ingest") -> duckdb.DuckDBPyConnection:
     """Open compatible read-only connections for overlapping store queries."""
     budget = current_budget.get()
     if budget is not None:
@@ -83,6 +98,12 @@ def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConne
         read_only=True,
         config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
     )
+    if mode is not None:
+        try:
+            check_mode(reader, mode, command)
+        except Exception:
+            reader.close()
+            raise
     if budget is not None:
         budget.readers.append(reader)
         try:
@@ -99,9 +120,11 @@ def _create_schema(
     dimension: int,
     query_prefix: str,
     document_prefix: str,
+    mode: str,
 ) -> None:
     # STO-001 format 2. A missing speaker, time or date is stored as NULL (ING-002); only
     # display code shows Unknown. term_docs holds one keyword length row per item (SEM-002).
+    extra = ", text_original VARCHAR NOT NULL, language VARCHAR NOT NULL" if mode == "english" else ""
     conn.execute(f"""
         CREATE TABLE store_info (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
         CREATE TABLE meetings (
@@ -154,7 +177,7 @@ def _create_schema(
             end_seconds DOUBLE,
             source_line INTEGER,
             text VARCHAR NOT NULL,
-            embedding FLOAT[{dimension}] NOT NULL
+            embedding FLOAT[{dimension}] NOT NULL{extra}
         );
         CREATE TABLE terms (
             item_type VARCHAR NOT NULL,
@@ -173,6 +196,7 @@ def _create_schema(
         "INSERT INTO store_info VALUES (?, ?)",
         [
             ("format_version", FORMAT_VERSION),
+            ("language.mode", mode),
             ("embedder", name),
             ("dimension", str(dimension)),
             ("query_prefix", query_prefix),
@@ -186,7 +210,7 @@ Backend = type[HashEmbedder] | type[Model2VecEmbedder] | type[OpenAIEmbedder]
 
 
 def create_store_schema(
-    conn: duckdb.DuckDBPyConnection, identity: Embedder | Backend, remote_role: RoleConfig | None
+    conn: duckdb.DuckDBPyConnection, identity: Embedder | Backend, remote_role: RoleConfig | None, mode="multilingual"
 ) -> None:
     """Create a format 2 store for one embedder identity (a loaded embedder or a local backend)."""
     prefixes = (
@@ -197,7 +221,7 @@ def create_store_schema(
         if remote_role is not None
         else ("", "")
     )
-    _create_schema(conn, identity.name, identity.dimension, *prefixes)
+    _create_schema(conn, identity.name, identity.dimension, *prefixes, mode)
 
 
 def check_store_identity(
@@ -259,6 +283,7 @@ def load_embedder(
 def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
     """Delete every row of one meeting from a format 2 store."""
     conn.execute("DELETE FROM store_info WHERE key = ?", [DOC_DATE_PREFIX + meeting_id])
+    conn.execute("DELETE FROM store_info WHERE key = ?", [FAILED_PREFIX + meeting_id])
     # terms has no meeting id, so its rows go through term_docs. Never match by
     # id prefix: meeting `a` would take the rows of meeting `a#b`.
     conn.execute(
@@ -282,14 +307,7 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
 
 
-def _insert_transcript(
-    conn: duckdb.DuckDBPyConnection,
-    source: Path,
-    raw: bytes,
-    digest: str,
-    embedder: Embedder,
-    settings: LayerSettings,
-) -> str:
+def _parse(source: Path, raw: bytes) -> Transcript:
     try:
         transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
     except EmptyTranscriptError as exc:
@@ -298,15 +316,7 @@ def _insert_transcript(
         raise StoreError(Diagnostic("cannot read {}: invalid UTF-8", source.name)) from exc
     except ValueError as exc:
         raise StoreError(Diagnostic("cannot read {}: invalid transcript data", source.name)) from exc
-    return insert_meeting(
-        conn,
-        source.stem,
-        transcript,
-        source_file=source.name,
-        digest=digest,
-        embedder=embedder,
-        settings=settings,
-    )
+    return transcript
 
 
 def insert_meeting(
@@ -319,6 +329,7 @@ def insert_meeting(
     embedder: Embedder,
     settings: LayerSettings,
     duplicate_of: str | None = None,
+    translation_failed: bool = False,
 ) -> str:
     """Build and insert one meeting's layers; return its STO-001 output line."""
     try:
@@ -384,8 +395,19 @@ def insert_meeting(
             for item in layers.windows
         ],
     )
+    if translation_failed:
+        conn.execute("INSERT INTO store_info VALUES (?, ?)", [FAILED_PREFIX + meeting_id, "1"])
+    translated = layers.utterances[0].text_original is not None
+    columns = (
+        "utterance_id, meeting_id, segment_id, window_ids, position, speaker, "
+        "start_seconds, end_seconds, source_line, text, embedding"
+    )
+    placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+    if translated:
+        columns += ", text_original, language"
+        placeholders += ", ?, ?"
     conn.executemany(
-        "INSERT INTO utterances VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        f"INSERT INTO utterances ({columns}) VALUES ({placeholders})",
         [
             (
                 item.utterance_id,
@@ -399,6 +421,7 @@ def insert_meeting(
                 item.source_line,
                 item.text,
                 item.embedding.tolist(),
+                *((item.text_original, item.language) if translated else ()),
             )
             for item in layers.utterances
         ],
@@ -456,6 +479,7 @@ def _write_store(
     *,
     role: RoleConfig | None,
     initialize: bool,
+    translations: Translations | None,
     settings: LayerSettings,
 ) -> list[str]:
     try:
@@ -467,19 +491,22 @@ def _write_store(
     with ExitStack() as resources:
         embedder = None
         stored_width = None
+        mode = translations.config.language_mode if translations else "multilingual"
+        if not initialize:
+            with closing(duckdb.connect(str(database), read_only=True)) as reader:
+                check_mode(reader, mode)
         conn = resources.enter_context(closing(duckdb.connect(str(database))))
         conn.begin()
-        if initialize:
-            if remote_role is not None:
-                embedder = load_embedder(alias, backend, remote_role, resources, None)
-            create_store_schema(conn, embedder if embedder is not None else backend, remote_role)
-        else:
+        metadata = {}
+        if not initialize:
+            check_mode(conn, mode)
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             stored_width = check_store_identity(
                 metadata, database.as_posix(), backend, remote_role
             )
 
-        lines = []
+        meetings = {}
+        changes = {}
         for source in sources:
             meeting_id = source.stem
             try:
@@ -487,18 +514,41 @@ def _write_store(
             except OSError as exc:
                 raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
             digest = sha256(raw).hexdigest()
-            previous = conn.execute(
+            previous = None if initialize else conn.execute(
                 "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
             ).fetchone()
-            if previous == (digest,):
+            if (previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata
+                    and not (translations and translations.recording and mode == "english")):
+                continue
+            changes[meeting_id] = (digest, previous)
+            meetings[meeting_id] = _parse(source, raw)
+        if translations:
+            if translations.recording and not translations.recording.record and remote_role:
+                raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
+            meetings = translations.prepare(meetings)
+        if initialize:
+            if remote_role is not None:
+                embedder = load_embedder(alias, backend, remote_role, resources, None)
+            create_store_schema(conn, embedder if embedder is not None else backend, remote_role, mode)
+
+        lines = []
+        for source in sources:
+            meeting_id = source.stem
+            if meeting_id not in changes:
                 lines.append(f"{meeting_id}: unchanged")
                 continue
+            digest, previous = changes[meeting_id]
             if embedder is None:
                 embedder = load_embedder(alias, backend, remote_role, resources, stored_width)
             if previous is not None:
                 delete_meeting(conn, meeting_id)
-            # D-16: settings are not stored; only the file digest marks a change.
-            lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings))
+            lines.append(insert_meeting(
+                conn, meeting_id, meetings[meeting_id], source_file=source.name, digest=digest,
+                embedder=embedder, settings=settings,
+                translation_failed=bool(translations and meeting_id in translations.failed_meetings),
+            ))
+        if translations and mode == "english":
+            lines.append(translations.summary())
         conn.commit()
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
@@ -513,20 +563,24 @@ def ingest(
     *,
     role: RoleConfig | None = None,
     layers: LayerSettings = DEFAULT_SETTINGS,
+    config: Config | None = None,
+    replay: Path | None = None,
+    record: Path | None = None,
 ) -> list[str]:
     sources = _find_sources(path)
     destination = store_dir / STORE_FILE
     try:
+        translations = Translations(config, store_dir / ".translations", replay, record) if config else None
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations
             )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations
                 )
                 # A hard link publishes without overwriting a competing import.
                 try:

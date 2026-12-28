@@ -49,6 +49,7 @@ def execute_query(
     deadline: float | None = None,
     role: RoleConfig | None = None,
     local_only: bool = False,
+    mode=None,
 ) -> str:
     """Return JSON for a guarded read, or raise an expected QueryError."""
     if deadline is None:
@@ -64,7 +65,7 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        database = open_store_reader(store_dir, guarded=True)
+        database = open_store_reader(store_dir, guarded=True, mode=mode)
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(database.cursor()) as connection:
             def interrupt():

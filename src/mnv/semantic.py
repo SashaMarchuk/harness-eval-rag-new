@@ -204,12 +204,12 @@ def rank_vector(
 
 def semantic_search(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
-    *, guarded: bool = False, role: RoleConfig | None = None,
+    *, guarded: bool = False, role: RoleConfig | None = None, mode=None,
 ) -> list[SemanticHit]:
     path = store_dir / STORE_FILE
     if not path.exists():
         raise StoreError(Diagnostic("semantic store missing; run mnv ingest first"))
-    with open_store_reader(store_dir, guarded=guarded) as conn:
+    with open_store_reader(store_dir, guarded=guarded, mode=mode) as conn:
         with open_store_embedder(conn, role=role) as backend:
             query_vector = backend.embed_query(query)
         return rank_vector(conn, query_vector, layer, limit, meeting_id)

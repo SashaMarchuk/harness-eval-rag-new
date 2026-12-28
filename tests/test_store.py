@@ -119,6 +119,7 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
             ("document_prefix", ""),
             ("embedder", "hash-256-v1"),
             ("format_version", "2"),
+            ("language.mode", "multilingual"),
             ("query_prefix", ""),
         ]
         assert conn.execute("SELECT * FROM meetings").fetchall() == [
@@ -222,8 +223,8 @@ def test_unchanged_ingest_does_not_parse_construct_or_write(tmp_path, monkeypatc
     writes = []
 
     class ConnectionSpy:
-        def __init__(self, database):
-            self.connection = real_connect(database)
+        def __init__(self, database, **options):
+            self.connection = real_connect(database, **options)
 
         def __getattr__(self, name):
             return getattr(self.connection, name)
@@ -496,8 +497,8 @@ def test_relaxed_store_does_no_schema_work(tmp_path, monkeypatch):
     statements = []
 
     class ConnectionSpy:
-        def __init__(self, database):
-            self.connection = real_connect(database)
+        def __init__(self, database, **options):
+            self.connection = real_connect(database, **options)
 
         def __getattr__(self, name):
             return getattr(self.connection, name)

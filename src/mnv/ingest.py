@@ -32,6 +32,8 @@ class Utterance:
     # D-02, D-14: the 1-based physical line, in the decoded file, where the utterance starts;
     # None when the source has no lines (Whisper JSON). It takes no part in equality.
     source_line: int | None = field(default=None, compare=False)
+    text_original: str | None = None
+    language: str | None = None
 
 
 @dataclass(frozen=True)
