@@ -1,37 +1,47 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v12.0 — Translate to English",
+  "milestone": "v12.0 \u2014 Translate to English",
   "phases": [
     {
       "number": "80",
       "name": "Translator choice",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "81",
       "name": "Other-language questions",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "82",
       "name": "Translate role, ingest and store mode",
-      "status": "planned"
+      "status": "complete"
     },
     {
       "number": "83",
       "name": "Question translation and results",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "84",
       "name": "Measure both modes, set the default",
-      "status": "planned"
+      "status": "complete"
+    },
+    {
+      "number": "85",
+      "name": "Ticket 174 - Reader input limits",
+      "status": "complete"
+    },
+    {
+      "number": "87",
+      "name": "Ticket 176 - Path checks for every entry point",
+      "status": "complete"
     },
     {
       "number": "88",
       "name": "Ticket 177 - Dependency audit in CI",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "89",
@@ -41,18 +51,25 @@
     {
       "number": "90",
       "name": "Ticket 179 - Public QMSum benchmark",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "91",
       "name": "Ticket 210 - Close milestone v12.0 and archive both changes",
-      "status": "planned"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 91",
-    "label": "Execute phase 91",
-    "reason": "One closeout plan ready for execution"
+    "command": "$gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete \u2014 start a new milestone"
   },
-  "updated_at": "2026-12-28T22:02:42.027Z"
+  "updated_at": "2026-12-28T22:06:27.433Z",
+  "progress": {
+    "total_phases": 11,
+    "completed_phases": 11,
+    "total_plans": 30,
+    "completed_plans": 30,
+    "percent": 100
+  }
 }
