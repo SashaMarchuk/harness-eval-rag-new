@@ -1,0 +1,2 @@
+# Each [[ignore]] record needs an advisory id, a reason and an expires date (YYYY-MM-DD, UTC).
+ignore = []
