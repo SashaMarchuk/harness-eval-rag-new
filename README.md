@@ -167,7 +167,7 @@ To switch modes, move the old store aside and run `mnv ingest data --store index
 
 Ask in your own language with `mnv find`, `mnv semantic`, `mnv ask`, the MCP search tool or the local web page. English questions go straight to search. For other languages, check the English search text next to your question. If translation fails or is unavailable, the search uses your original words and reports `not translated`.
 
-The detector uses its first choice at 40% confidence or higher if the translator supports it or it is English. Otherwise it picks the best match among English and languages that account for at least 10% of utterances in any searched collection. There is no minimum length. In an English-only store, one- or two-word questions in another language may stay untranslated.
+At 40% confidence or higher, the search keeps the detected language. If the translator does not support that language, the search uses the original question and reports the language and `not translated`. Only below 40% confidence does the detector pick the best match among English and languages that account for at least 10% of utterances in any searched collection. There is no minimum length. In an English-only store, one- or two-word questions in another language may stay untranslated.
 
 Use `mnv find --json "¿Cuándo será la próxima reunión?" --store index` to see the original question, the search text and the results. The hit fields `text_original`, `text` and `language` show the original words, the indexed text and the source language. Answers from `mnv ask` and `POST /api/ask` use the question's language.
 
