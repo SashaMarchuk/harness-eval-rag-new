@@ -5,10 +5,11 @@ milestone_name: Translate to English
 current_phase: 80
 current_phase_name: Translator choice
 status: verifying
-stopped_at: Phase 80 execution complete
-last_updated: "2026-12-28T02:09:10Z"
+stopped_at: Phase 90 context gathered
+last_updated: "2026-12-28T06:29:40.763Z"
 last_activity: 2026-12-28
 last_activity_desc: Executed both phase 80 plans
+state_head: 63d6d30857b5baeeef035c27f58141f38836fe73
 progress:
   total_phases: 8
   completed_phases: 3
@@ -395,4 +396,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: Phase 80 execution complete
+Last session: 2026-12-28T06:29:40.604Z
+Stopped at: Phase 90 context gathered
+Resume file: .planning/phases/90-ticket-179-public-qmsum-benchmark/90-CONTEXT.md
