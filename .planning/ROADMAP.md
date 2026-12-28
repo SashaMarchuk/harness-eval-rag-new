@@ -81,4 +81,4 @@
 **Depends on:** Phase 89
 **Plans:** 1 plan
 
-- [ ] 90-01-PLAN.md — Public QMSum benchmark
+- [x] 90-01-PLAN.md — Public QMSum benchmark
