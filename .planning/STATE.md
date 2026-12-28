@@ -10,11 +10,11 @@ last_updated: "2026-12-28T02:09:10Z"
 last_activity: 2026-12-28
 last_activity_desc: Executed both phase 80 plans
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 4
-  total_plans: 8
-  completed_plans: 8
-  percent: 50
+  total_plans: 9
+  completed_plans: 9
+  percent: 44
 ---
 
 # Project State
@@ -223,6 +223,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 87 added: Ticket 176 - Path checks for every entry point
 - Phase 88 added: Ticket 177 - Dependency audit in CI
 - Phase 79 added: Ticket 204 - Open milestone v12.0 for parallel lanes
 - Phase 78 added: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes

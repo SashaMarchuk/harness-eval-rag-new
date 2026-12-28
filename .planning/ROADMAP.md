@@ -70,6 +70,14 @@
 - [x] 85-02-PLAN.md — Format checks and Drive
 - [x] 85-03-PLAN.md — Direct and cached ingestion
 
+### Phase 87: Ticket 176 - Path checks for every entry point
+
+**Requirements**: SEC-003
+**Depends on:** Phase 79
+**Plans:** 1 plan
+
+- [ ] 87-01-PLAN.md — Ticket 176 path checks and verification
+
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
 **Requirements**: SEC-004
