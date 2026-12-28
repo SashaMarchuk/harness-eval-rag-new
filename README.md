@@ -18,7 +18,7 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
-In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, `classify` or `translate`. Chat means all roles except `embed`. For evaluations, `answer` generates claims and `judge` scores answers and summaries.
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, `classify` or `translate`. Chat means `summarize`, `answer`, `judge`, `classify` and `translate`. For evaluations, `answer` generates claims and `judge` scores answers and summaries.
 
 Configure each role with a mapping that includes `type`. The embed role accepts `model2vec`, `hash`, `openai` and compatible presets. Chat roles accept `openai`, provider presets and `command`. Only `translate` accepts `local`. It defaults to `local` even when you omit it from `models`. You can set any other role to `off` directly. When you supply a `models` mapping, other omitted roles are `off`.
 
