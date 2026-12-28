@@ -17,3 +17,11 @@ The [translation audit](../../../docs/audit/translation.md) records the offline 
 - `uv run --locked python security/audit.py` scanned 108 packages on Darwin arm64 with zero findings.
 
 The Linux pull request audit awaits shipping. To roll back, revert the runtime update and then the adapter and scanner commit.
+
+## Corrective run
+
+The independent validator failed the execution candidate `d765d14` with 2 failed, 3941 passed, 5 deselected and 1 xfailed. The routing test reproduced a one-second timestamp difference alone. The command slot timeout passed alone.
+
+The full repeat on that same commit passed both cases. `uv run --offline --locked pytest -q` reported 3943 passed, 5 deselected and 1 xfailed. Ruff passed, strict OpenSpec passed all 26 items and the local audit found zero issues across 108 packages. Only this record changed.
+
+The hosted audit on the combined pull request head remains a merge condition.
