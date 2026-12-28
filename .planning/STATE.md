@@ -12,7 +12,7 @@ last_activity_desc: Opened v12.0
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 0
+  total_plans: 1
   completed_plans: 0
   percent: 0
 ---
