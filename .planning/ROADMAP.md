@@ -50,7 +50,7 @@
 - [x] 82-01 — [Plan 1](phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md)
 - [x] 82-02 — [Plan 2](phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md)
 - [x] 82-03 — [Plan 3](phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md)
-- [ ] 82-04 — [Ticket 254: Long translations and CPU audit](phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md)
+- [x] 82-04 — [Ticket 254: Long translations and CPU audit](phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md)
 
 ### Phase 83: Question translation and results
 

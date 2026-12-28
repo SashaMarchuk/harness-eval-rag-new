@@ -1,19 +1,19 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
 plan: "04"
-status: failed
+status: completed
 completed: 2026-12-28
 ---
 
 # Execution summary
 
-Commit `836211b` implements the local translation and CPU audit changes for ticket 254. The pinned offline model matched 40 sentences per language in [the translation audit](../../../docs/audit/translation.md).
+Commit `836211b` implements the local adapter and CPU audit changes. Commit `72ec856` updates the translation runtime to PyTorch 2.14.1 after the audit blocked 2.9.1. The Linux lock uses the CPU build. The benchmark pins and audit exceptions stay as measured.
 
-The scanner tests passed. The live audit on Darwin arm64 returned exit 1 for four findings with fixes in the pinned torch release. The plan remains open under SEC-004. The Linux pull request job awaits shipping.
-
-Rollback uses `git revert 836211b`.
+The [translation audit](../../../docs/audit/translation.md) records the offline run and the lead's benchmark result. All 160 sentences matched in order.
 
 - `uv run --offline pytest` passed with 3943 passed, one expected failure and five deselected.
 - `uv run --offline ruff check .` passed.
 - `openspec validate --all --strict` passed all 26 items.
-- `uv run --locked python security/audit.py` scanned 108 packages and reported five findings, four blocking.
+- `uv run --locked python security/audit.py` scanned 108 packages on Darwin arm64 with zero findings.
+
+The Linux pull request audit awaits shipping. To roll back, revert the runtime update and then the adapter and scanner commit.

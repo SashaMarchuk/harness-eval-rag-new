@@ -8,13 +8,13 @@ status: executed
 stopped_at: Phase 82 execution complete
 last_updated: "2026-12-28T05:33:51.176748+00:00"
 last_activity: 2026-12-28
-last_activity_desc: Executed translation ingest and store mode
+last_activity_desc: Completed the long translation and CPU audit correction
 state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
   total_phases: 9
   completed_phases: 5
-  total_plans: 12
-  completed_plans: 10
+  total_plans: 13
+  completed_plans: 11
   percent: 56
 ---
 
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 ## Current Position
 
 Phase: 82 (Translate role, ingest and store mode) — EXECUTED
-Plan: 3 of 3
+Plan: 4 of 4
 Status: Execution complete
-Last activity: 2026-12-28 — Executed translation ingest and store mode.
+Last activity: 2026-12-28 — Completed the long translation and CPU audit correction.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 85 (reader input limits) completed all three plans and passed verification.
