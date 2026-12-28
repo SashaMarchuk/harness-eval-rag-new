@@ -19,6 +19,7 @@ BATCH_ID = "2026-11-17-incident-retro#u0002"
 @pytest.fixture
 def store(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     return tmp_path / "index"
@@ -26,6 +27,7 @@ def store(tmp_path, monkeypatch, capsys):
 
 def test_batch_job_console(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     subprocess.run(
         [MNV, "ingest", str(DATA), "--embedder", "hash"], check=True, capture_output=True
     )
@@ -181,7 +183,7 @@ def test_remote_semantic_uses_stored_identity_and_query_prefix(
     monkeypatch.setenv("TEST_SEMANTIC_KEY", secret)
     config = tmp_path / "selected.yaml"
     config.write_text(
-        "models:\n  embed:\n    type: openai\n"
+        "language: {mode: multilingual}\nmodels:\n  embed:\n    type: openai\n"
         "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
         "    api_key_env: TEST_SEMANTIC_KEY\n"
         "    query_prefix: 'question: '\n    document_prefix: 'passage: '\n",
@@ -311,6 +313,7 @@ def test_reader_nulls_flow_from_ingest_to_semantic(tmp_path, monkeypatch, capsys
     """ING-002: a speakerless cue and untimed paragraphs are stored as NULL, never as the
     display word or a fake 0, and mnv semantic shows them as Unknown and --:--:--."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     folder = tmp_path / "meetings"
     folder.mkdir()
     (folder / "retro.vtt").write_text(

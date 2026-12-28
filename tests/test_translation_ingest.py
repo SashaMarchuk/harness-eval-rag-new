@@ -7,7 +7,9 @@ import os
 import subprocess
 import sys
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 
 import duckdb
@@ -15,7 +17,7 @@ import mcp
 import numpy as np
 import pytest
 
-from mnv import local_translation, translation
+from mnv import local_translation, read_budget, translation
 from mnv.cli import main
 from mnv.command_provider import CommandProvider
 from mnv.config import load_config
@@ -83,7 +85,8 @@ def test_translation_cache_cannot_escape_store(capsys):
     assert not list(outside.iterdir())
 
 
-def test_ingest_replay(capsys):
+def test_ingest_replay(capsys, monkeypatch):
+    monkeypatch.setattr(local_translation, "check_runtime", forbidden)
     record_fixture()
     assert ingest("--replay", "replay") == 0
     with duckdb.connect(str(DB), read_only=True) as conn:
@@ -250,6 +253,7 @@ def test_local_languages():
 
 @pytest.fixture
 def fake_model(monkeypatch):
+    local_translation._load_model.cache_clear()
     calls = []
 
     def tokenizer(texts, **kw):
@@ -281,7 +285,106 @@ def fake_model(monkeypatch):
     ))
     tokenizer.decode = lambda *a, **kw: ENGLISH
     yield model, calls
-    local_translation.load_model.cache_clear()
+    local_translation._load_model.cache_clear()
+
+
+def test_parallel_local_calls(fake_model, monkeypatch):
+    model, calls = fake_model
+    loader = sys.modules["transformers"].MarianMTModel
+    loads = []
+    generate = model.generate
+
+    def load(*args, **options):
+        assert local_translation._model_lock.locked()
+        loads.append(options)
+        return model
+
+    def batch(**kwargs):
+        assert local_translation._model_lock.locked()
+        return generate(**kwargs)
+
+    monkeypatch.setattr(loader, "from_pretrained", load)
+    monkeypatch.setattr(model, "generate", batch)
+    start = Barrier(3, timeout=2)
+
+    def run():
+        with read_budget.read_budget(5):
+            start.wait()
+            return local_translation.load_model()(SOURCE)
+
+    with ThreadPoolExecutor(3) as pool:
+        futures = [pool.submit(run) for _ in range(3)]
+        assert [future.result(timeout=6) for future in futures] == [ENGLISH] * 3
+    assert len(loads) == 1
+    assert calls == [SOURCE] * 3
+
+
+def test_lock_wait_expires(fake_model):
+    with local_translation._model_lock, read_budget.read_budget(0.01), pytest.raises(TimeoutError):
+        local_translation.load_model()
+    assert local_translation._load_model.cache_info().misses == 0
+
+
+def test_expired_before_load(fake_model):
+    with read_budget.read_budget(0), pytest.raises(TimeoutError):
+        local_translation.load_model()
+    assert local_translation._load_model.cache_info().misses == 0
+
+
+def test_no_piece_after_timeout(fake_model, monkeypatch):
+    model, calls = fake_model
+    assert ingest() == 0
+    calls.clear()
+    generate = model.generate
+    now = [0]
+    monkeypatch.setattr(read_budget, "monotonic", lambda: now[0])
+
+    def expire(**kwargs):
+        now[0] = 1
+        return generate(**kwargs)
+
+    monkeypatch.setattr(model, "generate", expire)
+    with (
+        duckdb.connect(str(DB), read_only=True) as conn,
+        read_budget.read_budget(1),
+        pytest.raises(TimeoutError),
+    ):
+        translation.prepare_question(load_config(), f"{SOURCE}. {SOURCE}", [conn])
+    assert calls == [SOURCE + "."]
+
+
+@pytest.mark.parametrize("missing", ["MarianTokenizer", "MarianMTModel"])
+def test_server_cache_miss(fake_model, monkeypatch, missing):
+    assert ingest() == 0
+    local_translation._load_model.cache_clear()
+    transformers = sys.modules["transformers"]
+    for name in ("MarianTokenizer", "MarianMTModel"):
+        loader = getattr(transformers, name)
+        original = loader.from_pretrained
+
+        def load(*args, original=original, name=name, **options):
+            assert options["local_files_only"] is True
+            if name == missing:
+                raise OSError("missing weights")
+            return original(*args, **options)
+
+        monkeypatch.setattr(loader, "from_pretrained", load)
+    with duckdb.connect(str(DB), read_only=True) as conn, read_budget.read_budget(5):
+        result = translation.prepare_question(load_config(), SOURCE, [conn])
+    assert result.text == SOURCE
+    assert result.status == "not translated"
+
+
+def test_long_import(monkeypatch):
+    text = ("La reunión " * 100).strip()
+    meeting(text)
+    monkeypatch.setattr(translation, "meeting_languages", lambda _: ["es"])
+    calls = []
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda piece: calls.append(piece) or ENGLISH)
+    assert ingest() == 0
+    assert " ".join(calls) == text
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (" ".join([ENGLISH] * 5),)
 
 
 def test_local_input_limit(fake_model, monkeypatch, capsys):
@@ -397,6 +500,7 @@ def test_local_adapter(monkeypatch):
     "role", [PROVIDER, "{type: ollama, model: fake}", "{type: command, argv: [fake]}"]
 )
 def test_explicit_provider(monkeypatch, role):
+    monkeypatch.setattr(local_translation, "check_runtime", forbidden)
     configure(role=role)
     meeting(SOURCE + ". " + SOURCE)
     calls = []
@@ -451,7 +555,8 @@ def test_repeated_provider_utterances(monkeypatch, record):
 
 def test_config_override():
     Path("mnv.yaml").write_text("{}")
-    assert load_config().language_mode == "multilingual"
+    assert load_config().language_mode == "english"
+    assert load_config().requested_mode is None
     config = load_config(
         environ={
             "MNV_LANGUAGE__MODE": "english",
@@ -459,7 +564,7 @@ def test_config_override():
             "MNV_MODELS__TRANSLATE__MODEL": "fake",
         }
     )
-    assert config.language_mode == "english"
+    assert config.requested_mode == "english"
     assert config.models["translate"].provider == "openai"
 
 
@@ -585,10 +690,18 @@ def test_mixed_stores(monkeypatch, capsys):
     with Path("mnv.yaml").open("a") as stream:
         stream.write("collections: {first: {}, second: {}}\n")
     capsys.readouterr()
+    assert main(["find", SOURCE, "--type", "utterance"]) == 1
+    error = capsys.readouterr().err
+    assert len(error.splitlines()) == 1
+    assert "english" in error and "multilingual" in error and "mnv build" in error
+    config = Path("mnv.yaml")
+    explicit = config.read_text()
+    config.write_text(explicit.replace("language: {mode: multilingual}\n", ""))
     assert main(["find", SOURCE, "--type", "utterance"]) == 0
     out = capsys.readouterr().out
     assert "first" in out and "second" in out
     assert ENGLISH in out and SOURCE in out
+    config.write_text(explicit)
 
     async def search_one():
         async with mcp.Client(create_server(config=load_config())) as client:
@@ -704,3 +817,104 @@ def test_sorted_batches_restore_order(monkeypatch):
         assert conn.execute("SELECT text FROM utterances").fetchone() == (
             " ".join(f"Reply {i}." for i in reversed(range(40))),
         )
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_unset_mode_existing_store(legacy, capsys):
+    configure("multilingual")
+    assert ingest() == 0
+    if legacy:
+        with duckdb.connect(str(DB)) as conn:
+            conn.execute("DELETE FROM store_info WHERE key='language.mode'")
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}")
+    Path("next.txt").write_text(f"Ada: {SOURCE}\n")
+    assert main(["ingest", "next.txt"]) == 0
+    assert main(["find", SOURCE, "--store", "index"]) == 0
+    assert SOURCE in capsys.readouterr().out
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchall() == [(SOURCE,)] * 2
+        assert conn.execute("SELECT value FROM store_info WHERE key='language.mode'").fetchall() == (
+            [] if legacy else [("multilingual",)]
+        )
+    configure()
+    assert ingest() == 1
+    capsys.readouterr()
+    assert main(["find", SOURCE, "--store", "index"]) == 1
+    error = capsys.readouterr().err
+    assert len(error.splitlines()) == 1
+    assert all(word in error for word in ("english", "multilingual", "mnv ingest"))
+
+
+def missing_extra():
+    raise local_translation.MissingExtra("Run uv sync --extra translate")
+
+
+def test_implicit_missing_extra_retry(monkeypatch, capsys):
+    Path("mnv.yaml").write_text("{}")
+    monkeypatch.setattr(local_translation, "check_runtime", missing_extra)
+    assert ingest() == 0
+    warning = capsys.readouterr().err.splitlines()
+    assert len(warning) == 1 and "1 utterance" in warning[0] and "uv sync --extra translate" in warning[0]
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text, text_original, language FROM utterances").fetchone() == (SOURCE, SOURCE, "es")
+        assert conn.execute("SELECT value FROM store_info WHERE key='translation_failed:team'").fetchone()
+    monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: ENGLISH)
+    assert ingest() == 0
+    assert not capsys.readouterr().err
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)
+        assert not conn.execute("SELECT value FROM store_info WHERE key='translation_failed:team'").fetchone()
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_download_failure(monkeypatch, capsys, explicit):
+    if not explicit:
+        Path("mnv.yaml").write_text("{}")
+
+    def unavailable():
+        raise OSError("download failed")
+
+    monkeypatch.setattr(local_translation, "load_model", unavailable)
+    assert ingest() == 0
+    output = capsys.readouterr()
+    assert "translations failed: 1" in output.out
+    assert not output.err
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (SOURCE,)
+        assert conn.execute("SELECT value FROM store_info WHERE key='translation_failed:team'").fetchone()
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: ENGLISH)
+    assert ingest() == 0
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)
+
+
+def test_english_only_without_extra(monkeypatch, capsys):
+    monkeypatch.setattr(local_translation, "check_runtime", forbidden)
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}")
+    meeting(ENGLISH)
+    assert ingest() == 0
+    assert not capsys.readouterr().err
+    assert main(["find", ENGLISH, "--store", "index"]) == 0
+    assert ENGLISH in capsys.readouterr().out
+
+def test_default_store_round_trip(monkeypatch, capsys):
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}")
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: ENGLISH)
+    assert ingest() == 0
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT value FROM store_info WHERE key='language.mode'").fetchone() == ("english",)
+        assert conn.execute("SELECT text, text_original FROM utterances").fetchone() == (ENGLISH, SOURCE)
+    capsys.readouterr()
+    assert main(["find", ENGLISH, "--store", "index"]) == 0
+    output = capsys.readouterr()
+    assert ENGLISH in output.out and SOURCE in output.out
+
+
+def test_provider_without_extra(monkeypatch, capsys):
+    Path("mnv.yaml").write_text(f"models: {{translate: {PROVIDER}}}")
+    monkeypatch.setattr(local_translation, "check_runtime", forbidden)
+    monkeypatch.setattr(translation, "translate", lambda *_: ENGLISH)
+    assert ingest() == 0
+    assert not capsys.readouterr().err
+    with duckdb.connect(str(DB)) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)

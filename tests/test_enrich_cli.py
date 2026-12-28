@@ -33,6 +33,7 @@ def setup_project(tmp_path, monkeypatch, capsys, files, replies):
     script.write_text(FAKE)
     (tmp_path / "replies.json").write_text(json.dumps(replies))
     (tmp_path / "mnv.yaml").write_text(yaml.safe_dump({
+        "language": {"mode": "multilingual"},
         "sources": {"team": {"type": "folder", "path": "meetings"}},
         "collections": {"eng": {}},
         "routing": {"rules": [{"folder": "eng/", "collection": "eng"}]},

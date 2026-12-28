@@ -735,3 +735,102 @@ def test_build_without_collections_is_an_error(tmp_path, monkeypatch, capsys):
 
     assert (code, out, err) == (1, [], ["mnv: error: no collections configured. Check mnv.yaml and retry."])
     assert not (tmp_path / "index").exists()
+
+def test_build_missing_extra_retry(tmp_path, monkeypatch, capsys):
+    from mnv import local_translation
+
+    source = "La próxima reunión será el lunes por la mañana"
+    _project(tmp_path, monkeypatch, {f"{name}/team-{name}.txt": f"Ada: {source}" for name in ("eng", "finance")})
+    _sync(capsys)
+
+    def missing():
+        raise local_translation.MissingExtra("uv sync --extra translate")
+
+    monkeypatch.setattr(local_translation, "check_runtime", missing)
+    config = Path("mnv.yaml")
+    original = config.read_text()
+    config.write_text(original + "language: {mode: english}\n")
+    code, _, err = _run(capsys, "build")
+    assert code == 1 and "uv sync --extra translate" in err[0]
+    config.write_text(original)
+    code, _, err = _run(capsys, "build")
+    assert code == 0 and len(err) == 1 and "2 utterances" in err[0] and "uv sync --extra translate" in err[0]
+    for name in ("eng", "finance"):
+        with closing(duckdb.connect(str(_store(tmp_path, name)))) as conn:
+            assert conn.execute("SELECT text FROM utterances").fetchone() == (source,)
+            assert conn.execute("SELECT count(*) FROM store_info WHERE key LIKE 'translation_failed:%'").fetchone() == (1,)
+    monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda _: "The next meeting is on Monday morning")
+    assert _run(capsys, "build")[0] == 0
+    for name in ("eng", "finance"):
+        with closing(duckdb.connect(str(_store(tmp_path, name)))) as conn:
+            assert conn.execute("SELECT text FROM utterances").fetchone() == ("The next meeting is on Monday morning",)
+            assert conn.execute("SELECT count(*) FROM store_info WHERE key LIKE 'translation_failed:%'").fetchone() == (0,)
+
+def test_mixed_collection_modes(tmp_path, monkeypatch, capsys):
+    from mnv import local_translation, store
+
+    _project(tmp_path, monkeypatch, ENG | FINANCE)
+    config = Path("mnv.yaml")
+    config.write_text(config.read_text() + "language: {mode: multilingual}\n")
+    _sync_and_build(capsys)
+    with closing(duckdb.connect(str(_store(tmp_path, "eng")))) as conn:
+        conn.execute("DELETE FROM store_info WHERE key='language.mode'")
+    rules = BASE_RULES + ['{folder: "new/", collection: new}', '{folder: "later/", collection: later}']
+    _write_config(tmp_path, rules[:3], ("eng", "finance", "new", "empty"))
+    _sync_and_build(capsys)
+    _write_config(tmp_path, rules, ("eng", "finance", "new", "empty", "later"))
+    source = "La próxima reunión será el lunes por la mañana"
+    translated = "The next meeting is on Monday morning"
+    names = ("eng", "finance", "new", "later")
+    _write_files(tmp_path, {f"{name}/next-{name}.txt": f"Ada: {source} {name}" for name in names})
+    calls = []
+    monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: calls.append(text) or translated)
+    _sync_and_build(capsys)
+    assert sorted(calls) == [f"{source} later", f"{source} new"]
+    assert _run(capsys, "build")[0] == 0
+    assert len(calls) == 2
+    for name in (*names, "empty"):
+        with closing(duckdb.connect(str(_store(tmp_path, name)))) as conn:
+            english = name not in ("eng", "finance")
+            assert store.check_mode(conn, None) == ("english" if english else "multilingual")
+            if name != "empty":
+                text = conn.execute("SELECT text FROM utterances WHERE meeting_id = ?", [f"next-{name}"]).fetchone()
+                assert text == (translated if english else f"{source} {name}",)
+
+
+def test_build_mode_preflight(tmp_path, monkeypatch, capsys):
+    from mnv import local_translation
+
+    _project(tmp_path, monkeypatch, ENG | FINANCE)
+    config = Path("mnv.yaml")
+    original = config.read_text()
+    config.write_text(original + "language: {mode: multilingual}\n")
+    _sync(capsys)
+    assert _run(capsys, "build", "--collection", "finance")[0] == 0
+    config.write_text(original + "language: {mode: english}\n")
+    _write_files(tmp_path, {"eng/spanish.txt": "Ada: La próxima reunión será el lunes por la mañana"})
+    _sync(capsys)
+    before = _file_state(_store(tmp_path, "finance"))
+    monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("unexpected translation"))
+    code, _, err = _run(capsys, "build")
+    assert code == 1 and len(err) == 1
+    assert all(word in err[0] for word in ("multilingual", "english", "mnv build"))
+    assert _file_state(_store(tmp_path, "finance")) == before
+    assert not _store(tmp_path, "eng").exists()
+
+def test_build_selected_collection_mode(tmp_path, monkeypatch, capsys):
+    from mnv import store
+
+    _project(tmp_path, monkeypatch, ENG | FINANCE)
+    config = Path("mnv.yaml")
+    original = config.read_text()
+    config.write_text(original + "language: {mode: multilingual}\n")
+    _sync_and_build(capsys)
+    config.write_text(original)
+    _write_config(tmp_path, [BASE_RULES[0], '{folder: "finance/", collection: eng}'])
+    assert _run(capsys, "build", "--collection", "eng")[0] == 0
+    with closing(duckdb.connect(str(_store(tmp_path, "finance")))) as conn:
+        assert store.check_mode(conn, None) == "multilingual"
+        assert conn.execute("SELECT count(*) FROM meetings").fetchone() == (0,)

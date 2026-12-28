@@ -79,8 +79,7 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             if not allow_isolated_commands and _uses_command(config):
                 return Response(status_code=503)
             # Apply the configured mode after filtering grants and requested collections.
-            if len(stores) == 1:
-                stores = (replace(stores[0], mode=config.language_mode),)
+            stores = tuple(replace(ref, mode=config.requested_mode) for ref in stores)
             async with timeout(budget.remaining()):
                 result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()

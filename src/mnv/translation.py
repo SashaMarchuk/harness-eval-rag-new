@@ -142,21 +142,35 @@ def prepare_question(config, query, conns):
     if language == "en":
         return Question(query, query, language, "english")
     fallback = Question(query, query, language, "not translated")
-    if local and language not in local_translation.SUPPORTED:
+    if len(query) > 1000 or (local and language not in local_translation.SUPPORTED):
         return fallback
     budget = current_budget.get()
     if budget is not None:
         budget.remaining()
         if role.provider == "command" and not budget.allow_isolated_commands:
             raise ProviderError(Diagnostic("command translation requires isolated command access"))
-    try:
-        reply = translate(config, query, language)
-    except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
-        # Provider and local runtime failures must not expose diagnostics or stop retrieval.
-        return fallback
+    # Command replies already use the structured chat recording path.
+    recording = role_chat.active_recording() if role.provider == "openai" else None
+    reply = None
+    if recording is not None:
+        key = role_chat.replay_key("translate", _model(config), messages(query, language))
+        reply = recording.lookup("translate", key)
+    missing = reply is None
+    if missing:
+        try:
+            reply = translate(config, query, language)
+        except (role_chat.ReplayError, TimeoutError):
+            raise
+        except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
+            # Provider and local runtime failures must not expose diagnostics or stop retrieval.
+            if budget is not None:
+                budget.remaining()
+            return fallback
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
     if not _valid(reply, query) or contains_credential(reply, secrets):
         return fallback
+    if recording is not None and missing:
+        recording.save(key, reply, config, plain_text=True)
     return Question(query, reply.strip(), language, "translated")
 
 
@@ -169,6 +183,7 @@ class Translations:
             self.recording = role_chat.Recording(replay or record, record is not None)
         self.secrets = credential_values(config.diagnostic_credential_names, os.environ)
         self.runtime_checked = False
+        self.missing_extra = 0
         self.failed = 0
         self.short = 0
         self.done = 0
@@ -279,9 +294,20 @@ class Translations:
 
     def _translate_local(self, jobs, left, files_left):
         if not self.runtime_checked:
-            local_translation.check_runtime()
+            try:
+                local_translation.check_runtime()
+            except local_translation.MissingExtra:
+                if self.config.requested_mode is not None:
+                    raise
+                self.missing_extra += left
+                self._fail_jobs(jobs, files_left)
+                return
             self.runtime_checked = True
-        model = local_translation.load_model()
+        try:
+            model = local_translation.load_model()
+        except (ProviderError, OSError, RuntimeError, ValueError, ImportError):
+            self._fail_jobs(jobs, files_left)
+            return
         pieces = []
         replies = []
         remaining = []
@@ -312,6 +338,20 @@ class Translations:
                     completed += len(group)
             left -= completed
             self._progress(completed, left, files_left)
+
+    def _fail_jobs(self, jobs, files_left):
+        for group in jobs:
+            for job in group:
+                self._finish(job, None)
+        self._progress(sum(map(len, jobs)), 0, files_left)
+
+    def missing_warning(self):
+        unit = "utterance" if self.missing_extra == 1 else "utterances"
+        return (f"{self.missing_extra} {unit} not translated. Run uv sync --extra translate "
+                "and repeat the import.")
+
+    def has_summary(self):
+        return bool(self.config.mode_explicit or self.done or self.short or self.unsupported)
 
     def summary(self):
         summary = f"translations failed: {self.failed}, unsupported: {sum(self.unsupported.values())}"

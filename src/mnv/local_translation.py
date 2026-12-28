@@ -2,10 +2,13 @@
 
 import re
 import warnings
+from contextlib import contextmanager
 from functools import cache
+from threading import Lock
 
 from mnv.diagnostics import Diagnostic
 from mnv.providers import ProviderError
+from mnv.read_budget import current_budget
 
 ADAPTER_VERSION = 3
 LOCAL_MODEL_ID = "Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa"
@@ -23,13 +26,17 @@ SUPPORTED = frozenset({
 })
 
 
+class MissingExtra(ProviderError):
+    """The optional translation dependencies are unavailable."""
+
+
 def check_runtime():
     try:
         import sentencepiece  # noqa: F401
         import torch  # noqa: F401
         from transformers import MarianMTModel, MarianTokenizer  # noqa: F401
     except ImportError:
-        raise ProviderError(Diagnostic(
+        raise MissingExtra(Diagnostic(
             "local translation needs the translate extra. Run uv sync --extra translate "
             "or set language.mode: multilingual"
         )) from None
@@ -51,13 +58,38 @@ def pieces(text):
             yield " ".join(words[start:])
 
 
-@cache
+_model_lock = Lock()
+
+
+@contextmanager
+def _model_access():
+    budget = current_budget.get()
+    if not _model_lock.acquire(timeout=budget.remaining() if budget else -1):
+        raise TimeoutError
+    try:
+        if budget:
+            budget.remaining()
+        yield
+    finally:
+        _model_lock.release()
+        if budget:
+            budget.remaining()
+
+
 def load_model():
+    with _model_access():
+        return _load_model()
+
+
+@cache
+def _load_model():
     check_runtime()
     import torch
     from transformers import MarianMTModel, MarianTokenizer
 
     options = {"revision": LOCAL_REVISION, "trust_remote_code": False}
+    if current_budget.get() is not None:
+        options["local_files_only"] = True
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message=r"^Recommended: pip install sacremoses\.$")
         tokenizer = MarianTokenizer.from_pretrained(LOCAL_MODEL_ID, **options)
@@ -66,8 +98,12 @@ def load_model():
     model.generation_config.max_new_tokens = None
     model.generation_config.max_length = 257
 
-    @torch.inference_mode()
     def batch(texts):
+        with _model_access():
+            return run_batch(texts)
+
+    @torch.inference_mode()
+    def run_batch(texts):
         inputs = [">>eng<< " + text for text in texts]
         tokens = tokenizer(inputs, padding=True, return_tensors="pt")
         lengths = tokens["attention_mask"].sum(dim=1).tolist()

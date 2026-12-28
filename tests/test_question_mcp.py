@@ -32,6 +32,20 @@ def call(server, tool="search", **kwargs):
     return asyncio.run(run())
 
 
+def test_query_length(store_fixture):
+    server = create_server(store_fixture, config=load_config())
+    query = "a" * 4000
+    assert call(server, query=query)["question"] == query
+
+    async def reject():
+        async with mcp.Client(server) as client:
+            result = await client.call_tool("search", {"query": query + "a"})
+            assert result.is_error
+            assert "invalid: query must contain at most 4,000 characters" in result.content[0].text
+
+    asyncio.run(reject())
+
+
 @pytest.mark.parametrize("style", ["concise", "detailed"])
 def test_mcp_hit(store_fixture, style):
     server = create_server(store_fixture, config=load_config())
@@ -81,6 +95,21 @@ def test_fallback(store_fixture, monkeypatch, error):
     assert "private provider" not in str(output)
 
 
+@pytest.mark.parametrize("mode", ["english", "multilingual"])
+def test_mcp_unset_mode(store_fixture, mode):
+    if mode == "multilingual":
+        Path("mnv.yaml").write_text("language: {mode: multilingual}\n")
+        assert main(["ingest", "team.srt", "--store", "raw", "--embedder", "hash"]) == 0
+        store_fixture = Path("raw")
+    Path("mnv.yaml").write_text("{}")
+    output = call(create_server(store_fixture, config=load_config()), query=QUESTION)
+    if mode == "english":
+        assert output["question"] == QUERY
+    else:
+        assert "question" not in output
+        assert output["results"]
+
+
 def test_scope(store_fixture, monkeypatch):
     Path("mnv.yaml").write_text("language: {mode: multilingual}\n")
     assert main(["ingest", "team.srt", "--store", "other", "--embedder", "hash"]) == 0
@@ -96,9 +125,24 @@ def test_scope(store_fixture, monkeypatch):
     assert inputs == [QUERY]
     assert "other" not in str(output)
     inputs.clear()
-    output = call(server, query=QUESTION)
+    mixed = MCPServer("mnv")
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
+    register_search(mixed, [store_ref(store_fixture), store_ref(Path("other"))], load_config())
+    output = call(mixed, query=QUESTION)
     assert inputs == [QUERY, QUESTION]
     assert {hit["collection"] for hit in output["results"]} == {"index", "other"}
+    inputs.clear()
+
+    async def mismatch(params):
+        async with mcp.Client(server) as client:
+            return await client.call_tool("search", params)
+
+    for params in ({"query": QUESTION, "collections": ["other"]}, {"query": QUESTION}):
+        error = asyncio.run(mismatch(params))
+        assert error.is_error
+        message = error.content[0].text
+        assert all(word in message for word in ("english", "multilingual", "mnv ingest"))
+    assert not inputs
 
 
 def test_excluded_store_does_not_influence_language(store_fixture, monkeypatch):

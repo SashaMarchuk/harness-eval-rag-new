@@ -93,6 +93,7 @@ def _names(table):
 
 
 def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
     mnv = Path(sys.executable).with_name("mnv")
     result = subprocess.run(
         [str(mnv), "ingest", str(PRODUCT_REVIEW), "--embedder", "hash"],

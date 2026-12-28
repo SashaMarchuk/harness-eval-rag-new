@@ -448,7 +448,7 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                 store.stat()
             except FileNotFoundError:
                 continue
-            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune, mode=config.language_mode)
+            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune, mode=config.requested_mode)
             for meeting in meetings:
                 if prune:
                     prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
@@ -559,7 +559,7 @@ def _enrich_locked(
             continue
         try:
             width = store_width(store, embedders.backend, embedders.remote_role)
-            meetings = read_meetings(store, meeting_id, mode=config.language_mode)
+            meetings = read_meetings(store, meeting_id, mode=config.requested_mode)
         except (StoreError, duckdb.Error, OSError) as exc:
             result.errors.append(Diagnostic("{}: {}", name, exc))
             continue

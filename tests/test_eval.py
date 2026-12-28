@@ -55,7 +55,7 @@ def test_remote_eval_reuses_checked_query_backend(
         (data / f"{topic}.txt").write_text(f"[00:00:01] Ada: a {topic} update\n", encoding="utf-8")
     config = tmp_path / "selected.yaml"
     config.write_text(
-        "models:\n  embed:\n    type: openai\n"
+        "language: {mode: multilingual}\nmodels:\n  embed:\n    type: openai\n"
         "    base_url: https://embed.example.test/v1\n    model: remote:small\n"
         "    query_prefix: 'query: '\n    document_prefix: 'passage: '\n",
         encoding="utf-8",

@@ -551,7 +551,7 @@ def _write_store(
         mode = translations.config.language_mode if translations else "multilingual"
         if not initialize:
             with closing(duckdb.connect(str(database), read_only=True)) as reader:
-                check_mode(reader, mode)
+                mode = check_mode(reader, translations.config.requested_mode if translations else mode)
         conn = resources.enter_context(closing(duckdb.connect(str(database))))
         conn.begin()
         metadata = {}
@@ -614,7 +614,7 @@ def _write_store(
                     store_meeting(source, digest, replacing, meetings[source.stem])
                 del meetings
         lines = [report[source.stem] for source in sources]
-        if translations and mode == "english":
+        if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
         conn.commit()
         if remote_role is not None:
@@ -634,6 +634,7 @@ def ingest(
     replay: Path | None = None,
     record: Path | None = None,
     skipped: list[str] | None = None,
+    warnings: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
     discovered_skips = [] if skipped is None else skipped
@@ -666,6 +667,8 @@ def ingest(
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot write layer store {}", destination)) from exc
 
+    if warnings is not None and translations and translations.missing_extra:
+        warnings.append(translations.missing_warning())
     if skipped is None:
         lines[:0] = [format_line("skipped", "ingest", name) for name in discovered_skips]
     return [*lines, f"saved: {destination.as_posix()}"]

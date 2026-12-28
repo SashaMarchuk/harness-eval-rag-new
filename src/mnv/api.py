@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Response
 from mnv.config import Config, ConfigError
 from mnv.find import Filters, open_find_store, resolve_stores
 from mnv.find import search as search_stores
-from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
+from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, INDEX_FILE, K1, TOKENIZER, B
 from mnv.path_checks import check_name
 from mnv.search import (
     Hit,
@@ -29,7 +29,7 @@ from mnv.search import (
     make_snippet,
     search,
 )
-from mnv.store import StoreError, check_mode
+from mnv.store import StoreError, check_mode, store_file
 from mnv.translation import Question
 
 MEETING_NOT_FOUND = "meeting not found"
@@ -303,10 +303,13 @@ def _load_meeting(
 def create_app(index_dir: Path | None = None, *, config: Config | None = None) -> FastAPI:
     """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
-    if config is not None and config.language_mode != "english":
-        config = None
     if index_dir is None:
         index_dir = config.index_dir if config else DEFAULT_INDEX_DIR
+    if (
+        config and not config.collections and config.requested_mode != "english"
+        and not store_file(index_dir).exists() and (index_dir / INDEX_FILE).is_file()
+    ):
+        config = None
     # Lazy: mnv.web imports this module for the lookups, so a top-level import would be a cycle.
     from mnv.web import register_meeting_page, register_search_page
 

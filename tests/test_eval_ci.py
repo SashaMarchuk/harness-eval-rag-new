@@ -31,12 +31,13 @@ def index(tmp_path, monkeypatch, capsys):
     for name in ("a", "b"):
         Path(f"{name}.yaml").write_text(
             f"index_dir: {name}\n"
+            "language: {mode: multilingual}\n"
             "models:\n"
             "  embed: {type: hash}\n"
             "  answer: {type: command, argv: [scripted-answer]}\n"
             "  judge: {type: command, argv: [scripted-judge]}\n"
         )
-        assert main(["ingest", "launch.txt", "--embedder", "hash", "--store", name]) == 0
+        assert main(["--config", f"{name}.yaml", "ingest", "launch.txt", "--embedder", "hash", "--store", name]) == 0
         store = Path(name) / STORE_FILE
         meeting, = read_meetings(store)
         segment, = meeting.segments
@@ -58,7 +59,11 @@ def test_offline_stage(index, stage, capsys):
     args = command(stage)
     assert main([*args, "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert report.keys() == {"stage", "config_hash", "n", "excluded", "metrics", "rows"}
+    keys = {"stage", "config_hash", "n", "excluded", "metrics", "rows"}
+    if stage == "answer":
+        keys.add("translate_provider")
+        assert report["translate_provider"] == "local"
+    assert report.keys() == keys
     assert report["stage"] == stage
     assert len(bytes.fromhex(report["config_hash"])) == 32
     assert report["n"] == len(report["rows"]) > 0
@@ -109,7 +114,10 @@ def test_compare(index, stage, capsys):
     assert result["a"]["metrics"] == result["b"]["metrics"]
     assert all(value == 0 for value in result["difference"].values())
     assert main(args) == 0
-    assert "B minus A" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "B minus A" in text
+    if stage == "answer":
+        assert "translate_provider | local | local |" in text
     Path("b.yaml").write_text("index_dir: absent\n")
     assert main(args) == 1
     out, err = capsys.readouterr()
