@@ -1,9 +1,9 @@
 ---
 phase: 85
 slug: ticket-174-reader-input-limits
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 ---
 
 # Phase 85 validation
@@ -12,13 +12,13 @@ Use the default offline test profile. Plan 01 creates tests/test_reader_limits.p
 
 | Task | Reference | Evidence | Status |
 |---|---|---|---|
-| 85-01-01 | SEC-001 Oversized file, ONB-003 | CLI, manifest, cache and repeat run | Pending |
-| 85-01-01 | CFG-001, SEC-001 | Configuration matrix and README parity | Pending |
-| 85-02-01 | SEC-001 Compressed bomb | Archive counters and elapsed time | Pending |
-| 85-02-01 | SEC-001 Deep JSON | Nesting and escaping cases | Pending |
-| 85-02-01 | SEC-001, ONB-003 | Line length, equality, reader matrix and Drive | Pending |
-| 85-03-01 | SEC-001, ONB-003 | Direct and cached entry points | Pending |
-| 85-03-01 | Ticket 174 | Focused cases, full offline pytest, Ruff and strict OpenSpec validation | Pending |
+| 85-01-01 | SEC-001 Oversized file, ONB-003 | CLI, manifest, cache and repeat run | Passed |
+| 85-01-01 | CFG-001, SEC-001 | Configuration matrix and README parity | Passed |
+| 85-02-01 | SEC-001 Compressed bomb | Archive counters and elapsed time | Passed |
+| 85-02-01 | SEC-001 Deep JSON | Nesting and escaping cases | Passed |
+| 85-02-01 | SEC-001, ONB-003 | Line length, equality, reader matrix and Drive | Passed |
+| 85-03-01 | SEC-001, ONB-003 | Direct and cached entry points | Passed |
+| 85-03-01 | Ticket 174 | Focused cases, full offline pytest, Ruff and strict OpenSpec validation | Passed |
 
 ## Source audit
 

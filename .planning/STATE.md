@@ -13,8 +13,8 @@ progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 3
-  completed_plans: 0
-  percent: 0
+  completed_plans: 3
+  percent: 100
 ---
 
 # Project State
@@ -26,10 +26,12 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 ## Current Position
 
 Phase: 80 of 85 (Translator choice)
-Plan: 0 of 3
+Plan: 3 of 3
 Status: Ready to plan
 Last activity: 2026-12-28 — Opened v12.0 with five pending phases.
 Next action: `$gsd-plan-phase 80` and `$gsd-plan-phase 81` can run independently.
+
+Phase 85 (reader input limits) completed all three plans. Verification is pending.
 
 ## Previous milestone
 

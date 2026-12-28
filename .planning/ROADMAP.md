@@ -60,6 +60,6 @@
 **Depends on:** None
 **Plans:** 3 plans
 
-- [ ] 85-01-PLAN.md — Folder sync and configuration
-- [ ] 85-02-PLAN.md — Format checks and Drive
-- [ ] 85-03-PLAN.md — Direct and cached ingestion
+- [x] 85-01-PLAN.md — Folder sync and configuration
+- [x] 85-02-PLAN.md — Format checks and Drive
+- [x] 85-03-PLAN.md — Direct and cached ingestion
