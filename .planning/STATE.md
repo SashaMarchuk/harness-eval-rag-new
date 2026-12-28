@@ -13,8 +13,8 @@ state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
   total_phases: 9
   completed_phases: 5
-  total_plans: 12
-  completed_plans: 10
+  total_plans: 13
+  completed_plans: 11
   percent: 56
 ---
 
@@ -32,7 +32,7 @@ Status: Execution complete
 Last activity: 2026-12-28 — Executed translation ingest and store mode.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
-Phase 85 (reader input limits) completed all three plans and passed verification.
+Phase 85 (reader input limits) completed all four plans.
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
 Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
 Next action: Review phase 82 execution.
