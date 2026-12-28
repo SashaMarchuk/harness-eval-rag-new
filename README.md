@@ -42,6 +42,8 @@ Both fields are optional. Without a title, the reader uses the heading, then the
 
 Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
 
+The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
+
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
@@ -350,6 +352,15 @@ The number at the start of each line is the utterance position. The answer about
 
 ```sh
 uv run mnv eval retrieval --gold gold.jsonl --store index
+```
+
+To evaluate Spanish, French, German and Ukrainian questions on synthetic meetings, run these commands from the project root with no provider configuration.
+
+```sh
+export HF_HUB_OFFLINE=1 MNV_EMBEDDER=hash
+BENCH_STORE="$(mktemp -d)/index"
+uv run --offline mnv ingest tests/eval/bench/meetings --embedder hash --store "$BENCH_STORE"
+uv run --offline mnv eval retrieval --gold tests/eval/bench/retrieval-gold-other-language.jsonl --store "$BENCH_STORE" --json
 ```
 
 To compare window sizes, save these configurations as `a.yaml` and `b.yaml` respectively.

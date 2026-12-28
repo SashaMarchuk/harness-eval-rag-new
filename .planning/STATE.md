@@ -11,10 +11,10 @@ last_activity: 2026-12-28
 last_activity_desc: Opened v12.0
 progress:
   total_phases: 5
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 1
+  completed_plans: 1
+  percent: 20
 ---
 
 # Project State
@@ -29,7 +29,7 @@ Phase: 80 of 84 (Translator choice)
 Plan: 0 of 0
 Status: Ready to plan
 Last activity: 2026-12-28 — Opened v12.0 with five pending phases.
-Next action: `$gsd-plan-phase 80` and `$gsd-plan-phase 81` can run independently.
+Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 
 ## Previous milestone
 
