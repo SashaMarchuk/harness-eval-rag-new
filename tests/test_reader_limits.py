@@ -72,3 +72,131 @@ def test_existing_manifest(tmp_path, monkeypatch, capsys):
         assert db.execute("SELECT status, meeting_id, sha256 FROM files").fetchone() == (
             "refused", "old-id", "hash"
         )
+
+
+@pytest.mark.parametrize("reader", ["docx", "whisper", "webvtt", "srt", "speaker-lines", "paragraphs", None])
+def test_line_length(reader):
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes, transcript_text
+
+    raw = "éééé".encode()
+    if reader == "docx":
+        raw = document_bytes("éééé")
+    for parse in (parse_transcript_bytes, transcript_text):
+        with pytest.raises(ValueError, match="limits.max_line_chars"):
+            parse(raw, format=reader, limits=Limits(max_line_chars=3))
+    assert parse_transcript_bytes(raw, filename="a.md" if reader is None else None,
+                                 format="docx" if reader == "docx" else "paragraphs",
+                                 limits=Limits(max_line_chars=4)).utterances
+
+
+def document_bytes(text):
+    from io import BytesIO
+
+    import docx
+
+    document = docx.Document()
+    document.add_paragraph(text)
+    stream = BytesIO()
+    document.save(stream)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("format", [None, "whisper"])
+def test_deep_json(format):
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes, transcript_text
+
+    raw = b'{"segments":' + b'[' * 999 + b']' * 999 + b'}'
+    for parse in (parse_transcript_bytes, transcript_text):
+        with pytest.raises(ValueError, match="limits.max_json_depth"):
+            parse(raw, format=format)
+        data = br'{"segments":[{"text":"escaped \" [[{{ \\"}]}'
+        assert parse(data, format=format, limits=Limits(max_json_depth=3))
+        with pytest.raises(ValueError, match="limits.max_json_depth"):
+            parse(data, format=format, limits=Limits(max_json_depth=2))
+
+
+def test_bomb(tmp_path, monkeypatch):
+    import time
+    import zipfile
+
+    from mnv.ingest import read_transcript
+
+    path = tmp_path / "bomb.docx"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in ("first", "second"):
+            with archive.open(name, "w") as entry:
+                chunk = b"x" * (1 << 20)
+                for _ in range(101):
+                    entry.write(chunk)
+    assert path.stat().st_size < 1 << 20
+    unpacked = 0
+    original = zipfile.ZipExtFile.read
+
+    def count(self, *args):
+        nonlocal unpacked
+        data = original(self, *args)
+        unpacked += len(data)
+        return data
+
+    monkeypatch.setattr(zipfile.ZipExtFile, "read", count)
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="limits.max_unpacked_mb"):
+        read_transcript(path)
+    elapsed = time.monotonic() - start
+    print(f"unpacked={unpacked} elapsed={elapsed:.6f}s")
+    assert elapsed < 5
+    assert unpacked == 0
+
+
+def test_file_boundary():
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes
+
+    raw = b"Hello\n".ljust(1 << 20, b"\n")
+    limits = Limits(max_file_mb=1)
+    assert parse_transcript_bytes(raw, limits=limits).utterances
+    with pytest.raises(ValueError, match="limits.max_file_mb"):
+        parse_transcript_bytes(raw + b"\n", limits=limits)
+
+
+@pytest.mark.parametrize("forged", [False, True])
+def test_archive_boundary(forged):
+    import io
+    import zipfile
+
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes
+
+    raw = io.BytesIO(document_bytes("Hello"))
+    with zipfile.ZipFile(raw, "a", zipfile.ZIP_DEFLATED) as archive:
+        spare = (1 << 20) - sum(info.file_size for info in archive.infolist())
+        archive.writestr("pad", b"x" * (spare + int(forged)))
+    data = bytearray(raw.getvalue())
+    if forged:
+        offset = data.rindex(b"PK\x01\x02") + 24
+        data[offset:offset + 4] = spare.to_bytes(4, "little")
+    limits = Limits(max_unpacked_mb=1)
+    if forged:
+        with pytest.raises(ValueError, match="limits.max_unpacked_mb"):
+            parse_transcript_bytes(bytes(data), format="docx", limits=limits)
+    else:
+        assert parse_transcript_bytes(bytes(data), format="docx", limits=limits).utterances
+
+
+def test_mixed_batch(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text("sources: {team: {type: folder, path: src, suffixes: [.txt, .json, .md]}}")
+    folder = tmp_path / "src"
+    folder.mkdir()
+    (folder / "depth.json").write_text('{"segments":' + "[" * 999 + "]" * 999 + "}")
+    (folder / "line.md").write_text("x" * 100001)
+    (folder / "good.txt").write_text("Hello")
+    assert main(["sync"]) == 0
+    output = capsys.readouterr()
+    assert output.out.count("refused") == 2
+    assert "new\tteam\tgood.txt" in output.out
+    assert len(output.err.splitlines()) == 2
+    assert "limits.max_json_depth" in output.err
+    assert "limits.max_line_chars" in output.err

@@ -11,3 +11,6 @@ class Limits:
     max_response_chars: int = 20000
     timeout_s: float = 10
     requests_per_minute: int | None = None
+
+
+DEFAULT_LIMITS = Limits()

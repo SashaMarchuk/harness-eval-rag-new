@@ -19,9 +19,10 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
-from mnv.config import Config, Limits, SourceConfig
+from mnv.config import Config, SourceConfig
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import ReaderRefusal, format_parse_report, parse_transcript_bytes, read_bytes
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
 from mnv.search import strip_control_chars
 
@@ -71,7 +72,7 @@ def format_line(status: str, source: str, label: str, detail: str | None = None)
     return "\t".join(normalized)
 
 
-def parse_summary(content: bytes, *, filename: str | None, format: str | None, limits: Limits = Limits()) -> str:
+def parse_summary(content: bytes, *, filename: str | None, format: str | None, limits: Limits = DEFAULT_LIMITS) -> str:
     """Read the bytes with the named reader, else the SRC-005 order; return the SRC-009 summary.
 
     Raises ValueError, including EmptyTranscriptError and UnicodeDecodeError, when the
@@ -536,7 +537,10 @@ def _sync_drive(
             continue
         present.add(item.id)
         try:
-            content = gdrive.fetch(service, item)
+            content = gdrive.fetch(service, item, limits)
+        except ReaderRefusal as exc:
+            _refuse(conn, result, name, item.id, item.label, item.name, exc)
+            continue
         except gdrive.DriveError as exc:
             result.lines.append(format_line("error", name, item.label, exc.args[0]))
             with suppress(sqlite3.Error):
@@ -549,7 +553,11 @@ def _sync_drive(
                 content,
                 filename=None if is_doc_export else item.name,
                 format=source.format,
+                limits=limits,
             )
+        except ReaderRefusal as exc:
+            _refuse(conn, result, name, item.id, item.label, item.name, exc)
+            continue
         except ValueError as exc:
             result.lines.append(format_line("error", name, item.label, parse_error_reason(exc)))
             with suppress(sqlite3.Error):
