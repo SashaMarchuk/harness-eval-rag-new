@@ -59,14 +59,13 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
-
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
 **Requirements**: SEC-004
 **Depends on:** None
 **Plans:** 1 plan
 
-- [x] 88-01-PLAN.md — Dependency audit in CI
+- [ ] 88-01-PLAN.md — Dependency audit in CI
 
 ### Phase 89: Ticket 178 - Synthetic generator and scale floors
 

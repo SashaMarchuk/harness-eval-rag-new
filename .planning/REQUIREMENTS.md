@@ -11,7 +11,7 @@
 - [ ] **TRN-008**: Both texts in results — openspec/changes/translate-to-english/specs/translation/spec.md
 - [x] **QLT-001**: Synthetic meeting generator — openspec/changes/quality-and-security/specs/scale/spec.md
 - [x] **QLT-002**: Load and size floors — openspec/changes/quality-and-security/specs/scale/spec.md
-- [x] **SEC-004**: Dependency audit — openspec/changes/quality-and-security/specs/security/spec.md
+- [ ] **SEC-004**: Dependency audit — openspec/changes/quality-and-security/specs/security/spec.md
 
 ## Traceability
 
@@ -26,6 +26,6 @@
 | TRN-006 | Phase 84 | Pending |
 | TRN-007 | Phase 82 | Pending |
 | TRN-008 | Phase 83 | Pending |
-| SEC-004 | Phase 88 | Complete |
+| SEC-004 | Phase 88 | Pending |
 | QLT-001 | Phase 89 | Complete |
 | QLT-002 | Phase 89 | Complete |

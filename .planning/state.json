@@ -6,12 +6,12 @@
     {
       "number": "80",
       "name": "Translator choice",
-      "status": "complete"
+      "status": "pending"
     },
     {
       "number": "81",
       "name": "Other-language questions",
-      "status": "complete"
+      "status": "pending"
     },
     {
       "number": "82",
@@ -31,7 +31,7 @@
     {
       "number": "88",
       "name": "Ticket 177 - Dependency audit in CI",
-      "status": "complete"
+      "status": "pending"
     },
     {
       "number": "89",
@@ -40,9 +40,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 82",
-    "label": "Plan Translate role, ingest and store mode",
-    "reason": "Phases 80 and 81 completed"
+    "command": "$gsd-plan-phase 80",
+    "label": "Plan Translator choice",
+    "reason": "Phase 81 can be planned independently"
   },
-  "updated_at": "2026-12-28T03:18:46Z"
+  "updated_at": "2026-12-28T00:50:19Z"
 }
