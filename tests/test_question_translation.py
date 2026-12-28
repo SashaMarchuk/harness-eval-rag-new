@@ -43,6 +43,22 @@ def stores():
         conn.close()
 
 
+@pytest.mark.parametrize("provider", ["local", "openai", "command"])
+def test_question_length(config, stores, monkeypatch, provider):
+    monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=lambda _: [("uk", 1)]))
+    calls = []
+    monkeypatch.setattr(translation, "translate", lambda _, text, lang: calls.append(text) or REPLY)
+    config.models["translate"] = translation.RoleConfig(provider)
+    conn = stores(["uk"])
+    query = "я" * 1000
+    assert translation.prepare_question(config, query, [conn]).text == REPLY
+    long = query + "я"
+    result = translation.prepare_question(config, long, [conn])
+    assert result.text == long
+    assert result.status == "not translated"
+    assert calls == [query]
+
+
 def test_ukrainian_find_json(config, monkeypatch, capsys):
     Path("garden.srt").write_text(
         "1\n00:00:01,000 --> 00:00:04,250\nAda: The mint grows near the shed.\n"

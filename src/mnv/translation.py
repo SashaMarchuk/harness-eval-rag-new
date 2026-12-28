@@ -142,7 +142,7 @@ def prepare_question(config, query, conns):
     if language == "en":
         return Question(query, query, language, "english")
     fallback = Question(query, query, language, "not translated")
-    if local and language not in local_translation.SUPPORTED:
+    if len(query) > 1000 or (local and language not in local_translation.SUPPORTED):
         return fallback
     budget = current_budget.get()
     if budget is not None:
@@ -159,10 +159,12 @@ def prepare_question(config, query, conns):
     if missing:
         try:
             reply = translate(config, query, language)
-        except role_chat.ReplayError:
+        except (role_chat.ReplayError, TimeoutError):
             raise
         except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
             # Provider and local runtime failures must not expose diagnostics or stop retrieval.
+            if budget is not None:
+                budget.remaining()
             return fallback
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
     if not _valid(reply, query) or contains_credential(reply, secrets):

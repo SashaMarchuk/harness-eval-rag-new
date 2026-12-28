@@ -165,6 +165,8 @@ def register_search(
         if callable(stores):
             # The SDK also accepts a JSON-encoded list on the wire.
             ctx.request_context.request.state.requested_collections = collections
+        if len(query) > 4000:
+            raise ToolError("invalid: query must contain at most 4,000 characters")
         if not query.strip():
             raise ToolError("invalid: supply a nonblank query")
         if limit < 1:

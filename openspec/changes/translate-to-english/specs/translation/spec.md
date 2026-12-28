@@ -60,6 +60,32 @@ In english mode, every search entry point (`find`, `semantic`, `ask`, `POST /api
 - **WHEN** `mnv find --json` runs with that question
 - **THEN** the search uses the English question and the JSON output holds both forms
 
+#### Scenario: Question length
+- **WHEN** a supported non-English question has 1,000 characters
+- **THEN** the configured translator receives it
+- **AND** at 1,001 characters search uses the original, reports `not translated` and calls no translator
+- **AND** this limit does not apply to imports
+
+#### Scenario: MCP query length
+- **WHEN** MCP `search` receives a query of 4,000 characters
+- **THEN** it accepts the query
+- **AND** at 4,001 characters it rejects the query with an `invalid:` message
+
+#### Scenario: Concurrent local translation
+- **WHEN** parallel calls first use the local model
+- **THEN** one lock covers loading and each batch, the model loads once and only one batch runs at a time
+- **AND** a request waiting for the lock stops waiting at its deadline and reports `timeout`
+
+#### Scenario: Request budget
+- **WHEN** a request needs local translation
+- **THEN** it checks its budget before loading and before each piece
+- **AND** after the budget expires it starts no further piece and reports `timeout`
+
+#### Scenario: Server weights
+- **WHEN** a request to `mnv server` needs the local translator
+- **THEN** it uses only cached weights and never downloads them
+- **AND** without the weights it searches the original question and reports `not translated`
+
 ### Requirement: TRN-005 Store mode
 A store SHALL record its language mode. Without a recorded mode it SHALL count as `multilingual`. Without an explicit setting each read and write SHALL use the store's mode. A mismatch with an explicit setting SHALL produce one ONB-003 error naming both modes and the rebuild command.
 
