@@ -6,9 +6,9 @@ The milestone 10 audit found that hybrid ranking fails on questions asked in ano
 This milestone is the `multilingual` language mode of the two-mode decision; the `english` mode (translate everything to English) is milestone 12, `translate-to-english`.
 
 ## What changes
-- Score fusion with a tuned keyword weight replaces reciprocal rank fusion as the default, and the keyword term is dropped when the question and the meeting are in different languages (SEM-003 modified).
-- The keyword weight is chosen by cross-validation on the benchmark set and recorded (RNK-001), and a quality gate checks the change on held-out questions (RNK-002).
-- The embedder is decided again under the new ranking (RNK-003).
+- Score fusion with a tuned keyword weight replaces reciprocal rank fusion as the default, and a meeting in another language than the question is ranked by meaning alone (SEM-003 modified).
+- The keyword weight is chosen by cross-validation on the synthetic benchmark and on real public meetings (RNK-001), and a quality gate checks the change on held-out questions of both (RNK-002).
+- The default embedder is decided again under the new ranking, for each language mode on its own (RNK-003).
 - An optional local reranker (ANS-003 modified).
 - WebVTT start times below one second are kept (SRC-011).
 
