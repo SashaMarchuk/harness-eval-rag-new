@@ -95,7 +95,7 @@ def compare(tmp_path, records, current):
 ])
 def test_ci_floor(tmp_path, field, factor):
     records = json.loads(Path("docs/audit/scale.json").read_text())
-    reference = records[0]
+    reference = next(row for row in records if row["meetings"] == 1000)
     limit = reference[field] * factor
     boundary = math.floor(limit) if field.endswith("_bytes") else limit
     current = reference | {field: boundary}
@@ -110,12 +110,14 @@ def test_ci_floor(tmp_path, field, factor):
 
 def test_ci_workload(tmp_path):
     records = json.loads(Path("docs/audit/scale.json").read_text())
-    reference = records[0]
-    records[1]["ingest_seconds"] = 0.001
+    reference = next(row for row in records if row["meetings"] == 1000)
+    manual = next(row for row in records if row["meetings"] == 10000)
+    manual["ingest_seconds"] = 0.001
     current = reference | {"find_p50_seconds": reference["find_p95_seconds"]}
     assert compare(tmp_path, records, current).returncode == 0
+    assert compare(tmp_path, records[::-1], current).returncode == 0
     for change in ({"runner": "local"}, {"architecture": "arm64"}, {"seed": 1},
                    {"query_count": 99}, {"store_bytes": None}):
         assert compare(tmp_path, records, reference | change).returncode == 2
     assert compare(tmp_path, records[:1], reference).returncode == 2
-    assert compare(tmp_path, records, records[1]).returncode == 2
+    assert compare(tmp_path, records, manual).returncode == 2
