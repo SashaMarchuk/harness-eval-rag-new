@@ -149,14 +149,26 @@ def prepare_question(config, query, conns):
         budget.remaining()
         if role.provider == "command" and not budget.allow_isolated_commands:
             raise ProviderError(Diagnostic("command translation requires isolated command access"))
-    try:
-        reply = translate(config, query, language)
-    except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
-        # Provider and local runtime failures must not expose diagnostics or stop retrieval.
-        return fallback
+    # Command replies already use the structured chat recording path.
+    recording = role_chat.active_recording() if role.provider == "openai" else None
+    reply = None
+    if recording is not None:
+        key = role_chat.replay_key("translate", _model(config), messages(query, language))
+        reply = recording.lookup("translate", key)
+    missing = reply is None
+    if missing:
+        try:
+            reply = translate(config, query, language)
+        except role_chat.ReplayError:
+            raise
+        except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
+            # Provider and local runtime failures must not expose diagnostics or stop retrieval.
+            return fallback
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
     if not _valid(reply, query) or contains_credential(reply, secrets):
         return fallback
+    if recording is not None and missing:
+        recording.save(key, reply, config, plain_text=True)
     return Question(query, reply.strip(), language, "translated")
 
 

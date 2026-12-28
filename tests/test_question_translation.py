@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import duckdb
 import pytest
 
-from mnv import find, local_translation, translation
+from mnv import find, local_translation, role_chat, translation
 from mnv.cli import main
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
@@ -185,6 +185,24 @@ def test_configured_provider(config, stores, monkeypatch):
     question = translation.prepare_question(configured, "X", [stores([])])
     assert question.text == REPLY
     assert calls == ["openai"]
+
+
+def test_plain_text_recording_credentials(config, stores, monkeypatch):
+    Path("mnv.yaml").write_text(
+        "models: {translate: {type: openai, model: fake, base_url: http://localhost, api_key_env: KEY}}"
+    )
+    monkeypatch.setenv("KEY", "synthetic-private-value")
+    configured = load_config()
+    store = stores([])
+    replies = iter(["synthetic-private-value", 'Where is the "mint?'])
+    monkeypatch.setattr(translation.OpenAIProvider, "chat", lambda *args: next(replies))
+    with role_chat.replay(Path("cache"), record=True):
+        assert translation.prepare_question(configured, QUESTION, [store]).status == "not translated"
+        assert not Path("cache/replies.jsonl").exists()
+        result = translation.prepare_question(configured, QUESTION, [store])
+        assert result.text == 'Where is the "mint?'
+    with role_chat.replay(Path("cache")):
+        assert translation.prepare_question(configured, QUESTION, [store]) == result
 
 
 def test_mixed_store_inputs(config, monkeypatch):

@@ -149,6 +149,76 @@ def test_answer_eval_provider_parity(bilingual_store, capsys, monkeypatch, mode)
     assert calls == ([translation.messages(question, "es")] * 3 if mode == "english" else [])
 
 
+@pytest.mark.parametrize("stage", ["retrieval", "answer"])
+@pytest.mark.parametrize("provider", ["openai", "command"])
+def test_eval_translation_replay(bilingual_store, capsys, monkeypatch, stage, provider):
+    query = "¿Cuándo se celebrará la reunión?"
+    settings = (
+        "type: openai, model: fake, base_url: http://localhost"
+        if provider == "openai" else "type: command, argv: [fake]"
+    )
+    Path("mnv.yaml").write_text(
+        "models:\n  embed: {type: hash}\n  answer: {type: command, argv: [answer]}\n"
+        f"  translate: {{{settings}}}\n"
+    )
+    row = {
+        "qid": "one", "query": query,
+        "relevant": [{"meeting_id": "plan", "first": 1, "last": 1}],
+    }
+    Path("gold.jsonl").write_text(json.dumps(row) + "\n")
+    store = str(load_config().index_dir / "team")
+    args = ["eval", stage, "--gold", "gold.jsonl", "--store", store, "--json"]
+    replay = [*args, "--replay", "cache"]
+    prompt = translation.messages(query, "es")
+    model = "fake" if provider == "openai" else ["fake"]
+    key = role_chat.replay_key("translate", model, prompt)
+    calls = []
+
+    def chat(self, messages):
+        calls.append(self.role)
+        assert messages == prompt
+        return TRANSLATED
+
+    def command(self, messages, schema):
+        calls.append(self.role)
+        if self.role == "answer":
+            return b'{"claims":[]}'
+        assert messages == prompt and schema == {"type": "string"}
+        return json.dumps(TRANSLATED).encode()
+
+    monkeypatch.setattr(translation.OpenAIProvider, "chat", chat)
+    monkeypatch.setattr(role_chat.CommandProvider, "request", command)
+    assert main(replay) == 1
+    assert f"translate replay miss: {key}" in capsys.readouterr().err
+    assert not calls and not bilingual_store
+
+    assert main([*replay, "--record"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["translate_provider"] == provider
+    assert calls == (["translate", "answer"] if stage == "answer" else ["translate"])
+    path = Path("cache/replies.jsonl")
+    lines = path.read_text().splitlines()
+    assert len(lines) == len(calls)
+    entry = json.loads(lines[0])
+    assert entry["key"] == key
+    if provider == "openai":
+        assert entry["reply"] == TRANSLATED
+
+    calls.clear()
+    assert main(replay) == 0
+    assert json.loads(capsys.readouterr().out) == report
+    assert not calls and bilingual_store == [TRANSLATED, TRANSLATED]
+    assert path.read_text().splitlines() == lines
+
+    def fail(*args):
+        raise ProviderError("offline failure")
+
+    monkeypatch.setattr(translation.OpenAIProvider, "chat", fail)
+    monkeypatch.setattr(role_chat.CommandProvider, "request", fail)
+    assert main(["eval", "retrieval", *args[2:]]) == 0
+    assert bilingual_store[-1] == query
+
+
 @pytest.mark.parametrize("unset", [False, True])
 def test_http_unset_mode(service, monkeypatch, unset):
     config, headers, calls, inputs = service
