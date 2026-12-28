@@ -238,7 +238,8 @@ def route_manifest(conn: sqlite3.Connection, config: Config) -> RoutingRun:
     rows = conn.execute(
         "SELECT files.*, is_doc_export FROM files"
         " LEFT JOIN drive_file_provenance USING (source, source_file_id)"
-        " WHERE status NOT IN ('removed', 'refused') AND cache_path IS NOT NULL"
+        # A refused replacement retains the last successful cache, just like a read error.
+        " WHERE status != 'removed' AND cache_path IS NOT NULL"
         " ORDER BY meeting_id"
     ).fetchall()
     run = RoutingRun()
