@@ -535,8 +535,8 @@ def _as_whisper():
         }
         for name, at, text in TURNS
     ]
-    # One line per value: a line above limits.max_line_chars is refused for JSON too.
-    return json.dumps({"segments": segments, "language": "en"}, indent=2).encode()
+    # On one line, as Whisper writes it: only the segment text counts for limits.max_line_chars.
+    return json.dumps({"segments": segments, "language": "en"}).encode()
 
 
 def _as_docx():
