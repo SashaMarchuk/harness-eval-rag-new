@@ -17,8 +17,15 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.ingest import EmptyTranscriptError, Transcript, parse_transcript_bytes
+from mnv.ingest import (
+    EmptyTranscriptError,
+    ReaderRefusal,
+    Transcript,
+    parse_transcript_bytes,
+    read_bytes,
+)
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
@@ -289,9 +296,12 @@ def _insert_transcript(
     digest: str,
     embedder: Embedder,
     settings: LayerSettings,
+    limits: Limits,
 ) -> str:
     try:
-        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
+        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem, limits=limits)
+    except ReaderRefusal:
+        raise
     except EmptyTranscriptError as exc:
         raise StoreError(Diagnostic("cannot read {}: no utterances", source.name)) from exc
     except UnicodeError as exc:
@@ -457,6 +467,7 @@ def _write_store(
     role: RoleConfig | None,
     initialize: bool,
     settings: LayerSettings,
+    limits: Limits,
 ) -> list[str]:
     try:
         alias, backend = select_embedder(embedder_name, role=role)
@@ -483,7 +494,7 @@ def _write_store(
         for source in sources:
             meeting_id = source.stem
             try:
-                raw = source.read_bytes()
+                raw = read_bytes(source, limits)
             except OSError as exc:
                 raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
             digest = sha256(raw).hexdigest()
@@ -498,7 +509,7 @@ def _write_store(
             if previous is not None:
                 delete_meeting(conn, meeting_id)
             # D-16: settings are not stored; only the file digest marks a change.
-            lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings))
+            lines.append(_insert_transcript(conn, source, raw, digest, embedder, settings, limits))
         conn.commit()
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
@@ -513,6 +524,7 @@ def ingest(
     *,
     role: RoleConfig | None = None,
     layers: LayerSettings = DEFAULT_SETTINGS,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
     sources = _find_sources(path)
     destination = store_dir / STORE_FILE
@@ -520,13 +532,13 @@ def ingest(
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers, limits=limits
             )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, limits=limits
                 )
                 # A hard link publishes without overwriting a competing import.
                 try:

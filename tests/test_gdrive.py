@@ -75,6 +75,9 @@ _ALLOWED = {
 class _Request:
     def __init__(self, value):
         self._value = value
+        self.uri = self
+        self.http = types.SimpleNamespace(credentials=None)
+        self.headers = {}
 
     def execute(self):
         if isinstance(self._value, Exception):
@@ -158,10 +161,36 @@ def fake_drive(monkeypatch, tmp_path, offline_network):
     exceptions = module("google.auth.exceptions", GoogleAuthError=GoogleAuthError)
     auth = module("google.auth", exceptions=exceptions)
     module("google", oauth2=oauth2, auth=auth)
+
+    class Session:
+        def __init__(self, credentials):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, request, *, stream, headers, timeout):
+            assert stream
+            data = request.execute()
+            self.headers = state.response_headers
+            self.iter_content = lambda chunk_size: (
+                data[i:i + chunk_size] for i in range(0, len(data), chunk_size)
+            )
+            return self
+
+        def raise_for_status(self):
+            pass
+
+    module("requests.exceptions", RequestException=OSError)
+    module("google.auth.transport", requests=module("google.auth.transport.requests", AuthorizedSession=Session))
     discovery = module("googleapiclient.discovery", build=lambda *args, **kwargs: service)
     errors = module("googleapiclient.errors", Error=ApiClientError, HttpError=HttpError)
     module("googleapiclient", discovery=discovery, errors=errors)
     module("httplib2", HttpLib2Error=HttpLib2Error, ServerNotFoundError=ServerNotFoundError)
+    state.response_headers = {}
     state.HttpError = HttpError
     state.ApiClientError = ApiClientError
     state.ServerNotFoundError = ServerNotFoundError
@@ -1198,3 +1227,39 @@ def test_drive_row_without_path_routes_after_next_sync(fake_drive, tmp_path, cap
     assert "saved: index/eng/layers.duckdb" in out
     assert _routing(tmp_path)["q3-plan-v2-1"] == ("collection", "eng", "rule 1")
     assert _stored(tmp_path, "SELECT meeting_id FROM meetings") == [("q3-plan-v2-1",)]
+
+
+@pytest.mark.parametrize("headers", [{}, {"Content-Length": "4"}])
+def test_streaming_refusal(fake_drive, tmp_path, capsys, monkeypatch, headers):
+    _meeting_tree(fake_drive)
+    fake_drive.response_headers = headers
+    monkeypatch.setenv("MNV_LIMITS__MAX_FILE_MB", "1")
+    for key in ("v1", "d1"):
+        fake_drive.blobs[key] = b"x" * ((1 << 20) + 1)
+    code, out, errors = _sync(capsys)
+    assert code == 0
+    assert len(errors) == 2
+    assert all(line.startswith("mnv: error:") and "limits.max_file_mb" in line for line in errors)
+    assert len(out) == 2
+    assert all(line.startswith("refused") for line in out)
+    assert [(row["status"], row["cache_path"]) for row in _rows(tmp_path)] == [
+        ("refused", None), ("refused", None)
+    ]
+
+
+@pytest.mark.parametrize(("limit", "size"), [
+    ("MAX_FILE_MB", (1 << 20) + 1),
+    ("MAX_LINE_CHARS", 2),
+])
+def test_doc_id_after_refusal(fake_drive, tmp_path, capsys, monkeypatch, limit, size):
+    _meeting_tree(fake_drive)
+    fake_drive.blobs["d1"] = b"x" * size
+    monkeypatch.setenv(f"MNV_LIMITS__{limit}", "1")
+    code, out, _ = _sync(capsys)
+    assert code == 0
+    assert "refused\tdrive\tMeetings/Q3 plan v2.1" in out
+
+    monkeypatch.delenv(f"MNV_LIMITS__{limit}")
+    _meeting_tree(fake_drive)
+    _sync_ok(capsys)
+    assert _rows(tmp_path)[0]["meeting_id"] == "q3-plan-v2-1"

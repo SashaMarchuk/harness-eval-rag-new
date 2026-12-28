@@ -66,7 +66,7 @@ from mnv.find import (
 )
 from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
-from mnv.ingest import READERS
+from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.providers import ProviderError
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
@@ -270,7 +270,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
     if isinstance(error, ConfigError) and not message.startswith(("unknown source ", "no sources ")):
         return f"Check {_config_hint(path)} and retry."
     if command in ("add", "index", "ingest"):
-        return "Check the input path and file permissions."
+        return _LIMIT_REMEDY if isinstance(error, ReaderRefusal) else "Check the input path and file permissions."
     if command == "search":
         return "Run mnv index <folder> and retry."
     if command == "semantic":
@@ -627,7 +627,7 @@ def _main(arguments: list[str]) -> int:
             raise
         return _dispatch(args, config, secrets)
     except (
-        CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError,
+        CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
     ) as exc:
         if args.command == "demo":
@@ -679,7 +679,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_route(args, config, secrets)
     if args.command == "review":
         return _run_review(args, config, secrets)
-    return _run_index(args, secrets)
+    return _run_index(args, config, secrets)
 
 
 def _run_config_check(config: Config, secrets: set[str]) -> int:
@@ -717,7 +717,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
     lines = ingest(
-        args.path, args.store, embedder, role=config.models["embed"], layers=config.layers
+        args.path, args.store, embedder, role=config.models["embed"], layers=config.layers, limits=config.limits
     )
     _print_output(secrets, *lines)
     return 0
@@ -728,6 +728,9 @@ def _run_mcp(args: argparse.Namespace, config: Config) -> int:
 
     create_server(args.store, config=config, index_dir=args.index_dir).run(transport="stdio")
     return 0
+
+
+_LIMIT_REMEDY = "Use a smaller file or raise the limit and retry."
 
 
 def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
@@ -750,6 +753,8 @@ def _run_sync(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
                 _, source, label, reason = line.split("\t", 3)
             message = Diagnostic("source {}: {}: {}", source, label, reason)
             _command_error(message, secrets, "Check the source file and retry.")
+    for message in result.refusals:
+        _command_error(message, secrets, _LIMIT_REMEDY)
     for message in result.errors:
         _command_error(message, secrets, "Check the source settings and access.")
     return 1 if result.failed else 0
@@ -834,8 +839,8 @@ def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
     return 0
 
 
-def _run_index(args: argparse.Namespace, secrets: set[str]) -> int:
-    index = index_folder(args.folder, DEFAULT_INDEX_DIR)
+def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    index = index_folder(args.folder, DEFAULT_INDEX_DIR, limits=config.limits)
 
     _print_output(
         secrets,
