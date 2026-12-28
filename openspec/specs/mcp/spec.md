@@ -107,6 +107,10 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 ### Requirement: MCP-008 Search tool
 `search(query, collections?, types? (default `["window"]`), speaker?, date_from?, date_to?, limit=10, cursor?, response_format="concise")` SHALL return hits ranked as SEM-003 over the caller's readable collections, at most `limits.max_results` per page, each with its citation fields and the text in a field `untrusted_text`, and a `next_cursor` when more hits exist. Errors SHALL say how to correct the call.
 
+#### Scenario: Bilingual search
+- **WHEN** the tool returns results from either language mode
+- **THEN** In English mode each hit SHALL also carry the English result in text, the source in text_original and the source language in language. The text and text_original fields follow the same length rule as untrusted_text. For multiple source languages, language is mixed. Multilingual mode retains the existing fields.
+
 #### Scenario: Hit fields
 - **WHEN** a hit is returned
 - **THEN** it has id, type, collection, meeting title, date, time, speakers, score and `untrusted_text` (200 characters when `concise`, the full item when `detailed`)
@@ -127,6 +131,10 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 
 ### Requirement: MCP-009 Get tool
 `get(id, expand="none", response_format="concise")` SHALL return one item of any type from a readable collection, without embeddings, with a citation (meeting title, date, speaker, start time, utterance range). `expand` SHALL be `none`, `parent`, `children` or `neighbours` (the windows before and after a window, the utterances around an utterance). Ids are unique across the service (SRC-004). Unknown and unreadable ids SHALL give the same error.
+
+#### Scenario: Bilingual retrieval
+- **WHEN** the tool returns results from either language mode
+- **THEN** In English mode each returned item, including expanded items, SHALL carry its English result in text, its original wording in text_original and its source language in language. For multiple source languages, language is mixed. Multilingual mode retains the existing fields.
 
 #### Scenario: From a window up and around
 - **GIVEN** a window id in a readable collection

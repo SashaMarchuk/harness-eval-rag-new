@@ -714,7 +714,7 @@ Compare a report from the matching runner with the audit.
 uv run python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
 ```
 
-See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+See the [scale scenarios](openspec/specs/scale/spec.md) and [measurement design](openspec/changes/archive/2026-12-29-quality-and-security/design.md#d3-floors-come-from-measurements).
 
 ### Public QMSum benchmark
 
