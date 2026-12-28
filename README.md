@@ -133,7 +133,9 @@ language:
 
 English mode keeps the original words, speaker and times. Keyword search covers both texts. Ingest translates each utterance with at least three words when it detects a language other than English with at least 90% confidence. It keeps the original text for unsupported languages and failed translations. It counts both, caches successful translations and retries failures on the next ingest.
 
-The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count. It sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
+The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count.
+
+The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
 
 An external provider configured for `models.translate` receives transcript text. A configured command receives that text on standard input.
 
