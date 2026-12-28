@@ -381,7 +381,11 @@ def test_one_line_whisper(tmp_path, monkeypatch, capsys):
     assert all(len(line) <= 100000 for line in texts)
     (folder / "file.json").write_bytes(raw)
 
-    assert main(["index", "src"]) == 0
+    # The index command selects .txt and .vtt files and detects the reader by content.
+    index_input = tmp_path / "index_input"
+    index_input.mkdir()
+    (index_input / "file.txt").write_bytes(raw)
+    assert main(["index", "index_input"]) == 0
     assert "meetings: 1" in capsys.readouterr().out
     assert "Segment 719" in (tmp_path / "index/index.json").read_text()
 
