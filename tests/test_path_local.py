@@ -35,6 +35,11 @@ def check_discovery(tmp_path, entry, *, only_escape):
         (folder / "inside.txt").symlink_to("valid.txt")
         for name in UNSAFE_NAMES:
             (folder / name).write_text("C: invalid name\n")
+        if entry == "sync":
+            for name in (r"C:notes", r"\\host\share", "%2e%2e%2fnotes"):
+                directory = folder / name
+                directory.mkdir()
+                (directory / "nested.txt").write_text("C: invalid parent\n")
     outside = tmp_path / "outside"
     outside.mkdir()
     sentinel = outside / "secret.txt"
@@ -61,8 +66,8 @@ opened = set()
 def audit(event, args):
     if event == "open" and not isinstance(args[0], int):
         path = Path(args[0]).resolve()
-        if path.parent == folder:
-            opened.add(path.name)
+        if path.is_relative_to(folder):
+            opened.add(str(path.relative_to(folder)))
         if path.is_relative_to(outside):
             events.append([str(path), args[2]])
 
@@ -98,6 +103,8 @@ finally:
             assert "skipped" in output and "escape.txt" in output and "linked.txt" in output
             for name in UNSAFE_NAMES:
                 assert name in output or repr(name) in output
+            if entry == "sync":
+                assert "skipped\tteam\t%2e%2e%2fnotes/" in output
         if not only_escape and entry == "index":
             assert "meetings: 2" in output
         elif not only_escape and entry in {"read_txt_dir", "ingest"}:

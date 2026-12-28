@@ -153,6 +153,11 @@ def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
                 is_dir = entry.is_dir(follow_symlinks=False)
                 listing.entries.append((label + "/" if is_dir else label, None))
             elif entry.is_dir(follow_symlinks=False):
+                try:
+                    check_name(entry.name)
+                except PathError:
+                    listing.entries.append((label + "/", None))
+                    continue
                 if any(same_folder(Path(entry.path), folder) for folder in exclude):
                     listing.entries.append((label + "/", None))
                     continue
