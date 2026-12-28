@@ -42,12 +42,17 @@
       "number": "90",
       "name": "Ticket 179 - Public QMSum benchmark",
       "status": "pending"
+    },
+    {
+      "number": "91",
+      "name": "Ticket 210 - Close milestone v12.0 and archive both changes",
+      "status": "planned"
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 84",
-    "label": "Execute phase 84",
-    "reason": "Eight plans ready for execution"
+    "command": "$gsd-execute-phase 91",
+    "label": "Execute phase 91",
+    "reason": "One closeout plan ready for execution"
   },
-  "updated_at": "2026-12-28T19:22:24.236Z"
+  "updated_at": "2026-12-28T22:02:42.027Z"
 }

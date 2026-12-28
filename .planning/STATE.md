@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v12.0
 milestone_name: Translate to English
-current_phase: 84
-current_phase_name: Measure both modes, set the default
+current_phase: 91
+current_phase_name: Ticket 210 - Close milestone v12.0 and archive both changes
 status: executing
-stopped_at: Phase 84 execution complete
-last_updated: "2026-12-28T19:46:51.418941Z"
+stopped_at: Phase 91 planning complete
+last_updated: "2026-12-28T22:02:42.010Z"
 last_activity: 2026-12-29
-last_activity_desc: Executed all eight language mode plans
-state_head: f79045f52f0276b4f304fe89a1a9f551e7170cc5
+last_activity_desc: Planned milestone closeout
+state_head: 4d0a6cfafc0efc0ad1260ef203e9e9fd6e838e22
 progress:
-  total_phases: 10
+  total_phases: 11
   completed_phases: 8
-  total_plans: 29
+  total_plans: 30
   completed_plans: 29
-  percent: 100
+  percent: 73
 ---
 
 # Project State
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 84 (Measure both modes, set the default) — EXECUTED
-Plan: 8 of 8
-Status: Ready for review
-Last activity: 2026-12-29 — Completed the paired measurements and offline replay.
+Phase: 91 (Ticket 210 - Close milestone v12.0 and archive both changes) — READY TO EXECUTE
+Plan: 0 of 1
+Status: Ready to execute
+Last activity: 2026-12-29 — Planned milestone closeout.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 85 (reader input limits) completed all four plans.
