@@ -19,7 +19,7 @@ from mnv.enrich_cache import CacheKey, EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
 from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import child
+from mnv.path_checks import PathError, child
 from mnv.providers import ProviderError
 from mnv.role_chat import chat_role_json
 from mnv.role_contracts import _data_message
@@ -422,7 +422,15 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
     if prune:
         # Collection configuration can be removed while its store remains on disk.
         try:
-            names = sorted(path.name for path in config.index_dir.iterdir() if not path.is_symlink() and path.is_dir())
+            names = []
+            for entry in sorted(config.index_dir.iterdir()):
+                if not entry.is_symlink() and not entry.is_dir():
+                    continue
+                if child(config.index_dir, entry.name).is_dir():
+                    names.append(entry.name)
+        except PathError as exc:
+            result.errors.append(Diagnostic("{}: {}", entry.name, exc))
+            return result
         except OSError as exc:
             result.errors.append(Diagnostic("cannot enumerate collection stores: {}", exc))
             return result
