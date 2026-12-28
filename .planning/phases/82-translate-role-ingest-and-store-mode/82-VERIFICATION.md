@@ -1,19 +1,68 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-verified: 2026-12-28T07:09:34Z
-status: passed
-score: 6/6
-covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md","README.md","docs/audit/translation.md","pyproject.toml","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
-covered_digest: "v4:sha256:3abcfb2d5ae6ecd946406ceff3f266ff75ac3f3bb28d19288d13bfc18867d4b1"
+verified: 2026-12-28T10:54:49Z
+status: gaps_found
+score: 8/9
+covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
+covered_digest: "v4:sha256:0a4d86cb6f7a965d8d3b2686710960c87e8d03def71fc5d0b11e7d3fe9af938f"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 6/6
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+gaps:
+  - truth: "SEC-004, plan 82-04, ticket 254 pull request audit"
+    status: partial
+    reason: "The local scan passed. There is no pull request for this branch and no successful Linux audit job for this revision."
+    artifacts:
+      - path: .github/workflows/ci.yml
+        issue: "The audit job has no passing result for the correction."
+    missing:
+      - "A successful audit job on the pull request for the corrected branch."
 ---
 
 # Phase 82 verification
 
-Ticket 207 (translation ingest), rechecked after the HTTP changes. Checked the proposal, design D1, D2 and D4, the delta specs and all three plans. The roadmap and requirements map the same four IDs. No orphaned IDs.
+## Plan 04, ticket 254 (long translations and CPU audit)
 
-## Observable checks and coverage
+The roadmap lists four plans. The six earlier checks appear below with their original evidence. Plan 04 adds three checks. The local checks passed. The pull request audit remains open.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| TRN-001, TRN-003, TRN-007 | Verified | `test_piece_failure_retry` passed both cases. The second piece exceeded the input limit or stopped at 257 tokens without an end token. The store retained both original fields. Ingest counted one failure and wrote no cache or recording. The next ingest translated both pieces again. A third ingest reused the completed result. |
+| TRN-002 | Verified | The revision in `docs/audit/translation.md` matches `LOCAL_REVISION`. The recorded offline run used torch 2.14.1, Transformers 5.27.0 and huggingface-hub 2.6.0. Spanish, French, German and Ukrainian each recorded 40/40. I checked the shared English output against the ordered list of empty boxes numbered 101 through 140. |
+| SEC-004 | Partial | `test_cpu_pin` passed both policy cases. `test_cpu_scan_errors` rejected skipped, missing and mismatched packages. The locked scan passed locally. No successful pull request audit exists for this branch. |
+
+### Translation and cache evidence
+
+The fake tokenizer received the 30 sentences in order. The stored result joined 30 replies with spaces. The 100-word test yielded 40, 40 and 20 words without punctuation. Each of the three preferred marks produced 30, 30 and 40 words. The abbreviation and decimal test retained every non-space character across the splits. It also checked full-width marks, ellipses and a line break.
+
+`local_translation.py` checks the token count before generation. It disables forced end tokens. The test at the limit accepted a genuine end token. A failed piece raises `ProviderError` before the join returns. `translation.py:118–157` returns early before either write and preserves the original row.
+
+The local identity includes adapter version 2. `test_previous_local_cache` seeded the old key and observed one fresh call and two cache entries. The three provider cases passed a complete two-sentence prompt. The detector is unchanged. Design D2 records the split.
+
+### Audit evidence
+
+The Linux dry run selected torch 2.14.1+cpu. The fake scanner received 2.9.1 for 2.9.1+cpu with the marker intact. Both versions appeared in the output. A fix returned 1. A finding without a fix returned 0. The ignore file and benchmark pins match the integration base.
+
+The lead confirmed the benchmark result in ticket comment 7. “The quality condition for the merge is met.” The audit records equal scores in all four languages and 26 of 27 protected tokens. The lead retains final review of the lock diff.
+
+The local command `uv run --locked python security/audit.py` scanned 108 packages with zero findings and zero blocking. `gh pr list --head harness/20261227-232310-581956/t254 --state all` returned an empty list. Pull request 253 covers the earlier integration commit. Its audit showed failure and skipped results. The plan assigns the Linux job check to shipping.
+
+### Checks and wiring
+
+- `verify.artifacts` passed all three plan 04 entries. The literal link checker missed both Python links. `translation.py:14,41,104` imports and calls the adapter and includes its version. `test_dependency_audit.py:11–14` loads the scanner and tests its exported pins and reports through `main`.
+- I ran each named test separately with `uv run --frozen --offline pytest -q tests/<file>.py::<test>` and offline model flags. All 19 cases passed. Translation tests covered `test_ordered_sentences`, `test_long_spans`, `test_sentence_marks`, `test_end_token_at_limit`, `test_piece_failure_retry`, `test_previous_local_cache` and `test_explicit_provider`. Audit tests covered `test_cpu_pin`, `test_cpu_scan_errors` and `test_ci_audit`.
+- `uv lock --offline --check` resolved 115 packages. `uv sync --offline --frozen --dry-run --extra translate --python-platform x86_64-unknown-linux-gnu` selected the CPU build.
+- `uv run --offline ruff check .` passed. `openspec validate --all --strict` passed 26 items. `uv run --offline pytest -q --tb=short` finished with 3943 passed, 5 deselected and 1 expected failure in 691.32 seconds.
+- No disabled checks or unresolved debt markers appeared in the changed tests and implementation. The tests compare against explicit input sequences, stored rows, version strings and exit codes. No shell probes were declared.
+
+## Earlier verification of plans 01–03
+
+### Observable checks and coverage
 
 All rows passed in `tests/test_translation_ingest.py`. The six checks in plans 01–03 passed. The previous score was 6/6. No regressions or advisory findings surfaced.
 
@@ -32,21 +81,21 @@ TRN-005 also passed in both cases of `tests/test_http_answer.py::test_ask_mode_m
 
 `http_server.py:70–89` applies the configured mode after filtering. `answer.py:111–128` passes the selected stores to `find.py:394–395`. The reader in `store.py:82–107` compares the stored value and raises the mismatch that the HTTP handler returns.
 
-## Artifacts and wiring
+### Artifacts and wiring
 
 `verify.artifacts` passed all six plan entries. `verify.key-links` matched the README directly. Five Python links used module imports or CLI calls instead of literal file paths. Manual tracing confirmed these links. The replay fixture loads configuration through ingest. The bad reply test patches `translation.translate`. The interrupted child imports that module and the mismatch test reads the store through the CLI. The runtime test intercepts the local adapter import.
 
 `store.py` checks mode before writes. `translation.py` reads recordings before provider dispatch and saves completed replies outside the store. `layers.py` carries both forms to keyword indexing. `show.py` reads the stored original. No unresolved debt markers found in changed code. No shell probes declared.
 
-## Plan 03 and follow-up
+### Plan 03 and follow-up
 
-The previous verification checked the same manifest and lock. `uv lock --offline --check` resolved 115 packages. `uv sync --offline --frozen --dry-run --extra translate --python-platform x86_64-unknown-linux-gnu` selected torch 2.9.1+cpu. The manifest places runtime pins in the optional extra. Human review of the final manifest and lock remains a separate gate.
+The previous verification checked the manifest and lock before plan 04 updated PyTorch. `uv lock --offline --check` resolved 115 packages. `uv sync --offline --frozen --dry-run --extra translate --python-platform x86_64-unknown-linux-gnu` selected torch 2.9.1+cpu. The manifest places runtime pins in the optional extra. Human review of the final manifest and lock remains a separate gate.
 
 README lines 54–55 and 127–150 cover defaults, switching, replay, privacy, offline tests and the four measured languages. `test_readme_configuration_table_matches_loader` passed. The audit records the lead's comparison for Transformers 5.27.0. All 66 fixed codes belong to the detector classes and exclude English. `test_local_languages` replayed Italian. `test_unsupported_language` checked the Japanese count. The pinned card was unavailable offline for an independent comparison.
 
 In the previous verification, three synthetic calls through `load_model` with fake loaders and Transformers 5.27.0 length preparation returned 257 as the only limit. No generation warnings appeared. No live provider or model calls.
 
-## Commands
+### Commands
 
 Offline flags `UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1`.
 
@@ -55,7 +104,7 @@ Offline flags `UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1`.
 - `CI=1 OPENSPEC_TELEMETRY=0 openspec validate --all --strict` passed 26 items.
 - `uv run --frozen --offline pytest -q` finished in 460.44 seconds with 3852 passed, 5 deselected and 1 expected failure.
 
-## Gaps
+### Earlier gaps
 
 None in the six scenario tests. The final dependency review remains with the lead.
 
