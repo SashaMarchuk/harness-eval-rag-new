@@ -13,8 +13,16 @@ from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
 from mnv.diagnostics import Diagnostic
-from mnv.ingest import EmptyTranscriptError, ReaderRefusal, Utterance, read_transcript
+from mnv.ingest import (
+    EmptyTranscriptError,
+    ReaderRefusal,
+    Utterance,
+    discover_files,
+    read_transcript,
+    skipped_names,
+)
 from mnv.limits import DEFAULT_LIMITS, Limits
+from mnv.path_checks import PathError, child
 
 K1 = 1.5
 B = 0.75
@@ -40,11 +48,10 @@ def tokenize(text: str) -> list[str]:
 
 
 def collect_transcripts(
-    folder: Path, suffixes: Collection[str] = TRANSCRIPT_SUFFIXES
+    folder: Path, suffixes: Collection[str] = TRANSCRIPT_SUFFIXES, *, skipped: list[str] | None = None
 ) -> list[Path]:
     """List the transcripts at the top level of ``folder``, sorted by file name."""
-    paths = [p for p in folder.iterdir() if p.suffix in suffixes and p.is_file()]
-    return sorted(paths, key=lambda p: p.name)
+    return discover_files(folder, lambda p: p.suffix in suffixes, skipped=skipped)
 
 
 def build_index(
@@ -117,7 +124,10 @@ def save_index(index: dict, directory: Path) -> Path:
     except (TypeError, ValueError) as exc:
         raise IndexBuildError(Diagnostic("cannot encode the index for {}", directory)) from exc
 
-    target = directory / INDEX_FILE
+    try:
+        target = child(directory, INDEX_FILE)
+    except PathError as exc:
+        raise IndexBuildError(Diagnostic("cannot save the index in {}: {}", directory, exc)) from exc
     temp = None
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -141,6 +151,7 @@ def save_index(index: dict, directory: Path) -> Path:
 def index_folder(
     folder: str | os.PathLike[str],
     out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR,
+    skipped: list[str] | None = None,
     *,
     suffixes: Collection[str] = TRANSCRIPT_SUFFIXES,
     limits: Limits = DEFAULT_LIMITS,
@@ -151,13 +162,19 @@ def index_folder(
     complete build, and error messages name files and folders without transcript text.
     """
     folder = Path(folder)
+    if skipped is None:
+        skipped = []
     try:
         if not folder.is_dir():
             raise IndexBuildError(Diagnostic("not a folder: {}", folder))
-        paths = collect_transcripts(folder, suffixes)
+        paths = collect_transcripts(folder, suffixes, skipped=skipped)
     except OSError as exc:
         raise IndexBuildError(Diagnostic("cannot list transcripts in {}: {}", folder, exc)) from exc
     if not paths:
+        if skipped:
+            raise IndexBuildError(
+                Diagnostic("no .txt or .vtt transcripts in {}. skipped: {}", folder, skipped_names(skipped))
+            )
         raise IndexBuildError(Diagnostic("no .txt or .vtt transcripts in {}", folder))
 
     # The meeting id is the file name without extension (ING-003), so it must be unique.
@@ -194,4 +211,6 @@ def index_folder(
     if index["num_chunks"] == 0:
         raise IndexBuildError(Diagnostic("no utterances found in the transcripts in {}", folder))
     save_index(index, Path(out_dir))
+    if skipped:
+        index["skipped"] = skipped
     return index

@@ -21,15 +21,18 @@ from mnv.ingest import (
     EmptyTranscriptError,
     ReaderRefusal,
     Transcript,
+    discover_files,
     parse_transcript_bytes,
     read_bytes,
+    skipped_names,
 )
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.sources import accepted
+from mnv.sources import accepted, format_line
 from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
@@ -39,6 +42,14 @@ FORMAT_VERSION = "2"
 
 class StoreError(Exception):
     """An ingest error safe to report at the command line."""
+
+
+def store_file(directory: Path) -> Path:
+    """Check the database and the sidecar files DuckDB can open implicitly."""
+    try:
+        return database_path(directory, STORE_FILE, ".wal", ".tmp")
+    except PathError as exc:
+        raise StoreError(Diagnostic("invalid store path: {}", exc)) from exc
 
 
 def parse_openai_identity(name: str) -> tuple[str, int] | None:
@@ -86,7 +97,7 @@ def open_store_reader(store_dir: Path, *, guarded: bool) -> duckdb.DuckDBPyConne
     if budget is not None:
         budget.remaining()
     reader = duckdb.connect(
-        str(store_dir / STORE_FILE),
+        str(store_file(store_dir)),
         read_only=True,
         config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
     )
@@ -427,22 +438,25 @@ def insert_meeting(
     )
 
 
-def _find_sources(path: Path) -> list[Path]:
+def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
     # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
-            sources = sorted(
-                (
-                    item
-                    for item in path.iterdir()
-                    if accepted(item.name, DEFAULT_SUFFIXES) and item.is_file()
-                ),
-                key=lambda item: item.name,
+            sources = discover_files(
+                path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
             if not sources:
+                suffixes = Diagnostic(", ".join(DEFAULT_SUFFIXES))
+                if skipped:
+                    raise StoreError(
+                        Diagnostic(
+                            "no transcripts of an accepted type ({}) in {}. skipped: {}",
+                            suffixes, path, skipped_names(skipped),
+                        )
+                    )
                 raise StoreError(
-                    Diagnostic("no transcripts of an accepted type ({}) in {}", Diagnostic(', '.join(DEFAULT_SUFFIXES)), path)
+                    Diagnostic("no transcripts of an accepted type ({}) in {}", suffixes, path)
                 )
             seen = set()
             for source in sources:
@@ -524,10 +538,12 @@ def ingest(
     *,
     role: RoleConfig | None = None,
     layers: LayerSettings = DEFAULT_SETTINGS,
+    skipped: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
-    sources = _find_sources(path)
-    destination = store_dir / STORE_FILE
+    discovered_skips = [] if skipped is None else skipped
+    sources = _find_sources(path, skipped=discovered_skips)
+    destination = store_file(store_dir)
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
@@ -554,4 +570,6 @@ def ingest(
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot write layer store {}", destination)) from exc
 
+    if skipped is None:
+        lines[:0] = [format_line("skipped", "ingest", name) for name in discovered_skips]
     return [*lines, f"saved: {destination.as_posix()}"]

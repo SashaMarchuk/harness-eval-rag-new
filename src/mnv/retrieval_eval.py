@@ -19,7 +19,7 @@ from mnv.find import DEFAULT_TYPE, UNBUILT_TYPES, Filters, find, open_find_store
 from mnv.openai_embeddings import input_limit, prepare_input
 from mnv.role_chat import replay
 from mnv.semantic import check_store_embedder, read_stored_embedder
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError, store_file
 
 
 def _nonempty(value):
@@ -168,7 +168,7 @@ def _prepare(config, args, filters):
     positions = {}
     probes = 0
     for ref in stores:
-        if args.dry_run and not args.compare and not (ref.store_dir / STORE_FILE).is_file():
+        if args.dry_run and not args.compare and not store_file(ref.store_dir).is_file():
             probes += config.models["embed"].provider == "openai"
             continue
         with closing(open_find_store(ref)) as conn:

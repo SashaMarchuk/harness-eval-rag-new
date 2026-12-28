@@ -12,6 +12,18 @@ Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help
 
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
+## File paths
+
+Local paths can be absolute or relative to the working directory. For example, `mnv index ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. All three skip discovered filenames with drive prefixes, backslashes or encoded separators such as `%2f`. For `mnv add`, use a regular file. The file or its parent folder can be a link.
+
+The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
+
+Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
+
+HTTP and MCP look up meeting IDs and collections in the index or store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.
+
+HTTP decodes the URL once. For example, the link for the meeting ID `demo%2e` uses `/meetings/demo%252e`. The name check still rejects encoded separators and dot components such as `%2e%2e`.
+
 ## Configuration
 
 Run `uv run mnv --config FILE config check` to inspect a file. With no `--config`, `mnv` looks at `MNV_CONFIG`, then `mnv.yaml` in the current directory, then the built-in defaults. Override scalar values with `MNV_` followed by the uppercase path joined with `__`. For example, `MNV_MODELS__EMBED__TYPE=hash` selects `hash` for the configured embed role. Override values are parsed as YAML scalars. Set lists such as `argv` in the file.
