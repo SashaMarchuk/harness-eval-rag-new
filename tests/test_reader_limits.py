@@ -46,6 +46,28 @@ def test_oversized(tmp_path, monkeypatch, capsys):
     assert "removed\tteam\tbig.vtt" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("content", ["first", "second"])
+def test_removed_file_returns_after_refusal(tmp_path, monkeypatch, capsys, content):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(
+        "sources: {team: {type: folder, path: src}}\nlimits: {max_line_chars: 6}"
+    )
+    (tmp_path / "src").mkdir()
+    path = tmp_path / "src/a.txt"
+    path.write_text("first")
+    assert main(["sync"]) == 0
+    assert "new\tteam\ta.txt\ta" in capsys.readouterr().out
+    path.unlink()
+    assert main(["sync"]) == 0
+    assert "removed\tteam\ta.txt\ta" in capsys.readouterr().out
+    path.write_text("too long")
+    assert main(["sync"]) == 0
+    assert "limits.max_line_chars" in capsys.readouterr().err
+    path.write_text(content)
+    assert main(["sync"]) == 0
+    assert "new\tteam\ta.txt\ta" in capsys.readouterr().out
+
+
 def test_existing_manifest(tmp_path, monkeypatch, capsys):
     from mnv.manifest import SCHEMA
 

@@ -209,7 +209,9 @@ def record_entry(
         row = conn.execute(
             "SELECT * FROM files WHERE source = ? AND source_file_id = ?", (source, key)
         ).fetchone()
-        if row is not None and row["status"] != "removed" and row["sha256"] == digest:
+        # A refused return can retain a removed file's digest without a cache copy.
+        has_copy = row is not None and row["status"] != "removed" and row["cache_path"] is not None
+        if has_copy and row["sha256"] == digest:
             status, meeting_id = "unchanged", row["meeting_id"]
             cache_path = row["cache_path"]
             if cache_path != target or not (data_dir / target).is_file():
@@ -232,7 +234,7 @@ def record_entry(
                 status = "new"
                 meeting_id = assign_meeting_id(conn, source, key, name, strip_suffix=strip_suffix)
             else:
-                status = "new" if row["status"] == "removed" or not row["sha256"] else "changed"
+                status = "changed" if has_copy else "new"
                 meeting_id = row["meeting_id"]
                 if row["cache_path"] not in (None, target):
                     stale = row["cache_path"]

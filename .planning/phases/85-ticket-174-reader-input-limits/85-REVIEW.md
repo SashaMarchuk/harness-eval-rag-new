@@ -1,9 +1,10 @@
 ---
 phase: 85-ticket-174-reader-input-limits
-reviewed: 2026-12-28T04:28:12Z
+reviewed: 2026-12-28T05:58:17Z
 depth: standard
-files_reviewed: 24
+files_reviewed: 25
 files_reviewed_list:
+  - tests/test_build_lifecycle.py
   - README.md
   - src/mnv/cli.py
   - src/mnv/config.py
@@ -37,6 +38,22 @@ status: clean
 ---
 
 # Phase 85 code review
+
+## Review of the routing change
+
+The phase diff covers 25 files. Routing now reads the last good cache after a refused replacement. The lifecycle test checks that the indexed meeting and routing decision survive. A first refusal has no cache and stays out of routing.
+
+### WR-03 — Returning file after a refusal
+
+**File:** `src/mnv/sources.py`
+
+Removing a file clears its cache path but preserves its digest. A refusal on return replaces the removed status. The next valid sync reported unchanged for the original bytes and changed for different bytes.
+
+**Fixed:** Both digest branches now check for a recorded cache path. Both cases in `test_removed_file_returns_after_refusal` failed before the fix and passed afterward. Each reports new with the original meeting ID.
+
+The automatic re-review found no open findings. All 159 focused tests passed.
+
+## Previous review
 
 ## Summary
 
