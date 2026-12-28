@@ -2,7 +2,7 @@
 
 from asyncio import timeout, to_thread
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from re import fullmatch
 
 import duckdb
@@ -21,14 +21,14 @@ from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
 from mnv.config import Config, ServerSettings
 from mnv.embeddings import ModelLoadError
-from mnv.find import StoreRef, resolve_stores
+from mnv.find import StoreRef, open_find_store, resolve_stores
 from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
 from mnv.mcp_search import register_search
 from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
-from mnv.store import StoreError
+from mnv.store import ModeMismatch, StoreError
 
 MAX_ASK_BYTES = 64 * 1024
 
@@ -44,6 +44,15 @@ def _uses_command(config: Config) -> bool:
     return config.models["answer"].provider == "command" or (
         uses_classify and config.models["classify"].provider == "command"
     )
+
+
+def _answer_selected(config: Config, stores: tuple[StoreRef, ...], question: str) -> dict:
+    # Filtering the grants can turn a mixed search into a single-store search.
+    if len(stores) == 1:
+        ref = replace(stores[0], mode=config.language_mode)
+        open_find_store(ref).close()
+        stores = (ref,)
+    return build_answer(config, stores, question)
 
 
 async def _ask(request: Request, config: Config, *, allow_isolated_commands: bool) -> Response:
@@ -76,13 +85,15 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             if not allow_isolated_commands and _uses_command(config):
                 return Response(status_code=503)
             async with timeout(budget.remaining()):
-                result = await to_thread(build_answer, config, stores, body.question)
+                result = await to_thread(_answer_selected, config, stores, body.question)
             budget.remaining()
         response = JSONResponse(result)
     except ClientDisconnect:
         return Response(status_code=400)
     except TimeoutError:
         return Response(status_code=504)
+    except ModeMismatch as exc:
+        return Response(str(exc), status_code=503, media_type="text/plain")
     except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
         return Response(status_code=503)
     state.result_count = len(result["claims"])
