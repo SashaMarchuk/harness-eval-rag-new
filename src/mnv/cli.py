@@ -882,11 +882,14 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
 
 
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.semantic import semantic_search
+    from mnv.semantic import semantic_result
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"], mode=config.language_mode)
+    hits, question = semantic_result(
+        args.store, args.query, args.layer, args.limit, role=config.models["embed"],
+        mode=config.language_mode, config=config,
+    )
 
-    summaries = []
+    summaries = [_field(line) for line in question.lines()]
     for rank, hit in enumerate(hits, 1):
         fields = (
             str(rank),
