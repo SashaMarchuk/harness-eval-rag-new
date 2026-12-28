@@ -6,4 +6,4 @@ Every reader SHALL keep cue start times with millisecond precision; a start of `
 #### Scenario: Teams export
 - **GIVEN** a WebVTT export whose first cue starts at `00:00:00.250`
 - **WHEN** it is read
-- **THEN** the first utterance starts at 0.25 seconds, and `mnv show` prints `00:00`
+- **THEN** the first utterance starts at 0.25 seconds, and `mnv show` prints `00:00:00`

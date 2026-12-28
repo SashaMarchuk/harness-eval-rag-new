@@ -3,11 +3,28 @@
 ## D1. Why score fusion
 Bruch et al. (arXiv 2210.11934) found a tuned convex combination of normalised scores better than reciprocal rank fusion, and it needs only a few labelled questions to tune its one weight. It also lets the keyword term be switched off per item without changing the vector term.
 
-## D2. Tuning without leaking
-The weight is tuned with 5-fold cross-validation grouped by meeting (seed 0) on the BEN-001 set: each fold picks the weight from 0 to 1 in steps of 0.1 that maximises mean recall@5 on the other folds, and is scored on its own questions. The default is the weight most folds picked (ties: the larger weight, keeping keyword search). The milestone 10 tuning used the saturated 20-question set, where every weight tied, so its weight 0 is not used.
+## D2. Tuning on two sets
+One set is not enough. The questions of BEN-001 share few words with their answers on purpose, so tuning on them alone picks a weight near 0 and switches keyword search off. A trial with the default embedder (recall@5):
+
+| Ranking | BEN-001 (240 questions) | QMSum validation and test (70 real meetings, 481 questions) |
+| --- | ---: | ---: |
+| reciprocal rank fusion | 0.558 | 0.311 |
+| convex, keyword weight 0.1 | 0.671 | 0.211 |
+| convex, keyword weight 0.5 | 0.600 | 0.355 |
+| convex, keyword weight 0.6 | 0.592 | 0.382 |
+| convex, keyword weight 0.7 | 0.558 | 0.397 |
+
+The weight is therefore the one from 0 to 1 in steps of 0.1 that maximises the average of the two mean recall@5 values, each set counting one half. It is tuned with 5-fold cross-validation grouped by meeting (seed 0) in each set; fold n of one set goes with fold n of the other. The default is the weight most folds picked (ties: the larger weight). QMSum is read at the pinned commit of QLT-003 and is not committed.
 
 ## D3. Language guard
-Keyword matches across languages are almost always accidents (names, numbers). The keyword term of an item counts only when the question's detected language equals the language of the item's indexed text (in english mode, TRN-003, all indexed text is English, so the guard never fires there), or when either detection is not confident; this keeps names and numbers useful within a language.
+A meeting in another language than the question cannot match the question's keywords, so the weighted sum takes points from it for no reason. When the question's language and the language of an item's indexed text are known and different, the item's fused score is its normalised vector score alone, neither raised nor lowered by the keyword term. An earlier version of this design only removed the keyword term and kept the factor `1 - weight`; that lowers exactly the items it should help.
+
+In a trial with `potion-multilingual-128M` and weight 0.5, recall@5 on the 54 cross-language questions of BEN-001 was 0.02 with reciprocal rank fusion, 0.02 with the earlier version and 0.56 with this rule. With the default English embedder the guard changes little, because its vectors do not match across languages.
+
+The language of an item is known when the detector gives at least 0.9 for its text, the language of the question when it gives at least 0.4 (design D4 of `translate-to-english`). Only the items in the ranked lists are detected. The rule looks at the indexed text, so in english mode it only concerns text that was kept in its original language.
 
 ## D4. Decisions by the milestone 10 rule
 Every quality claim uses the paired bootstrap and the decision rule of `audit-open-alternatives` design D4 (archived in milestone 10). Timings on a shared machine are noisy (the milestone 10 replay reversed a chunking cost win), so cost claims are repeated in alternating order before they count.
+
+## D5. Embedder per language mode
+The two modes need different things: in english mode all text is English and a small model is enough; in multilingual mode questions and meetings differ in language. RNK-003 therefore decides the default embedder for each mode on its own. A changed default must not break a store: when `models.embed` is not set, a command follows the embedder that the store records, as the language mode does.
