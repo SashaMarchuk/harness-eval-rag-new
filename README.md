@@ -149,7 +149,9 @@ language:
   mode: english
 ```
 
-English mode keeps the original words, speaker and times. Keyword search covers both texts. Ingest translates each utterance with at least three words when it detects a language other than English with at least 90% confidence. It keeps the original text for unsupported languages and failed translations. It counts both, caches successful translations and retries failures on the next ingest.
+English mode keeps the original words, speaker and times. Keyword search covers both texts. Each utterance votes for its most likely language, weighted by confidence. At 90% confidence or higher, ingest keeps that choice. Otherwise it picks the best match among English and languages with at least 10% of the meeting's vote weight.
+
+Ingest translates supported non-English utterances with at least three words or six letters from Han, Hiragana, Katakana, Thai, Lao, Khmer or Myanmar scripts. It keeps the original text for short utterances, unsupported languages and failed translations. The summary counts these separately and excludes English. Ingest caches completed translations after each batch and retries failures on the next run.
 
 The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count.
 
