@@ -53,3 +53,9 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 87: Ticket 176 - Path checks for every entry point
+
+**Requirements**: SEC-003
+**Depends on:** Phase 79
+**Plans:** 0 plans
