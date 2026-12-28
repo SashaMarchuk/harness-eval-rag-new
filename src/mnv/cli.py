@@ -671,7 +671,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         app = shared_app(config, allow_isolated_commands=args.allow_isolated_commands)
         return _run_listener(args, app, secrets, access_log=False)
     if args.command == "serve":
-        return _run_serve(args, secrets)
+        return _run_serve(args, config, secrets)
     if args.command == "sync":
         return _run_sync(args, config, secrets)
     if args.command == "add":
@@ -1050,7 +1050,7 @@ class _ServerAccessFormatter(AccessFormatter):
         return redact_diagnostic(super().format(record), self.secrets)
 
 
-def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if args.host != "localhost":
         try:
             loopback = ipaddress.ip_address(args.host).is_loopback
@@ -1059,7 +1059,11 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    return _run_listener(args, create_app(DEFAULT_INDEX_DIR), secrets)
+    if config.language_mode == "english":
+        app = create_app(config.index_dir, config=config)
+    else:
+        app = create_app(DEFAULT_INDEX_DIR)
+    return _run_listener(args, app, secrets)
 
 
 def _run_listener(args, app, secrets, **options):
