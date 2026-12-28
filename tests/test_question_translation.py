@@ -84,7 +84,7 @@ def test_ukrainian_find_json(config, monkeypatch, capsys):
 ])
 def test_threshold(config, stores, monkeypatch, leader, probability, expected):
     ranking = [(leader, probability), ("es", 0.3), ("en", 0.2)]
-    monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=lambda _: ranking))
+    monkeypatch.setattr(translation, "_detector", lambda ranking=ranking: SimpleNamespace(rank=lambda _: ranking))
     calls = []
     monkeypatch.setattr(translation, "translate", lambda c, t, lang: calls.append(lang) or REPLY)
     question = translation.prepare_question(config, "X", [stores(["es"] + ["en"] * 9)])
@@ -100,7 +100,7 @@ def test_collection_shares(config, stores, monkeypatch):
     monkeypatch.setattr(translation, "translate", lambda *args: REPLY)
     for code in ("fr", "es"):
         ranking = [("zh", 0.5), ("de", 0.2), (code, 0.15), ("en", 0.1)]
-        monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=lambda _: ranking))
+        monkeypatch.setattr(translation, "_detector", lambda ranking=ranking: SimpleNamespace(rank=lambda _: ranking))
         question = translation.prepare_question(config, "X", [first, second, below, empty])
         assert question.language == code
         assert translation.prepare_question(config, "X", [below, empty]).language == "en"
@@ -161,7 +161,7 @@ def test_unsupported_and_unavailable(config, stores, monkeypatch):
     question = translation.prepare_question(config, QUESTION, [stores([])])
     assert question.status == "not translated"
     ranking = [("zh", 0.8), ("en", 0.2)]
-    monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(rank=lambda _: ranking))
+    monkeypatch.setattr(translation, "_detector", lambda ranking=ranking: SimpleNamespace(rank=lambda _: ranking))
     monkeypatch.setattr(translation, "translate", lambda *args: pytest.fail("unsupported language"))
     question = translation.prepare_question(config, "X", [stores(["zh"])])
     assert question.language == "zh"

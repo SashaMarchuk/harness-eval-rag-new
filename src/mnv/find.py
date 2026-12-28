@@ -25,9 +25,9 @@ from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.path_checks import PathError, child
 from mnv.semantic import check_store_embedder, open_store_embedder
-from mnv.translation import Question, prepare_question
-from mnv.store import check_mode, FORMAT_VERSION, StoreError, open_store_reader, store_file
+from mnv.store import FORMAT_VERSION, StoreError, check_mode, open_store_reader, store_file
 from mnv.terms import fold, keyword_tokens
+from mnv.translation import Question, prepare_question
 
 RRF_K = 60
 LIST_SIZE = 50

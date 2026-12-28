@@ -147,9 +147,11 @@ def prepare_question(config, query, conns):
     budget = current_budget.get()
     if budget is not None:
         budget.remaining()
+        if role.provider == "command" and not budget.allow_isolated_commands:
+            raise ProviderError(Diagnostic("command translation requires isolated command access"))
     try:
         reply = translate(config, query, language)
-    except Exception:
+    except (ProviderError, ImportError, OSError, RuntimeError, ValueError, TypeError, LookupError):
         # Provider and local runtime failures must not expose diagnostics or stop retrieval.
         return fallback
     secrets = credential_values(config.diagnostic_credential_names, os.environ)
