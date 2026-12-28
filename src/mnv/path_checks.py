@@ -3,8 +3,9 @@
 import re
 from pathlib import Path
 
-# Recognize escaped separators and dots without decoding a request a second time.
-_ESCAPED = re.compile(r"%(?:25)*(?:2e|2f|5c|00)", re.IGNORECASE)
+# Match whole dot components so literal escapes in IDs like demo%2e survive.
+_DOT_COMPONENT = re.compile(r"(?:\.|%(?:25)*2e){1,2}", re.IGNORECASE)
+_ESCAPED = re.compile(r"%(?:25)*(?:2f|5c|00)", re.IGNORECASE)
 
 
 class PathError(ValueError):
@@ -15,7 +16,7 @@ def check_name(value: str) -> str:
     if (
         not isinstance(value, str)
         or not value
-        or value in (".", "..")
+        or _DOT_COMPONENT.fullmatch(value)
         or any(char in value for char in "/\\\0")
         or re.match(r"^[a-zA-Z](?::|%(?:25)*3[aA])", value)
         or _ESCAPED.search(value)

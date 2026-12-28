@@ -32,6 +32,8 @@ def _matrix(outside):
         "drive-relative": "C:outside.txt",
         "unc": r"\\host\share\outside.txt",
         "encoded": "%2e%2e%2foutside.txt",
+        "encoded-parent": "%2e%2e",
+        "mixed-parent": ".%2E",
         "double-encoded": "%252e%252e%252foutside.txt",
     }
 
