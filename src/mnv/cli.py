@@ -62,9 +62,6 @@ from mnv.find import (
     FindHit,
     resolve_stores,
 )
-from mnv.find import (
-    search as search_stores,
-)
 from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS, ReaderRefusal
@@ -973,6 +970,8 @@ def _find_line(hit: FindHit) -> str:
 
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.find import search
+
     stores = resolve_stores(
         config, store=args.store, collections=args.collections, index_dir=args.index_dir
     )
@@ -985,7 +984,7 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         date_to=args.date_to,
         include_duplicates=args.include_duplicates,
     )
-    hits, question = search_stores(
+    hits, question = search(
         stores, args.query, filters, args.limit, role=config.models["embed"], config=config
     )
     # D-16: one line per requested type that no store table holds yet, in the order given.
