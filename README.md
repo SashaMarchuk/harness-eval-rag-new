@@ -18,6 +18,8 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
+The offline question benchmark below uses `MNV_EMBEDDER=hash` and `--embedder hash` for local embeddings.
+
 In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The provider presets below also work with these roles. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
@@ -350,6 +352,15 @@ The number at the start of each line is the utterance position. The answer about
 
 ```sh
 uv run mnv eval retrieval --gold gold.jsonl --store index
+```
+
+To evaluate Spanish, French, German and Ukrainian questions on synthetic meetings, run these commands from the project root with no provider configuration.
+
+```sh
+export HF_HUB_OFFLINE=1 MNV_EMBEDDER=hash
+BENCH_STORE="$(mktemp -d)/index"
+uv run --offline mnv ingest tests/eval/bench/meetings --embedder hash --store "$BENCH_STORE"
+uv run --offline mnv eval retrieval --gold tests/eval/bench/retrieval-gold-other-language.jsonl --store "$BENCH_STORE" --json
 ```
 
 To compare window sizes, save these configurations as `a.yaml` and `b.yaml` respectively.
