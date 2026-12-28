@@ -80,10 +80,12 @@ def meeting_href(meeting_id: str, seconds: int | None) -> str:
     return f"{page}#{utterance_anchor(seconds)}"
 
 
-def _bilingual_text(row: dict) -> str:
-    original = row["text_original"]
-    language = escape(row["language"] or "")
+def _source_text(row: dict) -> str:
     text = escape(row["text"])
+    if not row.get("language"):
+        return f'<span class="text">{text}</span>'
+    original = row["text_original"]
+    language = escape(row["language"])
     if not original or original == row["text"]:
         return f'<span class="text">{text}</span> {language}'
     return (
@@ -109,7 +111,7 @@ def render_meeting(meeting: dict) -> str:
                 seen.add(seconds)
                 attributes = f' id="{utterance_anchor(seconds)}"'
             attributes += f' data-seconds="{seconds}"'
-        text = _bilingual_text(u) if "text_original" in u else f'<span class="text">{escape(u["text"])}</span>'
+        text = _source_text(u)
         lines.append(
             f'<li class="utterance"{attributes}>'
             f'<span class="time">{escape(u["time"])}</span> '
@@ -150,7 +152,7 @@ def _render_result(result: dict) -> str:
     """One result as a list item; every value is escaped and the title links to the meeting page
     at the cited second (WEB-003)."""
     href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
-    snippet = _bilingual_text(result) if "text_original" in result else escape(result["snippet"])
+    snippet = _source_text(result) if result.get("language") else escape(result["snippet"])
     return (
         '<li class="result">'
         f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'

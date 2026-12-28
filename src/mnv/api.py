@@ -29,7 +29,7 @@ from mnv.search import (
     make_snippet,
     search,
 )
-from mnv.store import StoreError
+from mnv.store import StoreError, check_mode
 from mnv.translation import Question
 
 MEETING_NOT_FOUND = "meeting not found"
@@ -233,8 +233,9 @@ def _store_meeting(index_dir: Path, config: Config, meeting_id: str) -> dict:
             ).fetchone()
             if row is None:
                 continue
+            evidence = "text_original, language" if check_mode(conn, None) == "english" else "NULL, NULL"
             utterances = conn.execute(
-                "SELECT speaker, start_seconds, text, text_original, language "
+                f"SELECT speaker, start_seconds, text, {evidence} "
                 "FROM utterances WHERE meeting_id = ? ORDER BY position", [meeting_id],
             ).fetchall()
             return {
@@ -293,11 +294,13 @@ def _load_meeting(index_dir: Path, meeting_id: str, config: Config | None = None
     raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND)
 
 
-def create_app(index_dir: Path = DEFAULT_INDEX_DIR, *, config: Config | None = None) -> FastAPI:
+def create_app(index_dir: Path | None = None, *, config: Config | None = None) -> FastAPI:
     """Build the app. It never reads the disk here; the index is loaded on each request."""
     app = FastAPI(title="mnv API")
     if config is not None and config.language_mode != "english":
         config = None
+    if index_dir is None:
+        index_dir = config.index_dir if config else DEFAULT_INDEX_DIR
     # Lazy: mnv.web imports this module for the lookups, so a top-level import would be a cycle.
     from mnv.web import register_meeting_page, register_search_page
 

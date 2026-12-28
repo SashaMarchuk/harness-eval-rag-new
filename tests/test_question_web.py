@@ -1,12 +1,16 @@
 """Offline web and HTTP checks for the English store."""
 
+import json
 from html import escape
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mnv import cli, local_translation, translation
+from mnv.api import create_app
+from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
 from mnv.providers import ProviderError
 
@@ -92,3 +96,42 @@ def test_blank_question(client, monkeypatch):
     monkeypatch.setattr(translation, "translate", lambda *args: pytest.fail("unexpected translation"))
     assert client.get("/", params={"q": " "}).status_code == 200
     assert client.get("/api/search", params={"q": " "}).status_code == 400
+
+
+def test_empty_results_keep_question(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "language: {mode: english}\nmodels: {embed: {type: hash}}\ncollections: {empty: {}}\n"
+    )
+    assert cli.main(["build"]) == 0
+    client = TestClient(create_app(config=load_config()))
+    monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
+    page = client.get("/", params={"q": QUESTION})
+    assert "No matches found." in page.text
+    assert escape(TRANSLATED) in page.text
+    api = client.get("/api/search", params={"q": QUESTION})
+    assert api.json() == []
+    metadata = json.loads(unquote(api.headers["X-MNV-Question"]))
+    assert metadata["question_original"] == QUESTION
+    assert metadata["question"] == TRANSLATED
+
+
+def test_mixed_collection_links(client, monkeypatch):
+    Path("notes").rename("english")
+    Path("notes").mkdir()
+    Path("english").rename("notes/translated")
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
+    Path("plan.txt").write_text("Sam: Review the budget.")
+    assert cli.main(["ingest", "plan.txt", "--store", "notes/raw", "--embedder", "hash"]) == 0
+    Path("mnv.yaml").write_text(
+        "index_dir: notes\nlanguage: {mode: english}\nmodels: {embed: {type: hash}}\n"
+        "collections: {translated: {}, raw: {}}\n"
+    )
+    config = load_config()
+    mixed = TestClient(create_app(config.index_dir, config=config))
+    monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
+    page = mixed.get("/", params={"q": QUESTION})
+    assert 'href="/meetings/team#t-1"' in page.text
+    assert 'href="/meetings/plan"' in page.text
+    assert "Review the budget." in mixed.get("/meetings/plan").text
+    assert escape(SOURCE) in mixed.get("/meetings/team").text
