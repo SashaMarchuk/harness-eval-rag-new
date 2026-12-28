@@ -127,7 +127,7 @@ def fetch_files(root, name, entry):
 
 
 def read_flores(path):
-    import pyarrow.parquet as parquet
+    from pyarrow import parquet
 
     table = parquet.read_table(path, columns=list(COLUMNS.values()))
     rows = {lang: table[column].to_pylist() for lang, column in COLUMNS.items()}

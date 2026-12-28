@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 import socket
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -79,9 +79,9 @@ def test_exact_occurrences(output, expected):
     "rows",
     [
         {},
-        dict.fromkeys(("es", "fr", "de", "uk", "en"), []),
-        dict.fromkeys(("es", "fr", "de", "uk", "en"), [" "]),
-        dict.fromkeys(("es", "fr", "de", "uk", "en"), ["a"]) | {"en": ["a", "b"]},
+        {key: [] for key in ("es", "fr", "de", "uk", "en")},
+        {key: [" "] for key in ("es", "fr", "de", "uk", "en")},
+        {key: ["a"] for key in ("es", "fr", "de", "uk", "en")} | {"en": ["a", "b"]},
     ],
 )
 def test_invalid_rows(tmp_path, rows):
