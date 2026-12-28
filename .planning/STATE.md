@@ -10,11 +10,11 @@ last_updated: "2026-12-28T02:09:10Z"
 last_activity: 2026-12-28
 last_activity_desc: Executed both phase 80 plans
 progress:
-  total_phases: 6
-  completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
-  percent: 33
+  total_phases: 7
+  completed_phases: 3
+  total_plans: 5
+  completed_plans: 5
+  percent: 43
 ---
 
 # Project State
@@ -25,12 +25,13 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 80 of 88 (Translator choice)
+Phase: 80 of 89 (Translator choice)
 Plan: 2 of 2
 Status: Ready for verification
 Last activity: 2026-12-28 — Completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
+Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
 Next action: Review and verify phase 80.
 
 ## Previous milestone

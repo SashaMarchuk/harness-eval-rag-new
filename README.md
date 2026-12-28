@@ -613,6 +613,29 @@ Then run the ranking test offline using the same cache (keep the same `HF_HOME` 
 uv run pytest -m model
 ```
 
+### Synthetic scale measurements
+
+Generate transcripts in an empty directory, or measure a fresh corpus in a temporary directory.
+
+```bash
+uv run python bench/generate.py --meetings 12 --seed 42 --out synthetic
+uv run python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+```
+
+The generator writes speaker text, WebVTT and SRT in English, Ukrainian and Spanish. The benchmark uses the hash embedder and original text. It times ingest and 100 separate `mnv find` calls, including startup. The report includes median and 95th percentile latency, peak child memory and store bytes before edits. At 1,000 meetings it also checks which files ingest processed after ten edits.
+
+The [audit](docs/audit/scale.json) records both sizes from GitHub Actions run 52209414820 on commit `a08429bb73d88fb631c3068cd371fd4bf8e1fc9e`. Run the Scale workflow manually to collect both reports. Check the commit, run ID, runner and workload before updating the audit.
+
+Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time and 95th percentile latency against 1.5 times the baseline. It checks peak memory and store size against 1.2 times the baseline. Equality passes. Median latency and the manual 10,000-meeting run are informational.
+
+Compare a report from the matching runner with the audit.
+
+```bash
+uv run python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+```
+
+See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+
 ### Dependency audit
 
 Run the same check as CI from the repository root.
