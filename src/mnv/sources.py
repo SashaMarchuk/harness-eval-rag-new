@@ -183,13 +183,6 @@ def walk_folder(root: Path, *, exclude: Collection[Path] = ()) -> FolderListing:
     return listing
 
 
-def _check_drive_file(key: str, name: str) -> None:
-    # Drive titles can contain slashes. Only the hash and suffix reach disk.
-    check_name(key)
-    for part in name.split("/"):
-        check_name(part)
-
-
 def record_entry(
     conn: sqlite3.Connection,
     data_dir: Path,
@@ -215,7 +208,7 @@ def record_entry(
     """
     check_name(source)
     if is_doc_export is not None:
-        _check_drive_file(key, name)
+        check_name(key)
     digest = hashlib.sha256(content).hexdigest()
     target = (PurePosixPath("cache") / source / cache_name(key, cache_suffix)).as_posix()
     destination = cache_path(data_dir, source, target)
@@ -551,13 +544,17 @@ def _sync_drive(
     present: set[str] = set()
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
         try:
-            _check_drive_file(item.id, item.name)
+            check_name(item.id)
         except PathError as exc:
             present.add(item.id)
             result.lines.append(format_line("error", name, item.label, str(exc)))
             continue
         is_doc_export = item.mime_type == gdrive.DOC_MIME
-        if item.name.startswith("."):
+        suffix = name_suffix(item.name)
+        if item.mime_type == "text/plain" and suffix in ("", ".txt"):
+            # Plain text can have a display title without a filename extension.
+            accept, cache_suffix, strip_suffix = ".txt" in source.suffixes, ".txt", True
+        elif item.name.startswith("."):
             accept = False
         elif is_doc_export:
             # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
@@ -567,7 +564,7 @@ def _sync_drive(
             accept = False
         else:
             accept = accepted(item.name, source.suffixes)
-            cache_suffix, strip_suffix = name_suffix(item.name), True
+            cache_suffix, strip_suffix = suffix, True
         if not accept:
             result.lines.append(format_line("skipped", name, item.label))
             continue

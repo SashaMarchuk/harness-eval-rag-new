@@ -208,6 +208,8 @@ def drive_case(outside):
     path = Path("mnv.yaml")
     path.write_text(
         "sources:\n  team: {type: gdrive, credentials_env: TEST_DRIVE, folder_ids: [root]}\n"
+        "collections:\n  eng: {}\n"
+        "routing:\n  rules:\n    - name: 'Ana // Ben'\n      collection: eng\n"
     )
     cfg = load_config(path)
     with pytest.MonkeyPatch.context() as patch:
@@ -226,11 +228,50 @@ def drive_case(outside):
         with audit(outside):
             for form, raw in FORMS.items():
                 value = raw or str(outside / "outside.txt")
-                for key, name in ((value, "call.txt"), ("valid", value)):
-                    item = gdrive.DriveFile(key, name, name, "text/plain", None, None)
-                    listing.files[:] = [item]
-                    assert error_count(sync(cfg)) == 1, (form, key, name)
+                item = gdrive.DriveFile(value, "call.txt", "call.txt", "text/plain", None, None)
+                listing.files[:] = [item]
+                assert error_count(sync(cfg)) == 1, form
             assert not fetched
+            titles = [
+                "Ana // Ben", "Notes w/", "A: review of plan", r"Plan \ review",
+                "Q1%2FQ2 report", "...", "../../outside.txt", "Line\nbreak.txt",
+            ]
+            listing.files[:] = [
+                gdrive.DriveFile(f"file-{i}", title, title, "text/plain", None, None)
+                for i, title in enumerate(titles)
+            ]
+            writes = []
+            manifest = (cfg.data_dir / MANIFEST_FILE).resolve()
+            database = {manifest.with_name(manifest.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
+
+            def record_writes(event, args):
+                if event == "open" and not isinstance(args[0], int) and args[2] & os.O_ACCMODE:
+                    target = Path(os.fsdecode(args[0])).resolve()
+                    if target not in database and not target.is_dir():
+                        writes.append(target)
+
+            sys.addaudithook(record_writes)
+            result = sync(cfg)
+            assert not result.failed
+            assert len(result.lines) == 2 * len(titles)
+            for title in titles:
+                label = title.replace("\n", " ")
+                assert any(line.startswith(f"new\tteam\t{label}\t") for line in result.lines)
+            cache = (cfg.data_dir / "cache" / "team").resolve()
+            assert len(writes) >= len(titles)
+            assert all(target.parent == cache for target in writes), writes
+            with closing(open_manifest(cfg.data_dir)) as conn:
+                rows = {row["source_file_id"]: row for row in conn.execute("SELECT * FROM files")}
+                assert len(rows) == len(titles)
+                for item in listing.files:
+                    row = rows[item.id]
+                    assert row["name"] == item.name
+                    target = cfg.data_dir / row["cache_path"]
+                    assert target.resolve().parent == cache
+                    assert target.name == cache_name(item.id, ".txt")
+                    assert target.read_bytes() == CONTENT
+                run = route_manifest(conn, cfg)
+                assert run.decisions[rows["file-0"]["meeting_id"]].collection == "eng"
             item = gdrive.DriveFile("valid", "call.txt", "call.txt", "text/plain", None, None)
             listing.files[:] = [item]
             assert not sync(cfg).failed
