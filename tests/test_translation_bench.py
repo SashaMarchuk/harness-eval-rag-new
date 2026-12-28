@@ -193,3 +193,21 @@ def test_dispatch_stale_file(tmp_path):
     (tmp_path / "unknown.json").write_text("{}")
     with pytest.raises(ValueError, match="stale"):
         translation.dispatch([{"id": "sample"}], tmp_path, lambda command: None)
+
+
+@pytest.mark.parametrize("symlink", [False, True])
+def test_dispatch_rejects_invalid_destination_before_replay(tmp_path, symlink):
+    original = tmp_path / "sample.json"
+    original.write_text("old")
+    conflict = tmp_path / "second.json"
+    if symlink:
+        conflict.symlink_to(original)
+    else:
+        conflict.mkdir()
+
+    def worker(command):
+        pytest.fail("worker started despite invalid destination")
+
+    with pytest.raises(ValueError, match="invalid result file"):
+        translation.dispatch([{"id": "sample"}, {"id": "second"}], tmp_path, worker)
+    assert original.read_text() == "old"

@@ -136,8 +136,14 @@ def worker_command(candidate_id, staging):
 
 def dispatch(candidates, output_dir, worker):
     expected = {candidate["id"] + ".json" for candidate in candidates}
-    if output_dir.exists() and {path.name for path in output_dir.iterdir()} - expected:
-        raise ValueError("stale files in output directory")
+    if output_dir.is_symlink():
+        raise ValueError("invalid output directory")
+    if output_dir.exists():
+        for path in output_dir.iterdir():
+            if path.name not in expected:
+                raise ValueError("stale files in output directory")
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("invalid result file in output directory")
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output_dir.parent) as temporary:
         staging = Path(temporary)
