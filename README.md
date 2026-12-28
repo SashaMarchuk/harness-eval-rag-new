@@ -12,7 +12,17 @@ Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help
 
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
+## Local translator
+
+The [translation benchmark](docs/audit/translation.md) selected this model for the planned translation role. The download size covers the files used for local inference.
+
+| Type | Model | Revision | Download |
+| --- | --- | --- | ---: |
+| `local` | `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` | `6b03579ab477751c0642fa61cdc57a56bdfce2a1` | 924,864,322 bytes |
+
 ## Configuration
+
+See the [local translator](#local-translator) table for the model pin and download size. The translation role is planned for a later phase.
 
 Run `uv run mnv --config FILE config check` to inspect a file. With no `--config`, `mnv` looks at `MNV_CONFIG`, then `mnv.yaml` in the current directory, then the built-in defaults. Override scalar values with `MNV_` followed by the uppercase path joined with `__`. For example, `MNV_MODELS__EMBED__TYPE=hash` selects `hash` for the configured embed role. Override values are parsed as YAML scalars. Set lists such as `argv` in the file.
 

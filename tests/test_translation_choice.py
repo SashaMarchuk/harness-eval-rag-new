@@ -1,0 +1,82 @@
+"""Check the local translator against the published measurements without loading models."""
+
+import hashlib
+import json
+import math
+from pathlib import Path
+from statistics import mean
+
+ROOT = Path(__file__).resolve().parents[1]
+RESULTS = ROOT / "bench/results/translation"
+MANIFEST = json.loads((ROOT / "bench/translation_inputs.json").read_text())
+CASES = (ROOT / "tests/eval/translation/cases.json").read_bytes()
+LANGUAGES = ("es", "fr", "de", "uk")
+
+
+def select(records):
+    eligible = [record for record in records if 100 * record["kept"] >= 95 * record["total"]]
+    if not eligible:
+        raise ValueError("no eligible model")
+
+    def rank(record):
+        return mean(record["scores"].values()), -record["download_bytes"]
+
+    winner = max(eligible, key=rank)
+    if sum(rank(record) == rank(winner) for record in eligible) != 1:
+        raise ValueError("unresolved tie")
+    return winner
+
+
+def records():
+    results = {p.stem: json.loads(p.read_text()) for p in RESULTS.glob("*.json")}
+    candidates = MANIFEST["candidates"]
+    assert len(results) == len(candidates) >= 3
+    assert set(results) == {c["id"] for c in candidates}
+    assert len({r["model"] for r in results.values()}) == len(results)
+    for candidate in candidates:
+        record = results[candidate["id"]]
+        for key in ("id", "model", "revision", "license"):
+            assert record[key] == candidate[key]
+        assert record["inputs"] == {
+            "cases": hashlib.sha256(CASES).hexdigest(),
+            "dataset": {k: v["sha256"] for k, v in MANIFEST["dataset"]["files"].items()},
+            "model": {k: v["sha256"] for k, v in candidate["files"].items()},
+        }
+        assert record["download_bytes"] == sum(f["bytes"] for f in candidate["files"].values())
+        assert set(record["scores"]) == set(LANGUAGES)
+        assert all(0 <= score <= 100 for score in record["scores"].values())
+        assert record["total"] == sum(len(c["protected"]) for c in json.loads(CASES))
+        assert type(record["kept"]) is type(record["total"]) is int
+        assert 0 <= record["kept"] <= record["total"] and record["total"] > 0
+        assert type(record["words"]) is int and record["words"] > 0
+        assert math.isfinite(record["elapsed_seconds"]) and record["elapsed_seconds"] > 0
+        assert record["seconds_per_1000_words"] == record["elapsed_seconds"] * 1000 / record["words"]
+    return list(results.values())
+
+
+def test_choice_follows_results():
+    results = records()
+    winner = select(results)
+    from mnv.local_translation import LOCAL_MODEL_ID, LOCAL_REVISION
+
+    assert (LOCAL_MODEL_ID, LOCAL_REVISION) == (winner["model"], winner["revision"])
+    audit = (ROOT / "docs/audit/translation.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    pin = f'| `local` | `{LOCAL_MODEL_ID}` | `{LOCAL_REVISION}` | {winner["download_bytes"]:,} bytes |'
+    assert pin in readme
+    assert f"Selected `{LOCAL_MODEL_ID}` at `{LOCAL_REVISION}`." in audit
+    for record in results:
+        scores = record["scores"]
+        kept, total = record["kept"], record["total"]
+        row = [
+            f'`{record["model"]}`',
+            f'`{record["revision"]}`',
+            record["license"],
+            *(f"{scores[k]:.4f}" for k in LANGUAGES),
+            f"{mean(scores.values()):.4f}",
+            f"{kept}/{total}",
+            f"{kept / total:.2%}",
+            f'{record["seconds_per_1000_words"]:.2f}',
+            f'{record["download_bytes"]:,}',
+        ]
+        assert "| " + " | ".join(row) + " |" in audit
