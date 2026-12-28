@@ -41,7 +41,7 @@ SAMPLE_COUNTS = {
     "utterances": 28,
     "terms": None,
     "term_docs": 37,
-    "store_info": 5,
+    "store_info": 6,
 }
 
 
@@ -66,7 +66,7 @@ def store(tmp_path):
             DATA / "2026-11-03-weekly-sync.txt",
             {
                 "meetings": 1, "segments": 1, "windows": 1, "utterances": 13,
-                "terms": None, "term_docs": 16, "store_info": 5,
+                "terms": None, "term_docs": 16, "store_info": 6,
             },
         ),
     ],
@@ -256,7 +256,7 @@ def test_catalogue_does_not_read_the_format_version(store):
     with duckdb.connect(str(store), read_only=True) as conn:
         catalogue = mcp_query.schema_catalogue(conn)
     assert list(catalogue["tables"]) == list(SAMPLE_COUNTS)
-    assert catalogue["tables"]["store_info"]["row_count"] == 4
+    assert catalogue["tables"]["store_info"]["row_count"] == 5
 
 
 def test_catalogue_refuses_an_undescribed_column(store):

@@ -2,7 +2,7 @@
 
 from asyncio import timeout, to_thread
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from re import fullmatch
 
 import duckdb
@@ -29,7 +29,7 @@ from mnv.mcp_search import register_search
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
-from mnv.store import StoreError
+from mnv.store import ModeMismatch, StoreError
 
 MAX_ASK_BYTES = 64 * 1024
 
@@ -78,6 +78,9 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             state.effective_collections = [ref.collection for ref in stores]
             if not allow_isolated_commands and _uses_command(config):
                 return Response(status_code=503)
+            # Apply the configured mode after filtering grants and requested collections.
+            if len(stores) == 1:
+                stores = (replace(stores[0], mode=config.language_mode),)
             async with timeout(budget.remaining()):
                 result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()
@@ -86,6 +89,8 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
         return Response(status_code=400)
     except TimeoutError:
         return Response(status_code=504)
+    except ModeMismatch as exc:
+        return Response(str(exc), status_code=503, media_type="text/plain")
     except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
         return Response(status_code=503)
     state.result_count = len(result["claims"])

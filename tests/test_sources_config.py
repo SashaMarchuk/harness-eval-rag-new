@@ -289,6 +289,7 @@ def test_config_check_reports_incomplete_source(tmp_path, monkeypatch, capsys):
         "answer: off",
         "judge: off",
         "classify: off",
+        "translate: local",
     ]
     assert captured.err == "mnv: error: missing required key sources.team.path. Check mnv.yaml and retry.\n"
     assert code == 1
@@ -383,6 +384,6 @@ def test_config_check_reports_unset_source_credentials_variable(tmp_path, monkey
     code = main(["config", "check"])
 
     captured = capsys.readouterr()
-    assert len(captured.out.splitlines()) == 5
+    assert len(captured.out.splitlines()) == 6
     assert captured.err == "mnv: error: sources.drive requires environment variable DRIVE_KEY_UNSET. Set it and retry.\n"
     assert code == 1

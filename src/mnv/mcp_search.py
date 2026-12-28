@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -18,7 +19,7 @@ from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef, find
 from mnv.path_checks import check_name
 from mnv.search import format_time
 from mnv.semantic import semantic_search
-from mnv.store import StoreError
+from mnv.store import ModeMismatch, StoreError
 
 
 def search_payload(
@@ -171,6 +172,8 @@ def register_search(
         if names - known:
             raise ToolError("invalid: choose collections listed by describe")
         selected = [allowed[name] for name in sorted(names & allowed.keys())]
+        if len(selected) == 1 and config is not None:
+            selected[0] = replace(selected[0], mode=config.language_mode)
         filters = Filters(kinds, speaker, date_from, date_to)
         scope = repr((query, selected, filters))
         offset = _offset(cursor, scope, len(selected))
@@ -184,7 +187,7 @@ def register_search(
                 role=config.models["embed"] if config else None,
             )
         except StoreError as exc:
-            if callable(stores):
+            if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to search collection") from None
             message = str(exc)
             for ref in selected:

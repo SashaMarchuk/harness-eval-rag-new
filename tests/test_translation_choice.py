@@ -70,10 +70,10 @@ def test_choice_follows_results():
     readme = (ROOT / "README.md").read_text()
     config = readme.partition("\n## Configuration\n")[2].split("\n## ", 1)[0]
     pin = (
-        f'| `models.translate` | Planned | `local` | `{LOCAL_MODEL_ID}` at `{LOCAL_REVISION}` '
-        f'({winner["download_bytes"]:,} bytes) |'
+        f'`{LOCAL_MODEL_ID}` at `{LOCAL_REVISION}` '
+        f'({winner["download_bytes"]:,} bytes) for local translation.'
     )
-    assert config.splitlines().count(pin) == 1
+    assert config.count(pin) == 1
     assert f"Selected `{LOCAL_MODEL_ID}` at `{LOCAL_REVISION}`." in audit
     for record in results:
         scores = record["scores"]

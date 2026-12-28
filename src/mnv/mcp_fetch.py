@@ -15,7 +15,7 @@ from pydantic import StrictStr
 from mnv.config import Config, credential_values, redact_diagnostic
 from mnv.find import UNBUILT_TYPES, StoreRef
 from mnv.path_checks import check_name
-from mnv.store import StoreError, open_store_reader
+from mnv.store import ModeMismatch, StoreError, open_store_reader
 
 # MCP-006: every stored column of the item except its embedding, so new store columns
 # appear without a change here.
@@ -247,7 +247,7 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
 def _get_payload(stores, item_id, expand, detailed):
     match = None
     for ref in stores:
-        with closing(open_store_reader(ref.store_dir, guarded=True)) as conn:
+        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, command="mnv build")) as conn:
             tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
                 if f"{kind}s" not in tables:
@@ -288,7 +288,7 @@ def register_get(
             current = stores(ctx) if callable(stores) else stores
             return _get_payload(current, id, expand, response_format == "detailed")
         except (duckdb.Error, StoreError) as exc:
-            if callable(stores):
+            if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to read collection") from None
             message = str(exc)
             if config is not None:

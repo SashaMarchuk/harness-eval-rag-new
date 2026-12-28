@@ -67,6 +67,7 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "format_version": "2",
+            "language.mode": "multilingual",
             "embedder": "hash-256-v1",
             "dimension": "256",
             "query_prefix": "",
@@ -560,6 +561,7 @@ def test_ingest_configured_openai_store(
             "embedder": expected_name,
             "dimension": str(expected_width),
             "format_version": "2",
+            "language.mode": "multilingual",
             "query_prefix": "",
             "document_prefix": "doc: " if remote else "",
         }
