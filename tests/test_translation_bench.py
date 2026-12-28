@@ -93,3 +93,41 @@ def test_incomplete_output(tmp_path):
     with pytest.raises(ValueError):
         replay(tmp_path, responses=[])
     assert not list(tmp_path.iterdir())
+
+
+def test_inputs_changed_byte(tmp_path):
+    import hashlib
+
+    path = tmp_path / "sample"
+    path.write_bytes(b"bad")
+    file = {
+        "bytes": 3,
+        "sha256": hashlib.sha256(b"abc").hexdigest(),
+        "url": "https://huggingface.co/example",
+    }
+    with pytest.raises(ValueError, match="checksum"):
+        data.verify_file(path, file)
+
+
+def test_inputs_missing_row():
+    rows = dict.fromkeys((*data.LANGUAGES, "en"), ["text"] * 1011)
+    with pytest.raises(ValueError, match="1012"):
+        data.validate_flores(rows)
+
+
+@pytest.mark.parametrize("filename", ["../weights", "/weights", "sub/file", "..", "a\\b"])
+def test_inputs_unsafe_path(tmp_path, filename):
+    with pytest.raises(ValueError, match="filename"):
+        data.safe_path(tmp_path, filename)
+
+
+def test_inputs_invalid_manifest():
+    manifest = json.loads(data.MANIFEST.read_text())
+    data.validate_manifest(manifest)
+    models = manifest["candidates"]
+    with pytest.raises(ValueError, match="duplicate"):
+        data.validate_manifest(manifest | {"candidates": models + [models[0]]})
+    for field, value in [("revision", "main"), ("license", "CC-BY-NC-4.0")]:
+        changed = [models[0] | {field: value}, *models[1:]]
+        with pytest.raises(ValueError, match=field):
+            data.validate_manifest(manifest | {"candidates": changed})
