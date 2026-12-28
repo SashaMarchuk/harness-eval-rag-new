@@ -8,6 +8,7 @@ The tool keeps two stores. `mnv index` and `mnv search` use a keyword file; `mnv
 - `mnv ingest` reads several paths and subfolders (STO-001 modified), into a per-user data folder unless a project store or a configuration says otherwise (STO-003).
 - `mnv remove` deletes a meeting so that no text of it is left in the tool's files (STO-004).
 - `mnv rebuild` changes the embedder or format in place (STO-005, STO-002 modified).
+- A result cites the utterance that matches, not the first one of its window (SEM-006).
 - CI proves a clean install on Linux, macOS and Windows (CI-002).
 
 ## Impact
@@ -15,4 +16,4 @@ The tool keeps two stores. `mnv index` and `mnv search` use a keyword file; `mnv
 - Existing `index/layers.duckdb` stores keep working where they are. Existing `index.json` files are ignored; the user runs `mnv ingest` once.
 
 ## Non-goals
-- No external database, no sync between machines, no change to ranking.
+- No external database, no sync between machines, no change to the order of results.
