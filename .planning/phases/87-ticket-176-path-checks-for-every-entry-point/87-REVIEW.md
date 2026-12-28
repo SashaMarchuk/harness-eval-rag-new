@@ -1,6 +1,6 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T04:48:55Z
+reviewed: 2026-12-28T06:09:37Z
 depth: standard
 files_reviewed: 33
 files_reviewed_list:
@@ -50,7 +50,11 @@ status: clean
 
 ## Summary
 
-Reviewed all 33 source and test files for SEC-003 through commit 6bc6f51. The incremental review covered discovery and its audit tests. All three warnings are closed. See the [fix report](87-REVIEW-FIX.md).
+The original SEC-003 review covered 33 files. All three warnings are closed. See the [fix report](87-REVIEW-FIX.md).
+
+The incremental review covered the four Python files changed since the previous review (ed6b1e1). Both commands pass the same list to discovery and their shared reporting function. Its `finally` block flushes standard output before the caller handles an error. The original exception propagates. Direct callers retain their existing return values when they omit the list.
+
+The audit test checks the command result, exact output order and opened files. Both commands opened only the empty transcript inside the test folder. The outside link produced no open event.
 
 ## Narrative Findings (AI reviewer)
 
