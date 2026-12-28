@@ -25,7 +25,7 @@ from mnv.role_chat import replay
 from mnv.routing import route_manifest
 from mnv.search import SearchError, load_index
 from mnv.sources import cache_name, record_entry, sync
-from mnv.store import StoreError
+from mnv.store import StoreError, store_file
 
 FORMS = {
     "parent": "../outside.txt",
@@ -163,6 +163,21 @@ def database_case(outside):
             with pytest.raises(ManifestError, match="invalid manifest path"):
                 open_manifest(data)
             link.unlink()
+
+        # Native database libraries can follow the main link before naming sidecars.
+        nested = data / "nested"
+        nested.mkdir()
+        for name, suffix, operation, error in (
+            (MANIFEST_FILE, "-wal", lambda: open_manifest(data), ManifestError),
+            ("catalog.sqlite", "-journal", lambda: _enter(open_catalog(data)), PathError),
+            ("layers.duckdb", ".wal", lambda: store_file(data), StoreError),
+        ):
+            target = nested / (name + ".real")
+            target.touch()
+            (data / name).symlink_to(target.resolve())
+            target.with_name(target.name + suffix).symlink_to(outside / "outside.txt")
+            with pytest.raises(error):
+                operation()
 
 
 def _enter(manager):

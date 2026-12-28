@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mnv.diagnostics import Diagnostic
-from mnv.path_checks import PathError, child
+from mnv.path_checks import PathError, database_path
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -108,9 +108,7 @@ def _enable_wal(conn: sqlite3.Connection) -> None:
 
 def _manifest_file(data_dir: Path) -> Path:
     try:
-        for suffix in ("-wal", "-shm", "-journal"):
-            child(data_dir, MANIFEST_FILE + suffix)
-        return child(data_dir, MANIFEST_FILE)
+        return database_path(data_dir, MANIFEST_FILE, "-wal", "-shm", "-journal")
     except PathError as exc:
         raise ManifestError(Diagnostic("invalid manifest path: {}", exc)) from exc
 

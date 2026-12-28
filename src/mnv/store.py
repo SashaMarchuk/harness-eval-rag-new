@@ -20,7 +20,7 @@ from mnv.embeddings import (
 from mnv.ingest import EmptyTranscriptError, Transcript, discover_files, parse_transcript_bytes
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import PathError, child
+from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 from mnv.sources import accepted, format_line
@@ -38,9 +38,7 @@ class StoreError(Exception):
 def store_file(directory: Path) -> Path:
     """Check the database and the sidecar files DuckDB can open implicitly."""
     try:
-        for suffix in (".wal", ".tmp"):
-            child(directory, STORE_FILE + suffix)
-        return child(directory, STORE_FILE)
+        return database_path(directory, STORE_FILE, ".wal", ".tmp")
     except PathError as exc:
         raise StoreError(Diagnostic("invalid store path: {}", exc)) from exc
 

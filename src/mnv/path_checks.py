@@ -49,6 +49,20 @@ def child(root: Path, *names: str) -> Path:
         raise PathError("cannot resolve path") from None
 
 
+def database_path(root: Path, name: str, *suffixes: str) -> Path:
+    """Check sidecars beside both the database name and its resolved target."""
+    path = child(root, name)
+    try:
+        target = path.resolve()
+    except (OSError, RuntimeError):
+        raise PathError("cannot resolve database path") from None
+    for suffix in suffixes:
+        child(root, name + suffix)
+        if target != path:
+            contained(root, target.with_name(target.name + suffix))
+    return path
+
+
 def cache_path(data_dir: Path, source: str, relative: str) -> Path:
     """A manifest may only refer to one file in its own source cache."""
     if not isinstance(relative, str):
