@@ -43,6 +43,7 @@ from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import child, contained
 from mnv.providers import ProviderError
 from mnv.routing import (
     ManifestFile,
@@ -53,16 +54,20 @@ from mnv.routing import (
 )
 from mnv.store import (
     DOC_DATE_PREFIX,
+    FAILED_PREFIX,
     STORE_FILE,
     Backend,
     Embedder,
     StoreError,
+    check_mode,
     check_store_identity,
     create_store_schema,
     delete_meeting,
     insert_meeting,
     load_embedder,
+    store_file,
 )
+from mnv.translation import Translations
 
 LOCK_FILE = ".build.lock"
 
@@ -101,6 +106,7 @@ class _Store:
 
     meetings: dict[str, tuple[str, str | None]]
     width: int | None
+    failed: set[str]
 
 
 @dataclass
@@ -124,6 +130,8 @@ class _Plan:
     # The digest and `duplicate_of` of every stored meeting before this build. Set on full
     # plans only: the failed-write fallback reads the content the store keeps with it.
     stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    prepared: dict[str, Transcript] = field(default_factory=dict)
+    failed: set[str] = field(default_factory=set)
 
     @property
     def changes(self) -> bool:
@@ -189,7 +197,7 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
 @contextmanager
 def build_lock(index_dir: Path) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -201,11 +209,12 @@ def build_lock(index_dir: Path) -> Iterator[None]:
         os.close(fd)
 
 
-def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None) -> _Store:
+def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None, mode) -> _Store:
     label = path.as_posix()
     try:
         # Read-only and closed before any later connect in this process (Pitfall 1).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
+            check_mode(conn, mode, "mnv build")
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             # STO-002: a mismatch stops the build before any change or model load.
             width = check_store_identity(
@@ -216,7 +225,8 @@ def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None) ->
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
-    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width)
+    failed = {key.removeprefix(FAILED_PREFIX) for key in metadata if key.startswith(FAILED_PREFIX)}
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed)
 
 
 def _build_locked(
@@ -232,15 +242,15 @@ def _build_locked(
     warnings = [
         f"{entry.as_posix()} is not a configured collection; ignored"
         for entry in sorted(config.index_dir.iterdir())
-        if entry.is_dir()
+        if not entry.is_symlink() and entry.is_dir()
         and not entry.name.startswith(".")
         and entry.name not in config.collections
     ]
+    paths = {name: store_file(child(config.index_dir, name)) for name in names}
     stores = {}
-    for name in names:
-        path = config.index_dir / name / STORE_FILE
+    for name, path in paths.items():
         if path.exists():
-            stores[name] = _read_store(path, backend, remote_role)
+            stores[name] = _read_store(path, backend, remote_role, config.language_mode)
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
@@ -282,7 +292,7 @@ def _build_locked(
                 if live is None or not removals:
                     continue
                 kept = _kept_members(
-                    config.index_dir / name / STORE_FILE,
+                    paths[name],
                     set(stored) - removals,
                     file_rows,
                 )
@@ -291,7 +301,7 @@ def _build_locked(
                 plans.append(
                     _removal_plan(
                         name,
-                        config.index_dir / name / STORE_FILE,
+                        paths[name],
                         live.width,
                         removals,
                         stored_links,
@@ -303,14 +313,15 @@ def _build_locked(
             inserts = {
                 meeting_id
                 for meeting_id in members
-                if meeting_id not in stored or stored[meeting_id][0] != run.files[meeting_id].sha256
+                if meeting_id not in stored or meeting_id in live.failed
+                or stored[meeting_id][0] != run.files[meeting_id].sha256
             }
             # Inserted meetings use the content this plan writes; every other kept meeting
             # (unchanged or unreadable) uses the content the store keeps (COL-005, ticket
             # #104). The stored text of an inserted meeting is read only if the write fails.
             kept = (
                 _kept_members(
-                    config.index_dir / name / STORE_FILE,
+                    paths[name],
                     set(stored) - removals - inserts,
                     file_rows,
                 )
@@ -325,7 +336,7 @@ def _build_locked(
             plans.append(
                 _Plan(
                     name=name,
-                    store=config.index_dir / name / STORE_FILE,
+                    store=paths[name],
                     exists=live is not None,
                     width=live.width if live is not None else None,
                     removals=removals,
@@ -338,6 +349,16 @@ def _build_locked(
                     stored=stored,
                 )
             )
+        translations = Translations(config, config.index_dir / ".translations")
+        try:
+            prepared = translations.prepare({
+                name: run.files[name].transcript for plan in plans for name in sorted(plan.inserts)
+            })
+        except (ProviderError, OSError) as exc:
+            raise StoreError(Diagnostic("{}", exc)) from exc
+        for plan in plans:
+            plan.prepared = prepared
+            plan.failed = translations.failed_meetings
         save_decisions(conn, run)
         # A collection that left the configuration gets no plan, so nothing would ever
         # replace its review-band pairs; they go here (D-12, D-18).
@@ -347,6 +368,8 @@ def _build_locked(
         )
 
     result = BuildResult(warnings=warnings, errors=list(run.errors))
+    if config.language_mode == "english":
+        result.lines.append(translations.summary())
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
@@ -605,7 +628,9 @@ def _stored_transcripts(path: Path, meeting_ids: set[str]) -> dict[str, Transcri
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
             # `position` is the 1-based source-order index (layers.py), not the time order.
             rows = conn.execute(
-                "SELECT meeting_id, start_seconds, text FROM utterances"
+                "SELECT meeting_id, start_seconds, "
+                + ("text_original" if check_mode(conn, None) == "english" else "text")
+                + " FROM utterances"
                 f" WHERE meeting_id IN ({marks}) ORDER BY meeting_id, position",
                 ids,
             ).fetchall()
@@ -740,10 +765,10 @@ def _recover_staging(staging: Path) -> None:
 @contextmanager
 def _private_staging(store: Path) -> Iterator[Path]:
     parent = store.parent
-    staging = parent / ".layers-staging"
+    staging = child(parent, ".layers-staging")
     _recover_staging(staging)
     for fallback in parent.glob(".layers-staging-*"):
-        _recover_staging(fallback)
+        _recover_staging(child(parent, fallback.name))
     try:
         staging.mkdir(mode=0o700)
     except FileExistsError:
@@ -769,11 +794,12 @@ def _private_staging(store: Path) -> Iterator[Path]:
 def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
     try:
+        contained(store.parent, store)
         store.parent.mkdir(parents=True, exist_ok=True)
         # The build lock excludes other writers. Discard interrupted transactions,
         # including the adjacent temp files created by older versions.
         for suffix in (".tmp", ".tmp.wal"):
-            store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
+            child(store.parent, STORE_FILE + suffix).unlink(missing_ok=True)
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists:
@@ -816,7 +842,7 @@ def _write_collection(
         if not plan.exists:
             # A local identity needs no model load, so an empty store loads nothing.
             identity = embedders.backend if remote_role is None else embedders.get(None)
-            create_store_schema(conn, identity, remote_role)
+            create_store_schema(conn, identity, remote_role, config.language_mode)
         for meeting_id in plan.order:
             if meeting_id in plan.removals:
                 delete_meeting(conn, meeting_id)
@@ -829,7 +855,8 @@ def _write_collection(
                     insert_meeting(
                         conn,
                         meeting_id,
-                        file.transcript,
+                        plan.prepared[meeting_id],
+                        translation_failed=meeting_id in plan.failed,
                         source_file=file.name,
                         digest=file.sha256,
                         embedder=embedders.get(plan.width),

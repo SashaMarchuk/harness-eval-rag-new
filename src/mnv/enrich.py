@@ -19,10 +19,11 @@ from mnv.enrich_cache import CacheKey, EnrichCache, digest
 from mnv.enrich_items import Item, ItemRejected, validate_item
 from mnv.enrich_store import Meeting, Segment, publish_notes, read_meetings, store_width
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import child
 from mnv.providers import ProviderError
 from mnv.role_chat import chat_role_json
 from mnv.role_contracts import _data_message
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError, store_file
 from mnv.windows import token_count
 
 SEGMENT_SCHEMA = {
@@ -413,7 +414,7 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
 
 def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | None,
                       *, prune: bool) -> BuildResult:
-    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    cache = EnrichCache(child(config.data_dir, "enrich-cache"), config.models["summarize"])
     result = BuildResult()
     live_sources = set()
     calls = tokens = 0
@@ -421,18 +422,18 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
     if prune:
         # Collection configuration can be removed while its store remains on disk.
         try:
-            names = sorted(path.name for path in config.index_dir.iterdir() if path.is_dir())
+            names = sorted(path.name for path in config.index_dir.iterdir() if not path.is_symlink() and path.is_dir())
         except OSError as exc:
             result.errors.append(Diagnostic("cannot enumerate collection stores: {}", exc))
             return result
     for name in names:
-        store = config.index_dir / name / STORE_FILE
+        store = store_file(child(config.index_dir, name))
         try:
             try:
                 store.stat()
             except FileNotFoundError:
                 continue
-            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune)
+            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune, mode=config.language_mode)
             for meeting in meetings:
                 if prune:
                     prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
@@ -471,7 +472,7 @@ def enrich(
         raise ConfigError(Diagnostic("unknown collection {}", collection))
     if dry_run or prune:
         # A preview of an unbuilt index must not create even a lock file.
-        lock = (build_lock(config.index_dir) if prune or (config.index_dir / LOCK_FILE).exists()
+        lock = (build_lock(config.index_dir) if prune or (child(config.index_dir, LOCK_FILE)).exists()
                 else nullcontext())
         with lock:
             return _preview_or_prune(config, collection, meeting_id, prune=prune)
@@ -535,15 +536,15 @@ def _enrich_locked(
 ) -> BuildResult:
     result = BuildResult()
     budget = _Budget(config.enrich)
-    cache = EnrichCache(config.data_dir / "enrich-cache", config.models["summarize"])
+    cache = EnrichCache(child(config.data_dir, "enrich-cache"), config.models["summarize"])
     names = [collection] if collection is not None else sorted(config.collections)
     for name in names:
-        store = config.index_dir / name / STORE_FILE
+        store = store_file(child(config.index_dir, name))
         if not store.exists():
             continue
         try:
             width = store_width(store, embedders.backend, embedders.remote_role)
-            meetings = read_meetings(store, meeting_id)
+            meetings = read_meetings(store, meeting_id, mode=config.language_mode)
         except (StoreError, duckdb.Error, OSError) as exc:
             result.errors.append(Diagnostic("{}: {}", name, exc))
             continue

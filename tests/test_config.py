@@ -169,7 +169,8 @@ def test_explicit_role_map_defaults_omitted_roles_to_off(tmp_path, value):
     path.write_text(f"models: {{answer: {value}}}", encoding="utf-8")
 
     config = load_config(path, environ={})
-    assert all(role.provider == "off" for role in config.models.values())
+    assert config.models["translate"].provider == "local"
+    assert all(role.provider == "off" for name, role in config.models.items() if name != "translate")
 
 
 @pytest.mark.parametrize(

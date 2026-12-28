@@ -22,6 +22,8 @@ The Helsinki-NLP model cards list Apache-2.0. [OPUS-MT](https://github.com/Helsi
 
 ## Run
 
+The lead repeated the full FLORES benchmark with Transformers 5.27.0, torch 2.9.1 and huggingface-hub 2.6.0 and got the same four chrF scores and 26 of 27 protected tokens as with Transformers 4.57.3.
+
 We used an Apple M4 Pro (Darwin, arm64) with Python 3.13.18, 4 CPU threads and batches of 32. Greedy decoding used one beam and a limit of 256 new tokens. We warmed up with 32 sentences per language. The timer covered translation of 92,640 source words, including tokenization and decoding. Download bytes count each model file once.
 
 SacreBLEU corpus chrF signature `nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.5.1`. Each worker ran with temporary dependencies checked against PyPI.

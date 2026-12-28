@@ -5,6 +5,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from mnv.diagnostics import Diagnostic
+from mnv.path_checks import database_path
 
 
 class CatalogError(Exception):
@@ -52,7 +53,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
 @contextmanager
 def open_catalog(data_dir: Path):
     data_dir.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(data_dir / "catalog.sqlite", isolation_level=None)) as db:
+    path = database_path(data_dir, "catalog.sqlite", "-wal", "-shm", "-journal")
+    with closing(sqlite3.connect(path, isolation_level=None)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")

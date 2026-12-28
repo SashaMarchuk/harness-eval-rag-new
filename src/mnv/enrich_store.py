@@ -13,7 +13,7 @@ from mnv.config import RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.enrich_items import Item
 from mnv.layers import _unit_mean
-from mnv.store import Backend, Embedder, StoreError, check_store_identity
+from mnv.store import Backend, Embedder, StoreError, check_mode, check_store_identity
 from mnv.terms import term_rows
 from mnv.windows import window_header
 
@@ -90,9 +90,10 @@ def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> list[Seg
 
 
 def read_meetings(
-    store: Path, meeting: str | None = None, *, include_duplicates: bool = False,
+    store: Path, meeting: str | None = None, *, include_duplicates: bool = False, mode=None,
 ) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
+        check_mode(conn, mode, "mnv build")
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         published = dict(conn.execute("SELECT meeting_id, cache_digest FROM enrichment_state").fetchall()) \
             if "enrichment_state" in tables else {}

@@ -8,6 +8,7 @@ from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -370,6 +371,24 @@ def test_two_results_of_one_meeting_land_on_their_own_lines(client):
     ) in second.text
     assert first.text.count('id="t-5"') == 1
     assert second.text.count('id="t-181"') == 1
+
+
+@pytest.mark.anyio
+async def test_result_link_preserves_literal_percent_escape(tmp_path):
+    (tmp_path / "demo%2e.txt").write_text("[00:00:01] Ann: zebra here\n", encoding="utf-8")
+    index_folder(tmp_path, tmp_path / "index")
+    # Starlette's TestClient unquotes the already decoded URL path.
+    transport = httpx.ASGITransport(app=create_app(tmp_path / "index"))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/", params={"q": "zebra"})
+        href = parse_page(response.text).links[0][1]["href"]
+        assert href == "/meetings/demo%252e#t-1"
+        meeting = await client.get(href)
+        assert meeting.status_code == 200
+        assert 'id="t-1"' in meeting.text
+        result = await client.get("/api/meetings/demo%252e")
+        assert result.json()["meeting_id"] == "demo%2e"
+        assert (await client.get("/meetings/%252e%252e")).status_code == 404
 
 
 def test_result_link_quotes_and_escapes_the_meeting_id(tmp_path):

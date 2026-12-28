@@ -2,7 +2,7 @@
 
 from asyncio import timeout, to_thread
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from re import fullmatch
 
 import duckdb
@@ -19,16 +19,17 @@ from starlette.requests import ClientDisconnect
 from mnv.answer import build_answer
 from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
-from mnv.config import Config, ServerSettings
+from mnv.config import Config, ConfigError, ServerSettings
 from mnv.embeddings import ModelLoadError
 from mnv.find import StoreRef, resolve_stores
 from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
 from mnv.mcp_search import register_search
+from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
-from mnv.store import StoreError
+from mnv.store import ModeMismatch, StoreError
 
 MAX_ASK_BYTES = 64 * 1024
 
@@ -60,7 +61,9 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             # Keep rejected input out of validation responses and the audit query.
             try:
                 body = AskBody.model_validate_json(data)
-            except ValidationError:
+                for name in body.collections:
+                    check_name(name)
+            except ValueError:
                 return Response(status_code=400)
             if not body.question.strip() or any(not name.strip() for name in body.collections):
                 return Response(status_code=400)
@@ -75,6 +78,9 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             state.effective_collections = [ref.collection for ref in stores]
             if not allow_isolated_commands and _uses_command(config):
                 return Response(status_code=503)
+            # Apply the configured mode after filtering grants and requested collections.
+            if len(stores) == 1:
+                stores = (replace(stores[0], mode=config.language_mode),)
             async with timeout(budget.remaining()):
                 result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()
@@ -83,6 +89,8 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
         return Response(status_code=400)
     except TimeoutError:
         return Response(status_code=504)
+    except ModeMismatch as exc:
+        return Response(str(exc), status_code=503, media_type="text/plain")
     except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
         return Response(status_code=503)
     state.result_count = len(result["claims"])
@@ -199,7 +207,10 @@ def create_app(config: Config, *, allow_isolated_commands: bool = False) -> Fast
             return Response(status_code=403)
         if not window.admit(identity.key_id):
             return Response(status_code=429)
-        request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
+        try:
+            request.state.stores = tuple(resolve_stores(config, collections=names)) if names else ()
+        except ConfigError:
+            return Response(status_code=503)
         # The SDK binds sessions to the principal and releases ownership on termination.
         request.scope["user"] = AuthenticatedUser(
             AccessToken(token="", client_id="mnv", subject=identity.user, scopes=[])

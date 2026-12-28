@@ -140,6 +140,6 @@ def test_milestone_configuration():
     for name, value in vars(AnswerSettings()).items():
         default = "off" if value is None or value is False else value
         assert f"| `answer.{name}` | — | Any | `{default}` |" in text
-    for role in ("answer", "judge", "classify"):
+    for role in ("answer", "judge", "classify", "translate"):
         assert f"`{role}`" in text.partition("Chat means")[2].partition(".")[0]
-        assert f"| `models.<role>` | Chat | Any | `{ROLE_DEFAULTS[role]}` |" in text
+        assert f"| `models.{role}` | — | Any | `{ROLE_DEFAULTS[role]}` |" in text

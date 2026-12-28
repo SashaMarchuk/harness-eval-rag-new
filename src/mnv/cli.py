@@ -23,7 +23,7 @@ import os
 import re
 import sqlite3
 import sys
-from contextlib import closing
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date
@@ -68,6 +68,7 @@ from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
+from mnv.path_checks import PathError, child
 from mnv.providers import ProviderError
 from mnv.review import ReviewError, check_collection, record_decision, review_lines
 from mnv.search import (
@@ -82,7 +83,7 @@ from mnv.search import (
     strip_control_chars,
 )
 from mnv.show import show_meeting
-from mnv.sources import SourceError, sync
+from mnv.sources import SourceError, format_line, sync
 from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
@@ -330,6 +331,9 @@ def _parser() -> _ArgumentParser:
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    recordings = ingest_parser.add_mutually_exclusive_group()
+    recordings.add_argument("--replay", type=Path, metavar="DIR")
+    recordings.add_argument("--record", type=Path, metavar="DIR")
     ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
@@ -629,6 +633,7 @@ def _main(arguments: list[str]) -> int:
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
+        PathError,
     ) as exc:
         if args.command == "demo":
             secrets = diagnostic_values(args.config)
@@ -704,6 +709,17 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
     return 1
 
 
+@contextmanager
+def _report_skips(command: str, secrets: set[str]):
+    skipped: list[str] = []
+    try:
+        yield skipped
+    finally:
+        if skipped:
+            _print_output(secrets, *(format_line("skipped", command, name) for name in skipped))
+            sys.stdout.flush()
+
+
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.store import ingest
 
@@ -716,9 +732,12 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
-    lines = ingest(
-        args.path, args.store, embedder, role=config.models["embed"], layers=config.layers, limits=config.limits
-    )
+    with _report_skips("ingest", secrets) as skipped:
+        lines = ingest(
+            args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
+            config=config, replay=args.replay, record=args.record,
+            skipped=skipped, limits=config.limits,
+        )
     _print_output(secrets, *lines)
     return 0
 
@@ -792,7 +811,7 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         raise ConfigError(Diagnostic("no collections configured"))
     # Resolution 7: without a manifest there is nothing to route, and opening one would
     # create it, so a dry run on a fresh project writes nothing.
-    if not (config.data_dir / MANIFEST_FILE).is_file():
+    if not child(config.data_dir, MANIFEST_FILE).is_file():
         return 0
     if args.dry_run:
         # COL-003: a dry run reads a private copy, so even an old manifest is not migrated.
@@ -813,7 +832,7 @@ def _run_route(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 
 def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     """D-01, D-03: list held files, or record a person's decision for one meeting id."""
-    exists = (config.data_dir / MANIFEST_FILE).is_file()
+    exists = child(config.data_dir, MANIFEST_FILE).is_file()
     if args.key is None:
         lines = []
         if exists:
@@ -840,7 +859,8 @@ def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
 
 
 def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    index = index_folder(args.folder, DEFAULT_INDEX_DIR, limits=config.limits)
+    with _report_skips("index", secrets) as skipped:
+        index = index_folder(args.folder, DEFAULT_INDEX_DIR, skipped, limits=config.limits)
 
     _print_output(
         secrets,
@@ -864,7 +884,7 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.semantic import semantic_search
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
+    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"], mode=config.language_mode)
 
     summaries = []
     for rank, hit in enumerate(hits, 1):
@@ -972,10 +992,12 @@ def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     )
     meeting = show_meeting(stores, args.meeting_id)
     lines = [f"{_field(meeting.title)}\t{_field(meeting.date or 'no date')}"]
-    for position, start, speaker, text in meeting.utterances:
+    for position, start, speaker, text, original in meeting.utterances:
         lines.append(
-            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(text)}"
+            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(original or text)}"
         )
+        if original and original != text:
+            lines.append(f"  {_field(text)}")
     _print_output(secrets, *lines)
     return 0
 
@@ -990,7 +1012,7 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
         print(run(args, config, secrets))
         return 0
     assert config is not None
-    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])
+    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.language_mode)
 
     _print_output(
         secrets,

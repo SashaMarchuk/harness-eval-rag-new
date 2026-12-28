@@ -33,6 +33,8 @@ class UtteranceItem:
     end_seconds: float | None
     source_line: int | None
     text: str
+    text_original: str | None
+    language: str | None
     embedding: np.ndarray
 
 
@@ -228,6 +230,8 @@ def build_meeting_layers(
             end_seconds=u.end_seconds,
             source_line=u.source_line,
             text=u.text,
+            text_original=u.text_original,
+            language=u.language,
             embedding=vector,
         )
         for index, ((pos, u), vector) in enumerate(zip(rows, utterance_vectors, strict=True))
@@ -292,8 +296,13 @@ def build_meeting_layers(
         embedding=embedder.embed([f"{title}. {summary}"])[0],
     )
 
+    def keywords(item: UtteranceItem) -> str:
+        if item.text_original and item.text_original != item.text:
+            return f"{item.text}\n{item.text_original}"
+        return item.text
+
     keyword_texts = [
-        *(("utterance", item.utterance_id, item.text) for item in utterances),
+        *(("utterance", item.utterance_id, keywords(item)) for item in utterances),
         *(("window", item.window_id, f"{item.header}\n{item.text}") for item in window_items),
         *(("segment", item.segment_id, item.text) for item in segments),
         ("meeting", meeting_id, f"{title}\n{summary}"),
