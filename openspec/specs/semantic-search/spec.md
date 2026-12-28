@@ -103,6 +103,10 @@ Each store SHALL keep a keyword table `terms(item_type, item_id, term, tf)` and 
 ### Requirement: SEM-005 Show a meeting with positions
 `mnv show <meeting_id> [--store DIR | --collection NAME]` SHALL print the meeting title and date, then each utterance as `<position> <hh:mm:ss or --:--:--> <speaker or Unknown>: <text>`, so a person can cite utterance positions in gold files (EVAL-003). An unknown id SHALL give one error line and exit code 1.
 
+#### Scenario: Translated display
+- **WHEN** the command runs in either language mode
+- **THEN** In English mode the line shows the original text. When the English text differs, the command SHALL print it on the next line indented by two spaces. Multilingual mode prints the stored text once.
+
 #### Scenario: The sample meeting
 - **GIVEN** a store built from `data/`
 - **WHEN** the user runs `mnv show 2026-11-10-product-review --store index`

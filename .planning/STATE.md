@@ -2,42 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v12.0
 milestone_name: Translate to English
-current_phase: 84
-current_phase_name: Measure both modes, set the default
-status: executing
-stopped_at: Phase 84 execution complete
-last_updated: "2026-12-28T19:46:51.418941Z"
+status: completed
+stopped_at: Phase 91 milestone complete
+last_updated: "2026-12-28T22:06:27.420Z"
 last_activity: 2026-12-29
-last_activity_desc: Executed all eight language mode plans
-state_head: f79045f52f0276b4f304fe89a1a9f551e7170cc5
+last_activity_desc: Milestone v12.0 completed and archived
+state_head: 17d14d816ebda9bdbce84121d068e95825a03e43
 progress:
-  total_phases: 10
-  completed_phases: 8
-  total_plans: 29
-  completed_plans: 29
+  total_phases: 11
+  completed_phases: 11
+  total_plans: 30
+  completed_plans: 30
   percent: 100
+current_phase: 91
+current_phase_name: Ticket 210 - Close milestone v12.0 and archive both changes
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
 
 ## Current Position
 
-Phase: 84 (Measure both modes, set the default) — EXECUTED
-Plan: 8 of 8
-Status: Ready for review
-Last activity: 2026-12-29 — Completed the paired measurements and offline replay.
-Phase 80 completed both translator choice plans.
-Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
-Phase 85 (reader input limits) completed all four plans.
-Phase 87 completed both [path checks plans](phases/87-ticket-176-path-checks-for-every-entry-point/87-02-SUMMARY.md).
-Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
-Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
-Phase 90 completed the [public benchmark](phases/90-ticket-179-public-qmsum-benchmark/90-01-SUMMARY.md).
-Next actions: Review phase 84.
+Phase: Milestone v12.0 complete
+Plan: 1 of 1
+Status: Complete (11 phases, 30 plans)
+Last activity: 2026-12-29 — Milestone v12.0 completed and archived
 
 ## Previous milestone
 
@@ -74,6 +66,15 @@ Phase 78 passed [verification](milestones/v11.0-phases/78-ticket-172-close-miles
 Ticket 121 passed [offline verification](milestones/v8.0-phases/42-enrichment/42-121-VERIFICATION.md) after the German compound and product name fixes.
 
 ## Accumulated Context
+
+Phase 80 completed both translator choice plans.
+Phase 81 completed independently of phase 80. See [the benchmark summary](milestones/v12.0-phases/81-other-language-questions/81-01-SUMMARY.md).
+Phase 85 (reader input limits) completed all four plans.
+Phase 87 completed both [path checks plans](milestones/v12.0-phases/87-ticket-176-path-checks-for-every-entry-point/87-02-SUMMARY.md).
+Phase 88 completed the [dependency audit plan](milestones/v12.0-phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](milestones/v12.0-phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
+Phase 89 completed the [scale measurements](milestones/v12.0-phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
+Phase 90 completed the [public benchmark](milestones/v12.0-phases/90-ticket-179-public-qmsum-benchmark/90-01-SUMMARY.md).
+
 
 Phase 64 (Reranking audit) also completed. See [plan 64-02](milestones/v10.0-phases/64-reranking-audit/64-02-SUMMARY.md).
 Phase 60 (Chunking audit), plan 60-01, passed [verification](milestones/v10.0-phases/60-chunking-audit/60-VERIFICATION.md).
@@ -227,6 +228,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 91 added: Ticket 210 - Close milestone v12.0 and archive both changes
 - Phase 90 added: Ticket 179 - Public QMSum benchmark
 - Phase 87 added: Ticket 176 - Path checks for every entry point
 - Phase 88 added: Ticket 177 - Dependency audit in CI
@@ -402,5 +404,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-28T06:29:40.604Z
-Stopped at: Phase 90 context gathered
-Resume file: .planning/phases/90-ticket-179-public-qmsum-benchmark/90-CONTEXT.md
+Stopped at: Milestone v12.0 complete
+Resume file: .planning/milestones/v12.0-MILESTONE-AUDIT.md
+
+## Operator Next Steps
+
+- Start the next milestone with $gsd-new-milestone

@@ -1,6 +1,6 @@
 # Local translation benchmark
 
-Selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1`. It had the highest mean chrF among eligible models under [D3](../../openspec/changes/translate-to-english/design.md#d3-choosing-the-local-model). We used the unrounded scores for selection.
+Selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1`. It had the highest mean chrF among eligible models under [D3](../../openspec/changes/archive/2026-12-29-translate-to-english/design.md#d3-choosing-the-local-model). We used the unrounded scores for selection.
 
 | Model | Revision | License | Spanish | French | German | Ukrainian | Mean chrF | Kept | Preserved | CPU s/1,000 words | Download bytes |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

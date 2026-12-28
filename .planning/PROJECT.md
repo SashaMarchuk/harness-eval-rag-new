@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v12.0 Translate to English** completed 2026-12-29. See the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
+
 **v11.0 First useful answer within minutes** completed 2026-12-28. See the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
 
 **v10.0 Audit every component against open alternatives** completed 2026-12-27. See the [roadmap](milestones/v10.0-ROADMAP.md), [index](milestones/v10.0-REQUIREMENTS.md) and [audit](milestones/v10.0-MILESTONE-AUDIT.md).

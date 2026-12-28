@@ -17,6 +17,7 @@ The system SHALL provide `mnv ingest <path> [--store DIR] [--embedder NAME]`. `<
 - **GIVEN** a store made by `mnv ingest`, with `D` the embedder dimension
 - **WHEN** its tables are listed
 - **THEN** they include `store_info(key, value)` with the keys `format_version` (`2`), `embedder`, `dimension`, `query_prefix` and `document_prefix`; `meetings(meeting_id, title, date, participants, duration_seconds, summary, metadata, segment_ids, source_file, source_sha256, duplicate_of, embedding FLOAT[D])`; `segments(segment_id, meeting_id, position, start_seconds, last_start_seconds, speakers, window_ids, utterance_ids, text, embedding FLOAT[D])`; `windows(window_id, meeting_id, segment_id, position, first_utterance, last_utterance, start_seconds, speakers, header, text, embedding FLOAT[D])`; `utterances(utterance_id, meeting_id, segment_id, window_ids, position, speaker, start_seconds, end_seconds, source_line, text, embedding FLOAT[D])`; `terms(item_type, item_id, term, tf)`; time, date and speaker columns accept null
+- **AND** The store SHALL record language.mode in store_info. In English mode each utterance SHALL store English text in text, the original in text_original and the assigned language in language. The keyword index SHALL include both texts. Multilingual mode stores the original in text without the two extra columns.
 
 #### Scenario: The sample data is ingested
 - **GIVEN** the `hash` embedder and no store

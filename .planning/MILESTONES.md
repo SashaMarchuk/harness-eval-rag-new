@@ -1,5 +1,14 @@
 # Milestones
 
+## v12.0 Translate to English (Completed: 2026-12-29)
+
+**Phases completed:** 11 phases, 30 plans and eleven OpenSpec groups
+
+**Key accomplishments:**
+- Ticket 210 reconciled 17 IDs and preserved the original evidence. See the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
+
+---
+
 ## v11.0 First useful answer within minutes (Shipped: 2026-12-28)
 
 **Phases completed:** 9 phases (70–78), 15 plans and seven OpenSpec task groups
