@@ -56,6 +56,9 @@ def _check_stream(archive: zipfile.ZipFile, entry: zipfile.ZipInfo, budget: int)
     actual = 0
     block = b""
     while not decoder.eof:
+        # Zero means unlimited output for zlib.
+        if actual == budget:
+            raise ReaderRefusal("max_unpacked_mb")
         if not block and getattr(decoder, "needs_input", True):
             if remaining <= 0 and entry.compress_type != zipfile.ZIP_DEFLATED:
                 raise zipfile.BadZipFile("truncated stream")
@@ -63,13 +66,10 @@ def _check_stream(archive: zipfile.ZipFile, entry: zipfile.ZipInfo, budget: int)
             if not block and remaining:
                 raise EOFError()
             remaining -= len(block)
-        # A one-byte probe lets the decoder consume an empty member or end marker.
-        chunk = decoder.decompress(block, max(1, min(budget - actual, 65536)))
+        chunk = decoder.decompress(block, min(budget - actual, 65536))
         if not chunk and not block and not decoder.eof:
             raise zipfile.BadZipFile("truncated stream")
         actual += len(chunk)
-        if actual > budget:
-            raise ReaderRefusal("max_unpacked_mb")
         block = getattr(decoder, "unconsumed_tail", b"")
     if actual != entry.file_size:
         raise zipfile.BadZipFile("invalid unpacked size")
@@ -81,7 +81,8 @@ def _check_archive(raw: bytes, budget: int) -> None:
         entries = archive.infolist()
         if sum(entry.file_size for entry in entries) > budget:
             raise ReaderRefusal("max_unpacked_mb")
-        for entry in entries:
+        # Validate empty members while the decoder still has a positive allowance.
+        for entry in sorted(entries, key=lambda item: item.file_size != 0):
             if entry.header_offset >= len(raw):
                 raise EOFError()
             # Opening checks local headers and overlapping members.

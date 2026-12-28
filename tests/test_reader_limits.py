@@ -171,28 +171,56 @@ def test_file_boundary():
 
 
 @pytest.mark.parametrize("forged", [False, True])
-def test_archive_boundary(forged):
+def test_archive_boundary(forged, monkeypatch):
     import io
+    import time
     import zipfile
+    import zlib
 
     from mnv.config import Limits
     from mnv.ingest import parse_transcript_bytes
 
     raw = io.BytesIO(document_bytes("Hello"))
     with zipfile.ZipFile(raw, "a", zipfile.ZIP_DEFLATED) as archive:
-        spare = (1 << 20) - sum(info.file_size for info in archive.infolist())
-        archive.writestr("pad", b"x" * (spare + int(forged)))
+        budget = (200 if forged else 1) << 20
+        spare = budget - sum(info.file_size for info in archive.infolist())
+        with archive.open("pad", "w") as entry:
+            chunk = b"x" * (1 << 20)
+            size = 201 << 20 if forged else spare
+            for _ in range(size // len(chunk)):
+                entry.write(chunk)
+            entry.write(chunk[:size % len(chunk)])
         if not forged:
             archive.writestr("empty", b"")
     data = bytearray(raw.getvalue())
     if forged:
         offset = data.rindex(b"PK\x01\x02") + 24
-        data[offset:offset + 4] = spare.to_bytes(4, "little")
-    limits = Limits(max_unpacked_mb=1)
-    if forged:
+        data[offset:offset + 4] = (1).to_bytes(4, "little")
+        assert len(data) < 1 << 20
+        unpacked = 0
+        original = zlib.decompressobj
+
+        class CountingDecoder:
+            def __init__(self, *args):
+                self.decoder = original(*args)
+
+            def __getattr__(self, name):
+                return getattr(self.decoder, name)
+
+            def decompress(self, *args):
+                nonlocal unpacked
+                output = self.decoder.decompress(*args)
+                unpacked += len(output)
+                return output
+
+        monkeypatch.setattr(zlib, "decompressobj", CountingDecoder)
+        start = time.monotonic()
         with pytest.raises(ValueError, match="limits.max_unpacked_mb"):
-            parse_transcript_bytes(bytes(data), format="docx", limits=limits)
+            parse_transcript_bytes(bytes(data), format="docx")
+        assert time.monotonic() - start < 5
+        assert unpacked <= budget
     else:
+        limits = Limits(max_unpacked_mb=1)
         assert parse_transcript_bytes(bytes(data), format="docx", limits=limits).utterances
 
 
