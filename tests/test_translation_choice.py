@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 from statistics import mean
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "bench/results/translation"
 MANIFEST = json.loads((ROOT / "bench/translation_inputs.json").read_text())
@@ -80,3 +82,29 @@ def test_choice_follows_results():
             f'{record["download_bytes"]:,}',
         ]
         assert "| " + " | ".join(row) + " |" in audit
+
+
+def test_protected_tokens():
+    winner = select(records())
+    assert winner["total"] > 0
+    assert 100 * winner["kept"] >= 95 * winner["total"]
+
+
+def test_selection_boundaries():
+    larger = dict(scores={"es": 50}, kept=19, total=20, download_bytes=200)
+    smaller = dict(larger, download_bytes=100)
+    rejected = dict(smaller, kept=18, scores={"es": 99})
+    assert select([larger, smaller, rejected]) is smaller
+    better = dict(larger, scores={"es": 50.00001})
+    assert select([better, smaller]) is better
+    with pytest.raises(ValueError, match="no eligible"):
+        select([rejected])
+    with pytest.raises(ValueError, match="tie"):
+        select([larger, larger])
+
+
+def test_repeat_evidence():
+    winner = select(records())
+    audit = (ROOT / "docs/audit/translation.md").read_text()
+    assert winner["command"] + " --output-dir " in audit
+    assert f'| Original | {winner["elapsed_seconds"]:.6f} |' in audit
