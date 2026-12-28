@@ -60,8 +60,7 @@ from mnv.find import (
     MAX_FIND_LIMIT,
     Filters,
     FindHit,
-    find,
-    open_find_store,
+    search,
     resolve_stores,
 )
 from mnv.help_cli import add_commands, register_help, show_all
@@ -359,6 +358,7 @@ def _parser() -> _ArgumentParser:
     ask_parser.add_argument("--json", action="store_true")
     find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
     find_parser.add_argument("query")
+    find_parser.add_argument("--json", action="store_true")
     # D-05: one store or chosen collections, never both; with neither, every collection.
     find_stores = find_parser.add_mutually_exclusive_group()
     find_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
@@ -959,27 +959,32 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     )
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
-    if built:
-        filters = Filters(
-            types=built,
-            speaker=args.speaker,
-            date_from=args.date_from,
-            date_to=args.date_to,
-            include_duplicates=args.include_duplicates,
-        )
-        hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
-    else:
-        # Only unbuilt types: each chosen store is still opened and checked,
-        # but no embedder is loaded.
-        for ref in stores:
-            with closing(open_find_store(ref)):
-                pass
-        hits = []
+    filters = Filters(
+        types=built,
+        speaker=args.speaker,
+        date_from=args.date_from,
+        date_to=args.date_to,
+        include_duplicates=args.include_duplicates,
+    )
+    hits, question = search(
+        stores, args.query, filters, args.limit, role=config.models["embed"], config=config
+    )
     # D-16: one line per requested type that no store table holds yet, in the order given.
     for item_type in types:
         if item_type not in BUILT_TYPES:
             print(f"mnv: the store has no items of type {item_type}", file=sys.stderr)
-    lines = [_find_line(hit) for hit in hits]
+    if args.json:
+        from dataclasses import asdict
+
+        result = {**question.payload(), "results": [asdict(hit) for hit in hits]}
+        _print_output(secrets, json.dumps(result, ensure_ascii=False))
+        return 0
+    lines = [_field(line) for line in question.lines()]
+    for hit in hits:
+        line = _find_line(hit)
+        if hit.text_original is not None:
+            line += f"\t{_field(hit.text_original)}\t{_field(hit.language or '')}"
+        lines.append(line)
     if lines:
         _print_output(secrets, *lines)
     return 0

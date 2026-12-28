@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -90,6 +90,66 @@ def _save(path, reply):
 
 def _valid(reply, text):
     return isinstance(reply, str) and bool(reply.strip()) and len(reply) <= 5 * len(text) + 200
+
+
+@dataclass(frozen=True)
+class Question:
+    original: str
+    text: str
+    language: str | None
+    status: str
+
+    def payload(self):
+        return {
+            "question_original": self.original,
+            "question": self.text,
+            "question_language": self.language,
+            "translation_status": self.status,
+        }
+
+    def lines(self):
+        if self.status in ("multilingual", "english"):
+            return []
+        return [f"Question ({self.language}): {self.original}", f"Search ({self.status}): {self.text}"]
+
+
+def store_languages(conn):
+    rows = conn.execute(
+        "SELECT language FROM utterances GROUP BY language "
+        "HAVING count(*) * 10 >= (SELECT count(*) FROM utterances)"
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
+def prepare_question(config, query, conns):
+    from mnv.store import check_mode
+
+    stores = [conn for conn in conns if check_mode(conn, None) == "english"]
+    if not stores:
+        return Question(query, query, None, "multilingual")
+    role = config.models["translate"]
+    local = role.provider == "local"
+    ranking = _detector().rank(query)
+    language, probability = ranking[0]
+    if probability < 0.4 or (local and language not in local_translation.SUPPORTED | {"en"}):
+        languages = {"en"}
+        for conn in stores:
+            languages.update(store_languages(conn))
+        language = next(code for code, _ in ranking if code in languages)
+    if language == "en":
+        return Question(query, query, language, "english")
+    fallback = Question(query, query, language, "not translated")
+    if local and language not in local_translation.SUPPORTED:
+        return fallback
+    try:
+        reply = translate(config, query, language)
+    except Exception:
+        # Provider and local runtime failures must not expose diagnostics or stop retrieval.
+        return fallback
+    secrets = credential_values(config.diagnostic_credential_names, os.environ)
+    if not _valid(reply, query) or contains_credential(reply, secrets):
+        return fallback
+    return Question(query, reply.strip(), language, "translated")
 
 
 class Translations:
