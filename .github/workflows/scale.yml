@@ -1,18 +1,17 @@
-name: Scale measurement
+name: Scale
 
 on:
+  push:
+    branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  measure:
-    if: >-
-      github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'harness/20261227-232310-581956/t178'
+  check:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -22,7 +21,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Measure 1,000 meetings
+        run: uv run --offline --locked python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+      - name: Check scale limits
+        run: uv run --offline --locked python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+
+  audit:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      SCALE_RUNNER: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -35,7 +55,7 @@ jobs:
         run: uv run --offline --locked python bench/scale.py measure --meetings 10000 --seed 42 --out scale-10000.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: scale-${{ github.event.pull_request.head.sha }}
+          name: scale-${{ github.sha }}
           path: |
             scale-1000.json
             scale-10000.json

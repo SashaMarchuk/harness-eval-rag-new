@@ -1,5 +1,8 @@
+import json
+import math
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import scale
@@ -46,21 +49,13 @@ def test_incremental(tmp_path):
 
 @pytest.mark.parametrize("meetings", [1000, 10000])
 def test_audit(meetings):
-    record = {
-        **scale.metadata(),
-        "meetings": meetings,
-        "seed": 42,
-        "query_count": 100,
-        "embedder": "hash",
-        "language_mode": "multilingual",
-        "ingest_seconds": 3,
-        "find_p50_seconds": 1,
-        "find_p95_seconds": 2,
-        "peak_rss_bytes": 100,
-        "store_bytes": 100,
-    }
-    if meetings == 1000:
-        record["incremental"] = {"processed": 10, "unchanged": 990}
+    records = json.loads(Path("docs/audit/scale.json").read_text())
+    record = next(row for row in records if row["meetings"] == meetings)
+    assert record["run_id"] == "52209414820"
+    assert record["commit"] == "a08429bb73d88fb631c3068cd371fd4bf8e1fc9e"
+    assert record["runner"] == "ubuntu-latest"
+    assert record["architecture"] == "x86_64"
+    assert record["seed"] == 42
     scale.validate(record)
     for key in record:
         with pytest.raises(ValueError):
@@ -72,3 +67,48 @@ def test_audit(meetings):
     ):
         with pytest.raises(ValueError):
             scale.validate(record | invalid)
+
+
+def compare(tmp_path, records, current):
+    baseline = tmp_path / "baseline.json"
+    report = tmp_path / "current.json"
+    baseline.write_text(json.dumps(records))
+    report.write_text(json.dumps(current))
+    return subprocess.run(
+        [sys.executable, "bench/scale.py", "check", "--baseline", baseline, "--current", report],
+        capture_output=True, text=True, check=False,
+    )
+
+
+@pytest.mark.parametrize(("field", "factor"), [
+    ("ingest_seconds", 1.5),
+    ("find_p95_seconds", 1.5),
+    ("peak_rss_bytes", 1.2),
+    ("store_bytes", 1.2),
+])
+def test_ci_floor(tmp_path, field, factor):
+    records = json.loads(Path("docs/audit/scale.json").read_text())
+    reference = records[0]
+    limit = reference[field] * factor
+    boundary = math.floor(limit) if field.endswith("_bytes") else limit
+    current = reference | {field: boundary}
+    assert compare(tmp_path, records, current).returncode == 0
+    current[field] = boundary + 1 if field.endswith("_bytes") else math.nextafter(limit, math.inf)
+    result = compare(tmp_path, records, current)
+    assert result.returncode == 1
+    assert field in result.stderr
+    assert str(limit) in result.stdout
+    assert str(current[field]) in result.stdout
+
+
+def test_ci_workload(tmp_path):
+    records = json.loads(Path("docs/audit/scale.json").read_text())
+    reference = records[0]
+    records[1]["ingest_seconds"] = 0.001
+    current = reference | {"find_p50_seconds": reference["find_p95_seconds"]}
+    assert compare(tmp_path, records, current).returncode == 0
+    for change in ({"runner": "local"}, {"architecture": "arm64"}, {"seed": 1},
+                   {"query_count": 99}, {"store_bytes": None}):
+        assert compare(tmp_path, records, reference | change).returncode == 2
+    assert compare(tmp_path, records[:1], reference).returncode == 2
+    assert compare(tmp_path, records, records[1]).returncode == 2

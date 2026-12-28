@@ -115,7 +115,7 @@ def validate(record: dict) -> None:
             raise ValueError(f"Invalid {field}")
     if record["find_p50_seconds"] > record["find_p95_seconds"]:
         raise ValueError("Invalid latency order")
-    if record.get("query_count") != 100 or type(record.get("seed")) is not int:
+    if type(record.get("query_count")) is not int or record["query_count"] != 100 or type(record.get("seed")) is not int:
         raise ValueError("Invalid workload")
     if record.get("embedder") != "hash" or record.get("language_mode") != "multilingual":
         raise ValueError("Invalid store configuration")
@@ -157,6 +157,41 @@ def measure(meetings: int, seed: int) -> dict:
     return record
 
 
+def check(baseline: Path, current: Path) -> None:
+    records = json.loads(baseline.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or len(records) != 2:
+        raise ValueError("Expected two audit records")
+    for record in records:
+        validate(record)
+    by_size = {record["meetings"]: record for record in records}
+    if by_size.keys() != {1000, 10000}:
+        raise ValueError("Expected 1,000 and 10,000 meeting records")
+    reference = by_size[1000]
+    measured = json.loads(current.read_text(encoding="utf-8"))
+    validate(measured)
+    for field in ("runner", "architecture", "meetings", "seed", "query_count",
+                  "embedder", "language_mode"):
+        if measured[field] != reference[field]:
+            raise ValueError(f"Baseline mismatch: {field}")
+
+    limits = {
+        "ingest_seconds": 1.5,
+        "find_p95_seconds": 1.5,
+        "peak_rss_bytes": 1.2,
+        "store_bytes": 1.2,
+    }
+    failed = False
+    for field, multiplier in limits.items():
+        limit = reference[field] * multiplier
+        value = measured[field]
+        print(f"{field}: measured {value}, limit {limit}")
+        if value > limit:
+            print(f"Exceeded {field} limit", file=sys.stderr)
+            failed = True
+    if failed:
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -164,6 +199,15 @@ if __name__ == "__main__":
     command.add_argument("--meetings", type=int, required=True)
     command.add_argument("--seed", type=int, required=True)
     command.add_argument("--out", type=Path, required=True)
+    comparison = commands.add_parser("check")
+    comparison.add_argument("--baseline", type=Path, required=True)
+    comparison.add_argument("--current", type=Path, required=True)
     args = parser.parse_args()
+    if hasattr(args, "current"):
+        try:
+            check(args.baseline, args.current)
+        except (ValueError, OSError, TypeError, KeyError) as error:
+            parser.error(str(error))
+        sys.exit(0)
     result = measure(args.meetings, args.seed)
     args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
