@@ -2,13 +2,13 @@
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import duckdb
 import numpy as np
 
-from mnv.config import RoleConfig
+from mnv.config import Config, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
 from mnv.openai_embeddings import OpenAIEmbedder
@@ -16,11 +16,13 @@ from mnv.providers import ProviderError
 from mnv.search import display_speaker
 from mnv.store import (
     StoreError,
+    check_mode,
     open_store_reader,
     openai_store_dimension,
     parse_openai_identity,
     store_file,
 )
+from mnv.translation import Question, prepare_question
 
 _PROJECTIONS = {
     # Speaker labels are built in Python: a SQL list join would drop NULL speakers (35-D04).
@@ -46,6 +48,9 @@ class SemanticHit:
     parent_id: str | None
     speaker: str | None
     speakers: list[str | None] | None
+    text_original: str | None = None
+    language: str | None = None
+    source_text: str | None = None
 
 
 def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
@@ -204,12 +209,28 @@ def rank_vector(
 
 def semantic_search(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
-    *, guarded: bool = False, role: RoleConfig | None = None, mode=None,
+    *, guarded: bool = False, role: RoleConfig | None = None, mode=None, config: Config | None = None,
 ) -> list[SemanticHit]:
+    return semantic_result(
+        store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role, mode=mode, config=config,
+    )[0]
+
+
+def semantic_result(
+    store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
+    *, guarded: bool = False, role: RoleConfig | None = None, mode=None, config: Config | None = None,
+) -> tuple[list[SemanticHit], Question]:
     path = store_file(store_dir)
     if not path.exists():
         raise StoreError(Diagnostic("semantic store missing; run mnv ingest first"))
     with open_store_reader(store_dir, guarded=guarded, mode=mode) as conn:
         with open_store_embedder(conn, role=role) as backend:
-            query_vector = backend.embed_query(query)
-        return rank_vector(conn, query_vector, layer, limit, meeting_id)
+            question = prepare_question(config, query, [conn])
+            query_vector = backend.embed_query(question.text)
+        hits = rank_vector(conn, query_vector, layer, limit, meeting_id)
+        if check_mode(conn, None) == "english":
+            from mnv.evidence import evidence
+
+            fields = evidence(conn, {hit.item_id: hit.layer for hit in hits})
+            hits = [replace(hit, **fields[hit.item_id]) for hit in hits]
+        return hits, question
