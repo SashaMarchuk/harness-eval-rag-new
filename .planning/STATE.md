@@ -228,6 +228,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 92 added: Ticket 197 - Open milestone v14.0 for parallel lanes
 - Phase 91 added: Ticket 210 - Close milestone v12.0 and archive both changes
 - Phase 90 added: Ticket 179 - Public QMSum benchmark
 - Phase 87 added: Ticket 176 - Path checks for every entry point

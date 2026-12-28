@@ -19,3 +19,13 @@
 ## Setup history
 
 - Phase 79: Ticket 204 - Open milestone v12.0 for parallel lanes — [summary](phases/79-ticket-204-open-milestone-v12-0-for-parallel-lanes/79-01-SUMMARY.md)
+
+### Phase 92: Ticket 197 - Open milestone v14.0 for parallel lanes
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 91
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 92 to break down)
