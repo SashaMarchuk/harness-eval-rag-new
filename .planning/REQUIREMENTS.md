@@ -1,0 +1,25 @@
+# v12.0 Translate to English
+
+- [ ] **BEN-007**: Questions in other languages — openspec/changes/translate-to-english/specs/benchmark/spec.md
+- [ ] **TRN-001**: Translate role — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-002**: Local translator choice — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-003**: English mode at ingest — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-004**: Question translation — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-005**: Store mode — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-006**: Modes measured, English by default — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-007**: Resumable translation — openspec/changes/translate-to-english/specs/translation/spec.md
+- [ ] **TRN-008**: Both texts in results — openspec/changes/translate-to-english/specs/translation/spec.md
+
+## Traceability
+
+| Requirement | Phase | Status |
+|---|---|---|
+| BEN-007 | Phase 81 | Pending |
+| TRN-001 | Phase 82 | Pending |
+| TRN-002 | Phase 80 | Pending |
+| TRN-003 | Phase 82 | Pending |
+| TRN-004 | Phase 83 | Pending |
+| TRN-005 | Phase 82 | Pending |
+| TRN-006 | Phase 84 | Pending |
+| TRN-007 | Phase 82 | Pending |
+| TRN-008 | Phase 83 | Pending |
