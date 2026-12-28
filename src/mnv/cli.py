@@ -23,7 +23,7 @@ import os
 import re
 import sqlite3
 import sys
-from contextlib import closing
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date
@@ -706,6 +706,17 @@ def _run_config_check(config: Config, secrets: set[str]) -> int:
     return 1
 
 
+@contextmanager
+def _report_skips(command: str, secrets: set[str]):
+    skipped: list[str] = []
+    try:
+        yield skipped
+    finally:
+        if skipped:
+            _print_output(secrets, *(format_line("skipped", command, name) for name in skipped))
+            sys.stdout.flush()
+
+
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.store import ingest
 
@@ -718,9 +729,11 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
-    lines = ingest(
-        args.path, args.store, embedder, role=config.models["embed"], layers=config.layers
-    )
+    with _report_skips("ingest", secrets) as skipped:
+        lines = ingest(
+            args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
+            skipped=skipped,
+        )
     _print_output(secrets, *lines)
     return 0
 
@@ -837,11 +850,11 @@ def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
 
 
 def _run_index(args: argparse.Namespace, secrets: set[str]) -> int:
-    index = index_folder(args.folder, DEFAULT_INDEX_DIR)
+    with _report_skips("index", secrets) as skipped:
+        index = index_folder(args.folder, DEFAULT_INDEX_DIR, skipped)
 
     _print_output(
         secrets,
-        *(format_line("skipped", "index", name) for name in index.get("skipped", ())),
         f"meetings: {index['num_meetings']}",
         f"chunks: {index['num_chunks']}",
         f"saved: {(DEFAULT_INDEX_DIR / INDEX_FILE).as_posix()}",

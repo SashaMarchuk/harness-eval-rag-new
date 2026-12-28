@@ -149,6 +149,7 @@ def save_index(index: dict, directory: Path) -> Path:
 def index_folder(
     folder: str | os.PathLike[str],
     out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR,
+    skipped: list[str] | None = None,
     *,
     suffixes: Collection[str] = TRANSCRIPT_SUFFIXES,
 ) -> dict:
@@ -158,7 +159,8 @@ def index_folder(
     complete build, and error messages name files and folders without transcript text.
     """
     folder = Path(folder)
-    skipped: list[str] = []
+    if skipped is None:
+        skipped = []
     try:
         if not folder.is_dir():
             raise IndexBuildError(Diagnostic("not a folder: {}", folder))

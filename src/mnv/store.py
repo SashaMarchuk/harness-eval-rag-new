@@ -531,9 +531,10 @@ def ingest(
     *,
     role: RoleConfig | None = None,
     layers: LayerSettings = DEFAULT_SETTINGS,
+    skipped: list[str] | None = None,
 ) -> list[str]:
-    skipped: list[str] = []
-    sources = _find_sources(path, skipped=skipped)
+    discovered_skips = [] if skipped is None else skipped
+    sources = _find_sources(path, skipped=discovered_skips)
     destination = store_file(store_dir)
     try:
         store_dir.mkdir(parents=True, exist_ok=True)
@@ -561,5 +562,6 @@ def ingest(
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot write layer store {}", destination)) from exc
 
-    skips = [format_line("skipped", "ingest", name) for name in skipped]
-    return [*skips, *lines, f"saved: {destination.as_posix()}"]
+    if skipped is None:
+        lines[:0] = [format_line("skipped", "ingest", name) for name in discovered_skips]
+    return [*lines, f"saved: {destination.as_posix()}"]

@@ -27,9 +27,16 @@ def test_only_escaping_link_is_reported(tmp_path, entry):
     check_discovery(tmp_path, entry, only_escape=True)
 
 
-def check_discovery(tmp_path, entry, *, only_escape):
+@pytest.mark.parametrize("entry", ["index", "ingest"])
+def test_skipped_link_reported_before_empty_transcript_error(tmp_path, entry):
+    check_discovery(tmp_path, entry, only_escape=True, empty=True)
+
+
+def check_discovery(tmp_path, entry, *, only_escape, empty=False):
     folder = tmp_path / "folder"
     folder.mkdir()
+    if empty:
+        (folder / "empty.txt").touch()
     if not only_escape:
         (folder / "valid.txt").write_text("A: valid input\n")
         (folder / "inside.txt").symlink_to("valid.txt")
@@ -84,11 +91,15 @@ try:
 finally:
     print(json.dumps([events, sorted(opened)]))
 """, entry, str(int(only_escape))],
-        cwd=tmp_path, capture_output=True, text=True, check=False,
+        cwd=tmp_path, stdout=subprocess.PIPE, text=True, check=False,
+        stderr=subprocess.STDOUT if empty else subprocess.PIPE,
     )
     output, _, events = result.stdout.rstrip().rpartition("\n")
     log, opened = json.loads(events)
-    assert opened == ([] if only_escape or entry == "control" else ["valid.txt"])
+    if empty:
+        assert opened == ["empty.txt"]
+    else:
+        assert opened == ([] if only_escape or entry == "control" else ["valid.txt"])
     if entry == "control":
         assert len(log) == 1
         path, flags = log[0]
@@ -96,7 +107,12 @@ finally:
         assert isinstance(flags, int)
     else:
         assert log == []
-        if only_escape:
+        if empty:
+            assert output.splitlines() == [
+                f"skipped\t{entry}\tescape.txt",
+                "mnv: error: cannot read empty.txt: no utterances. Check the input path and file permissions.",
+            ]
+        elif only_escape:
             assert "skipped" in result.stderr and "escape.txt" in result.stderr
             assert "no " in result.stderr and "transcripts" in result.stderr
         elif entry != "read_txt_dir":
