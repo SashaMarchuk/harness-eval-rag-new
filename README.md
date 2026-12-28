@@ -146,7 +146,7 @@ mnv ingest data --store index --record replies
 mnv ingest data --store replay-index --replay replies
 ```
 
-Replay reads translations from `replies/replies.jsonl` and stops on a missing reply. Translation ingest tests use only synthetic meetings, fake translators and recorded replies. They run offline.
+Replay reads translations from `replies/replies.jsonl` and stops on a missing reply. It requires cached embedding weights or `--embedder hash`. Translation ingest tests use only synthetic meetings, fake translators and recorded replies. They run offline.
 
 ## Diagnose setup problems
 

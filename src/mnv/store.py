@@ -268,10 +268,12 @@ def load_embedder(
     remote_role: RoleConfig | None,
     resources: ExitStack,
     stored_width: int | None,
+    *,
+    local_files_only: bool = False,
 ) -> Embedder:
     """Load the selected embedder; a remote one is closed with `resources`."""
     if remote_role is None:
-        return get_embedder(alias)
+        return get_embedder(alias, local_files_only=local_files_only)
     embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
     if stored_width is not None and embedder.dimension != stored_width:
         raise StoreError(
@@ -522,8 +524,9 @@ def _write_store(
                 continue
             changes[meeting_id] = (digest, previous)
             meetings[meeting_id] = _parse(source, raw)
+        replaying = bool(translations and translations.recording and not translations.recording.record)
         if translations:
-            if translations.recording and not translations.recording.record and remote_role:
+            if replaying and remote_role:
                 raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
             meetings = translations.prepare(meetings)
         if initialize:
@@ -539,7 +542,9 @@ def _write_store(
                 continue
             digest, previous = changes[meeting_id]
             if embedder is None:
-                embedder = load_embedder(alias, backend, remote_role, resources, stored_width)
+                embedder = load_embedder(
+                    alias, backend, remote_role, resources, stored_width, local_files_only=replaying
+                )
             if previous is not None:
                 delete_meeting(conn, meeting_id)
             lines.append(insert_meeting(

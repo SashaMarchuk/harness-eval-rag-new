@@ -77,6 +77,18 @@ def test_ingest_replay(capsys):
         assert conn.execute("SELECT text FROM utterances").fetchone() == (ENGLISH,)
 
 
+def test_ingest_replay_uses_cached_embeddings_only(monkeypatch):
+    record_fixture()
+
+    def cached_embedder(alias, *, local_files_only=False):
+        assert alias == "model2vec"
+        assert local_files_only
+        return HashEmbedder()
+
+    monkeypatch.setattr("mnv.store.get_embedder", cached_embedder)
+    assert main(["ingest", "team.srt", "--embedder", "model2vec", "--replay", "replay"]) == 0
+
+
 def test_original_kept_and_searchable(monkeypatch, capsys):
     record_fixture()
     inputs = []
