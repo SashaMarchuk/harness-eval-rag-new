@@ -12,7 +12,7 @@ Ticket 252 follows plan 82-04 (long translations). Read the ticket with lead com
 <decisions>
 ## Implementation Decisions
 
-- For TRN-003 (English ingest) and TRN-007 (resumable translation), use comment 1 for `_write_store` and `TranslationSession.prepare`. Comments 8 and 10 resolve the voting population. Keep the question path separate under TRN-004 (question translation).
+- For TRN-003 (English ingest) and TRN-007 (resumable translation), use comment 1 for `_write_store` and `Translations.prepare`. Comments 8 and 10 resolve the voting population. Keep the question path separate under TRN-004 (question translation).
 - For TRN-003 and TRN-001 (translate role), use comment 2 for the local adapter and its cache identity. Check the store digest shortcut separately from the cache lookup.
 
 ### Discussion decisions
