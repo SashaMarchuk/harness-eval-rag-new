@@ -1,13 +1,16 @@
 """Offline checks for TRN-001, TRN-003, TRN-005 and TRN-007."""
 
+import asyncio
 import builtins
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
+import mcp
 import pytest
 
 from mnv import local_translation, translation
@@ -16,6 +19,7 @@ from mnv.command_provider import CommandProvider
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
 from mnv.find import Filters, bm25_scores
+from mnv.mcp_server import create_server
 from mnv.providers import OpenAIProvider
 from mnv.role_chat import replay_key
 from mnv.terms import keyword_tokens
@@ -49,7 +53,8 @@ def offline(tmp_path, monkeypatch, request):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(OpenAIProvider, "__init__", forbidden)
     monkeypatch.setattr(CommandProvider, "__init__", forbidden)
-    monkeypatch.setattr(local_translation, "load_model", forbidden)
+    if request.node.name != "test_local_input_limit":
+        monkeypatch.setattr(local_translation, "load_model", forbidden)
     if request.node.name != "test_local_runtime":
         monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
     configure()
@@ -199,6 +204,33 @@ def test_local_languages(monkeypatch):
     assert ingest("--replay", "replay") == 0
     with duckdb.connect(str(DB), read_only=True) as conn:
         assert conn.execute("SELECT text, language FROM utterances").fetchone() == (ENGLISH, "it")
+
+
+def test_local_input_limit(monkeypatch, capsys):
+    Path("team.txt").write_text(f"Ada: {SOURCE} extra\nAda: {SOURCE}")
+    monkeypatch.setattr(translation, "detect", lambda _: ("es", 1.0))
+    def tokenizer(text, **kw):
+        return {"input_ids": SimpleNamespace(shape=(1, len(text.split())))}
+
+    model = SimpleNamespace(
+        config=SimpleNamespace(max_position_embeddings=len(SOURCE.split()) + 1),
+        generation_config=SimpleNamespace(),
+        generate=lambda **kw: [[1]],
+    )
+    model.cpu = model.eval = lambda: model
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(inference_mode=lambda: lambda fn: fn))
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+        MarianTokenizer=SimpleNamespace(from_pretrained=lambda *a, **kw: tokenizer),
+        MarianMTModel=SimpleNamespace(from_pretrained=lambda *a, **kw: model),
+    ))
+    tokenizer.decode = lambda *a, **kw: ENGLISH
+    try:
+        assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
+    finally:
+        local_translation.load_model.cache_clear()
+    assert "translations failed: 1" in capsys.readouterr().out
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        assert conn.execute("SELECT text FROM utterances").fetchall() == [(SOURCE + " extra",), (ENGLISH,)]
 
 
 def test_local_adapter(monkeypatch):
@@ -379,6 +411,15 @@ def test_mixed_stores(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "first" in out and "second" in out
     assert ENGLISH in out and SOURCE in out
+
+    async def search_one():
+        async with mcp.Client(create_server(config=load_config())) as client:
+            return await client.call_tool("search", {"query": SOURCE, "collections": ["first"]})
+
+    result = asyncio.run(search_one())
+    assert result.is_error
+    message = result.content[0].text
+    assert "english" in message and "multilingual" in message and "mnv build" in message
 
 
 def test_collection_build(monkeypatch):

@@ -1,8 +1,8 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-reviewed: 2026-12-28T05:13:47Z
+reviewed: 2026-12-28T06:03:07Z
 depth: standard
-files_reviewed: 33
+files_reviewed: 34
 files_reviewed_list:
   - pyproject.toml
   - src/mnv/build.py
@@ -19,6 +19,7 @@ files_reviewed_list:
   - src/mnv/mcp_fetch.py
   - src/mnv/mcp_query.py
   - src/mnv/mcp_query_safety.py
+  - src/mnv/mcp_search.py
   - src/mnv/mcp_server.py
   - src/mnv/role_chat.py
   - src/mnv/semantic.py
@@ -59,3 +60,14 @@ Reviewed the phase diff, README, runtime pins and lock. Checked TRN-001, TRN-003
 The replay path checks the recording before constructing a translation client. A missing reply stops ingest. The new test confirms that the local embedding loader receives the cache-only flag. Normal ingest retains the existing download behavior. No findings remain open.
 
 The operator approved Transformers 5.27.0 for the application extra. The benchmark keeps its measured versions and model pin. The Linux dry run selected the CPU wheel. Human review of the manifest and lock remains pending.
+
+## Second review cycle
+
+Reviewed the follow-up changes to the local adapter, language counts, tests, README and audit. The language list contains 66 detector codes. The pinned card was unavailable offline. Three synthetic calls with a small Marian model and a fake tokenizer produced no generation warnings. The audit attributes the benchmark comparison to the lead.
+
+### Resolved findings
+
+- **Local ingest** (TRN-003). A synthetic 301-token input exceeded a 300-position encoder and raised IndexError. The adapter checks the token count before generation. The regression test checks the original text, failure count and next translation.
+- **MCP search and get** (TRN-005). Selecting one collection from several bypassed the mode check. Search now checks the final selection. The regression test reproduced the mismatch and confirms both modes and the rebuild command. Shared HTTP search and get preserve the typed mismatch diagnostic. Other store errors keep their generic messages.
+
+No open findings. The manifest and lock still require human review.

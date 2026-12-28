@@ -36,6 +36,10 @@ class StoreError(Exception):
     """An ingest error safe to report at the command line."""
 
 
+class ModeMismatch(StoreError):
+    """A mode error containing only validated modes and a fixed rebuild command."""
+
+
 def parse_openai_identity(name: str) -> tuple[str, int] | None:
     """Read the model and dimension from a canonical remote store identity."""
     if not name.startswith("openai:"):
@@ -81,7 +85,7 @@ def check_mode(conn, mode, command="mnv ingest"):
     if stored not in ("english", "multilingual"):
         raise StoreError(Diagnostic("invalid store language mode. Rebuild with {}", Diagnostic(command)))
     if mode is not None and stored != mode:
-        raise StoreError(Diagnostic(
+        raise ModeMismatch(Diagnostic(
             "store mode {} differs from language.mode {}. Move the old store and rebuild with {}",
             stored, mode, Diagnostic(command),
         ))

@@ -48,6 +48,8 @@ def load_model():
     @torch.inference_mode()
     def translate(text):
         tokens = tokenizer(">>eng<< " + text, return_tensors="pt")
+        if tokens["input_ids"].shape[-1] > model.config.max_position_embeddings:
+            raise ProviderError(Diagnostic("utterance exceeds the local translator input limit"))
         output = model.generate(**tokens, num_beams=1, do_sample=False)
         return tokenizer.decode(output[0], skip_special_tokens=True)
 
