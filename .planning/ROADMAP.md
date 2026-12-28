@@ -53,3 +53,9 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 85: Ticket 174 - Reader input limits
+
+**Requirements**: SEC-001
+**Depends on:** None
+**Plans:** 0 plans
