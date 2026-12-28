@@ -4,17 +4,17 @@ milestone: v12.0
 milestone_name: Translate to English
 current_phase: 82
 current_phase_name: Translate role, ingest and store mode
-status: ready_to_execute
-stopped_at: Phase 82 planning complete
-last_updated: "2026-12-28T04:41:15.070Z"
+status: executed
+stopped_at: Phase 82 execution complete
+last_updated: "2026-12-28T05:33:51.176748+00:00"
 last_activity: 2026-12-28
-last_activity_desc: Planned translation ingest and store mode
+last_activity_desc: Executed translation ingest and store mode
 state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 7
-  completed_plans: 4
+  completed_plans: 7
   percent: 33
 ---
 
@@ -26,14 +26,14 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 82 (Translate role, ingest and store mode) — READY TO EXECUTE
-Plan: 0 of 3
-Status: Ready to execute
-Last activity: 2026-12-28 — Planned translation ingest and store mode.
+Phase: 82 (Translate role, ingest and store mode) — EXECUTED
+Plan: 3 of 3
+Status: Execution complete
+Last activity: 2026-12-28 — Executed translation ingest and store mode.
 Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
-Next action: Review and verify phase 80 before executing phase 82.
+Next action: Review phase 82 execution.
 
 ## Previous milestone
 

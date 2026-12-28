@@ -1,12 +1,15 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
 plan: "03"
-status: incomplete
-requirements: [TRN-001, TRN-003, TRN-005, TRN-007]
+status: complete
+completed: 2026-12-28
+requirements-completed: [TRN-001, TRN-003, TRN-005, TRN-007]
 ---
 
 # Execution summary
 
-Updated the README and optional runtime manifest. Human review is pending. Offline resolution failed on sentencepiece metadata and the CPU wheel index was unavailable. The final resolution also found incompatible huggingface-hub constraints. Transformers 4.57.3 requires a version below 1.0. Model2vec 0.12.1 requires 1.0 or later. The lock remains unchanged. The initial full suite had 29 failures. The final targeted rerun covered those cases and passed 1,074 tests. Ruff passed with --no-sync and strict OpenSpec validation passed all 26 items.
+The lead approved Transformers 5.27.0 for the optional translate extra. The lock resolves 115 packages with huggingface-hub 2.6.0 and torch 2.9.1. Offline installation passed locally. The Linux dry run selected torch 2.9.1+cpu. Human review of the manifest and lock is pending.
 
-The plan commands that invoke uv with dependency resolution failed offline. The fallback used the installed environment with --no-sync. The phase remains open for the lock and full suite gates.
+The lead kept local translation as the default role and multilingual as the default mode. Explicit external providers receive transcript text. Tests used recordings and fakes. The 66 language codes match the pinned card and the detector. Three synthetic Marian calls produced only the check lines. The README and audit record the benchmark scope and the lead's version check.
+
+The full offline suite, Ruff and strict OpenSpec validation passed.
