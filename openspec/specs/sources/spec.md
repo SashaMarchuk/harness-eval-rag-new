@@ -17,9 +17,9 @@ The section `sources` SHALL list named sources of `type: folder` (field `path`; 
 Only Google Docs and files whose suffix is in the source's `suffixes` list (default `.txt`, `.vtt`, `.srt`, `.json`, `.docx`) SHALL be read. Other files, and names starting with `.`, SHALL be skipped by sync with the line `skipped`, and refused with one error line when named directly.
 
 #### Scenario: Other files
-- **GIVEN** a folder source holding `a.txt`, `README.md`, `.DS_Store` and `notes.pdf`
+- **GIVEN** a folder source holding `a.txt`, `notes.md`, `.DS_Store` and `notes.pdf`
 - **WHEN** `mnv sync` runs
-- **THEN** `a.txt` is `new` and the three others are `skipped`; with `suffixes: [.txt, .md]` on that source, `README.md` is also `new`
+- **THEN** `a.txt` is `new` and the three others are `skipped`; with `suffixes: [.txt, .md]` on that source, `notes.md` is also `new`
 
 ### Requirement: SRC-003 Sync and the manifest
 `mnv sync [--source NAME]` SHALL copy new or changed files to `<data_dir>/cache/<source>/` (default `data_dir` `.mnv`) and record each file in the SQLite manifest `<data_dir>/manifest.sqlite` (WAL mode). An unchanged SHA-256 SHALL be skipped. A file gone from its source SHALL be marked `removed` and deleted from the cache. A failing file SHALL NOT stop the others and SHALL make the exit code 1.
@@ -137,3 +137,24 @@ Each read file SHALL get a parse report: reader, utterance count, appended line 
 - **GIVEN** a `.txt` file with only blank lines
 - **WHEN** it is read
 - **THEN** reading fails with an error and no utterances
+
+### Requirement: SRC-012 Markdown opt-in
+`.md` SHALL be read only when listed in a source's `suffixes`, so an upgrade never widens what an existing source indexes. The example configuration and `mnv demo` SHALL list `.md`. `mnv doctor` SHALL show one `info` line for a folder source holding `.md` files it does not read.
+
+#### Scenario: Unread Markdown
+- **GIVEN** a folder source without `suffixes` holding `notes.md`
+- **WHEN** `mnv doctor` runs
+- **THEN** one `info` line names the source and says to add `.md` to `suffixes`, and `mnv sync` reports `notes.md` as `skipped`
+
+### Requirement: SRC-010 Markdown transcripts
+A `.md` file SHALL be read with an optional YAML front matter block whose `title` and `date` keys set the meeting title and date, followed by speaker lines (SRC-006) or, when none match, paragraphs. A Markdown heading line SHALL NOT become an utterance.
+
+#### Scenario: Front matter and speakers
+- **GIVEN** a file with front matter `title: Weekly sync` and `date: 2026-11-03`, a heading `# Notes`, and the lines `Ana: hello` and `Ben: hi`
+- **WHEN** it is read
+- **THEN** the meeting title is `Weekly sync`, the date is 2026-11-03, and there are two utterances by `Ana` and `Ben`
+
+#### Scenario: No front matter
+- **GIVEN** a Markdown file with two paragraphs and no speaker lines
+- **WHEN** it is read
+- **THEN** the title comes from SRC-008 and there are two paragraph utterances
