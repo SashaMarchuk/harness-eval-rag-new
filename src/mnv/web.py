@@ -21,6 +21,8 @@ from mnv.api import (
     _load_meeting,
     _search_results,
 )
+from mnv.config import Config
+from mnv.translation import Question
 
 # Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
 NO_MATCHES = "No matches found."
@@ -67,15 +69,31 @@ def utterance_anchor(seconds: int) -> str:
     return f"{ANCHOR_PREFIX}{int(seconds)}"
 
 
-def meeting_href(meeting_id: str, seconds: int | None) -> str:
+def meeting_href(meeting_id: str, seconds: int | None, collection: str | None = None) -> str:
     """The root-relative link to a meeting page at the utterance that starts at this second.
 
     An untimed hit (seconds None) links to the meeting page without a fragment (ING-002).
     """
     page = f"/meetings/{quote(meeting_id, safe='')}"
+    if collection is not None:
+        page += f"?collection={quote(collection, safe='')}"
     if seconds is None:
         return page
     return f"{page}#{utterance_anchor(seconds)}"
+
+
+def _source_text(row: dict) -> str:
+    text = escape(row["text"])
+    if not row.get("language"):
+        return f'<span class="text">{text}</span>'
+    original = row["text_original"]
+    language = escape(row["language"])
+    if not original or original == row["text"]:
+        return f'<span class="text">{text}</span> {language}'
+    return (
+        f'<span class="text">{escape(original)}</span> ({language})'
+        f'<br><span class="text" lang="en">{text}</span>'
+    )
 
 
 def render_meeting(meeting: dict) -> str:
@@ -95,11 +113,12 @@ def render_meeting(meeting: dict) -> str:
                 seen.add(seconds)
                 attributes = f' id="{utterance_anchor(seconds)}"'
             attributes += f' data-seconds="{seconds}"'
+        text = _source_text(u)
         lines.append(
             f'<li class="utterance"{attributes}>'
             f'<span class="time">{escape(u["time"])}</span> '
             f'<span class="speaker">{escape(u["speaker"])}</span> '
-            f'<span class="text">{escape(u["text"])}</span>'
+            f"{text}"
             "</li>"
         )
     items = "\n".join(lines)
@@ -134,20 +153,26 @@ _PAGE_STYLE = (
 def _render_result(result: dict) -> str:
     """One result as a list item; every value is escaped and the title links to the meeting page
     at the cited second (WEB-003)."""
-    href = escape(meeting_href(result["meeting_id"], result["start_seconds"]), quote=True)
+    link = meeting_href(result["meeting_id"], result["start_seconds"], result.get("collection"))
+    href = escape(link, quote=True)
+    snippet = _source_text(result) if result.get("language") else escape(result["snippet"])
     return (
         '<li class="result">'
         f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'
         f'<span class="speaker">{escape(result["speaker"])}</span>'
         f'<span class="time">{escape(result["time"])}</span>'
-        f'<p class="snippet">{escape(result["snippet"])}</p>'
+        f'<p class="snippet">{snippet}</p>'
         "</li>"
     )
 
 
-def _render_page(q: str, results: list[dict] | None = None, message: str | None = None) -> str:
+def _render_page(
+    q: str, results: list[dict] | None = None, message: str | None = None,
+    question: Question | None = None,
+) -> str:
     """The whole search page: the form with q echoed escaped, then the message or results."""
     notice = f'<p class="message">{escape(message)}</p>' if message else ""
+    forms = "".join(f"<p>{escape(line)}</p>" for line in question.lines()) if question else ""
     listing = ""
     if results:
         items = "".join(_render_result(result) for result in results)
@@ -165,13 +190,14 @@ def _render_page(q: str, results: list[dict] | None = None, message: str | None 
         f'<input type="search" id="q" name="q" value="{escape(q, quote=True)}"> '
         '<button type="submit">Search</button>'
         "</form>"
+        f"{forms}"
         f"{notice}"
         f"{listing}"
         "</body></html>"
     )
 
 
-def register_search_page(app: FastAPI, index_dir: Path) -> None:
+def register_search_page(app: FastAPI, index_dir: Path, config: Config | None = None) -> None:
     """Add the search page GET / (WEB-001) to app; the index is loaded on each request."""
 
     @app.get("/", response_class=HTMLResponse)
@@ -180,22 +206,20 @@ def register_search_page(app: FastAPI, index_dir: Path) -> None:
         if q is None or not q.strip():
             return HTMLResponse(_render_page(""))
         try:
-            results = _search_results(index_dir, q, DEFAULT_K)
+            results, question = _search_results(index_dir, q, DEFAULT_K, config)
         except _INDEX_ERRORS:
             # Never show the exception: its text can hold the path or the OS error.
             return HTMLResponse(_render_page(q, message=INDEX_UNAVAILABLE), status_code=503)
-        if not results:
-            return HTMLResponse(_render_page(q, message=NO_MATCHES))
-        return HTMLResponse(_render_page(q, results))
+        return HTMLResponse(_render_page(q, results, None if results else NO_MATCHES, question))
 
 
-def register_meeting_page(app: FastAPI, index_dir: Path) -> None:
+def register_meeting_page(app: FastAPI, index_dir: Path, config: Config | None = None) -> None:
     """Add the meeting page GET /meetings/{meeting_id} (WEB-002) to app."""
 
     @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
-    def meeting_page(meeting_id: str) -> HTMLResponse:
+    def meeting_page(meeting_id: str, collection: str | None = None) -> HTMLResponse:
         try:
-            meeting = _load_meeting(index_dir, meeting_id)
+            meeting = _load_meeting(index_dir, meeting_id, config, collection)
         except HTTPException as exc:
             # Fixed pages only: never the id, exc.detail or any exception text.
             if exc.status_code == 404:

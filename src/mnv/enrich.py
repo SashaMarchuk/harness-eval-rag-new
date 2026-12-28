@@ -279,16 +279,22 @@ def _language(meeting: Meeting) -> list[str]:
     return [line for line in meeting.metadata if line.casefold().startswith("language:")]
 
 
-def _utterances(meeting: Meeting) -> dict[int, tuple[str | None, str]]:
-    return {position: (speaker, text) for segment in meeting.segments
-            for position, speaker, text in segment.utterances}
+def _utterances(meeting: Meeting) -> tuple[dict[int, tuple[str | None, str]], dict[int, str]]:
+    utterances = {position: (speaker, text) for segment in meeting.segments
+                  for position, speaker, text in segment.utterances}
+    originals = {position: text for segment in meeting.segments
+                 for position, text in segment.originals.items()}
+    return utterances, originals
 
 
 def segment_source(meeting: Meeting, segment: Segment, *, legacy: bool = False) -> str:
     # Identical prompt inputs can be shared across meetings. Cached items are
     # rechecked against the entire current meeting before they can be reused.
     rows = segment.utterances if legacy else _prompt_utterances(segment)
-    return digest(["segment", meeting.date, _language(meeting), rows])
+    source = ["segment", meeting.date, _language(meeting), rows]
+    if segment.originals:
+        source.append(segment.originals)
+    return digest(source)
 
 
 def meeting_source(meeting: Meeting, *, legacy: bool = False) -> str:
@@ -312,10 +318,11 @@ def _validated_segment(note: dict, meeting: Meeting, segment: Segment) -> Valida
     items, drops, accepted = [], [], []
     has_transcript_dependent_drop = False
     has_permanent_drop = False
-    utterances = _utterances(meeting)
+    utterances, originals = _utterances(meeting)
     for index, raw in enumerate(note["items"], 1):
         try:
-            item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date)
+            item = validate_item(raw, meeting.meeting_id, segment.segment_id, utterances, meeting.date,
+                                 originals=originals)
         except ItemRejected as exc:
             drops.append(f"{segment.segment_id} item {index}: {exc}")
             if exc.permanent:

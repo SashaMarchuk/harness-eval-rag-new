@@ -37,7 +37,7 @@ from uvicorn.logging import AccessFormatter, DefaultFormatter
 
 from mnv import mcp_config
 from mnv.admin_cli import register_admin_commands, run_admin
-from mnv.answer import build_answer
+from mnv.answer import answer_result
 from mnv.api import MAX_K, create_app
 from mnv.build import BuildError
 from mnv.catalog import CatalogError
@@ -60,8 +60,6 @@ from mnv.find import (
     MAX_FIND_LIMIT,
     Filters,
     FindHit,
-    find,
-    open_find_store,
     resolve_stores,
 )
 from mnv.help_cli import add_commands, register_help, show_all
@@ -359,6 +357,7 @@ def _parser() -> _ArgumentParser:
     ask_parser.add_argument("--json", action="store_true")
     find_parser = subparsers.add_parser("find", help="hybrid keyword and meaning search")
     find_parser.add_argument("query")
+    find_parser.add_argument("--json", action="store_true")
     # D-05: one store or chosen collections, never both; with neither, every collection.
     find_stores = find_parser.add_mutually_exclusive_group()
     find_stores.add_argument("--store", type=Path, metavar="DIR", help="read only this store")
@@ -671,7 +670,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         app = shared_app(config, allow_isolated_commands=args.allow_isolated_commands)
         return _run_listener(args, app, secrets, access_log=False)
     if args.command == "serve":
-        return _run_serve(args, secrets)
+        return _run_serve(args, config, secrets)
     if args.command == "sync":
         return _run_sync(args, config, secrets)
     if args.command == "add":
@@ -881,12 +880,21 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
     return 0
 
 
+def _hit_text_fields(hit, *, single_limit: int = 200) -> tuple[str, ...]:
+    if hit.text_original is None:
+        return (_field(hit.text[:single_limit]),)
+    return _field(hit.text[:200]), _field(hit.text_original[:200]), _field(hit.language or "")
+
+
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.semantic import semantic_search
+    from mnv.semantic import semantic_result
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"], mode=config.language_mode)
+    hits, question = semantic_result(
+        args.store, args.query, args.layer, args.limit, role=config.models["embed"],
+        mode=config.language_mode, config=config,
+    )
 
-    summaries = []
+    summaries = [_field(line) for line in question.lines()]
     for rank, hit in enumerate(hits, 1):
         fields = (
             str(rank),
@@ -895,7 +903,7 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
             f"{hit.score:.3f}",
             format_time(hit.start_seconds),
             _field(hit.label),
-            _field(hit.text[:160]),
+            *_hit_text_fields(hit, single_limit=160),
         )
         summaries.append("\t".join(fields))
     if summaries:
@@ -911,13 +919,27 @@ def _citation_line(citation: dict) -> str:
     )
 
 
+def _citation_lines(citations: list[dict]) -> list[str]:
+    lines = []
+    for citation in citations:
+        lines.append(_citation_line(citation))
+        if "text_original" in citation:
+            original = citation["text_original"]
+            english = citation.get("source_text", citation["text"])
+            lines.append(f"    {_field(original)}")
+            if english != original:
+                lines.append(f"    {_field(english)}")
+    return lines
+
+
 def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     stores = resolve_stores(config, store=args.store, collections=args.collections)
-    result = build_answer(config, stores, args.question)
+    answer = answer_result(config, stores, args.question)
+    result = answer.public
     if args.json:
         _print_output(secrets, json.dumps(result, ensure_ascii=False))
         return 0
-    lines = []
+    lines = [_field(line) for line in answer.question.lines()]
     if result["abstained"]:
         lines.append(result["message"])
     for claim in result["claims"]:
@@ -929,10 +951,10 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
         # Keep claim layout while filtering terminal control sequences.
         text = re.sub(r"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", " ", claim["text"])
         lines.append(text + label)
-        lines.extend(_citation_line(citation) for citation in claim["citations"])
+        lines.extend(_citation_lines(claim["citations"]))
     if result["closest_hits"]:
         lines.append("Closest hits")
-        lines.extend(_citation_line(hit) for hit in result["closest_hits"])
+        lines.extend(_citation_lines(result["closest_hits"]))
     _print_output(secrets, *lines)
     return 0
 
@@ -948,38 +970,42 @@ def _find_line(hit: FindHit) -> str:
         _field(hit.date or "no date"),
         format_time(hit.start_seconds),
         _field(", ".join(display_speaker(speaker) for speaker in hit.speakers)),
-        _field(hit.text[:200]),
+        *_hit_text_fields(hit),
     )
     return "\t".join(fields)
 
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.find import search
+
     stores = resolve_stores(
         config, store=args.store, collections=args.collections, index_dir=args.index_dir
     )
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
-    if built:
-        filters = Filters(
-            types=built,
-            speaker=args.speaker,
-            date_from=args.date_from,
-            date_to=args.date_to,
-            include_duplicates=args.include_duplicates,
-        )
-        hits = find(stores, args.query, filters, args.limit, role=config.models["embed"])
-    else:
-        # Only unbuilt types: each chosen store is still opened and checked,
-        # but no embedder is loaded.
-        for ref in stores:
-            with closing(open_find_store(ref)):
-                pass
-        hits = []
+    filters = Filters(
+        types=built,
+        speaker=args.speaker,
+        date_from=args.date_from,
+        date_to=args.date_to,
+        include_duplicates=args.include_duplicates,
+    )
+    hits, question = search(
+        stores, args.query, filters, args.limit, role=config.models["embed"], config=config
+    )
     # D-16: one line per requested type that no store table holds yet, in the order given.
     for item_type in types:
         if item_type not in BUILT_TYPES:
             print(f"mnv: the store has no items of type {item_type}", file=sys.stderr)
-    lines = [_find_line(hit) for hit in hits]
+    if args.json:
+        from dataclasses import asdict
+
+        result = {**question.payload(), "results": [asdict(hit) for hit in hits]}
+        _print_output(secrets, json.dumps(result, ensure_ascii=False))
+        return 0
+    lines = [_field(line) for line in question.lines()]
+    for hit in hits:
+        lines.append(_find_line(hit))
     if lines:
         _print_output(secrets, *lines)
     return 0
@@ -1042,7 +1068,7 @@ class _ServerAccessFormatter(AccessFormatter):
         return redact_diagnostic(super().format(record), self.secrets)
 
 
-def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
+def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     if args.host != "localhost":
         try:
             loopback = ipaddress.ip_address(args.host).is_loopback
@@ -1051,7 +1077,11 @@ def _run_serve(args: argparse.Namespace, secrets: set[str]) -> int:
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    return _run_listener(args, create_app(DEFAULT_INDEX_DIR), secrets)
+    if config.language_mode == "english":
+        app = create_app(config.index_dir, config=config)
+    else:
+        app = create_app(DEFAULT_INDEX_DIR)
+    return _run_listener(args, app, secrets)
 
 
 def _run_listener(args, app, secrets, **options):

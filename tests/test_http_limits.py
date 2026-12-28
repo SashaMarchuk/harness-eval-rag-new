@@ -60,7 +60,7 @@ def test_tool_counts_and_timeout_recovery(two_collections, monkeypatch):
         released = Event()
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(mcp_search, "find", lambda *a, **kw: released.wait(5) and [])
+                patch.setattr(mcp_search, "search_stores", lambda *a, **kw: released.wait(5) and [])
                 response = rpc(client, headers, "tools/call",
                                {"name": "search", "arguments": {"query": "budget"}})
                 assert response.json()["result"]["isError"]
@@ -74,12 +74,13 @@ def test_tool_counts_and_timeout_recovery(two_collections, monkeypatch):
 def test_long_title_keeps_search_continuation(two_collections, monkeypatch):
     from mnv import mcp_search
 
-    find = mcp_search.find
+    search = mcp_search.search_stores
 
     def long_titles(*args, **kwargs):
-        return [replace(hit, title="L" * 5000) for hit in find(*args, **kwargs)]
+        hits, question = search(*args, **kwargs)
+        return [replace(hit, title="L" * 5000) for hit in hits], question
 
-    monkeypatch.setattr(mcp_search, "find", long_titles)
+    monkeypatch.setattr(mcp_search, "search_stores", long_titles)
     config = load_config()
     config = replace(config, limits=replace(config.limits, max_response_chars=2000))
     key, _ = admin_keys(config)
@@ -96,12 +97,13 @@ def test_long_title_keeps_search_continuation(two_collections, monkeypatch):
 def test_character_limit_counts_unicode_once(two_collections, monkeypatch):
     from mnv import mcp_search
 
-    find = mcp_search.find
+    search = mcp_search.search_stores
 
     def multilingual(*args, **kwargs):
-        return [replace(hit, text="界" * 500) for hit in find(*args, **kwargs)]
+        hits, question = search(*args, **kwargs)
+        return [replace(hit, text="界" * 500) for hit in hits], question
 
-    monkeypatch.setattr(mcp_search, "find", multilingual)
+    monkeypatch.setattr(mcp_search, "search_stores", multilingual)
     config = load_config()
     config = replace(config, limits=replace(config.limits, max_response_chars=2000))
     key, _ = admin_keys(config)
@@ -127,7 +129,7 @@ def test_worker_timeout_is_reported_as_timeout(two_collections, monkeypatch):
     def expired(*args, **kwargs):
         raise TimeoutError
 
-    monkeypatch.setattr("mnv.mcp_search.find", expired)
+    monkeypatch.setattr("mnv.mcp_search.search_stores", expired)
     config = load_config()
     key, _ = admin_keys(config)
     with TestClient(create_app(config), base_url="http://localhost:8765") as client:
