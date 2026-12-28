@@ -1,6 +1,6 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T08:21:25Z
+reviewed: 2026-12-28T10:07:57Z
 depth: standard
 files_reviewed: 35
 files_reviewed_list:
@@ -40,12 +40,12 @@ files_reviewed_list:
   - tests/test_path_requests.py
   - tests/test_web.py
 findings:
-  critical: 0
-  warning: 0
+  critical: 1
+  warning: 1
   info: 0
-  total: 0
+  total: 2
   necessity: 0
-status: clean
+status: issues_found
 ---
 
 # Phase 87: Code Review Report
@@ -80,3 +80,23 @@ The incremental review covered the five Python files in the Drive, prune and rou
 **Resolution:** The hidden-name check now distinguishes dot-only titles and relative display titles from hidden files. The audit checks both MIME types for the two affected titles and verifies that plain-text .draft stays skipped.
 
 The second review confirmed that the new cases use the existing file ID and cache checks. The audit passed. No findings remain open.
+
+## Ticket 251 follow-up
+
+The review of the extensionless file fix covered both production modules and all three changed tests. The clock patch targets the imported function in routing. The prune scan finishes before cache deletion.
+
+### CR-02: Punctuation changes which files sync
+
+**Severity:** BLOCKER, declined
+**File:** `src/mnv/sources.py:562-570`, `tests/test_path_checks.py:246-265`
+**Issue:** With default suffixes, `text/plain` named `notes` is skipped, but `notes: planning` is fetched and indexed. Neither has a suffix under `src/mnv/manifest.py:195-204`. The new punctuation list bypasses SRC-002. The native Doc branch already supports the title cases, but the audit uses plain text for five of them.
+**Decision:** The proposed change would drop the plain-text cases in the ticket audit. The explicit correction takes precedence for these titles. The test also checks that ordinary extensionless text is skipped before download. The punctuation exception remains a limitation for other extensionless text.
+
+### WR-04: Unrelated files can stop pruning
+
+**Severity:** WARNING, fixed
+**File:** `src/mnv/enrich.py:425-431`
+**Issue:** A regular file named `report%2F.txt` in the index now fails `check_name` before the directory test. Previously this file was ignored. It cannot be a collection.
+**Resolution:** The scan skips regular files before calling `child`. The symlink check runs first, so every link still reaches validation before the directory check. Both prune cases passed with the added regular file in the internal case.
+
+The follow-up review found no open findings.
