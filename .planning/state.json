@@ -1,58 +1,38 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v11.0 \u2014 First useful answer within minutes",
+  "milestone": "v12.0 \u2014 Translate to English",
   "phases": [
     {
-      "number": "70",
-      "name": "Demo",
-      "status": "complete"
+      "number": "80",
+      "name": "Translator choice",
+      "status": "pending"
     },
     {
-      "number": "71",
-      "name": "Doctor",
-      "status": "complete"
+      "number": "81",
+      "name": "Other-language questions",
+      "status": "pending"
     },
     {
-      "number": "72",
-      "name": "Error contract",
-      "status": "complete"
+      "number": "82",
+      "name": "Translate role, ingest and store mode",
+      "status": "pending"
     },
     {
-      "number": "73",
-      "name": "Short help",
-      "status": "complete"
+      "number": "83",
+      "name": "Question translation and results",
+      "status": "pending"
     },
     {
-      "number": "74",
-      "name": "MCP client config",
-      "status": "complete"
-    },
-    {
-      "number": "75",
-      "name": "Markdown transcripts",
-      "status": "complete"
-    },
-    {
-      "number": "76",
-      "name": "Provider presets",
-      "status": "complete"
-    },
-    {
-      "number": "77",
-      "name": "Ticket 214 - macOS access control test maintenance",
-      "status": "complete"
-    },
-    {
-      "number": "78",
-      "name": "Milestone closeout",
-      "status": "complete"
+      "number": "84",
+      "name": "Measure both modes, set the default",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "",
-    "label": "Milestone complete",
-    "reason": "Nine phases and 15 plans complete"
+    "command": "$gsd-plan-phase 80",
+    "label": "Plan Translator choice",
+    "reason": "Phase 81 can be planned independently"
   },
-  "updated_at": "2026-12-27T23:43:24Z"
+  "updated_at": "2026-12-28T00:50:19Z"
 }

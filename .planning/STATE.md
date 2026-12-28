@@ -1,29 +1,41 @@
 ---
 gsd_state_version: "1.0"
-milestone: v11.0
-milestone_name: First useful answer within minutes
-current_phase: 78
-current_phase_name: Milestone closeout
-status: completed
-stopped_at: v11.0 complete
-last_updated: "2026-12-27T23:43:24Z"
+milestone: v12.0
+milestone_name: Translate to English
+current_phase: 80
+current_phase_name: Translator choice
+status: planning
+stopped_at: v12.0 opened
+last_updated: "2026-12-28T00:50:19Z"
 last_activity: 2026-12-28
-last_activity_desc: Completed v11.0
+last_activity_desc: Opened v12.0
 progress:
-  total_phases: 9
-  completed_phases: 9
-  total_plans: 15
-  completed_plans: 15
-  percent: 100
+  total_phases: 5
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md) and the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREMENTS.md).
 
 ## Current Position
+
+Phase: 80 of 84 (Translator choice)
+Plan: 0 of 0
+Status: Ready to plan
+Last activity: 2026-12-28 — Opened v12.0 with five pending phases.
+Next action: `$gsd-plan-phase 80` and `$gsd-plan-phase 81` can run independently.
+
+## Previous milestone
+
+See [PROJECT.md](PROJECT.md) and the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
+
+### Final position
 
 Phase: 78 of 78 (Milestone closeout)
 Plan: 1 of 1
@@ -207,6 +219,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 79 added: Ticket 204 - Open milestone v12.0 for parallel lanes
 - Phase 78 added: Ticket 172 - Close milestone v11.0 and archive first-answer-in-minutes
 - Phase 73 short help executed. See [plan 73-01](milestones/v11.0-phases/73-short-help/73-01-SUMMARY.md).
 - Phase 77 added: Ticket 214 - macOS access control test maintenance
@@ -377,4 +390,4 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: v11.0 complete
+Stopped at: v12.0 opened
