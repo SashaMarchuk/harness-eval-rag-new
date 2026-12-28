@@ -35,10 +35,14 @@ def records():
     assert len(results) == len(candidates) >= 3
     assert set(results) == {c["id"] for c in candidates}
     assert len({r["model"] for r in results.values()}) == len(results)
+    baseline = results[candidates[0]["id"]]
     for candidate in candidates:
         record = results[candidate["id"]]
         for key in ("id", "model", "revision", "license"):
             assert record[key] == candidate[key]
+        for key in ("metric", "runtime", "words"):
+            assert record[key] == baseline[key]
+        assert record["runtime"]["device"] == "cpu"
         assert record["inputs"] == {
             "cases": hashlib.sha256(CASES).hexdigest(),
             "dataset": {k: v["sha256"] for k, v in MANIFEST["dataset"]["files"].items()},
@@ -91,11 +95,11 @@ def test_protected_tokens():
 
 
 def test_selection_boundaries():
-    larger = dict(scores={"es": 50}, kept=19, total=20, download_bytes=200)
+    larger = {"scores": dict.fromkeys(LANGUAGES, 50), "kept": 19, "total": 20, "download_bytes": 200}
     smaller = dict(larger, download_bytes=100)
-    rejected = dict(smaller, kept=18, scores={"es": 99})
+    rejected = dict(smaller, kept=18, scores=dict.fromkeys(LANGUAGES, 99))
     assert select([larger, smaller, rejected]) is smaller
-    better = dict(larger, scores={"es": 50.00001})
+    better = dict(larger, scores={**larger["scores"], "uk": 50.00001})
     assert select([better, smaller]) is better
     with pytest.raises(ValueError, match="no eligible"):
         select([rejected])

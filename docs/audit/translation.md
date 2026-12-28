@@ -31,3 +31,18 @@ uv run python bench/translation.py
 ```
 
 The command runs each model with `uv run --locked --with transformers==4.57.3 --with torch==2.9.1 --with sentencepiece==0.2.1 --with sacrebleu==2.5.1 --with pyarrow==22.0.0`. The first run downloads public files into the directory set by `TRANSLATION_CACHE`. The default is `~/.cache/mnv/translation`.
+
+## Repeat
+
+We ran the selected model again in a separate output directory with `UV_OFFLINE=1` and `HF_HUB_OFFLINE=1`.
+
+```sh
+uv run python bench/translation.py --candidate big --output-dir ../../orch/205/repeat
+```
+
+All fields matched exactly except elapsed time and the speed derived from it. Both runs translated 92,640 source words.
+
+| Run | Elapsed seconds | CPU s/1,000 words |
+| --- | ---: | ---: |
+| Original | 208.540215 | 2.251082 |
+| Repeat | 213.497677 | 2.304595 |
