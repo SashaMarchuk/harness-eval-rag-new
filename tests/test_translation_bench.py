@@ -131,3 +131,52 @@ def test_inputs_invalid_manifest():
         changed = [models[0] | {field: value}, *models[1:]]
         with pytest.raises(ValueError, match=field):
             data.validate_manifest(manifest | {"candidates": changed})
+
+
+def test_dispatch_incomplete(tmp_path):
+    destination = tmp_path / "results"
+    models = [{"id": "sample"}]
+    with pytest.raises(ValueError, match="incomplete"):
+        translation.dispatch(models, destination, lambda command: None)
+    assert not destination.exists()
+
+
+def test_dispatch_success(tmp_path):
+    destination = tmp_path / "results"
+    models = [{"id": "sample"}]
+    commands = []
+
+    def worker(command):
+        commands.append(command)
+        replay(Path(command[-1]))
+
+    translation.dispatch(models, destination, worker)
+    assert list(destination.iterdir()) == [destination / "sample.json"]
+    command = commands[0]
+    assert command[:2] == ["uv", "run"]
+    assert "--with" in command
+    assert command[-4:-1] == ["--worker", "sample", "--output-dir"]
+    assert Path(command[-1]) != destination
+
+
+def test_dispatch_failure(tmp_path):
+    destination = tmp_path / "results"
+    models = [{"id": "sample"}, {"id": "second"}]
+    destination.mkdir()
+    original = destination / "sample.json"
+    original.write_text("old")
+
+    def worker(command):
+        if command[-3] == "second":
+            raise RuntimeError("worker failed")
+        replay(Path(command[-1]))
+
+    with pytest.raises(RuntimeError, match="worker failed"):
+        translation.dispatch(models, destination, worker)
+    assert original.read_text() == "old"
+
+
+def test_dispatch_stale_file(tmp_path):
+    (tmp_path / "unknown.json").write_text("{}")
+    with pytest.raises(ValueError, match="stale"):
+        translation.dispatch([{"id": "sample"}], tmp_path, lambda command: None)
