@@ -40,7 +40,8 @@ def test_entry_point_declared():
         "wordfreq>=3.1.1,<4",
     ]
     assert data["project"]["optional-dependencies"] == {
-        "gdrive": ["google-api-python-client==2.204.1", "google-auth==2.63.5"]
+        "gdrive": ["google-api-python-client==2.204.1", "google-auth==2.63.5"],
+        "translate": ["transformers==4.57.3", "torch==2.9.1", "sentencepiece==0.2.1"],
     }
 
 
