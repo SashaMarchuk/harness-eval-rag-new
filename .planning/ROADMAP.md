@@ -60,4 +60,4 @@
 **Depends on:** None
 **Plans:** 1 plan
 
-- [ ] 89-01-PLAN.md — Synthetic generator and scale floors
+- [x] 89-01-PLAN.md — Synthetic generator and scale floors

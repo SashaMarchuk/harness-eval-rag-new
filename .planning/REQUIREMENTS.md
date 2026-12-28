@@ -9,8 +9,8 @@
 - [ ] **TRN-006**: Modes measured, English by default — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-007**: Resumable translation — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-008**: Both texts in results — openspec/changes/translate-to-english/specs/translation/spec.md
-- [ ] **QLT-001**: Synthetic meeting generator — openspec/changes/quality-and-security/specs/scale/spec.md
-- [ ] **QLT-002**: Load and size floors — openspec/changes/quality-and-security/specs/scale/spec.md
+- [x] **QLT-001**: Synthetic meeting generator — openspec/changes/quality-and-security/specs/scale/spec.md
+- [x] **QLT-002**: Load and size floors — openspec/changes/quality-and-security/specs/scale/spec.md
 
 ## Traceability
 
@@ -25,5 +25,5 @@
 | TRN-006 | Phase 84 | Pending |
 | TRN-007 | Phase 82 | Pending |
 | TRN-008 | Phase 83 | Pending |
-| QLT-001 | Phase 89 | Pending |
-| QLT-002 | Phase 89 | Pending |
+| QLT-001 | Phase 89 | Complete |
+| QLT-002 | Phase 89 | Complete |
