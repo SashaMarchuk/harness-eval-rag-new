@@ -16,7 +16,7 @@
     {
       "number": "82",
       "name": "Translate role, ingest and store mode",
-      "status": "pending"
+      "status": "planned"
     },
     {
       "number": "83",
@@ -35,9 +35,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 80",
-    "label": "Plan Translator choice",
-    "reason": "Phase 81 can be planned independently"
+    "command": "$gsd-verify-work 80",
+    "label": "Verify Translator choice",
+    "reason": "Phase 82 has three plans and depends on phase 80"
   },
-  "updated_at": "2026-12-28T00:50:19Z"
+  "updated_at": "2026-12-28T04:41:15.088Z"
 }

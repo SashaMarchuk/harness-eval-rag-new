@@ -2,17 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v12.0
 milestone_name: Translate to English
-current_phase: 80
-current_phase_name: Translator choice
-status: verifying
-stopped_at: Phase 80 execution complete
-last_updated: "2026-12-28T02:09:10Z"
+current_phase: 82
+current_phase_name: Translate role, ingest and store mode
+status: ready_to_execute
+stopped_at: Phase 82 planning complete
+last_updated: "2026-12-28T04:41:15.070Z"
 last_activity: 2026-12-28
-last_activity_desc: Executed both phase 80 plans
+last_activity_desc: Planned translation ingest and store mode
+state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
   total_phases: 6
   completed_phases: 2
-  total_plans: 4
+  total_plans: 7
   completed_plans: 4
   percent: 33
 ---
@@ -25,13 +26,14 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 80 of 88 (Translator choice)
-Plan: 2 of 2
-Status: Ready for verification
-Last activity: 2026-12-28 — Completed both translator choice plans.
+Phase: 82 (Translate role, ingest and store mode) — READY TO EXECUTE
+Plan: 0 of 3
+Status: Ready to execute
+Last activity: 2026-12-28 — Planned translation ingest and store mode.
+Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
-Next action: Review and verify phase 80.
+Next action: Review and verify phase 80 before executing phase 82.
 
 ## Previous milestone
 

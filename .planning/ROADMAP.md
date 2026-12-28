@@ -46,7 +46,7 @@
 
 **Requirements**: TRN-001, TRN-003, TRN-005, TRN-007
 **Depends on:** Phase 80 and Phase 81
-**Plans:** 0 plans
+**Plans:** 3 plans
 
 ### Phase 83: Question translation and results
 
