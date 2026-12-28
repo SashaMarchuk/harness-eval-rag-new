@@ -69,7 +69,7 @@
 - [x] 85-01-PLAN.md — Folder sync and configuration
 - [x] 85-02-PLAN.md — Format checks and Drive
 - [x] 85-03-PLAN.md — Direct and cached ingestion
-- [ ] 85-04-PLAN.md — Ticket 249, one-line Whisper JSON
+- [x] 85-04-PLAN.md — Ticket 249, one-line Whisper JSON
 
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
