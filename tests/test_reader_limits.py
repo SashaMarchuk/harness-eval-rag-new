@@ -102,6 +102,16 @@ def document_bytes(text):
     return stream.getvalue()
 
 
+def test_non_json_heading_preserves_speaker_lines():
+    from mnv.ingest import parse_transcript_bytes
+
+    speech = "[" * 65 + "hello"
+    raw = f"{{Agenda}}\nAlice: {speech}".encode()
+    transcript = parse_transcript_bytes(raw, filename="a.txt")
+    assert len(transcript.utterances) == 1
+    assert transcript.utterances[0].text == speech
+
+
 @pytest.mark.parametrize("format", [None, "whisper"])
 def test_deep_json(format):
     from mnv.config import Limits
