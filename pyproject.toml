@@ -40,6 +40,7 @@ mnv = "mnv.cli:main"
 [dependency-groups]
 dev = [
     "httpx2>=2.18.0",
+    "hypothesis>=6.179.0",
     "pip-audit==2.10.1",
     "pytest>=8",
     "ruff>=0.6",
