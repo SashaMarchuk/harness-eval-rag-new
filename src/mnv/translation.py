@@ -99,7 +99,10 @@ class Translations:
                 return reply
             if not recording.record:
                 raise ProviderError(Diagnostic("translate replay miss: {}", key))
-        identity = json.dumps([role.provider, role.options.get("base_url"), model], sort_keys=True)
+        cache_identity = [role.provider, role.options.get("base_url"), model]
+        if role.provider == "local":
+            cache_identity.append(local_translation.ADAPTER_VERSION)
+        identity = json.dumps(cache_identity, sort_keys=True)
         cache_key = role_chat.replay_key("translate", identity, prompt)
         try:
             path = child(self.folder.parent, self.folder.name, cache_key)

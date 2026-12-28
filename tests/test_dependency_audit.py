@@ -136,3 +136,46 @@ def test_ci_audit():
     assert sync["run"] == "uv sync --locked"
     assert scan["run"] == "uv run --locked python security/audit.py"
     assert not job.get("continue-on-error") and not scan.get("continue-on-error")
+
+
+@pytest.mark.parametrize(("fixes", "status"), [([], 0), (["2.9.2"], 1)])
+def test_cpu_pin(policy, monkeypatch, capsys, fixes, status):
+    policy.write_text("ignore=[]")
+    marker = ' ; python_version >= "3.11"'
+
+    def run(args, **kwargs):
+        path = Path(args[-1])
+        if args[0] == "uv":
+            path.write_text(f"torch==2.9.1+cpu{marker}\nother==1\n")
+            return subprocess.CompletedProcess(args, 0)
+        assert path.read_text() == f"torch==2.9.1{marker}\nother==1\n"
+        dependencies = [
+            {"name": "torch", "version": "2.9.1", "vulns": [{"id": "TEST-1", "fix_versions": fixes}]},
+            {"name": "other", "version": "1", "vulns": []},
+        ]
+        return subprocess.CompletedProcess(args, 1, json.dumps({"dependencies": dependencies}))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert audit.main() == status
+    output = capsys.readouterr().out
+    assert "torch 2.9.1+cpu" in output
+    assert "2.9.1" in output.replace("2.9.1+cpu", "")
+    assert ("fix available: 2.9.2" if fixes else "no fix available") in output
+
+
+@pytest.mark.parametrize("dependencies", [
+    [{"name": "torch", "skip_reason": "unknown"}],
+    [{"name": "torch", "version": "2.9.0", "vulns": []}],
+    [{"name": "other", "version": "1", "vulns": []}],
+])
+def test_cpu_scan_errors(policy, monkeypatch, dependencies):
+    policy.write_text("ignore=[]")
+
+    def run(args, **kwargs):
+        if args[0] == "uv":
+            Path(args[-1]).write_text("torch==2.9.1+cpu\nother==1\n")
+            return subprocess.CompletedProcess(args, 0)
+        return subprocess.CompletedProcess(args, 0, json.dumps({"dependencies": dependencies}))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert audit.main() == 1

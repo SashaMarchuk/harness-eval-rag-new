@@ -48,3 +48,20 @@ All fields matched exactly except elapsed time and the speed derived from it. Bo
 | --- | ---: | ---: |
 | Original | 208.540215 | 2.251082 |
 | Repeat | 213.497677 | 2.304595 |
+
+## Long utterances on CPU
+
+On 2026-12-28 we ran the local adapter offline with the selected revision `6b03579ab477751c0642fa61cdc57a56bdfce2a1`. We verified the cached files against the input manifest. We used four CPU threads on macOS with Transformers 5.27.0 and torch 2.9.1.
+
+For each language we replaced `{}` with each integer from 101 through 140 in order. We joined the 40 sentences with spaces and passed the result to the adapter in one call. We checked each English sentence against its source for the box number and the fact that the box was empty.
+
+| Language | Source sentence | Matched in order |
+| --- | --- | ---: |
+| Spanish | La caja número {} está vacía. | 40/40 |
+| French | La boîte numéro {} est vide. | 40/40 |
+| German | Die Kiste Nummer {} ist leer. | 40/40 |
+| Ukrainian | Коробка номер {} порожня. | 40/40 |
+
+All four calls returned the same English text.
+
+> Box number 101 is empty. Box number 102 is empty. Box number 103 is empty. Box number 104 is empty. Box number 105 is empty. Box number 106 is empty. Box number 107 is empty. Box number 108 is empty. Box number 109 is empty. Box number 110 is empty. Box number 111 is empty. Box number 112 is empty. Box number 113 is empty. Box number 114 is empty. Box number 115 is empty. Box number 116 is empty. Box number 117 is empty. Box number 118 is empty. Box number 119 is empty. Box number 120 is empty. Box number 121 is empty. Box number 122 is empty. Box number 123 is empty. Box number 124 is empty. Box number 125 is empty. Box number 126 is empty. Box number 127 is empty. Box number 128 is empty. Box number 129 is empty. Box number 130 is empty. Box number 131 is empty. Box number 132 is empty. Box number 133 is empty. Box number 134 is empty. Box number 135 is empty. Box number 136 is empty. Box number 137 is empty. Box number 138 is empty. Box number 139 is empty. Box number 140 is empty.
