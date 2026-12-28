@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from mnv import markdown
 from mnv.diagnostics import Diagnostic
-from mnv.path_checks import PathError, contained
+from mnv.path_checks import PathError, check_name, contained
 
 
 @dataclass(frozen=True)
@@ -106,6 +106,7 @@ def discover_files(
         if not accepted and not entry.is_symlink():
             continue
         try:
+            check_name(entry.name)
             contained(root, entry)
         except PathError:
             if skipped is not None:

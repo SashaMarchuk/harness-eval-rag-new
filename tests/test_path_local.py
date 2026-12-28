@@ -14,6 +14,8 @@ from mnv.config import load_config
 from mnv.ingest import read_txt_dir
 from mnv.mcp_server import MCPServer
 
+UNSAFE_NAMES = (r"C:\outside.txt", r"\\host\share\outside.txt", "%2e%2e%2foutside.txt")
+
 
 @pytest.mark.parametrize("entry", ["index", "ingest", "read_txt_dir", "sync", "control"])
 def test_local_discovery_audit(tmp_path, entry):
@@ -31,6 +33,8 @@ def check_discovery(tmp_path, entry, *, only_escape):
     if not only_escape:
         (folder / "valid.txt").write_text("A: valid input\n")
         (folder / "inside.txt").symlink_to("valid.txt")
+        for name in UNSAFE_NAMES:
+            (folder / name).write_text("C: invalid name\n")
     outside = tmp_path / "outside"
     outside.mkdir()
     sentinel = outside / "secret.txt"
@@ -50,11 +54,15 @@ from mnv.ingest import read_txt_dir
 
 entry = sys.argv[1]
 outside = Path("outside").resolve()
+folder = Path("folder").resolve()
 events = []
+opened = set()
 
 def audit(event, args):
     if event == "open" and not isinstance(args[0], int):
         path = Path(args[0]).resolve()
+        if path.parent == folder:
+            opened.add(path.name)
         if path.is_relative_to(outside):
             events.append([str(path), args[2]])
 
@@ -69,12 +77,13 @@ try:
                     "sync": ["sync"]}
         assert main(commands[entry]) == int(sys.argv[2])
 finally:
-    print(json.dumps(events))
+    print(json.dumps([events, sorted(opened)]))
 """, entry, str(int(only_escape))],
         cwd=tmp_path, capture_output=True, text=True, check=False,
     )
     output, _, events = result.stdout.rstrip().rpartition("\n")
-    log = json.loads(events)
+    log, opened = json.loads(events)
+    assert opened == ([] if only_escape or entry == "control" else ["valid.txt"])
     if entry == "control":
         assert len(log) == 1
         path, flags = log[0]
@@ -87,6 +96,8 @@ finally:
             assert "no " in result.stderr and "transcripts" in result.stderr
         elif entry != "read_txt_dir":
             assert "skipped" in output and "escape.txt" in output and "linked.txt" in output
+            for name in UNSAFE_NAMES:
+                assert name in output or repr(name) in output
         if not only_escape and entry == "index":
             assert "meetings: 2" in output
         elif not only_escape and entry in {"read_txt_dir", "ingest"}:

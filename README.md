@@ -14,7 +14,7 @@ Index the sample transcripts with `uv run mnv index data`, search them with `uv 
 
 ## File paths
 
-Local paths can be absolute or relative to the working directory. For example, `mnv index ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. For `mnv add`, use a regular file. The file or its parent folder can be a link.
+Local paths can be absolute or relative to the working directory. For example, `mnv index ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. All three skip discovered filenames with drive prefixes, backslashes or encoded separators such as `%2f`. For `mnv add`, use a regular file. The file or its parent folder can be a link.
 
 The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
 
