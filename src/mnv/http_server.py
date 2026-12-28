@@ -21,7 +21,7 @@ from mnv.audit import audit_request
 from mnv.catalog_keys import authenticate
 from mnv.config import Config, ServerSettings
 from mnv.embeddings import ModelLoadError
-from mnv.find import StoreRef, open_find_store, resolve_stores
+from mnv.find import StoreRef, resolve_stores
 from mnv.http_limits import RateWindow, bounded_error, bounded_result
 from mnv.mcp_describe import register_describe
 from mnv.mcp_fetch import register_get
@@ -44,15 +44,6 @@ def _uses_command(config: Config) -> bool:
     return config.models["answer"].provider == "command" or (
         uses_classify and config.models["classify"].provider == "command"
     )
-
-
-def _answer_selected(config: Config, stores: tuple[StoreRef, ...], question: str) -> dict:
-    # Filtering the grants can turn a mixed search into a single-store search.
-    if len(stores) == 1:
-        ref = replace(stores[0], mode=config.language_mode)
-        open_find_store(ref).close()
-        stores = (ref,)
-    return build_answer(config, stores, question)
 
 
 async def _ask(request: Request, config: Config, *, allow_isolated_commands: bool) -> Response:
@@ -84,8 +75,11 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
             state.effective_collections = [ref.collection for ref in stores]
             if not allow_isolated_commands and _uses_command(config):
                 return Response(status_code=503)
+            # Apply the configured mode after filtering grants and requested collections.
+            if len(stores) == 1:
+                stores = (replace(stores[0], mode=config.language_mode),)
             async with timeout(budget.remaining()):
-                result = await to_thread(_answer_selected, config, stores, body.question)
+                result = await to_thread(build_answer, config, stores, body.question)
             budget.remaining()
         response = JSONResponse(result)
     except ClientDisconnect:

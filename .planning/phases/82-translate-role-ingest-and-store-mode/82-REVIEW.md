@@ -1,8 +1,8 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-reviewed: 2026-12-28T06:03:07Z
+reviewed: 2026-12-28T06:55:21Z
 depth: standard
-files_reviewed: 34
+files_reviewed: 36
 files_reviewed_list:
   - pyproject.toml
   - src/mnv/build.py
@@ -12,6 +12,7 @@ files_reviewed_list:
   - src/mnv/enrich_store.py
   - src/mnv/eval.py
   - src/mnv/find.py
+  - src/mnv/http_server.py
   - src/mnv/ingest.py
   - src/mnv/layers.py
   - src/mnv/local_translation.py
@@ -33,6 +34,7 @@ files_reviewed_list:
   - tests/test_config_docs.py
   - tests/test_console_script.py
   - tests/test_eval_ci.py
+  - tests/test_http_answer.py
   - tests/test_mcp_query.py
   - tests/test_sources_config.py
   - tests/test_store.py
@@ -71,3 +73,9 @@ Reviewed the follow-up changes to the local adapter, language counts, tests, REA
 - **MCP search and get** (TRN-005). Selecting one collection from several bypassed the mode check. Search now checks the final selection. The regression test reproduced the mismatch and confirms both modes and the rebuild command. Shared HTTP search and get preserve the typed mismatch diagnostic. Other store errors keep their generic messages.
 
 No open findings. The manifest and lock still require human review.
+
+## HTTP answer follow-up
+
+Resolved one warning in the HTTP answer handler (TRN-005). The handler opened a single store twice. It now assigns the mode after filtering and lets search validate the store before any provider call. The regression test runs the real answer path with a fake provider for both collection configurations. The response includes only the modes and rebuild hint.
+
+No findings remain open. Human review of the dependency files remains pending.

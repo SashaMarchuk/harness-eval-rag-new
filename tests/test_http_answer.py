@@ -53,19 +53,15 @@ def test_ask_mode_mismatch_before_answer(two_collections, monkeypatch, grants):
         db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
         admin, _ = create_key(db, "alex", None)
 
-    calls = []
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("The answer provider received a question for a mismatched store")
 
-    def answer(*args):
-        calls.append(True)
-        return {"claims": []}
-
-    monkeypatch.setattr("mnv.http_server.build_answer", answer)
+    monkeypatch.setattr(role_contracts, "chat_role_json", unexpected_call)
     with TestClient(create_app(config), base_url="http://localhost:8765") as client:
         response = client.post(
             "/api/ask", headers={"Authorization": f"Bearer {admin}"},
             json={"question": "budget", "collections": ["finance"]},
         )
-    assert not calls
     assert response.status_code == 503
     assert len(response.text.splitlines()) == 1
     assert "multilingual" in response.text and "english" in response.text
