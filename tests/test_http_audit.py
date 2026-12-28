@@ -141,7 +141,7 @@ def test_timeout_and_rate_limit_audit(key, monkeypatch):
     config = load_config()
     config = replace(config, limits=replace(config.limits, requests_per_minute=3, timeout_s=0.1))
     release = Event()
-    monkeypatch.setattr("mnv.mcp_search.find", lambda *args, **kw: release.wait(5) and [])
+    monkeypatch.setattr("mnv.mcp_search.search_stores", lambda *args, **kw: release.wait(5) and [])
     with TestClient(create_app(config), base_url="http://localhost:8765") as client:
         headers = initialize(client, key)
         try:
