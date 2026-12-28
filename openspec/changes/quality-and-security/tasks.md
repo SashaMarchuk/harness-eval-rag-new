@@ -9,7 +9,7 @@ Built through GSD; see `.planning/`. Needs `translate-to-english` (milestone 12)
 - [ ] SEC-002
 
 ## 3. Path checks
-- [ ] SEC-003
+- [ ] SEC-003, SEC-005
 
 ## 4. Dependency audit
 - [ ] SEC-004
