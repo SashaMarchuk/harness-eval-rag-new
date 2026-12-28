@@ -23,14 +23,21 @@ def test_deterministic(tmp_path):
     assert sorted(p.name for p in output.iterdir()) == sorted(p.name for p in original.iterdir())
     readers = set()
     lengths = set()
+    opening_questions = set()
     for path in output.iterdir():
         assert path.read_bytes() == (original / path.name).read_bytes()
         transcript = read_transcript(path)
         assert transcript.utterances
         readers.add(transcript.report.reader)
         lengths.add(len(transcript.utterances))
+        opening_questions.add(transcript.utterances[0].text.partition(" Project")[0])
     assert readers == {"speaker-lines", "webvtt", "srt"}
     assert len(lengths) > 1
+    assert opening_questions == {
+        "Can we confirm the budget for the next release?",
+        "Чи можемо ми підтвердити бюджет на наступний випуск?",
+        "¿Podemos confirmar el presupuesto para la próxima versión?",
+    }
 
 
 def test_smoke(tmp_path):
