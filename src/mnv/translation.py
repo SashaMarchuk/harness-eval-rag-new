@@ -13,7 +13,7 @@ import regex
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from mnv import local_translation, role_chat
-from mnv.config import Config, contains_credential, credential_values, provider_fields
+from mnv.config import Config, RoleConfig, contains_credential, credential_values, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript
 from mnv.path_checks import PathError, child
@@ -128,6 +128,8 @@ def prepare_question(config, query, conns):
     stores = [conn for conn in conns if check_mode(conn, None) == "english"]
     if not stores:
         return Question(query, query, None, "multilingual")
+    if config is None:
+        config = Config({"translate": RoleConfig("local")}, frozenset(), frozenset())
     role = config.models["translate"]
     local = role.provider == "local"
     ranking = _detector().rank(query)

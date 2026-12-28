@@ -471,10 +471,7 @@ def search(
             )
             for ref, conn in conns if filters.types
         ]
-        question = (
-            prepare_question(config, query, [conn for _, conn in conns])
-            if config is not None else Question(query, query, None, "multilingual")
-        )
+        question = prepare_question(config, query, [conn for _, conn in conns])
         for ref, conn, backend in backends:
             english = check_mode(conn, None) == "english"
             search_text = question.text if english else query
