@@ -10,6 +10,8 @@
 - [ ] **TRN-007**: Resumable translation — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-008**: Both texts in results — openspec/changes/translate-to-english/specs/translation/spec.md
 
+- [ ] **SEC-004**: Dependency audit — openspec/changes/quality-and-security/specs/security/spec.md
+
 ## Traceability
 
 | Requirement | Phase | Status |
@@ -23,3 +25,4 @@
 | TRN-006 | Phase 84 | Pending |
 | TRN-007 | Phase 82 | Pending |
 | TRN-008 | Phase 83 | Pending |
+| SEC-004 | Phase 88 | Pending |
