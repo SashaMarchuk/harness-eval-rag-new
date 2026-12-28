@@ -8,8 +8,8 @@ covered_digest: "v4:sha256:0a4d86cb6f7a965d8d3b2686710960c87e8d03def71fc5d0b11e7
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: passed
-  previous_score: 9/9
+  previous_status: human_needed
+  previous_score: 9/10
   gaps_closed: []
   gaps_remaining: []
   regressions: []
@@ -30,6 +30,10 @@ shipping_gates:
 The six earlier checks and three local checks passed. The tenth check covers the hosted audit. Plan 82-04 schedules it at shipping. Ticket 254 has no candidate pull request yet.
 
 ### Current verification
+
+The operator accepted local verification at 709ef2e (the prior verification commit). The evidence fingerprint matched. This review reused the full suite and four offline model runs below. The hosted audit remains pending at shipping. The operator requires the exact combined head with ticket 207 (translation integration) before merge.
+
+The verifier reran the ten named tests listed below separately. All 19 cases passed. Ruff passed and strict OpenSpec validation passed 26 items. The locked audit scanned 108 packages with zero findings. The Linux dry run selected torch 2.14.1+cpu. All three artifacts passed. The link checker missed both Python links. Manual tracing confirmed the local adapter import and the audit tests calling the scanner through its main entry point.
 
 - The full offline suite ran with `uv run --offline --frozen pytest -q`. It finished with 3943 passed, 5 deselected and 1 expected failure in 538.44 seconds.
 
