@@ -58,4 +58,6 @@
 
 **Requirements**: SEC-003
 **Depends on:** Phase 79
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [ ] 87-01-PLAN.md — Ticket 176 path checks and verification
