@@ -243,6 +243,7 @@ def drive_case(outside):
             for i, title in enumerate(("...", "../../outside.txt")):
                 listing.files.append(gdrive.DriveFile(f"doc-{i}", title, title, gdrive.DOC_MIME, None, None))
             listing.files.append(gdrive.DriveFile("hidden", ".draft", ".draft", "text/plain", None, None))
+            listing.files.append(gdrive.DriveFile("plain", "notes", "notes", "text/plain", None, None))
             writes = []
             manifest = (cfg.data_dir / MANIFEST_FILE).resolve()
             database = {manifest.with_name(manifest.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
@@ -257,7 +258,9 @@ def drive_case(outside):
             result = sync(cfg)
             assert not result.failed
             assert "skipped\tteam\t.draft" in result.lines
-            assert len(result.lines) == 2 * (len(titles) + 2) + 1
+            assert "skipped\tteam\tnotes" in result.lines
+            assert "plain" not in fetched
+            assert len(result.lines) == 2 * (len(titles) + 2) + 2
             for title in titles:
                 label = title.replace("\n", " ")
                 expected = 2 if title in ("...", "../../outside.txt") else 1
@@ -269,7 +272,8 @@ def drive_case(outside):
                 rows = {row["source_file_id"]: row for row in conn.execute("SELECT * FROM files")}
                 assert len(rows) == len(titles) + 2
                 assert "hidden" not in rows
-                for item in listing.files[:-1]:
+                assert "plain" not in rows
+                for item in listing.files[:-2]:
                     row = rows[item.id]
                     assert row["name"] == item.name
                     target = cfg.data_dir / row["cache_path"]

@@ -559,8 +559,14 @@ def _sync_drive(
         )
         if hidden:
             accept = False
-        elif item.mime_type == "text/plain" and suffix in ("", ".txt"):
-            # Plain text can have a display title without a filename extension.
+        elif item.mime_type == "text/plain" and (
+            suffix == ".txt"
+            or not suffix and (
+                not item.name.strip(".")
+                or any(marker in item.name.lower() for marker in ("/", "\\", ":", "%2f", "%5c"))
+            )
+        ):
+            # Path-like display titles may lack a filename extension.
             accept, cache_suffix, strip_suffix = ".txt" in source.suffixes, ".txt", True
         elif is_doc_export:
             # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
