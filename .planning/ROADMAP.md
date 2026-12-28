@@ -74,9 +74,10 @@
 
 **Requirements**: SEC-003
 **Depends on:** Phase 79
-**Plans:** 1 plan
+**Plans:** 2 plans
 
-- [ ] 87-01-PLAN.md — Ticket 176 path checks and verification
+- [x] 87-01-PLAN.md — Ticket 176 path checks and verification
+- [x] 87-02-PLAN.md — Ticket 251 Drive sync, linked stores and routing tests
 
 ### Phase 88: Ticket 177 - Dependency audit in CI
 

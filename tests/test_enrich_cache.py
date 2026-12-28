@@ -276,6 +276,40 @@ def test_prune_absent_cache(tmp_path, monkeypatch, capsys, offline_network):
     assert store.read_bytes() == before
 
 
+@pytest.mark.parametrize("external", [False, True], ids=["internal", "external"])
+def test_prune_collection_links(tmp_path, monkeypatch, capsys, offline_network, external):
+    store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT},
+                          [REPLIES["segment"], REPLIES["meeting"]])
+    assert main(["enrich"]) == 0
+    capsys.readouterr()
+    live = cache_snapshot(tmp_path)
+    assert live
+    orphan = cache_entries(tmp_path)[0].with_name("f" * 64 + ".json")
+    orphan.write_text(json.dumps({"source": "e" * 64}))
+    before = cache_snapshot(tmp_path)
+    assert orphan.name in before
+    collection = store.parent
+    if external:
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (collection.parent / "linked").symlink_to(outside, target_is_directory=True)
+        assert main(["enrich", "--prune"]) == 1
+        output = capsys.readouterr()
+        assert not output.out
+        (line,) = output.err.splitlines()
+        assert line.startswith("mnv: error:") and "linked" in line
+        assert cache_snapshot(tmp_path) == before
+    else:
+        (collection.parent / "report%2F.txt").touch()
+        nested = collection.parent / "nested"
+        nested.mkdir()
+        moved = collection.rename(nested / collection.name)
+        collection.symlink_to(moved, target_is_directory=True)
+        assert main(["enrich", "--prune"]) == 0
+        assert capsys.readouterr().out == "Pruned 1 cache entries\n"
+        assert cache_snapshot(tmp_path) == live
+
+
 def test_prune_keeps_shared_inputs_and_obsolete_models(tmp_path, monkeypatch, capsys, offline_network):
     unique = "Omar: Separate meeting.\n"
     store = setup_project(tmp_path, monkeypatch, capsys, {"a.txt": TRANSCRIPT, "b.txt": unique},
