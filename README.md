@@ -599,6 +599,19 @@ Then run the ranking test offline using the same cache (keep the same `HF_HOME` 
 uv run pytest -m model
 ```
 
+### Synthetic scale measurements
+
+Generate transcripts in an empty directory, or measure a fresh corpus in a temporary directory.
+
+```bash
+uv run python bench/generate.py --meetings 12 --seed 42 --out synthetic
+uv run python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+```
+
+The generator writes speaker text, WebVTT and SRT in English, Ukrainian and Spanish. The benchmark uses the hash embedder and original text. It times ingest and 100 separate `mnv find` calls, including startup. The report includes median and 95th percentile latency, peak child memory and store bytes before edits. At 1,000 meetings it also checks which files ingest processed after ten edits.
+
+For the initial audit, the operator opens a draft pull request from the measurement branch. The workflow checks out the exact head commit and uploads both JSON reports. Check the commit, run ID, runner and workload before using these results. The 10,000-meeting measurement is for manual review. See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+
 ## Requirements and planning
 
 - Requirements live in `openspec/` (OpenSpec 1.16.0: `npm install -g @fission-ai/openspec@1.16.0`). Machine setup, once: `openspec config set profile custom` and `openspec config set workflows '["propose","explore","update","sync","archive"]'`.
