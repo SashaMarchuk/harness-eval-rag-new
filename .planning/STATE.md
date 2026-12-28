@@ -2,19 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v12.0
 milestone_name: Translate to English
-current_phase: 80
-current_phase_name: Translator choice
-status: verifying
-stopped_at: Phase 80 execution complete
-last_updated: "2026-12-28T02:09:10Z"
+current_phase: 82
+current_phase_name: Translate role, ingest and store mode
+status: executed
+stopped_at: Phase 82 execution complete
+last_updated: "2026-12-28T05:33:51.176748+00:00"
 last_activity: 2026-12-28
-last_activity_desc: Executed both phase 80 plans
+last_activity_desc: Completed the long translation and CPU audit correction
+state_head: 75236be190f2bb73d86f37d72cc46b80f5126fdd
 progress:
-  total_phases: 9
-  completed_phases: 4
-  total_plans: 9
-  completed_plans: 9
-  percent: 44
+  total_phases: 10
+  completed_phases: 8
+  total_plans: 15
+  completed_plans: 15
+  percent: 80
 ---
 
 # Project State
@@ -25,15 +26,18 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 80 of 89 (Translator choice)
-Plan: 2 of 2
-Status: Ready for verification
-Last activity: 2026-12-28 — Completed both translator choice plans.
+Phase: 82 (Translate role, ingest and store mode) — EXECUTED
+Plan: 4 of 4
+Status: Execution complete
+Last activity: 2026-12-28 — Completed the long translation and CPU audit correction.
+Phase 80 completed both translator choice plans.
 Phase 81 completed independently of phase 80. See [the benchmark summary](phases/81-other-language-questions/81-01-SUMMARY.md).
-Phase 85 (reader input limits) completed all three plans and passed verification.
+Phase 85 (reader input limits) completed all four plans.
+Phase 87 completed both [path checks plans](phases/87-ticket-176-path-checks-for-every-entry-point/87-02-SUMMARY.md).
 Phase 88 completed the [dependency audit plan](phases/88-ticket-177-dependency-audit-in-ci/88-01-PLAN.md). See [verification](phases/88-ticket-177-dependency-audit-in-ci/88-VERIFICATION.md).
 Phase 89 completed the [scale measurements](phases/89-ticket-178-synthetic-generator-and-scale-floors/89-01-SUMMARY.md).
-Next action: Review and verify phase 80.
+Phase 90 completed the [public benchmark](phases/90-ticket-179-public-qmsum-benchmark/90-01-SUMMARY.md).
+Next actions: Review phase 82 execution and the phase 80 verification record.
 
 ## Previous milestone
 
@@ -223,6 +227,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 90 added: Ticket 179 - Public QMSum benchmark
 - Phase 87 added: Ticket 176 - Path checks for every entry point
 - Phase 88 added: Ticket 177 - Dependency audit in CI
 - Phase 79 added: Ticket 204 - Open milestone v12.0 for parallel lanes
@@ -396,4 +401,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Stopped at: Phase 80 execution complete
+Last session: 2026-12-28T06:29:40.604Z
+Stopped at: Phase 90 context gathered
+Resume file: .planning/phases/90-ticket-179-public-qmsum-benchmark/90-CONTEXT.md

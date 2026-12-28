@@ -118,15 +118,16 @@ class StoreRef:
     store_dir: Path
     # A configured collection, not a `--store DIR`: a missing store names the collection.
     configured: bool = False
+    mode: str | None = None
 
 
-def store_ref(path: Path) -> StoreRef:
+def store_ref(path: Path, mode=None) -> StoreRef:
     """A single store; its collection label is the folder's base name (D-12).
 
     `abspath` normalizes `.`, `..` and a trailing slash but does not follow a symlink, so a
     store reached through a link keeps the link's name (40-REVIEW IN-04).
     """
-    return StoreRef(Path(os.path.abspath(path)).name, path)
+    return StoreRef(Path(os.path.abspath(path)).name, path, mode=mode)
 
 
 def resolve_stores(
@@ -146,7 +147,7 @@ def resolve_stores(
     a full `mnv build` writes a store for every configured collection, an empty one included.
     """
     if store is not None:
-        return [store_ref(store)]
+        return [store_ref(store, config.language_mode)]
     if collections:
         names = sorted(set(collections))
         for name in names:
@@ -159,8 +160,9 @@ def resolve_stores(
                 Diagnostic("no collections configured; add collections to the configuration or pass --store DIR")
             )
     base = config.index_dir if index_dir is None else index_dir
+    mode = config.language_mode if len(names) == 1 else None
     try:
-        return [StoreRef(name, child(base, name), configured=True) for name in names]
+        return [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
     except PathError as exc:
         raise ConfigError(Diagnostic("invalid collection path: {}", exc)) from exc
 
@@ -393,7 +395,10 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
         raise StoreError(
             Diagnostic("layer store missing at {}; run mnv ingest or mnv build first", path.as_posix())
         )
-    conn = open_store_reader(ref.store_dir, guarded=True)
+    conn = open_store_reader(
+        ref.store_dir, guarded=True, mode=ref.mode,
+        command="mnv build" if ref.configured else "mnv ingest",
+    )
     try:
         row = conn.execute(
             "SELECT value FROM store_info WHERE key = 'format_version'"

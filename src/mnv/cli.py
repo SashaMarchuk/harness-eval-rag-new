@@ -331,6 +331,9 @@ def _parser() -> _ArgumentParser:
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    recordings = ingest_parser.add_mutually_exclusive_group()
+    recordings.add_argument("--replay", type=Path, metavar="DIR")
+    recordings.add_argument("--record", type=Path, metavar="DIR")
     ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
     search_parser = subparsers.add_parser("search", help="search the saved index")
     search_parser.add_argument("query", help="words to search for")
@@ -732,6 +735,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     with _report_skips("ingest", secrets) as skipped:
         lines = ingest(
             args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
+            config=config, replay=args.replay, record=args.record,
             skipped=skipped, limits=config.limits,
         )
     _print_output(secrets, *lines)
@@ -880,7 +884,7 @@ def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
 def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     from mnv.semantic import semantic_search
 
-    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"])
+    hits = semantic_search(args.store, args.query, args.layer, args.limit, role=config.models["embed"], mode=config.language_mode)
 
     summaries = []
     for rank, hit in enumerate(hits, 1):
@@ -988,10 +992,12 @@ def _run_show(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     )
     meeting = show_meeting(stores, args.meeting_id)
     lines = [f"{_field(meeting.title)}\t{_field(meeting.date or 'no date')}"]
-    for position, start, speaker, text in meeting.utterances:
+    for position, start, speaker, text, original in meeting.utterances:
         lines.append(
-            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(text)}"
+            f"{position} {format_time(start)} {_field(display_speaker(speaker))}: {_field(original or text)}"
         )
+        if original and original != text:
+            lines.append(f"  {_field(text)}")
     _print_output(secrets, *lines)
     return 0
 
@@ -1006,7 +1012,7 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
         print(run(args, config, secrets))
         return 0
     assert config is not None
-    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"])
+    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.language_mode)
 
     _print_output(
         secrets,

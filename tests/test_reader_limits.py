@@ -355,3 +355,67 @@ def test_wrappers(tmp_path):
     ]:
         with pytest.raises(ValueError, match="limits.max_line_chars"):
             read(value, limits=Limits(max_line_chars=4))
+
+
+def test_one_line_whisper(tmp_path, monkeypatch, capsys):
+    import json
+
+    from mnv.ingest import transcript_text
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(
+        "sources: {team: {type: folder, path: src, suffixes: [.json]}}\ncollections: {eng: {}}"
+    )
+    folder = tmp_path / "src"
+    folder.mkdir()
+    texts = [f"Segment {i} " + "ordinary words " * 10 + "end" for i in range(720)]
+    segments = [
+        {"start": i * 5, "end": i * 5 + 5, "text": line}
+        for i, line in enumerate(texts)
+    ]
+    document = json.dumps({"segments": segments})
+    raw = document.encode()
+    assert len(document) > 100000
+    assert len(raw) < 50 * 1024**2
+    assert len(document.splitlines()) == 1
+    assert all(len(line) <= 100000 for line in texts)
+    (folder / "file.json").write_bytes(raw)
+
+    # The index command selects .txt and .vtt files and detects the reader by content.
+    index_input = tmp_path / "index_input"
+    index_input.mkdir()
+    (index_input / "file.txt").write_bytes(raw)
+    assert main(["index", "index_input"]) == 0
+    assert "meetings: 1" in capsys.readouterr().out
+    assert "Segment 719" in (tmp_path / "index/index.json").read_text()
+
+    for args in (["ingest", "src", "--embedder", "hash"],
+                 ["add", "src/file.json"], ["sync"]):
+        assert main(args) == 0
+        output = capsys.readouterr()
+        expected = "720 utterances" if args[0] == "ingest" else "utterances=720"
+        assert expected in output.out
+    assert "new\tteam\tfile.json" in output.out
+    with closing(sqlite3.connect(".mnv/manifest.sqlite")) as db:
+        assert db.execute("SELECT status FROM files WHERE name='file.json'").fetchone() == ("new",)
+    assert main(["route"]) == 0
+    for reader in (None, "whisper"):
+        assert transcript_text(raw, format=reader) == "\n".join(texts)
+
+
+@pytest.mark.parametrize(("raw", "reader"), [
+    (b'{"segments":[{"text":"abcde"}]}', None),
+    (b'{"segments":[{"text":"abcde"}]}', "whisper"),
+    (b"abcde", None),
+    (b"{abcd", None),
+    (b'{"key":1}', None),
+    (b'{"key":1}', "whisper"),
+    (b'{"segments":[{"text":"ok"}]}', "paragraphs"),
+])
+def test_line_limit_after_reader_selection(raw, reader):
+    from mnv.config import Limits
+    from mnv.ingest import parse_transcript_bytes, transcript_text
+
+    for read in (parse_transcript_bytes, transcript_text):
+        with pytest.raises(ValueError, match=r"limits\.max_line_chars"):
+            read(raw, format=reader, limits=Limits(max_line_chars=4))

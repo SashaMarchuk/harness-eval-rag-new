@@ -52,6 +52,7 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     defaults = load_config(environ={})
     expected = {("models", "Any"): "Built-in roles"}
+    expected["language.mode", "Any"] = f"`{defaults.language_mode}`"
     for role, declaration in defaults.models.items():
         expected[f"models.{role}", "Any"] = f"`{declaration.provider}`"
         expected[f"models.{role}.type", "Any"] = "Required"
@@ -119,10 +120,6 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
     documented = {}
     for row in rows:
         path, scope, provider, default = (cell.strip() for cell in row.strip("|").split("|"))
-        if scope == "Planned":
-            # The translator choice test checks this row until the loader supports the role.
-            assert (path, provider) == ("`models.translate`", "`local`")
-            continue
         path = path.strip("`")
         paths = [path.replace("<role>", role) for role in scopes[scope]] if scope != "—" else [path]
         for concrete_path in paths:

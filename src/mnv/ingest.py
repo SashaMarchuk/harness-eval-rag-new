@@ -56,6 +56,8 @@ class Utterance:
     # D-02, D-14: the 1-based physical line, in the decoded file, where the utterance starts;
     # None when the source has no lines (Whisper JSON). It takes no part in equality.
     source_line: int | None = field(default=None, compare=False)
+    text_original: str | None = None
+    language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -706,6 +708,16 @@ def _whisper_segments(text: str, limits: Limits) -> list[object] | None:
     return None
 
 
+def _decode_transcript(
+    raw: bytes, format: str | None, limits: Limits
+) -> tuple[str, list[object] | None]:
+    text = _decode_bytes(raw)
+    segments = _whisper_segments(text, limits) if format in (None, "whisper") else None
+    if segments is None:
+        check_lines(text, limits)
+    return text, segments
+
+
 # The caption readers allow at most 9 hour digits; a JSON time past that bound is bad too, so
 # a huge time never reaches the store or the API.
 _MAX_JSON_SECONDS = 999_999_999 * 3600
@@ -1012,8 +1024,7 @@ def parse_transcript_bytes(
         reader = "docx"
         header, utterances, appended = _read_docx(raw, limits)
     else:
-        text = _decode(raw, limits)
-        segments = _whisper_segments(text, limits) if format in (None, "whisper") else None
+        text, segments = _decode_transcript(raw, format, limits)
         if format == "whisper" and segments is None:
             raise ValueError(Diagnostic("cannot read the file as Whisper JSON"))
         if segments is not None:
@@ -1057,8 +1068,7 @@ def transcript_text(
         from mnv.docx_text import docx_lines
 
         return "\n".join(docx_lines(raw, limits))
-    text = _decode(raw, limits)
-    segments = _whisper_segments(text, limits) if format in (None, "whisper") else None
+    text, segments = _decode_transcript(raw, format, limits)
     if segments is not None:
         return "\n".join(
             segment["text"].strip()

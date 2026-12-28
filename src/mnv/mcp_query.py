@@ -65,6 +65,8 @@ _COLUMN_DESCRIPTIONS = {
         "source_line": "One-based line in the decoded file where the utterance starts; NULL for JSON.",
         "text": "Transcript text for this utterance.",
         "embedding": "Embedding of the utterance text.",
+        "text_original": "Original words in English mode.",
+        "language": "Detected source language in English mode.",
     },
     "terms": {
         "item_type": "Type of the indexed item: window, utterance, segment or meeting.",

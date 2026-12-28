@@ -740,6 +740,8 @@ _COMMANDS = {
     "show": (["show", "absent"], _STORE),
     "sources": (["sync"], _SYNC),
     "store": (["ingest", "notes"], _INPUT),
+    "translation": (["ingest", "notes"], _INPUT),
+    "local_translation": (["ingest", "notes"], _INPUT),
     "summary_eval": (["eval", "--file", "questions"], _EVAL),
     "upload": (["add", "notes.txt"], _INPUT),
 }

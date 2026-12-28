@@ -43,6 +43,31 @@ def answer_service(two_collections, monkeypatch):
         yield client, admin_headers, reader_headers, calls
 
 
+@pytest.mark.parametrize("grants", ["single", "multiple"])
+def test_ask_mode_mismatch_before_answer(two_collections, monkeypatch, grants):
+    config = load_config()
+    if grants == "single":
+        config = replace(config, collections={"finance": config.collections["finance"]})
+    config = replace(config, language_mode="english")
+    with open_catalog(config.data_dir) as db:
+        db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
+        admin, _ = create_key(db, "alex", None)
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("The answer provider received a question for a mismatched store")
+
+    monkeypatch.setattr(role_contracts, "chat_role_json", unexpected_call)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        response = client.post(
+            "/api/ask", headers={"Authorization": f"Bearer {admin}"},
+            json={"question": "budget", "collections": ["finance"]},
+        )
+    assert response.status_code == 503
+    assert len(response.text.splitlines()) == 1
+    assert "multilingual" in response.text and "english" in response.text
+    assert "mnv build" in response.text
+
+
 def test_access_applies(answer_service):
     client, _, reader, calls = answer_service
     body = {"question": "How much did we spend?", "collections": ["finance"]}

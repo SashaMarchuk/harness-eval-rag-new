@@ -14,7 +14,7 @@
 - ✅ **v10.0 Audit every component against open alternatives** — Phases 58–69 (completed 2026-12-27) — [archive](milestones/v10.0-ROADMAP.md)
 - ✅ **v11.0 First useful answer within minutes** — Phases 70–78 (completed 2026-12-28) — [archive](milestones/v11.0-ROADMAP.md)
 
-- 🔲 **v12.0 Translate to English** — Phases 80–89 (active)
+- 🔲 **v12.0 Translate to English** — Phases 80–90 (active)
 
 ## Setup history
 
@@ -46,7 +46,11 @@
 
 **Requirements**: TRN-001, TRN-003, TRN-005, TRN-007
 **Depends on:** Phase 80 and Phase 81
-**Plans:** 0 plans
+**Plans:** 4 plans
+- [x] 82-01 — [Plan 1](phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md)
+- [x] 82-02 — [Plan 2](phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md)
+- [x] 82-03 — [Plan 3](phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md)
+- [x] 82-04 — [Ticket 254: Long translations and CPU audit](phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md)
 
 ### Phase 83: Question translation and results
 
@@ -64,11 +68,12 @@
 
 **Requirements**: SEC-001
 **Depends on:** None
-**Plans:** 3 plans
+**Plans:** 4 plans
 
 - [x] 85-01-PLAN.md — Folder sync and configuration
 - [x] 85-02-PLAN.md — Format checks and Drive
 - [x] 85-03-PLAN.md — Direct and cached ingestion
+- [x] 85-04-PLAN.md — Ticket 249, one-line Whisper JSON
 
 ### Phase 87: Ticket 176 - Path checks for every entry point
 
@@ -94,3 +99,11 @@
 **Plans:** 1 plan
 
 - [x] 89-01-PLAN.md — Synthetic generator and scale floors
+
+### Phase 90: Ticket 179 - Public QMSum benchmark
+
+**Requirements**: QLT-003
+**Depends on:** Phase 89
+**Plans:** 1 plan
+
+- [x] 90-01-PLAN.md — Public QMSum benchmark

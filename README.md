@@ -30,7 +30,9 @@ Run `uv run mnv --config FILE config check` to inspect a file. With no `--config
 
 For `mnv ingest`, `--embedder` takes precedence over the legacy `MNV_EMBEDDER` selector, which takes precedence over `models.embed`. `MNV_CONFIG` and `MNV_EMBEDDER` are separate selectors.
 
-In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, or `classify`. Chat means `summarize`, `answer`, `judge` and `classify`. For evaluations, `answer` generates claims and `judge` scores answers and summaries. Set a role to `off` directly or provide a mapping with `type`. The embed role accepts `model2vec`, `hash`, `openai`, and `off`. Chat roles accept `openai`, `command`, and `off`. The provider presets below also work with these roles. The role defaults apply when the `models` mapping is absent. Within an explicit `models` mapping, any omitted role is `off`.
+In the table, `<role>` is `embed`, `summarize`, `answer`, `judge`, `classify` or `translate`. Chat means `summarize`, `answer`, `judge`, `classify` and `translate`. For evaluations, `answer` generates claims and `judge` scores answers and summaries.
+
+Configure each role with a mapping that includes `type`. The embed role accepts `model2vec`, `hash`, `openai` and compatible presets. Chat roles accept `openai`, provider presets and `command`. Only `translate` accepts `local`. It defaults to `local` even when you omit it from `models`. You can set any other role to `off` directly. When you supply a `models` mapping, other omitted roles are `off`.
 
 Required fields must be supplied for the applicable provider. Optional fields are unset by default. Put an environment variable name in `api_key_env` and supply its value through the process environment.
 
@@ -54,16 +56,20 @@ Both fields are optional. Without a title, the reader uses the heading, then the
 
 Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
 
-The [translation benchmark](docs/audit/translation.md) selected the local model for the planned translation role. The download size covers the files used for local inference.
+The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) for local translation.
 
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
-| `models.translate` | Planned | `local` | `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) |
+| `language.mode` | — | Any | `multilingual` |
+| `models.translate` | — | Any | `local` |
 | `models.<role>` | Embed | Any | `model2vec` |
-| `models.<role>` | Chat | Any | `off` |
+| `models.summarize` | — | Any | `off` |
+| `models.answer` | — | Any | `off` |
+| `models.judge` | — | Any | `off` |
+| `models.classify` | — | Any | `off` |
 | `models.<role>.type` | All | Any | Required |
 | `models.<role>.base_url` | All | `openai` | Required |
 | `models.<role>.model` | All | `openai` | Required |
@@ -130,9 +136,37 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `limits.timeout_s` | — | Any | `10` |
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
 
-Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
+Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters in each text line. For Whisper JSON, the reader checks each line of segment text. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
+
+## Translate meetings at ingest
+
+The default `language.mode: multilingual` indexes the original words. To index English translations, set this in `mnv.yaml`.
+
+```yaml
+language:
+  mode: english
+```
+
+English mode keeps the original words, speaker and times. Keyword search covers both texts. Ingest translates each utterance with at least three words when it detects a language other than English with at least 90% confidence. It keeps the original text for unsupported languages and failed translations. It counts both, caches successful translations and retries failures on the next ingest.
+
+The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count.
+
+The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. When a meeting needs local translation, install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed. There is no automatic fallback to a provider.
+
+An external provider configured for `models.translate` receives transcript text. A configured command receives that text on standard input.
+
+To switch modes, move the old store aside and run `mnv ingest data --store index` again. For collections, move the old collection stores aside and run `mnv build`. Each store records its mode. Older stores count as multilingual.
+
+Record replies in a private folder and replay them into a fresh store with the same translator configuration.
+
+```sh
+mnv ingest data --store index --record replies
+mnv ingest data --store replay-index --replay replies
+```
+
+Replay reads translations from `replies/replies.jsonl` and stops on a missing reply. It requires cached embedding weights or `--embedder hash`. Translation ingest tests use only synthetic meetings, fake translators and recorded replies. They run offline.
 
 ## Diagnose setup problems
 
@@ -309,7 +343,7 @@ On either platform, if cleanup cannot be confirmed, the timed-out invocation ret
 
 ### Where meeting text goes
 
-The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, and `classify`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
+The configured provider for each enabled role (`embed`, `summarize`, `answer`, `judge`, `classify` and `translate`) receives the meeting text it processes. A CLI running on your machine can send that text to its configured model service.
 
 Enrichment caches validated replies under `<data_dir>/enrich-cache/`. Set
 `enrich.max_calls` and/or `enrich.max_tokens` to whole nonnegative numbers to
@@ -653,6 +687,31 @@ uv run python bench/scale.py check --baseline docs/audit/scale.json --current sc
 ```
 
 See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+
+### Public QMSum benchmark
+
+Run the benchmark from the repository root. It downloads the three pinned QMSum files and verifies their SHA-256 checksums before processing. The default embedder is `hash`. Use `--out DIR` to save aggregate results in `DIR/qmsum.json`. The script removes the transcripts, queries and indexes when it finishes.
+
+```bash
+uv run python bench/qmsum.py
+uv run python bench/qmsum.py --embedder hash --out results/hash
+uv run python bench/qmsum.py --embedder model2vec --out results/model2vec
+```
+
+The model2vec run requires the cached default weights. Both runs use every specific query in train, val and test. The report gives each split and the overall average across queries. Use only train and val for future ranking work.
+
+- `corpus` searches one index of all meetings. Many questions omit the meeting name, which lowers recall here.
+- `meeting` searches only the source meeting, as in the published task.
+
+The benchmark preserves the published span numbers. It maps zero to the first stored position and keeps placeholders for empty turns. A window earns credit when it overlaps a relevant range. These broad ranges measure segment retrieval alongside the [BEN-001 benchmark](tests/eval/bench/README.md).
+
+The [audit](docs/audit/qmsum.json) records both runs. Every Monday, CI checks both overall hash recall@10 scores. A drop greater than 0.02 in either scope fails the job. The model2vec result is informational.
+
+```bash
+uv run --offline --locked python bench/qmsum.py --embedder hash --check docs/audit/qmsum.json
+```
+
+[QMSum](https://github.com/Yale-LILY/QMSum) by Yale-LILY uses the MIT license. The [AMI](https://groups.inf.ed.ac.uk/ami/corpus/) and [ICSI](https://groups.inf.ed.ac.uk/ami/icsi/) meeting corpora use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Dependency audit
 
