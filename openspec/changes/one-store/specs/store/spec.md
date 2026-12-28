@@ -102,12 +102,12 @@ Every command that opens a store SHALL choose it in this order: the command's op
 - **THEN** that store is searched, and no data folder is created
 
 ### Requirement: STO-004 Remove a meeting for good
-`mnv remove <meeting_id> [--store DIR | --collection NAME] --yes` SHALL delete every row derived from the meeting, its cached source copy and its cached translations, and SHALL rewrite the store file so that no deleted text stays in it. Without `--yes` it SHALL print what it would delete, change nothing and exit 1. It SHALL NOT touch the user's own source file, and SHALL say so.
+`mnv remove <meeting_id> [--store DIR | --collection NAME] --yes` SHALL delete every row derived from the meeting, its cached source copy, its cached translations and its cached summaries and extracted items, and SHALL rewrite the store file and compact the manifest database so that no deleted text, title or file name stays in them. Without `--yes` it SHALL print what it would delete, change nothing and exit 1. It SHALL NOT touch the user's own source file, and SHALL say so.
 
 #### Scenario: No bytes left
-- **GIVEN** a synced and built meeting that alone contains the word `zanzibarquartz`, with a cached translation
+- **GIVEN** a synced, built and enriched meeting that alone contains the word `zanzibarquartz`, in its text and in its title, with a cached translation
 - **WHEN** the user runs `mnv remove` with `--yes` for it
-- **THEN** no file under the data folder, the cache or the store folder contains `zanzibarquartz`, and every other meeting is unchanged
+- **THEN** no file under the data folder, the cache or the store folder contains `zanzibarquartz`, a full read of every table finds no row with it, and every other meeting is unchanged
 
 #### Scenario: It does not come back
 - **GIVEN** a removed meeting whose source file still exists
@@ -120,12 +120,17 @@ Every command that opens a store SHALL choose it in this order: the command's op
 - **THEN** it opens with either all of the meeting or none of it
 
 ### Requirement: STO-005 Rebuild in place
-`mnv rebuild [--store DIR | --collection NAME]` SHALL create the store again with the configured embedder and the current format from the utterances already stored, without the source files, and SHALL replace the old store only after the new one is complete. Summaries, extracted items, duplicate links and translations SHALL be kept. Errors about a different embedder or prefix SHALL name this command.
+`mnv rebuild [--store DIR | --collection NAME]` SHALL create the store again with the configured embedder and the current format from the utterances already stored, without the source files, in the configured `language.mode`, and SHALL replace the old store only after the new one is complete. Summaries, extracted items, duplicate links and translations SHALL be kept. Errors about a different embedder, prefix or language mode SHALL name this command.
 
 #### Scenario: A new embedder
 - **GIVEN** a store built with `hash`, its source files deleted, and a configuration naming another embedder
 - **WHEN** the user runs `mnv rebuild`
 - **THEN** the meetings, utterances, summaries and extracted items are the same as before, and the store names the new embedder
+
+#### Scenario: Another language mode
+- **GIVEN** a multilingual store with a Spanish meeting, its source files deleted, and `language.mode: english` set
+- **WHEN** the user runs `mnv rebuild` with a recorded translation
+- **THEN** the store is in english mode with the Spanish originals and their English text; a rebuild back to `multilingual` gives the original texts again
 
 #### Scenario: Interrupted rebuild
 - **GIVEN** a rebuild stopped before it ends

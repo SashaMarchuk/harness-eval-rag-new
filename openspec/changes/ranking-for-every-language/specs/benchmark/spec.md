@@ -37,5 +37,5 @@ The milestone 10 embedding candidates SHALL be measured again with the new defau
 
 #### Scenario: Old store, another embedder set
 - **GIVEN** a store built with one embedder and `models.embed` set to another
-- **WHEN** `mnv find` runs on it
-- **THEN** stderr is one line naming both embedders and the rebuild command, and the exit code is 1
+- **WHEN** `mnv ingest` or `mnv build` runs on it
+- **THEN** stderr is one line naming both embedders and the rebuild command, the store is unchanged and the exit code is 1 (STO-002); `mnv find` searches with the embedder of the store

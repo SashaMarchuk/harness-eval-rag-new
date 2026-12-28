@@ -173,6 +173,8 @@ To switch modes, set `language.mode` to `english` or `multilingual`. Move the ol
 
 Ask in your own language with `mnv find`, `mnv semantic`, `mnv ask`, the MCP search tool or the local web page. English questions go straight to search. For other languages, check the English search text next to your question. If translation fails or is unavailable, the search uses your original words and reports `not translated`.
 
+For questions over 1,000 characters, search skips translation and reports `not translated` for non-English questions. This limit applies only to questions. MCP `search` rejects queries over 4,000 characters.
+
 At 40% confidence or higher, the search keeps the detected language. If the translator does not support that language, the search uses the original question and reports the language and `not translated`. Only below 40% confidence does the detector pick the best match among English and languages that account for at least 10% of utterances in any searched collection. There is no minimum length. In an English-only store, one- or two-word questions in another language may stay untranslated.
 
 Use `mnv find --json "¿Cuándo será la próxima reunión?" --store index` to see the original question, the search text and the results. The hit fields `text_original`, `text` and `language` show the original words, the indexed text and the source language. Answers from `mnv ask` and `POST /api/ask` use the question's language.
@@ -520,6 +522,10 @@ Alex can read every collection. Dana can read her private notes, the incidents s
 Each request uses the user's current grants and team memberships. For example, `mnv grants remove --collection incidents --team ops` removes that grant on the next request, even in an open session. Other grants still apply. Use `mnv users set dana --disable` to suspend all her access.
 
 ### Connect over HTTP
+
+Before starting the server, run `uv run --extra translate python -c "from mnv.local_translation import load_model; load_model()"` to fetch the local translator weights, since server requests use only cached weights.
+
+For a shared server, set `limits.requests_per_minute` to 1–5 per key.
 
 Start the shared server on loopback.
 

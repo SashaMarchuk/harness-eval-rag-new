@@ -32,6 +32,20 @@ def call(server, tool="search", **kwargs):
     return asyncio.run(run())
 
 
+def test_query_length(store_fixture):
+    server = create_server(store_fixture, config=load_config())
+    query = "a" * 4000
+    assert call(server, query=query)["question"] == query
+
+    async def reject():
+        async with mcp.Client(server) as client:
+            result = await client.call_tool("search", {"query": query + "a"})
+            assert result.is_error
+            assert "invalid: query must contain at most 4,000 characters" in result.content[0].text
+
+    asyncio.run(reject())
+
+
 @pytest.mark.parametrize("style", ["concise", "detailed"])
 def test_mcp_hit(store_fixture, style):
     server = create_server(store_fixture, config=load_config())

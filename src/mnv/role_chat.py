@@ -44,11 +44,15 @@ def _contains_reply_credential(content: str, secrets: set[str]) -> bool:
         try:
             value, end = json.decoder.scanstring(content, start + 1)
         except ValueError:
-            raise ProviderError(Diagnostic("cannot verify replay reply for credentials")) from None
+            raise ReplayError(Diagnostic("cannot verify replay reply for credentials")) from None
         if contains_credential(value, secrets):
             return True
         start = content.find('"', end)
     return False
+
+
+class ReplayError(ProviderError):
+    """A recording failure that must reach the caller even for optional roles."""
 
 
 class Recording:
@@ -80,16 +84,22 @@ class Recording:
         except OSError:
             raise ProviderError(Diagnostic("cannot read replay replies")) from None
 
-    def save(self, key: str, reply: str | bytes, config: Config) -> None:
+    def lookup(self, role: str, key: str) -> str | bytes | None:
+        if key not in self.replies and not self.record:
+            raise ReplayError(Diagnostic("{} replay miss: {}", Diagnostic(role), key))
+        return self.replies.get(key)
+
+    def save(self, key: str, reply: str | bytes, config: Config, *, plain_text=False) -> None:
         if isinstance(reply, str):
             try:
                 reply.encode("utf-8")
             except UnicodeEncodeError:
-                raise ProviderError(Diagnostic("cannot record a non-UTF-8 reply")) from None
+                raise ReplayError(Diagnostic("cannot record a non-UTF-8 reply")) from None
         secrets = credential_values(config.diagnostic_credential_names, os.environ)
         content = reply.decode("utf-8", errors="replace") if isinstance(reply, bytes) else reply
-        if secrets and _contains_reply_credential(content, secrets):
-            raise ProviderError(Diagnostic("cannot record a reply containing a credential"))
+        check = contains_credential if plain_text else _contains_reply_credential
+        if secrets and check(content, secrets):
+            raise ReplayError(Diagnostic("cannot record a reply containing a credential"))
         stored = reply if isinstance(reply, str) else {
             "base64": base64.b64encode(reply).decode("ascii")
         }
@@ -103,11 +113,15 @@ class Recording:
                         stream.write(b"\n")
                 stream.write(line.encode("ascii") + b"\n")
         except OSError:
-            raise ProviderError(Diagnostic("cannot write replay replies")) from None
+            raise ReplayError(Diagnostic("cannot write replay replies")) from None
         self.replies[key] = reply
 
 
 _active: ContextVar[Recording | None] = ContextVar("replay", default=None)
+
+
+def active_recording() -> Recording | None:
+    return _active.get()
 
 
 @contextmanager
@@ -141,7 +155,7 @@ def chat_role_json(
         raise ProviderError(Diagnostic("{} chat role is off", Diagnostic(role)))
     if declaration.provider not in ("openai", "command"):
         raise ProviderError(Diagnostic("{} chat role needs an openai or command provider", Diagnostic(role)))
-    cache = _active.get()
+    cache = active_recording()
     options = declaration.options
     command = declaration.provider == "command"
     with ExitStack() as stack:
@@ -152,10 +166,9 @@ def chat_role_json(
             if cache is not None:
                 model = options["argv" if command else "model"]
                 key = replay_key(role, model, outgoing)
-                if key in cache.replies:
-                    return cache.replies[key]
-                if not cache.record:
-                    raise ProviderError(Diagnostic("{} replay miss: {}", Diagnostic(role), key))
+                recorded = cache.lookup(role, key)
+                if recorded is not None:
+                    return recorded
             if command:
                 if client is None:
                     client = CommandProvider(
