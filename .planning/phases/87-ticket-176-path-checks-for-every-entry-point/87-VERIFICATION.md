@@ -1,15 +1,15 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-verified: 2026-12-28T08:40:34Z
+verified: 2026-12-28T10:48:59Z
 status: passed
 score: 7/7 must-haves verified
 covered_files: [".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-01-PLAN.md",".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-01-SUMMARY.md",".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-02-PLAN.md",".planning/phases/87-ticket-176-path-checks-for-every-entry-point/87-02-SUMMARY.md","README.md","openspec/changes/quality-and-security/specs/security/spec.md","openspec/specs/sources/spec.md","src/mnv/api.py","src/mnv/audit.py","src/mnv/build.py","src/mnv/catalog.py","src/mnv/cli.py","src/mnv/command_provider.py","src/mnv/config.py","src/mnv/doctor.py","src/mnv/enrich.py","src/mnv/enrich_cache.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/index.py","src/mnv/ingest.py","src/mnv/manifest.py","src/mnv/mcp_fetch.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/path_checks.py","src/mnv/retrieval_eval.py","src/mnv/role_chat.py","src/mnv/routing.py","src/mnv/search.py","src/mnv/semantic.py","src/mnv/sources.py","src/mnv/store.py","src/mnv/upload.py","src/mnv/web.py","tests/test_build_lifecycle.py","tests/test_cli_add.py","tests/test_cli_sync.py","tests/test_enrich_cache.py","tests/test_path_checks.py","tests/test_path_local.py","tests/test_path_requests.py","tests/test_web.py"]
-covered_digest: "v4:sha256:7bf43284faa66b40849397086e97f0a2d3de36f005efd8044ebf87339ab79ca2"
+covered_digest: "v4:sha256:d40f10b8b248ae2875a0713187996e6fef560e724e1829cba209b6de3c7cc2f0"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: passed
-  previous_score: 4/4
+  previous_score: 7/7
   gaps_closed: []
   gaps_remaining: []
   regressions: []
@@ -118,3 +118,34 @@ Each node ran with `uv run --offline pytest -q`. The replay used `uv run --offli
 GSD verified both test artifacts. Its link scanner missed the Python imports. Direct inspection confirmed both links. `sources.py` imports `mnv.path_checks` at line 27, validates the ID at line 547 and calls `cache_path` at line 214. `cache_name` checks the suffix and hashes the ID. `enrich.py` imports `child` and checks each entry before directory inspection. A path error returns before the prune call. README line 21 already describes the observed cache behavior.
 
 The Drive fixtures exercise SRC-003 and SRC-004 alongside SEC-003. The dot and extension exceptions in the ticket take precedence over the general SRC-002 wording for these examples. No new debt markers, gaps or human checks surfaced in this plan.
+
+## Ticket 251 — Verification after the Drive and prune follow-up
+
+The current run checked both plans at `5070bc7` (follow-up review). Earlier results above describe the previous revisions. The roadmap maps both plans to SEC-003 (path checks). The decision check matched all seven context entries. No plan listed a separate probe or a deferred human check.
+
+| Check | Current evidence |
+| --- | --- |
+| SEC-003 and SRC-003 (Drive sync) | `tests/test_path_checks.py::test_derived_paths[drive]` passed. All seven requested titles produced `new` lines. The fixture also checked two native Docs, the newline replacement and the title rule for `eng`. The same ID retained its meeting ID on rename. |
+| SEC-003 (cache audit) | The subprocess checked original manifest names, hashed filenames, resolved parents and payload bytes. Every recorded payload write, including staging, had `cache/team` as its direct parent. The hook accounts separately for the manifest and its sidecars. The outside sentinel and directory listing stayed intact. |
+| SEC-003 (invalid paths) | The Drive fixture rejected all seven invalid ID forms before fetch. `tests/test_path_checks.py::test_derived_paths[manifest]` passed. Invalid suffixes raised `PathError`. Sync and routing rejected unsafe stored paths, cross-source paths and escaping links. The outside hook saw no opens. |
+| SEC-003 (internal link) | `tests/test_enrich_cache.py::test_prune_collection_links[internal]` passed. The command returned 0, removed the orphan and preserved the exact live snapshot. The unrelated regular file `report%2F.txt` did not interrupt the scan. |
+| SEC-003 (external link) | `tests/test_enrich_cache.py::test_prune_collection_links[external]` passed. The command returned 1 with empty standard output and one error naming `linked`. All cache names and bytes matched the snapshot before pruning. |
+| Routing replay | `tests/test_build_lifecycle.py::test_refused_replacement_keeps_indexed_meeting` passed. A temporary pytest fixture waited 1.1 seconds after the first row read. The measured interval was 1.188 seconds. Both complete row sets matched, including `routed_at`. The test fixes only `mnv.routing.now_utc`. |
+
+Each named case ran separately with `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --no-sync pytest -q` and its node ID. The replay used the same environment with `uv run --no-sync python -c` and `pytest.main` to wrap `_routing_rows` in memory. The fixture asserted two reads, an interval of at least one second and full equality.
+
+The artifact checker passed both entries in each plan. The link scanner missed Python imports. Direct inspection confirmed the calls. `sources.py:547` checks the ID before fetch. Lines 105–108 and 213–214 derive the filename and validate the destination. Lines 226, 310–318 and 399 check stored paths before reuse or cleanup. `routing.py:164` checks the path before reading. `enrich.py:427–433` sends every link through `child` before following it and returns on a path error. The failed-result guard precedes deletion. README line 21 matches these results.
+
+### Notes
+
+The follow-up review records a limitation under SRC-002 (accepted files). The Drive audit confirmed that `.draft` and ordinary extensionless `notes` stay skipped. The punctuation exception at `sources.py:562–570` also admits other extensionless plain-text titles such as `notes: planning`. This extends beyond the listed cases.
+
+The named tests compare fixed inputs, observed file access, command results and independent snapshots. The scan found no disabled acceptance tests or unresolved debt markers. No human checks remain for the ticket.
+
+### Current checks
+
+| Command | Result |
+| --- | --- |
+| `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --no-sync pytest -q` | 3,873 passed, 5 model tests deselected, 1 expected failure in 587.67 s. The suite included all 21 path tests. |
+| `HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --no-sync ruff check .` | All checks passed |
+| `OPENSPEC_TELEMETRY=0 openspec validate --all --strict` | 26 passed, 0 failed |
