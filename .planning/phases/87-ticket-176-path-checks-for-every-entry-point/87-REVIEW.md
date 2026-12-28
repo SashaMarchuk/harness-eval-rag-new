@@ -1,6 +1,6 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T04:04:20Z
+reviewed: 2026-12-28T04:48:55Z
 depth: standard
 files_reviewed: 33
 files_reviewed_list:
@@ -50,12 +50,14 @@ status: clean
 
 ## Summary
 
-Reviewed all 33 source and test files for SEC-003 through commit 754b2f8, including the skipped-link diagnostics and the literal percent escape regression. Both warnings are closed. See the [fix report](87-REVIEW-FIX.md).
+Reviewed all 33 source and test files for SEC-003 through commit 6bc6f51. The incremental review covered discovery and its audit tests. All three warnings are closed. See the [fix report](87-REVIEW-FIX.md).
 
 ## Narrative Findings (AI reviewer)
 
 WR-01 covered database sidecars. The shared path check now covers both the original database name and its resolved target before opening either.
 
 WR-02 covered an unhandled configuration error for an escaping collection link. The HTTP guard now returns an empty 503 response before dispatch. The request test checks that response and watches for file opens under the external store.
+
+WR-03 covered recursive folder sync. The walker checked the filename but entered directories with unsafe names. It now checks each directory before descent. The audit test records opens at every depth and confirms that only the valid transcript opens.
 
 No findings remain open.
