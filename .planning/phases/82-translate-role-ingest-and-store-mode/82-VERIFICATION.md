@@ -1,10 +1,10 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-verified: 2026-12-28T11:24:33Z
+verified: 2026-12-28T14:26:42Z
 status: human_needed
 score: 9/10
-covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
-covered_digest: "v4:sha256:0a4d86cb6f7a965d8d3b2686710960c87e8d03def71fc5d0b11e7d3fe9af938f"
+covered_files: [".planning/phases/82-translate-role-ingest-and-store-mode/82-01-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-01-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-02-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-03-SUMMARY.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-PLAN.md",".planning/phases/82-translate-role-ingest-and-store-mode/82-04-SUMMARY.md","README.md","docs/audit/translation.md","openspec/changes/translate-to-english/design.md","pyproject.toml","security/audit.py","src/mnv/build.py","src/mnv/cli.py","src/mnv/config.py","src/mnv/enrich.py","src/mnv/enrich_store.py","src/mnv/eval.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/ingest.py","src/mnv/layers.py","src/mnv/local_translation.py","src/mnv/mcp_describe.py","src/mnv/mcp_fetch.py","src/mnv/mcp_query.py","src/mnv/mcp_query_safety.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/role_chat.py","src/mnv/semantic.py","src/mnv/show.py","src/mnv/store.py","src/mnv/translation.py","tests/test_build_lifecycle.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_ingest.py","tests/test_config.py","tests/test_config_docs.py","tests/test_console_script.py","tests/test_dependency_audit.py","tests/test_eval_ci.py","tests/test_http_answer.py","tests/test_mcp_query.py","tests/test_sources_config.py","tests/test_store.py","tests/test_translation_choice.py","tests/test_translation_ingest.py","uv.lock"]
+covered_digest: "v4:sha256:4ec0b239037eb6dc09b1e585e052d6fcdedb794b4c08e9ad61cbbdad8ec8395c"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -30,6 +30,14 @@ shipping_gates:
 The six earlier checks and three local checks passed. The tenth check covers the hosted audit. Plan 82-04 schedules it at shipping. Ticket 254 has no candidate pull request yet.
 
 ### Current verification
+
+The routing clock correction in `a7b22b7` matches the reference test in `5a4ce44`. The first line fixes the time read by `save_decisions` in `src/mnv/routing.py:276`. Both builds still compare complete routing rows. The follow-up review in `fca1f1a` changed only the review record.
+
+The execution run on `a7b22b7` finished with 3943 passed, 5 deselected and 1 expected failure in 1173.67 seconds using `UV_OFFLINE=1 UV_LOCKED=1 uv run pytest`. Both the refused replacement and the reparented command session passed. `uv run ruff check .` passed. `openspec validate --all --strict` passed 26 items. `uv run --locked python security/audit.py` reported zero findings across 108 packages.
+
+I ran `uv run --offline --locked pytest -q` separately for `tests/test_build_lifecycle.py::test_refused_replacement_keeps_indexed_meeting`, `tests/test_translation_ingest.py::test_piece_failure_retry` and `tests/test_dependency_audit.py::test_cpu_pin`. All five cases passed. The adapter and audit code match the earlier verification. The hosted audit remains pending for merge.
+
+### Previous verification
 
 The operator accepted local verification at 709ef2e (the prior verification commit). The evidence fingerprint matched. This review reused the full suite and four offline model runs below. The hosted audit remains pending at shipping. The operator requires the exact combined head with ticket 207 (translation integration) before merge.
 
