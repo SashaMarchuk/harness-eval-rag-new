@@ -44,6 +44,10 @@ def setup(tmp_path, monkeypatch, request):
     monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("loaded translator"))
 
 
+MISSING_TRANSLATE = "warn translate package missing"
+TRANSLATE_FIX = "fix: Only needed for meetings and questions in other languages. Run uv sync --extra translate"
+
+
 def check(capsys, expected, *args):
     capsys.readouterr()
     try:
@@ -95,7 +99,7 @@ def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
     assert result.returncode == 1
     assert result.stderr == b""
     lines = result.stdout.decode(encoding).splitlines()
-    assert lines[5] in ("ok translate package installed", "ok translate package missing")
+    assert lines[5] in ("ok translate package installed", MISSING_TRANSLATE)
     assert lines == [
         "ok configuration",
         "fail data folder",
@@ -103,6 +107,7 @@ def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
         "ok store",
         "ok language.mode english (default)",
         lines[5],
+        *([TRANSLATE_FIX] if lines[5] == MISSING_TRANSLATE else []),
         "warn cached weights",
         "fix: Run mnv ingest online to cache model2vec.",
         "ok MCP server",
@@ -155,25 +160,27 @@ def test_doctor_language_status(monkeypatch, capsys, installed):
         conn.execute("DELETE FROM store_info WHERE key = 'language.mode'")
     Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
 
-    def status():
+    def status(*, english, exit_code=0):
         capsys.readouterr()
-        main(["doctor", "--offline"])
+        assert main(["doctor", "--offline"]) == exit_code
         lines = capsys.readouterr().out.splitlines()
-        package = "installed" if installed else "missing"
-        assert f"ok translate package {package}" in lines
+        package = "ok translate package installed" if installed else MISSING_TRANSLATE
+        assert [line for line in lines if "translate package" in line] == ([package] if english else [])
+        assert (TRANSLATE_FIX in lines) == (english and not installed)
         return [line for line in lines if line.startswith("ok language.mode ")]
 
-    assert status() == ["ok language.mode multilingual (store)"]
+    assert status(english=False) == ["ok language.mode multilingual (store)"]
     with Path("mnv.yaml").open("a") as config:
         config.write("language: {mode: multilingual}\n")
-    assert status() == ["ok language.mode multilingual (set)"]
+    assert status(english=False) == ["ok language.mode multilingual (set)"]
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "english")
-    assert status() == ["ok language.mode english (set)"]
+    assert status(english=True, exit_code=1) == ["ok language.mode english (set)"]
     monkeypatch.delenv("MNV_LANGUAGE__MODE")
     Path("mnv.yaml").write_text("collections: {legacy: {}, fresh: {}}\n")
     Path("index/legacy").mkdir()
     Path("index/layers.duckdb").rename("index/legacy/layers.duckdb")
-    assert status() == [
+    assert main(["ingest", "sample.txt", "--store", "index/fresh", "--embedder", "hash"]) == 0
+    assert status(english=True) == [
         "ok language.mode fresh english (default)",
         "ok language.mode legacy multilingual (store)",
     ]

@@ -192,7 +192,7 @@ Replay reads translations from `replies/replies.jsonl` and stops on a missing re
 
 ## Diagnose setup problems
 
-Run `uv run mnv doctor` from your project directory. It shows the effective mode, whether you set it and whether the translate package is installed. To inspect a specific file, run `uv run mnv --config FILE doctor`. Use `uv run mnv doctor --offline` to skip provider checks.
+Run `uv run mnv doctor` from your project directory. It shows the effective mode and whether you set it. For English mode, it also shows whether the translate package is installed. To inspect a specific file, run `uv run mnv --config FILE doctor`. Use `uv run mnv doctor --offline` to skip provider checks.
 
 Doctor checks the configuration, data folder, stores, cached embedding weights and local MCP tools. It checks command providers by locating their executables. For remote providers it sends one synthetic test per endpoint and credential. It never sends meeting text or downloads weights.
 

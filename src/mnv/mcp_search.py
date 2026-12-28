@@ -192,8 +192,8 @@ def register_search(
         if names - known:
             raise ToolError("invalid: choose collections listed by describe")
         selected = [allowed[name] for name in sorted(names & allowed.keys())]
-        if len(selected) == 1 and config is not None:
-            selected[0] = replace(selected[0], mode=config.requested_mode)
+        if config is not None:
+            selected = [replace(ref, mode=config.requested_mode) for ref in selected]
         filters = Filters(kinds, speaker, date_from, date_to)
         scope = repr((query, selected, filters))
         offset = _offset(cursor, scope, len(selected))

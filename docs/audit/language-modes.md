@@ -11,6 +11,8 @@ Cached embedder `minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab
 Versions duckdb 2.0.1, numpy 2.5.5, py3langid 0.4.0, model2vec 0.12.1, torch 2.14.1, transformers 5.27.0, sentencepiece 0.2.1.
 The JSON report lists SHA-256 hashes for all inputs and recorded replies.
 
+Milestone 14 will address the recall@5 loss for the `time` tag.
+
 ## model2vec
 
 `UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 uv run --extra translate python bench/language_modes.py record`

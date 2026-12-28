@@ -209,6 +209,7 @@ def _data_folder(config: Config) -> Check:
 def _stores(config: Config) -> list[Check]:
     refs = resolve_stores(config, store=None if config.collections else config.index_dir)
     checks = []
+    uses_english = False
     for ref in refs:
         detail = ref.collection if ref.configured else ""
         mode = config.language_mode
@@ -227,6 +228,9 @@ def _stores(config: Config) -> list[Check]:
         else:
             checks.append(Check("store", detail=detail))
         checks.append(Check("language.mode", detail=f"{detail} {mode} ({source})".strip()))
+        uses_english |= mode == "english"
+    if uses_english:
+        checks.append(_translate_package())
     return checks
 
 
@@ -234,7 +238,11 @@ def _translate_package() -> Check:
     try:
         local_translation.check_runtime()
     except ProviderError:
-        return Check("translate package", detail="missing")
+        return Check(
+            "translate package missing",
+            "warn",
+            "Only needed for meetings and questions in other languages. Run uv sync --extra translate",
+        )
     return Check("translate package", detail="installed")
 
 
@@ -330,7 +338,7 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
         return configuration_failure(str(exc), secrets)
     if problems:
         return configuration_failure(", ".join(problems), secrets)
-    checks = [Check("configuration"), _data_folder(config), *_stores(config), _translate_package(), _weights(config)]
+    checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))

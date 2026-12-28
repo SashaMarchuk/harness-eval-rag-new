@@ -111,19 +111,23 @@ def test_scope(store_fixture, monkeypatch):
     assert inputs == [QUERY]
     assert "other" not in str(output)
     inputs.clear()
-    output = call(server, query=QUESTION)
+    mixed = MCPServer("mnv")
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
+    register_search(mixed, [store_ref(store_fixture), store_ref(Path("other"))], load_config())
+    output = call(mixed, query=QUESTION)
     assert inputs == [QUERY, QUESTION]
     assert {hit["collection"] for hit in output["results"]} == {"index", "other"}
     inputs.clear()
 
-    async def mismatch():
+    async def mismatch(params):
         async with mcp.Client(server) as client:
-            return await client.call_tool("search", {"query": QUESTION, "collections": ["other"]})
+            return await client.call_tool("search", params)
 
-    error = asyncio.run(mismatch())
-    assert error.is_error
-    message = error.content[0].text
-    assert all(word in message for word in ("english", "multilingual", "mnv ingest"))
+    for params in ({"query": QUESTION, "collections": ["other"]}, {"query": QUESTION}):
+        error = asyncio.run(mismatch(params))
+        assert error.is_error
+        message = error.content[0].text
+        assert all(word in message for word in ("english", "multilingual", "mnv ingest"))
     assert not inputs
 
 

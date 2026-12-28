@@ -589,10 +589,18 @@ def test_mixed_stores(monkeypatch, capsys):
     with Path("mnv.yaml").open("a") as stream:
         stream.write("collections: {first: {}, second: {}}\n")
     capsys.readouterr()
+    assert main(["find", SOURCE, "--type", "utterance"]) == 1
+    error = capsys.readouterr().err
+    assert len(error.splitlines()) == 1
+    assert "english" in error and "multilingual" in error and "mnv build" in error
+    config = Path("mnv.yaml")
+    explicit = config.read_text()
+    config.write_text(explicit.replace("language: {mode: multilingual}\n", ""))
     assert main(["find", SOURCE, "--type", "utterance"]) == 0
     out = capsys.readouterr().out
     assert "first" in out and "second" in out
     assert ENGLISH in out and SOURCE in out
+    config.write_text(explicit)
 
     async def search_one():
         async with mcp.Client(create_server(config=load_config())) as client:

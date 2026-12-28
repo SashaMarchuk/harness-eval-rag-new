@@ -126,6 +126,17 @@ def test_web_unset_mode(client, monkeypatch):
     assert response.json()[0]["text_original"] == SOURCE
 
 
+def test_web_store_created_after_startup(client, monkeypatch):
+    Path("mnv.yaml").write_text("index_dir: notes\nmodels: {embed: {type: hash}}\n")
+    Path("notes").rename("pending")
+    web = TestClient(create_app(config=load_config()))
+    Path("pending").rename("notes")
+    monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
+    response = web.get("/api/search", params={"q": QUESTION})
+    assert response.status_code == 200
+    assert response.json()[0]["text_original"] == SOURCE
+
+
 def test_duplicate_meeting_links(client):
     Path("notes").rename("alpha")
     Path("notes").mkdir()
@@ -167,7 +178,7 @@ def test_mixed_collection_links(client, monkeypatch):
     Path("plan.txt").write_text("Sam: Review the budget.")
     assert cli.main(["ingest", "plan.txt", "--store", "notes/raw", "--embedder", "hash"]) == 0
     Path("mnv.yaml").write_text(
-        "index_dir: notes\nlanguage: {mode: english}\nmodels: {embed: {type: hash}}\n"
+        "index_dir: notes\nmodels: {embed: {type: hash}}\n"
         "collections: {translated: {}, raw: {}}\n"
     )
     config = load_config()
@@ -178,3 +189,8 @@ def test_mixed_collection_links(client, monkeypatch):
     assert 'href="/meetings/plan?collection=raw"' in page.text
     assert "Review the budget." in mixed.get("/meetings/plan?collection=raw").text
     assert escape(SOURCE) in mixed.get("/meetings/team?collection=translated").text
+
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "english")
+    explicit = TestClient(create_app(config.index_dir, config=load_config()))
+    monkeypatch.setattr(translation, "translate", lambda *_: pytest.fail("Unexpected translation"))
+    assert explicit.get("/api/search", params={"q": QUESTION}).status_code == 503

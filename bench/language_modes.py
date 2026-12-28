@@ -179,6 +179,8 @@ def render(report):
         "", "Versions " + ", ".join(f"{name} {v}" for name, v in info["packages"].items()) + ".",
         "The JSON report lists SHA-256 hashes for all inputs and recorded replies.",
     ]
+    if any(groups.get("tag: time", {}).get("gain", 0) < 0 for groups in runs.values()):
+        lines.extend(["", "Milestone 14 will address the recall@5 loss for the `time` tag."])
     for name, groups in runs.items():
         lines.extend([
             "", f"## {name}", "", f"`{info['commands'][name]}`", "",
