@@ -1,8 +1,8 @@
 ---
 phase: 82-translate-role-ingest-and-store-mode
-reviewed: 2026-12-28T10:32:27Z
+reviewed: 2026-12-28T14:15:14Z
 depth: standard
-files_reviewed: 9
+files_reviewed: 11
 files_reviewed_list:
   - docs/audit/translation.md
   - openspec/changes/translate-to-english/design.md
@@ -10,6 +10,7 @@ files_reviewed_list:
   - security/audit.py
   - src/mnv/local_translation.py
   - src/mnv/translation.py
+  - tests/test_build_lifecycle.py
   - tests/test_console_script.py
   - tests/test_dependency_audit.py
   - tests/test_translation_ingest.py
@@ -65,3 +66,15 @@ The splitter returned 30 pieces for 30 sentences. A 121-word input produced piec
 The locked export carries separate Linux and non-Linux markers for PyTorch. The scanner preserves those markers and checks the public version against the report. The tests exercise missing packages, skipped scans, version mismatches and findings with and without fixes. The benchmark pins match the measured versions. The audit document lists all box numbers from 101 through 140 in order.
 
 _Reviewer: gsd-code-reviewer_
+
+### Follow-up review after the routing clock correction
+
+Reviewed the ticket diff through `a7b22b7` (routing clock correction). No open findings.
+
+The only source change since local verification is the first line of `test_refused_replacement_keeps_indexed_meeting`. The patch targets the clock that `save_decisions` reads in `src/mnv/routing.py:276`. Both builds now use the same timestamp. The test still compares all routing rows and checks the refused file status and indexed meeting.
+
+For TRN-001, TRN-003 and TRN-007, the adapter checks the prefixed input and the final generated token before decoding. The failed second piece never reaches the cache or recording writes. The retry test checks both failure paths. The local cache version leaves the replay identity unchanged.
+
+For TRN-002, the audit lists the selected revision and all 40 box numbers in order. For SEC-004, the lock selects PyTorch 2.14.1+cpu on Linux. The scanner retains the platform marker and checks the public version. The tests cover both outcomes for a known vulnerability and reject incomplete reports.
+
+The lead's merge condition remains in force. “The hosted audit stays pending until the pull request exists and is a condition of the merge, not of verification or validation.”
