@@ -12,6 +12,18 @@ Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help
 
 Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
 
+## File paths
+
+Local paths can be absolute or relative to the working directory. For example, `mnv index ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. All three skip discovered filenames with drive prefixes, backslashes or encoded separators such as `%2f`. For `mnv add`, use a regular file. The file or its parent folder can be a link.
+
+The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
+
+Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
+
+HTTP and MCP look up meeting IDs and collections in the index or store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.
+
+HTTP decodes the URL once. For example, the link for the meeting ID `demo%2e` uses `/meetings/demo%252e`. The name check still rejects encoded separators and dot components such as `%2e%2e`.
+
 ## Configuration
 
 Run `uv run mnv --config FILE config check` to inspect a file. With no `--config`, `mnv` looks at `MNV_CONFIG`, then `mnv.yaml` in the current directory, then the built-in defaults. Override scalar values with `MNV_` followed by the uppercase path joined with `__`. For example, `MNV_MODELS__EMBED__TYPE=hash` selects `hash` for the configured embed role. Override values are parsed as YAML scalars. Set lists such as `argv` in the file.
@@ -115,10 +127,16 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
 | `server.allowed_origins` | — | Any | `[]` |
 | `audit.log_queries` | — | Any | `false` |
+| `limits.max_file_mb` | — | Any | `50` |
+| `limits.max_unpacked_mb` | — | Any | `200` |
+| `limits.max_json_depth` | — | Any | `64` |
+| `limits.max_line_chars` | — | Any | `100000` |
 | `limits.max_results` | — | Any | `50` |
 | `limits.max_response_chars` | — | Any | `20000` |
 | `limits.timeout_s` | — | Any | `10` |
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
+
+Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
@@ -646,6 +664,29 @@ Then run the ranking test offline using the same cache (keep the same `HF_HOME` 
 ```bash
 uv run pytest -m model
 ```
+
+### Synthetic scale measurements
+
+Generate transcripts in an empty directory, or measure a fresh corpus in a temporary directory.
+
+```bash
+uv run python bench/generate.py --meetings 12 --seed 42 --out synthetic
+uv run python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+```
+
+The generator writes speaker text, WebVTT and SRT in English, Ukrainian and Spanish. The benchmark uses the hash embedder and original text. It times ingest and 100 separate `mnv find` calls, including startup. The report includes median and 95th percentile latency, peak child memory and store bytes before edits. At 1,000 meetings it also checks which files ingest processed after ten edits.
+
+The [audit](docs/audit/scale.json) records both sizes from GitHub Actions run 52209414820 on commit `a08429bb73d88fb631c3068cd371fd4bf8e1fc9e`. Run the Scale workflow manually to collect both reports. Check the commit, run ID, runner and workload before updating the audit.
+
+Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time and 95th percentile latency against 1.5 times the baseline. It checks peak memory and store size against 1.2 times the baseline. Equality passes. Median latency and the manual 10,000-meeting run are informational.
+
+Compare a report from the matching runner with the audit.
+
+```bash
+uv run python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+```
+
+See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
 
 ### Dependency audit
 

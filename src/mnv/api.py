@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 
 from mnv.index import DEFAULT_INDEX_DIR, FORMAT_VERSION, K1, TOKENIZER, B
+from mnv.path_checks import check_name
 from mnv.search import Hit, SearchError, display_speaker, format_time, load_index, search
 
 MEETING_NOT_FOUND = "meeting not found"
@@ -172,6 +173,11 @@ def _format_utterance(row: dict) -> dict:
 
 def _load_meeting(index_dir: Path, meeting_id: str) -> dict:
     """Return the API-002 meeting or raise the 404 or 503 HTTPException; JSON route and page share it."""
+    # FastAPI has already decoded the URL segment.
+    try:
+        check_name(meeting_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND) from None
     try:
         index = load_index(index_dir)
         if not isinstance(index, dict) or index.get("version") != FORMAT_VERSION:

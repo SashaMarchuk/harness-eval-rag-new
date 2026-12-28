@@ -16,6 +16,7 @@ from pydantic import PlainValidator, StrictInt, TypeAdapter
 
 from mnv.config import Config, RoleConfig, credential_values, redact_diagnostic
 from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef, find
+from mnv.path_checks import check_name
 from mnv.search import format_time
 from mnv.semantic import semantic_search
 from mnv.store import ModeMismatch, StoreError
@@ -38,6 +39,8 @@ def search_payload(
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
         raise ValueError("invalid: limit must be a whole number from 1 to 20")
 
+    if meeting_id is not None:
+        check_name(meeting_id)
     results = []
     for hit in semantic_search(store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role):
         item = {
@@ -155,6 +158,11 @@ def register_search(
         _date_bound(date_to)
         if date_from and date_to and date_from > date_to:
             raise ToolError("invalid: set date_from on or before date_to")
+        try:
+            for name in collections or ():
+                check_name(name)
+        except ValueError:
+            raise ToolError("invalid: choose collections listed by describe") from None
         current = stores(ctx) if callable(stores) else stores
         allowed = {ref.collection: ref for ref in current}
         known = set(allowed)

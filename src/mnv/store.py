@@ -17,12 +17,22 @@ from mnv.embeddings import (
     get_embedder,
     select_embedder,
 )
-from mnv.ingest import EmptyTranscriptError, Transcript, parse_transcript_bytes
+from mnv.ingest import (
+    EmptyTranscriptError,
+    ReaderRefusal,
+    Transcript,
+    discover_files,
+    parse_transcript_bytes,
+    read_bytes,
+    skipped_names,
+)
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.sources import accepted
+from mnv.sources import accepted, format_line
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
@@ -38,6 +48,13 @@ class StoreError(Exception):
 
 class ModeMismatch(StoreError):
     """A mode error containing only validated modes and a fixed rebuild command."""
+
+def store_file(directory: Path) -> Path:
+    """Check the database and the sidecar files DuckDB can open implicitly."""
+    try:
+        return database_path(directory, STORE_FILE, ".wal", ".tmp")
+    except PathError as exc:
+        raise StoreError(Diagnostic("invalid store path: {}", exc)) from exc
 
 
 def parse_openai_identity(name: str) -> tuple[str, int] | None:
@@ -98,7 +115,7 @@ def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, command="mnv
     if budget is not None:
         budget.remaining()
     reader = duckdb.connect(
-        str(store_dir / STORE_FILE),
+        str(store_file(store_dir)),
         read_only=True,
         config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
     )
@@ -313,9 +330,11 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
 
 
-def _parse(source: Path, raw: bytes) -> Transcript:
+def _parse(source: Path, raw: bytes, limits: Limits) -> Transcript:
     try:
-        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem)
+        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem, limits=limits)
+    except ReaderRefusal:
+        raise
     except EmptyTranscriptError as exc:
         raise StoreError(Diagnostic("cannot read {}: no utterances", source.name)) from exc
     except UnicodeError as exc:
@@ -446,22 +465,25 @@ def insert_meeting(
     )
 
 
-def _find_sources(path: Path) -> list[Path]:
+def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
     # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
-            sources = sorted(
-                (
-                    item
-                    for item in path.iterdir()
-                    if accepted(item.name, DEFAULT_SUFFIXES) and item.is_file()
-                ),
-                key=lambda item: item.name,
+            sources = discover_files(
+                path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
             if not sources:
+                suffixes = Diagnostic(", ".join(DEFAULT_SUFFIXES))
+                if skipped:
+                    raise StoreError(
+                        Diagnostic(
+                            "no transcripts of an accepted type ({}) in {}. skipped: {}",
+                            suffixes, path, skipped_names(skipped),
+                        )
+                    )
                 raise StoreError(
-                    Diagnostic("no transcripts of an accepted type ({}) in {}", Diagnostic(', '.join(DEFAULT_SUFFIXES)), path)
+                    Diagnostic("no transcripts of an accepted type ({}) in {}", suffixes, path)
                 )
             seen = set()
             for source in sources:
@@ -487,6 +509,7 @@ def _write_store(
     initialize: bool,
     translations: Translations | None,
     settings: LayerSettings,
+    limits: Limits,
 ) -> list[str]:
     try:
         alias, backend = select_embedder(embedder_name, role=role)
@@ -516,7 +539,7 @@ def _write_store(
         for source in sources:
             meeting_id = source.stem
             try:
-                raw = source.read_bytes()
+                raw = read_bytes(source, limits)
             except OSError as exc:
                 raise StoreError(Diagnostic("cannot read {}: {}", source.name, exc.strerror)) from exc
             digest = sha256(raw).hexdigest()
@@ -527,7 +550,7 @@ def _write_store(
                     and not (translations and translations.recording and mode == "english")):
                 continue
             changes[meeting_id] = (digest, previous)
-            meetings[meeting_id] = _parse(source, raw)
+            meetings[meeting_id] = _parse(source, raw, limits)
         replaying = bool(translations and translations.recording and not translations.recording.record)
         if translations:
             if replaying and remote_role:
@@ -575,21 +598,24 @@ def ingest(
     config: Config | None = None,
     replay: Path | None = None,
     record: Path | None = None,
+    skipped: list[str] | None = None,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
-    sources = _find_sources(path)
-    destination = store_dir / STORE_FILE
+    discovered_skips = [] if skipped is None else skipped
+    sources = _find_sources(path, skipped=discovered_skips)
+    destination = store_file(store_dir)
     try:
         translations = Translations(config, store_dir / ".translations", replay, record) if config else None
         store_dir.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations, limits=limits
             )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations, limits=limits
                 )
                 # A hard link publishes without overwriting a competing import.
                 try:
@@ -605,4 +631,6 @@ def ingest(
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot write layer store {}", destination)) from exc
 
+    if skipped is None:
+        lines[:0] = [format_line("skipped", "ingest", name) for name in discovered_skips]
     return [*lines, f"saved: {destination.as_posix()}"]

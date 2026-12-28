@@ -246,7 +246,7 @@ def test_long_adversarial_lines_parse_in_linear_time(line):
     raw = f"{line}\nAnna: hi\nOmar: ok".encode()
 
     started = time.perf_counter()
-    transcript = ingest.parse_transcript_bytes(raw, filename="long.txt")
+    transcript = ingest.parse_transcript_bytes(raw, filename="long.txt", limits=ingest.Limits(max_line_chars=len(raw)))
     elapsed = time.perf_counter() - started
 
     assert elapsed < 1.0

@@ -231,6 +231,25 @@ RETRO = ("eng/2026-01-12 eng retro.txt", "Chen: We need better staging data.\n")
 PLANNING = ("eng/2026-01-19 eng planning.txt", "Ivan: The next sprint starts on Monday.\n")
 
 
+def test_refused_replacement_keeps_indexed_meeting(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch, ENG)
+    monkeypatch.setenv("MNV_LIMITS__MAX_FILE_MB", "1")
+    _sync_and_build(capsys)
+    routing_before = _routing_rows(tmp_path)
+    _write_files(tmp_path, {next(iter(ENG)): "x" * (2 * 1024**2)})
+
+    code, _, err = _run(capsys, "sync")
+    assert code == 0
+    assert len(err) == 1 and "limits.max_file_mb" in err[0]
+    assert _manifest_rows(tmp_path, "SELECT status FROM files") == [("refused",)]
+
+    code, out, err = _run(capsys, "build")
+    assert (code, err) == (0, [])
+    assert f"{STANDUP}: unchanged" in out
+    assert _ids(_store(tmp_path, "eng")) == {table: {STANDUP} for table in STORE_TABLES}
+    assert _routing_rows(tmp_path) == routing_before
+
+
 @pytest.mark.parametrize("damage", [b"\xc3\x28", None], ids=["invalid-utf8", "deleted"])
 def test_unreadable_cache_keeps_rows_and_exits_1(tmp_path, monkeypatch, capsys, damage):
     """T-39-16: a cache copy that cannot be read or parsed keeps its rows and its routing

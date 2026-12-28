@@ -23,8 +23,9 @@ import numpy as np
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
+from mnv.path_checks import PathError, child
 from mnv.semantic import check_store_embedder, open_store_embedder
-from mnv.store import FORMAT_VERSION, STORE_FILE, StoreError, open_store_reader
+from mnv.store import FORMAT_VERSION, StoreError, open_store_reader, store_file
 from mnv.terms import fold, keyword_tokens
 
 RRF_K = 60
@@ -160,7 +161,10 @@ def resolve_stores(
             )
     base = config.index_dir if index_dir is None else index_dir
     mode = config.language_mode if len(names) == 1 else None
-    return [StoreRef(name, base / name, configured=True, mode=mode) for name in names]
+    try:
+        return [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
+    except PathError as exc:
+        raise ConfigError(Diagnostic("invalid collection path: {}", exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -382,7 +386,7 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
     A store of another format gives one error line with a rebuild hint, not a raw DuckDB
     catalog error (40-RESEARCH Assumption A13).
     """
-    path = ref.store_dir / STORE_FILE
+    path = store_file(ref.store_dir)
     if not path.is_file():
         if ref.configured:
             raise StoreError(

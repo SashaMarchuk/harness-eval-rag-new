@@ -487,7 +487,7 @@ def test_long_crafted_payloads_parse_fast(format, payload):
     raw = _caption_file(format, (1000, 2000, payload)).encode("utf-8")
 
     started = time.perf_counter()
-    transcript = ingest.parse_transcript_bytes(raw, filename="long")
+    transcript = ingest.parse_transcript_bytes(raw, filename="long", limits=ingest.Limits(max_line_chars=len(raw)))
     elapsed = time.perf_counter() - started
 
     assert elapsed < 1.0

@@ -14,6 +14,7 @@ from pydantic import StrictStr
 
 from mnv.config import Config, credential_values, redact_diagnostic
 from mnv.find import UNBUILT_TYPES, StoreRef
+from mnv.path_checks import check_name
 from mnv.store import ModeMismatch, StoreError, open_store_reader
 
 # MCP-006: every stored column of the item except its embedding, so new store columns
@@ -47,6 +48,7 @@ def fetch_payload(
     store_dir: Path, id: str, expand: str = "none", *, guarded: bool = False
 ) -> dict[str, object]:
     """Return the stored row and, optionally, its immediate parent or children."""
+    check_name(id)
     if expand not in ("none", "parent", "children"):
         raise ValueError("invalid: expand must be none, parent or children")
 
@@ -278,6 +280,10 @@ def register_get(
             raise ToolError("invalid: expand must be none, parent, children or neighbours")
         if response_format not in ("concise", "detailed"):
             raise ToolError("invalid: response_format must be concise or detailed")
+        try:
+            check_name(id)
+        except ValueError:
+            raise ToolError("not found: item unavailable") from None
         try:
             current = stores(ctx) if callable(stores) else stores
             return _get_payload(current, id, expand, response_format == "detailed")

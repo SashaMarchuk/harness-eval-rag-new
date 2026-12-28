@@ -43,6 +43,7 @@ from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest
 from mnv.openai_embeddings import OpenAIEmbedder
+from mnv.path_checks import child, contained
 from mnv.providers import ProviderError
 from mnv.routing import (
     ManifestFile,
@@ -64,6 +65,7 @@ from mnv.store import (
     delete_meeting,
     insert_meeting,
     load_embedder,
+    store_file,
 )
 from mnv.translation import Translations
 
@@ -195,7 +197,7 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
 @contextmanager
 def build_lock(index_dir: Path) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(index_dir / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -240,13 +242,13 @@ def _build_locked(
     warnings = [
         f"{entry.as_posix()} is not a configured collection; ignored"
         for entry in sorted(config.index_dir.iterdir())
-        if entry.is_dir()
+        if not entry.is_symlink() and entry.is_dir()
         and not entry.name.startswith(".")
         and entry.name not in config.collections
     ]
+    paths = {name: store_file(child(config.index_dir, name)) for name in names}
     stores = {}
-    for name in names:
-        path = config.index_dir / name / STORE_FILE
+    for name, path in paths.items():
         if path.exists():
             stores[name] = _read_store(path, backend, remote_role, config.language_mode)
 
@@ -290,7 +292,7 @@ def _build_locked(
                 if live is None or not removals:
                     continue
                 kept = _kept_members(
-                    config.index_dir / name / STORE_FILE,
+                    paths[name],
                     set(stored) - removals,
                     file_rows,
                 )
@@ -299,7 +301,7 @@ def _build_locked(
                 plans.append(
                     _removal_plan(
                         name,
-                        config.index_dir / name / STORE_FILE,
+                        paths[name],
                         live.width,
                         removals,
                         stored_links,
@@ -319,7 +321,7 @@ def _build_locked(
             # #104). The stored text of an inserted meeting is read only if the write fails.
             kept = (
                 _kept_members(
-                    config.index_dir / name / STORE_FILE,
+                    paths[name],
                     set(stored) - removals - inserts,
                     file_rows,
                 )
@@ -334,7 +336,7 @@ def _build_locked(
             plans.append(
                 _Plan(
                     name=name,
-                    store=config.index_dir / name / STORE_FILE,
+                    store=paths[name],
                     exists=live is not None,
                     width=live.width if live is not None else None,
                     removals=removals,
@@ -763,10 +765,10 @@ def _recover_staging(staging: Path) -> None:
 @contextmanager
 def _private_staging(store: Path) -> Iterator[Path]:
     parent = store.parent
-    staging = parent / ".layers-staging"
+    staging = child(parent, ".layers-staging")
     _recover_staging(staging)
     for fallback in parent.glob(".layers-staging-*"):
-        _recover_staging(fallback)
+        _recover_staging(child(parent, fallback.name))
     try:
         staging.mkdir(mode=0o700)
     except FileExistsError:
@@ -792,11 +794,12 @@ def _private_staging(store: Path) -> Iterator[Path]:
 def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
     try:
+        contained(store.parent, store)
         store.parent.mkdir(parents=True, exist_ok=True)
         # The build lock excludes other writers. Discard interrupted transactions,
         # including the adjacent temp files created by older versions.
         for suffix in (".tmp", ".tmp.wal"):
-            store.with_name(STORE_FILE + suffix).unlink(missing_ok=True)
+            child(store.parent, STORE_FILE + suffix).unlink(missing_ok=True)
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists:

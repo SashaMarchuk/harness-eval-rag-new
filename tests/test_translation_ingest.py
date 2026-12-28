@@ -70,6 +70,17 @@ def record_fixture():
     )
 
 
+def test_translation_cache_cannot_escape_store(capsys):
+    outside = Path("outside")
+    outside.mkdir()
+    DB.parent.mkdir()
+    (DB.parent / ".translations").symlink_to(outside.resolve(), target_is_directory=True)
+    assert ingest() != 0
+    assert "invalid translation cache path" in capsys.readouterr().err
+    assert not DB.exists()
+    assert not list(outside.iterdir())
+
+
 def test_ingest_replay(capsys):
     record_fixture()
     assert ingest("--replay", "replay") == 0

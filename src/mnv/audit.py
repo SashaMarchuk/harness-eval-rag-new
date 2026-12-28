@@ -13,10 +13,12 @@ if TYPE_CHECKING:
 
     from mnv.config import Config
 
+from mnv.path_checks import child
+
 
 def _append(data_dir: Path, record: dict) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
-    with (data_dir / "audit.jsonl").open("a", encoding="utf-8") as stream:
+    with child(data_dir, "audit.jsonl").open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record) + "\n")
 
 

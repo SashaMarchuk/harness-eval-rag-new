@@ -184,14 +184,16 @@ def run_error(capsys, args, debug, status):
 def test_error_table(capsys, monkeypatch, debug, args, status, message, origin):
     if args == ["add", "blocked.txt"]:
         Path("blocked.txt").write_text("Ada: Budget approved.")
-        read_bytes = Path.read_bytes
+        from mnv import upload
 
-        def deny_read(path):
+        read_bytes = upload.read_bytes
+
+        def deny_read(path, limits):
             if path == Path("blocked.txt"):
                 raise PermissionError("permission denied")
-            return read_bytes(path)
+            return read_bytes(path, limits)
 
-        monkeypatch.setattr(Path, "read_bytes", deny_read)
+        monkeypatch.setattr(upload, "read_bytes", deny_read)
 
     stderr = run_error(capsys, args, debug, status)
     assert "synthetic-credential-marker" not in stderr
@@ -306,7 +308,7 @@ def test_provider_explanation_collision(capsys, monkeypatch, debug, openai_trans
     )
     role = cli.load_config().models["answer"]
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         with OpenAIProvider("answer", role, transport=openai_transport().transport) as provider:
             monkeypatch.setattr(provider, "_send", lambda *args: (None, False))
             provider.post("chat/completions", {})
@@ -423,7 +425,7 @@ def test_provider_message_collision(capsys, monkeypatch, debug):
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
     monkeypatch.setenv("TEST_KEY", "Check")
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise cli.ProviderError("https://example.invalid/Check\nCheck")
 
     monkeypatch.setattr(cli, "index_folder", fail)
@@ -438,7 +440,7 @@ def test_trace_fields(capsys, monkeypatch, debug, secret):
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
     monkeypatch.setenv("TEST_KEY", secret)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("failure")
 
     fail.__code__ = fail.__code__.replace(co_filename=secret, co_name=secret)
@@ -462,7 +464,7 @@ def test_external_trace_type(capsys, monkeypatch, debug, secret):
     monkeypatch.setenv("TEST_KEY", secret)
     external = type(secret, (OSError,), {})
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise external("failure")
 
     monkeypatch.setattr(cli, "index_folder", fail)
@@ -564,7 +566,7 @@ def test_exception_chain_does_not_leak_credentials(capsys, monkeypatch, debug):
     monkeypatch.setenv("TEST_KEY", secret)
     Path("mnv.yaml").write_text("models: {answer: {api_key_env: TEST_KEY}}\n")
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         try:
             raise OSError(secret)
         except OSError as exc:
@@ -917,7 +919,7 @@ def test_trace_boundary_collision(capsys, monkeypatch):
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
     monkeypatch.setenv("TEST_KEY", secret)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("failure")
 
     fail.__code__ = fail.__code__.replace(co_filename="synthetic.py")
@@ -1146,10 +1148,11 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
             raise gdrive.DriveError(Diagnostic("{}", f"https://example.invalid/{secret}/{secret}"))
 
         if secret == "download":
-            def execute():
+            def stream(*args):
                 raise OSError("request\x1b[31m failed")
 
-            files = SimpleNamespace(get_media=lambda **kwargs: SimpleNamespace(execute=execute))
+            files = SimpleNamespace(get_media=lambda **kwargs: object())
+            monkeypatch.setattr(gdrive, "_stream", stream)
             monkeypatch.setattr(gdrive, "open_drive", lambda path: SimpleNamespace(files=lambda: files))
             monkeypatch.setattr(gdrive, "_call_errors", lambda: (OSError,))
             stdout = "error\tteam\tnotes.txt\trequest [31m failed\n"

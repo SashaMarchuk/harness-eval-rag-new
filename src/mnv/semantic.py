@@ -15,11 +15,11 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.search import display_speaker
 from mnv.store import (
-    STORE_FILE,
     StoreError,
     open_store_reader,
     openai_store_dimension,
     parse_openai_identity,
+    store_file,
 )
 
 _PROJECTIONS = {
@@ -206,7 +206,7 @@ def semantic_search(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
     *, guarded: bool = False, role: RoleConfig | None = None, mode=None,
 ) -> list[SemanticHit]:
-    path = store_dir / STORE_FILE
+    path = store_file(store_dir)
     if not path.exists():
         raise StoreError(Diagnostic("semantic store missing; run mnv ingest first"))
     with open_store_reader(store_dir, guarded=guarded, mode=mode) as conn:

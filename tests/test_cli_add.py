@@ -109,18 +109,29 @@ def test_add_refuses_unaccepted_or_dot_file(tmp_path, monkeypatch, capsys, name)
     assert not (tmp_path / ".mnv").exists()
 
 
-def test_add_refuses_missing_file_directory_and_symlink(tmp_path, monkeypatch, capsys):
+def test_add_refuses_missing_file_directory_and_broken_symlinks(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    target = _transcript(tmp_path, "real.txt", "secret: never cached\n")
+    target = _transcript(tmp_path, "real.txt", "Speaker: synthetic text\n")
     (tmp_path / "folder.txt").mkdir()
-    (tmp_path / "link.txt").symlink_to(target)
+    (tmp_path / "link.txt").symlink_to("missing.txt")
+    (tmp_path / "dir-link.txt").symlink_to("folder.txt")
     (tmp_path / "loop.txt").symlink_to(tmp_path / "loop.txt")
 
-    for name in ("missing.txt", "folder.txt", "link.txt", "loop.txt"):
+    for name in ("missing.txt", "folder.txt", "link.txt", "dir-link.txt", "loop.txt"):
         code, out, err = _add(capsys, name)
         _assert_refused(tmp_path, code, out, err)
         assert "not a regular file" in err[0]
     assert not (tmp_path / ".mnv").exists()
+
+    # A direct local path can point to a regular file through a symlink.
+    (tmp_path / "link.txt").unlink()
+    (tmp_path / "link.txt").symlink_to(target)
+    code, out, err = _add(capsys, "link.txt")
+    assert code == 0 and not err
+    assert out[0] == f"new\tupload\t{target.resolve()}\tlink"
+    row = _rows(tmp_path)[0]
+    assert row["source_file_id"] == str(target.resolve())
+    assert (tmp_path / ".mnv" / row["cache_path"]).read_bytes() == target.read_bytes()
 
 
 def test_add_refuses_a_path_that_is_not_utf8(tmp_path, monkeypatch, capsys):

@@ -15,6 +15,7 @@ from mnv import local_translation, role_chat
 from mnv.config import Config, contains_credential, credential_values, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript
+from mnv.path_checks import PathError, child
 from mnv.providers import OpenAIProvider, ProviderError
 
 
@@ -99,7 +100,11 @@ class Translations:
             if not recording.record:
                 raise ProviderError(Diagnostic("translate replay miss: {}", key))
         identity = json.dumps([role.provider, role.options.get("base_url"), model], sort_keys=True)
-        path = self.folder / role_chat.replay_key("translate", identity, prompt)
+        cache_key = role_chat.replay_key("translate", identity, prompt)
+        try:
+            path = child(self.folder.parent, self.folder.name, cache_key)
+        except PathError as exc:
+            raise ProviderError(Diagnostic("invalid translation cache path: {}", exc)) from exc
         reply = path.read_text(encoding="utf-8") if path.is_file() else None
         cached = _valid(reply, text)
         if not cached:
