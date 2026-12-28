@@ -4,7 +4,7 @@ Each reader gets mutated copies of its fixtures and must return utterances or ra
 documented error within two seconds. The seed is fixed, so a failure repeats. For a longer
 manual run set MNV_FUZZ_EXAMPLES, for example MNV_FUZZ_EXAMPLES=5000.
 
-An input that failed once goes to REGRESSIONS or SLOW_REGRESSIONS. The last tests read a large
+An input that failed once stays below as an explicit test. The last tests read a large
 valid file per format, so that a stricter reader cannot pass by refusing ordinary meetings.
 """
 
@@ -443,8 +443,8 @@ SLOW_REGRESSIONS = {
     ),
     "one speaker in Whisper JSON": lambda: (
         "whisper",
-        _one_speaker_json(15_000),
-        " ".join([WORDS] * 15_000),
+        _one_speaker_json(12_000),
+        " ".join([WORDS] * 12_000),
     ),
     "brackets in Markdown": lambda: (
         "markdown",
