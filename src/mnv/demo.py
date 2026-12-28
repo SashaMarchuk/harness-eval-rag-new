@@ -12,8 +12,9 @@ import numpy as np
 from mnv.embeddings import ModelLoadError, get_embedder
 from mnv.find import Filters, bm25_scores, hits_for_store, load_candidates, merge_hits
 from mnv.index import collect_transcripts, index_folder
-from mnv.ingest import read_transcript
+from mnv.ingest import parse_transcript_bytes, read_bytes
 from mnv.layers import DEFAULT_SETTINGS
+from mnv.limits import DEFAULT_LIMITS
 from mnv.search import display_speaker, format_time, make_snippet, search
 from mnv.store import create_store_schema, insert_meeting
 from mnv.terms import keyword_tokens
@@ -35,9 +36,10 @@ def _hybrid_hits(folder: Path, embedder):
     with closing(duckdb.connect(str(folder.parent / "demo.duckdb"))) as conn:
         create_store_schema(conn, embedder, None)
         for path in collect_transcripts(folder, DEMO_SUFFIXES):
+            raw = read_bytes(path, DEFAULT_LIMITS)
             insert_meeting(
-                conn, path.stem, read_transcript(path, meeting_id=path.stem),
-                source_file=path.name, digest=sha256(path.read_bytes()).hexdigest(),
+                conn, path.stem, parse_transcript_bytes(raw, filename=path.name, meeting_id=path.stem),
+                source_file=path.name, digest=sha256(raw).hexdigest(),
                 embedder=embedder, settings=DEFAULT_SETTINGS,
             )
         filters = Filters()
@@ -58,7 +60,7 @@ def run_demo(*, download: bool) -> int:
         folder.mkdir()
         samples = files("mnv").joinpath("demo_data")
         for name in SAMPLES:
-            (folder / name).write_bytes(samples.joinpath(name).read_bytes())
+            (folder / name).write_bytes(read_bytes(samples.joinpath(name), DEFAULT_LIMITS))
 
         try:
             embedder = get_embedder("model2vec", quiet=True, local_files_only=not download)

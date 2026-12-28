@@ -84,15 +84,15 @@ def _unreadable(path: Path, monkeypatch):
     path.chmod(0)
     try:
         if os.access(path, os.R_OK):
-            real_read_bytes = pathlib.Path.read_bytes
+            real_read_bytes = mnv.sources.read_bytes
             target = path.resolve()
 
-            def read_bytes(self):
+            def read_bytes(self, limits):
                 if self.resolve() == target:
                     raise PermissionError(errno.EACCES, "Permission denied")
-                return real_read_bytes(self)
+                return real_read_bytes(self, limits)
 
-            monkeypatch.setattr(pathlib.Path, "read_bytes", read_bytes)
+            monkeypatch.setattr(mnv.sources, "read_bytes", read_bytes)
         yield
     finally:
         path.chmod(mode)
@@ -634,16 +634,16 @@ def test_sync_skips_dot_folders_and_special_files(tmp_path, monkeypatch, capsys)
     os.mkfifo(pipe)
 
     # Reading a FIFO with no writer blocks, so fail loudly instead of hanging.
-    real_read_bytes = pathlib.Path.read_bytes
+    real_read_bytes = mnv.sources.read_bytes
     read = []
 
-    def read_bytes(self):
+    def read_bytes(self, limits):
         read.append(self.name)
         if self.name in ("pipe.txt", "config.txt"):
             raise AssertionError(f"sync opened {self}")
-        return real_read_bytes(self)
+        return real_read_bytes(self, limits)
 
-    monkeypatch.setattr(pathlib.Path, "read_bytes", read_bytes)
+    monkeypatch.setattr(mnv.sources, "read_bytes", read_bytes)
     code, out, err = _sync(capsys)
 
     assert code == 0

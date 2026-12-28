@@ -104,7 +104,7 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         values = getattr(defaults.server, name)
         expected[f"server.{name}", "Any"] = f"`[{', '.join(values)}]`"
     expected["audit.log_queries", "Any"] = f"`{str(defaults.audit.log_queries).lower()}`"
-    for name in ("max_results", "max_response_chars", "timeout_s", "requests_per_minute"):
+    for name in ("max_file_mb", "max_unpacked_mb", "max_json_depth", "max_line_chars", "max_results", "max_response_chars", "timeout_s", "requests_per_minute"):
         value = getattr(defaults.limits, name)
         expected[f"limits.{name}", "Any"] = "Unlimited (`null`)" if value is None else f"`{value}`"
 

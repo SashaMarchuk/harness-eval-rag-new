@@ -59,6 +59,17 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 85: Ticket 174 - Reader input limits
+
+**Requirements**: SEC-001
+**Depends on:** None
+**Plans:** 3 plans
+
+- [x] 85-01-PLAN.md — Folder sync and configuration
+- [x] 85-02-PLAN.md — Format checks and Drive
+- [x] 85-03-PLAN.md — Direct and cached ingestion
+
 ### Phase 88: Ticket 177 - Dependency audit in CI
 
 **Requirements**: SEC-004
