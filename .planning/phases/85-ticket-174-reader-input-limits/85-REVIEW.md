@@ -1,6 +1,6 @@
 ---
 phase: 85-ticket-174-reader-input-limits
-reviewed: 2026-12-28T02:31:58Z
+reviewed: 2026-12-28T03:18:44Z
 depth: standard
 files_reviewed: 24
 files_reviewed_list:
@@ -28,12 +28,12 @@ files_reviewed_list:
   - tests/test_ingest_segments.py
   - tests/test_reader_limits.py
 findings:
-  critical: 1
-  warning: 2
+  critical: 0
+  warning: 0
   info: 0
-  total: 3
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 85 code review
@@ -44,7 +44,21 @@ The phase summaries lacked task commit rows. The GSD resolver used the phase ran
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
+The automatic re-review found no open issues. Commit `09cdd9b` supplies the remaining compressed input before the final bounded output read. Both exact-size cases passed. The forged-size test confirmed that the decoder stayed within budget.
+
+## Resolved finding
+
+### CR-02: BLOCKER — an exact-size member can end in a separate compressed block
+
+**File:** `src/mnv/docx_text.py:58-70`
+
+**Issue:** The decoder raises as soon as the output reaches the budget, even when the remaining compressed input contains only the end marker. A ZIP member with sixteen stored DEFLATE blocks of 65,531 bytes each followed by an empty final block reproduces this. Each compressed block fills a 65,536-byte input read. Python's ZIP reader returned all 1,048,496 bytes, but the archive check refused the same member with that exact budget. Sorting empty members first does not handle an empty block inside a nonempty member.
+
+**Fix:** Verify the stream terminator at the boundary without allowing output beyond the budget. Add an exact-size regression with a separate final block and keep the forged-size test.
+
+**Resolution:** The sixteen-block reproduction passed. The DOCX regression with 14,000 empty blocks also passed. All four archive checks passed with `pytest -q tests/test_reader_limits.py -k "exact_budget or archive_boundary or bomb"`.
+
+## Earlier review
 
 ### CR-01: A large configured ceiling can crash sync
 
