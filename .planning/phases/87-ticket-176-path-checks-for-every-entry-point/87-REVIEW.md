@@ -1,51 +1,21 @@
 ---
 phase: 87-ticket-176-path-checks-for-every-entry-point
-reviewed: 2026-12-28T10:07:57Z
+reviewed: 2026-12-28T11:09:15Z
 depth: standard
-files_reviewed: 35
+files_reviewed: 5
 files_reviewed_list:
-  - src/mnv/api.py
-  - src/mnv/audit.py
-  - src/mnv/build.py
-  - src/mnv/catalog.py
-  - src/mnv/cli.py
-  - src/mnv/command_provider.py
-  - src/mnv/doctor.py
   - src/mnv/enrich.py
-  - src/mnv/enrich_cache.py
-  - src/mnv/eval.py
-  - src/mnv/find.py
-  - src/mnv/http_server.py
-  - src/mnv/index.py
-  - src/mnv/ingest.py
-  - src/mnv/manifest.py
-  - src/mnv/mcp_fetch.py
-  - src/mnv/mcp_search.py
-  - src/mnv/mcp_server.py
-  - src/mnv/path_checks.py
-  - src/mnv/retrieval_eval.py
-  - src/mnv/role_chat.py
-  - src/mnv/routing.py
-  - src/mnv/search.py
-  - src/mnv/semantic.py
   - src/mnv/sources.py
-  - src/mnv/store.py
-  - src/mnv/upload.py
-  - tests/test_cli_add.py
-  - tests/test_cli_sync.py
   - tests/test_build_lifecycle.py
   - tests/test_enrich_cache.py
   - tests/test_path_checks.py
-  - tests/test_path_local.py
-  - tests/test_path_requests.py
-  - tests/test_web.py
 findings:
-  critical: 1
-  warning: 1
+  critical: 0
+  warning: 0
   info: 0
-  total: 2
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 87: Code Review Report
@@ -100,3 +70,15 @@ The review of the extensionless file fix covered both production modules and all
 **Resolution:** The scan skips regular files before calling `child`. The symlink check runs first, so every link still reaches validation before the directory check. Both prune cases passed with the added regular file in the internal case.
 
 The follow-up review found no open findings.
+
+## Ticket 251 final review
+
+The lead clarified the accepted files rule in comment 12. “SRC-002 wins and stays unchanged.”
+
+CR-01 is superseded. The earlier fix treated two leading-dot titles as exceptions. The current audit expects both to be skipped for both file types. CR-02 is fixed. The punctuation exception is gone. The audit checks the exact fetched IDs, including native documents and uploads with a text suffix. It also checks that extensionless uploads stay out of the manifest.
+
+The Drive loop checks the file ID before fetching. The cache writer checks the suffix and resolves the hashed filename under the source cache. The title still reaches routing and the output formatter. The audit checks cache writes, stored titles and routing in a separate process.
+
+The prune scan checks every link before deletion. The internal case moves the only live store below a nested directory. The external case compares the full cache snapshot after the error. The routing test fixes the clock at the point of use and compares complete rows.
+
+No open findings remain.
