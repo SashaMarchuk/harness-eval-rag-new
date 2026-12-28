@@ -45,7 +45,7 @@ def safe_path(root, name):
     return path
 
 
-def validate_files(entry):
+def validate_files(entry, repository):
     revision = entry["revision"]
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("invalid revision")
@@ -56,18 +56,14 @@ def validate_files(entry):
             or file["bytes"] <= 0
         ):
             raise ValueError("invalid file metadata")
-        if (
-            not file["url"].startswith("https://huggingface.co/")
-            or f"/resolve/{revision}/" not in file["url"]
-        ):
+        expected = f"https://huggingface.co/{repository}/resolve/{revision}/{name}"
+        if file["url"] != expected:
             raise ValueError("unverified file URL")
-        if not file["url"].endswith("/" + name):
-            raise ValueError("wrong file URL")
 
 
 def validate_manifest(manifest):
     dataset = manifest["dataset"]
-    validate_files(dataset)
+    validate_files(dataset, "datasets/mteb/flores")
     if dataset["columns"] != COLUMNS or set(dataset["files"]) != {"devtest.parquet"}:
         raise ValueError("invalid devtest manifest")
     if dataset["license"].lower() != "cc-by-sa-4.0":
@@ -77,7 +73,7 @@ def validate_manifest(manifest):
         raise ValueError("expected at least three candidates")
     ids, models, hashes = set(), set(), set()
     for candidate in candidates:
-        validate_files(candidate)
+        validate_files(candidate, candidate["model"])
         if candidate["license"].lower() not in {"apache-2.0", "mit", "cc-by-4.0"}:
             raise ValueError("unverified model license")
         if candidate["format"] != "marian" or set(candidate["routes"]) != set(LANGUAGES):

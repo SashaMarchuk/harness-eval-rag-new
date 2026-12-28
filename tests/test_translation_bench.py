@@ -133,6 +133,19 @@ def test_inputs_invalid_manifest():
             data.validate_manifest(manifest | {"candidates": changed})
 
 
+def test_inputs_wrong_repository():
+    manifest = json.loads(data.MANIFEST.read_text())
+    manifest["candidates"][0]["model"] = "other/model"
+    with pytest.raises(ValueError, match="file URL"):
+        data.validate_manifest(manifest)
+
+
+def test_worker_path_survives_directory_change(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    command = translation.worker_command("sample", Path("staging"))
+    assert Path(command[-1]) == tmp_path / "staging"
+
+
 def test_dispatch_incomplete(tmp_path):
     destination = tmp_path / "results"
     models = [{"id": "sample"}]

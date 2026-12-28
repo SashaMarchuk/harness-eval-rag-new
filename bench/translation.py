@@ -130,7 +130,7 @@ def worker_command(candidate_id, staging):
         "--worker",
         candidate_id,
         "--output-dir",
-        str(staging),
+        str(staging.absolute()),
     ]
 
 
