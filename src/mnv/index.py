@@ -13,7 +13,8 @@ from tempfile import NamedTemporaryFile
 
 from mnv.chunking import Chunk, chunk_utterances
 from mnv.diagnostics import Diagnostic
-from mnv.ingest import EmptyTranscriptError, Utterance, read_transcript
+from mnv.ingest import EmptyTranscriptError, ReaderRefusal, Utterance, read_transcript
+from mnv.limits import DEFAULT_LIMITS, Limits
 
 K1 = 1.5
 B = 0.75
@@ -142,6 +143,7 @@ def index_folder(
     out_dir: str | os.PathLike[str] = DEFAULT_INDEX_DIR,
     *,
     suffixes: Collection[str] = TRANSCRIPT_SUFFIXES,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> dict:
     """Read, chunk and index every transcript in ``folder``, then save the index.
 
@@ -173,7 +175,9 @@ def index_folder(
     for path in paths:
         try:
             # The meeting id is the file stem (ING-003); it is also the SRC-008 fallback title.
-            transcript = read_transcript(path, meeting_id=path.stem)
+            transcript = read_transcript(path, meeting_id=path.stem, limits=limits)
+        except ReaderRefusal:
+            raise
         except EmptyTranscriptError as exc:
             # SRC-009: zero utterances is an error, not an empty meeting (35-D07).
             raise IndexBuildError(Diagnostic("cannot read {}: no utterances", path.name)) from exc

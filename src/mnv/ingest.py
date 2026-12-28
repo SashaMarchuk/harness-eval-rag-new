@@ -103,28 +103,28 @@ def read_transcript(
 # its title is None (35-D10).
 
 
-def parse_txt(text: str) -> Transcript:
+def parse_txt(text: str, *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
     """Read transcript text with the reader that SRC-005 chooses."""
-    return parse_transcript_bytes(text.encode("utf-8"))
+    return parse_transcript_bytes(text.encode("utf-8"), limits=limits)
 
 
-def read_txt(path: str | os.PathLike[str]) -> Transcript:
-    return read_transcript(path)
+def read_txt(path: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
+    return read_transcript(path, limits=limits)
 
 
-def read_txt_dir(directory: str | os.PathLike[str]) -> list[tuple[Path, Transcript]]:
+def read_txt_dir(directory: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> list[tuple[Path, Transcript]]:
     """Read the top-level .txt files (lowercase suffix) of a folder, sorted by path."""
     paths = sorted(p for p in Path(directory).iterdir() if p.suffix == ".txt" and p.is_file())
-    return [(path, read_transcript(path)) for path in paths]
+    return [(path, read_transcript(path, limits=limits)) for path in paths]
 
 
-def parse_vtt(text: str) -> Transcript:
+def parse_vtt(text: str, *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
     """Read text with the WebVTT reader."""
-    return parse_transcript_bytes(text.encode("utf-8"), format="webvtt")
+    return parse_transcript_bytes(text.encode("utf-8"), limits=limits, format="webvtt")
 
 
-def read_vtt(path: str | os.PathLike[str]) -> Transcript:
-    return read_transcript(path)
+def read_vtt(path: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
+    return read_transcript(path, limits=limits)
 
 
 # ---------------------------------------------------------------------------------------------

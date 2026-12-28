@@ -200,3 +200,50 @@ def test_mixed_batch(tmp_path, monkeypatch, capsys):
     assert len(output.err.splitlines()) == 2
     assert "limits.max_json_depth" in output.err
     assert "limits.max_line_chars" in output.err
+
+
+@pytest.mark.parametrize("args", [
+    ["add", "src/file.txt"], ["ingest", "src", "--embedder", "hash"], ["index", "src"],
+])
+def test_direct_commands(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/file.txt").write_text("Hello")
+    monkeypatch.setenv("MNV_LIMITS__MAX_LINE_CHARS", "4")
+    assert main(args) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("mnv: error:")
+    assert error.count("limits.max_line_chars") == 1
+    assert len(error.splitlines()) == 1
+
+
+def test_cached_route(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mnv.yaml").write_text(
+        "sources: {team: {type: folder, path: src}}\ncollections: {eng: {}}"
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/file.txt").write_text("Hello")
+    assert main(["sync"]) == 0
+    capsys.readouterr()
+    monkeypatch.setenv("MNV_LIMITS__MAX_LINE_CHARS", "4")
+    assert main(["route"]) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("mnv: error:")
+    assert error.count("limits.max_line_chars") == 1
+    assert len(error.splitlines()) == 1
+
+
+def test_wrappers(tmp_path):
+    from mnv import ingest
+    from mnv.config import Limits
+
+    path = tmp_path / "file.txt"
+    path.write_text("Hello")
+    for read, value in [
+        (ingest.read_txt_dir, tmp_path), (ingest.read_transcript, path),
+        (ingest.read_txt, path), (ingest.read_vtt, path),
+        (ingest.parse_txt, "Hello"), (ingest.parse_vtt, "WEBVTT"),
+    ]:
+        with pytest.raises(ValueError, match="limits.max_line_chars"):
+            read(value, limits=Limits(max_line_chars=4))

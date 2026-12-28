@@ -15,6 +15,7 @@ import pytest
 
 from mnv import index
 from mnv.cli import main
+from mnv.limits import DEFAULT_LIMITS
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -291,7 +292,7 @@ def test_reader_value_error_is_a_clear_error(tmp_path, monkeypatch, capsys):
     def reject_transcript(path, **kwargs):
         # SRC-008: index_folder passes the file stem as the meeting id (the fallback title).
         assert path == transcript
-        assert kwargs == {"meeting_id": "broken"}
+        assert kwargs == {"meeting_id": "broken", "limits": DEFAULT_LIMITS}
         raise ValueError("private transcript excerpt")
 
     monkeypatch.setattr(index, "read_transcript", reject_transcript)
