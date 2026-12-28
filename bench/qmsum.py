@@ -11,7 +11,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from datetime import UTC, datetime
-from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import urlopen
@@ -162,7 +161,7 @@ def check(report, baseline):
         except (KeyError, TypeError, ValueError):
             print(f"Invalid recall@10 for {scope}", file=sys.stderr)
             return 1
-        if Decimal(str(before)) - Decimal(str(after)) > Decimal("0.02"):
+        if after < before - 0.02:
             print(f"{scope} recall@10 dropped from {before} to {after}", file=sys.stderr)
             return 1
     return 0

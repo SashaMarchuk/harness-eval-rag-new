@@ -135,6 +135,16 @@ def test_audit():
 
 
 @pytest.mark.parametrize("scope", ["corpus", "meeting"])
+@pytest.mark.parametrize("drop, status", [(0.02, 0), (0.020001, 1)])
+def test_weekly_audit_boundary(scope, drop, status):
+    audit = Path(__file__).parents[1] / "docs/audit/qmsum.json"
+    baseline = json.loads(audit.read_text())
+    report = json.loads(audit.read_text())["hash"]
+    report[scope]["overall"]["recall@10"] -= drop
+    assert qmsum.check(report, baseline) == status
+
+
+@pytest.mark.parametrize("scope", ["corpus", "meeting"])
 @pytest.mark.parametrize("value, status", [(0.68, 0), (0.679999, 1), (None, 1), ("0.68", 1)])
 def test_weekly(monkeypatch, tmp_path, capsys, scope, value, status):
     fixture(monkeypatch, {"train": 1})
