@@ -1,0 +1,55 @@
+{
+  "id": "big",
+  "model": "Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa",
+  "revision": "6b03579ab477751c0642fa61cdc57a56bdfce2a1",
+  "license": "apache-2.0",
+  "inputs": {
+    "dataset": {
+      "devtest.parquet": "6789f1e378704f19adadd2b6082069cf43377ba1e297114f892fb344d58676bd"
+    },
+    "model": {
+      "config.json": "04185b97386b37a8cd466e4658324256e498cca51c913fbb97a9bae69602a221",
+      "generation_config.json": "84493953ff6f7b2389e323e4960514001672b12ee152dbd82b3f6b0c3823940f",
+      "model.safetensors": "54678234d6c0541d1073339cb552e09a08fe52d92f910cf41ef75789b95780db",
+      "source.spm": "58a5d1c00035a1080d856cdb6227fcfbab4f38c9caaa792b7daa8cebff3a6820",
+      "special_tokens_map.json": "09059cedc26bc46bc09a52f05b92d4922e11917e87f3b92059bb1a63a59ab2c4",
+      "target.spm": "82ef188d6fa031a37d97fb00a0d835e55c9099bfa408d269717c0428d8fb7ab3",
+      "tokenizer_config.json": "a6c0c6003074aa1201beb980ac4a323d9a8c4a1dbf2e1e47747cf0415653bf34",
+      "vocab.json": "9ac592d1ef66a6229e4f186a8d4785ecf6a9dcb55a313f0ae3cabc94c3900942"
+    },
+    "cases": "604e0fbb8039e0b1c4b5a762b971bfa97e0874a815564d14671e63fb60499688"
+  },
+  "scores": {
+    "es": 58.22898392610614,
+    "fr": 66.67555890580438,
+    "de": 66.49232120828677,
+    "uk": 62.70904178621009
+  },
+  "kept": 26,
+  "total": 27,
+  "elapsed_seconds": 208.54021508299775,
+  "words": 92640,
+  "seconds_per_1000_words": 2.251081769030632,
+  "download_bytes": 924864322,
+  "metric": "nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.5.1",
+  "runtime": {
+    "device": "cpu",
+    "system": "Darwin",
+    "machine": "arm64",
+    "python": "3.13.18",
+    "threads": 4,
+    "batch_size": 32,
+    "num_beams": 1,
+    "do_sample": false,
+    "max_new_tokens": 256,
+    "warmup_per_language": 32,
+    "packages": {
+      "transformers": "4.57.3",
+      "torch": "2.9.1",
+      "sentencepiece": "0.2.1",
+      "sacrebleu": "2.5.1",
+      "pyarrow": "22.0.0"
+    }
+  },
+  "command": "uv run python bench/translation.py --candidate big"
+}
