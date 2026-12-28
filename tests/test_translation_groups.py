@@ -178,3 +178,18 @@ def test_reingest_old_english_meeting(translator, monkeypatch):
         ).fetchall() == [(SOURCE, REPLY, "es"), (short, REPLY, "es")]
     assert ingest(path)[0] == "team: unchanged"
     assert translator == [short]
+
+def test_missing_extra_groups(translator, monkeypatch):
+    Path("mnv.yaml").write_text("{}")
+
+    def missing():
+        raise local_translation.MissingExtra("missing")
+
+    monkeypatch.setattr(local_translation, "check_runtime", missing)
+    for index in range(35):
+        write(f"team{index}", SOURCE, SOURCE)
+    warnings = []
+    lines = store.ingest(Path("meetings"), DB.parent, "hash", config=load_config(), warnings=warnings)
+    assert len(warnings) == 1 and "70 utterances" in warnings[0]
+    assert "translations failed: 70" in lines[-2]
+    assert not translator

@@ -819,7 +819,7 @@ def test_importing_cli_loads_no_google_module():
 
 def _build_config(tmp_path: Path, rule: str) -> None:
     """DRIVE_CONFIG's source, the collection eng and one routing rule."""
-    text = DRIVE_CONFIG + f"collections:\n  eng: {{}}\nrouting:\n  rules:\n    - {rule}\n"
+    text = DRIVE_CONFIG + "language: {mode: multilingual}\n" + f"collections:\n  eng: {{}}\nrouting:\n  rules:\n    - {rule}\n"
     (tmp_path / "mnv.yaml").write_text(text, encoding="utf-8")
 
 

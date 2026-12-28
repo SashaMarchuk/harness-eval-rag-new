@@ -62,6 +62,7 @@ def data_store(
 ) -> Path:
     """`mnv ingest data --embedder hash` run in a fresh working folder; returns `index`."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     return tmp_path / "index"
@@ -156,6 +157,7 @@ def test_untimed_window_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     folder = tmp_path / "meetings"
     folder.mkdir()
     (folder / "notes.txt").write_text(
@@ -375,6 +377,7 @@ def test_speaker_filter_before_top_50(
 ) -> None:
     """D-06: a speaker whose items rank below place 50 in both lists still gets them."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     folder = tmp_path / "meetings"
     folder.mkdir()
     lines = [f"[00:{n // 60:02d}:{n % 60:02d}] Ada: budget budget plan {n}" for n in range(60)]

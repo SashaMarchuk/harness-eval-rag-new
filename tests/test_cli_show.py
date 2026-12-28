@@ -40,6 +40,7 @@ def test_sample_meeting_positions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     title, date, rows = _stored_meeting(tmp_path / "index", SAMPLE_ID)
@@ -66,6 +67,7 @@ def sample_project(
 ) -> Path:
     """A store of data/ at `index` in a `chdir`'d tmp_path."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
     return tmp_path
@@ -192,6 +194,7 @@ def test_show_untimed_and_cleaned_lines(
     """Untimed, speakerless paragraphs print as --:--:-- and Unknown, in position order, and
     control characters, U+2028 and U+2029 print as spaces so each utterance stays one line."""
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     folder = tmp_path / "meetings"
     folder.mkdir()
     (folder / "notes.txt").write_text(

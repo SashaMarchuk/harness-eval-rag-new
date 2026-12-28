@@ -14,7 +14,7 @@ COMMAND = [sys.executable, "bench/run.py", "--area", "embeddings", "--candidate"
 
 @pytest.mark.parametrize("folder", ["tests/eval", "tests/eval/bench"])
 def test_current_parity(tmp_path, folder):
-    env = dict(os.environ, MNV_EMBEDDER="hash", HF_HUB_OFFLINE="1")
+    env = dict(os.environ, MNV_EMBEDDER="hash", MNV_LANGUAGE__MODE="multilingual", HF_HUB_OFFLINE="1")
     env.pop("MNV_CONFIG", None)
     selected = ["--set", folder] if folder.endswith("bench") else []
     meetings = folder + "/meetings" if selected else "data"

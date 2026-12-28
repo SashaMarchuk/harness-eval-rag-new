@@ -12,6 +12,7 @@ import pytest
 from mnv.cli import main
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.ingest import read_transcript
+from mnv.store import TRANSLATION_POLICY
 from mnv.windows import token_count
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -67,7 +68,9 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "format_version": "2",
-            "language.mode": "multilingual",
+            "language.mode": "english",
+            **{f"translation_policy:{name}": TRANSLATION_POLICY for name in
+               (WEEKLY_SYNC.stem, PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem)},
             "embedder": "hash-256-v1",
             "dimension": "256",
             "query_prefix": "",
@@ -331,6 +334,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
     (batch / "nested").mkdir()
     shutil.copyfile(PRODUCT_REVIEW, batch / "nested" / "inner.txt")
 
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
     result = run_mnv(tmp_path, "ingest", "batch", "--store", "store", "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
@@ -391,7 +395,9 @@ def test_ingest_reads_utf16_with_bom(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == (
-        "sync: 1 utterances, 1 windows, 1 segments\nsaved: index/layers.duckdb\n"
+        "sync: 1 utterances, 1 windows, 1 segments\n"
+        "translations failed: 0, unsupported: 0, too short: 1\n"
+        "saved: index/layers.duckdb\n"
     )
     with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT speaker, start_seconds, text FROM utterances").fetchall() == [
@@ -570,10 +576,11 @@ def test_ingest_configured_openai_store(
     expected_name = "openai:synthetic:small:3" if remote else HashEmbedder.name
     with duckdb.connect(str(store_dir / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
+            "translation_policy:sample": TRANSLATION_POLICY,
             "embedder": expected_name,
             "dimension": str(expected_width),
             "format_version": "2",
-            "language.mode": "multilingual",
+            "language.mode": "english",
             "query_prefix": "",
             "document_prefix": "doc: " if remote else "",
         }

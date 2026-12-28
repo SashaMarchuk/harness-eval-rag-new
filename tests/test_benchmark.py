@@ -99,6 +99,7 @@ def hash_metrics(tmp_path_factory, gold):
     with pytest.MonkeyPatch.context() as env:
         env.delenv("MNV_CONFIG", raising=False)
         env.setenv("MNV_EMBEDDER", "hash")
+        env.setenv("MNV_LANGUAGE__MODE", "multilingual")
         env.setenv("HF_HUB_OFFLINE", "1")
         assert main([
             "ingest", str(BENCH / "meetings"), "--embedder", "hash", "--store", str(store)

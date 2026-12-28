@@ -107,6 +107,7 @@ class _Store:
     meetings: dict[str, tuple[str, str | None]]
     width: int | None
     failed: set[str]
+    mode: str
 
 
 @dataclass
@@ -115,6 +116,7 @@ class _Plan:
     store: Path
     exists: bool
     width: int | None
+    mode: str
     removals: set[str]
     inserts: set[str]
     changed: set[str]
@@ -214,7 +216,7 @@ def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None, mo
     try:
         # Read-only and closed before any later connect in this process (Pitfall 1).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
-            check_mode(conn, mode, "mnv build")
+            mode = check_mode(conn, mode, "mnv build")
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             # STO-002: a mismatch stops the build before any change or model load.
             width = check_store_identity(
@@ -226,7 +228,7 @@ def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None, mo
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
     failed = {key.removeprefix(FAILED_PREFIX) for key in metadata if key.startswith(FAILED_PREFIX)}
-    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed)
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode)
 
 
 def _build_locked(
@@ -250,7 +252,7 @@ def _build_locked(
     stores = {}
     for name, path in paths.items():
         if path.exists():
-            stores[name] = _read_store(path, backend, remote_role, config.language_mode)
+            stores[name] = _read_store(path, backend, remote_role, config.requested_mode)
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
@@ -303,6 +305,7 @@ def _build_locked(
                         name,
                         paths[name],
                         live.width,
+                        live.mode,
                         removals,
                         stored_links,
                         kept,
@@ -338,6 +341,7 @@ def _build_locked(
                     name=name,
                     store=paths[name],
                     exists=live is not None,
+                    mode=live.mode if live else config.language_mode,
                     width=live.width if live is not None else None,
                     removals=removals,
                     inserts=inserts,
@@ -352,13 +356,16 @@ def _build_locked(
         translations = Translations(config, config.index_dir / ".translations")
         try:
             prepared = translations.prepare({
-                name: run.files[name].transcript for plan in plans for name in sorted(plan.inserts)
+                name: run.files[name].transcript for plan in plans if plan.mode == "english" for name in sorted(plan.inserts)
             })
         except (ProviderError, OSError) as exc:
             raise StoreError(Diagnostic("{}", exc)) from exc
         for plan in plans:
-            plan.prepared = prepared
-            plan.failed = translations.failed_meetings
+            if plan.mode == "english":
+                plan.prepared = prepared
+                plan.failed = translations.failed_meetings
+            else:
+                plan.prepared = {name: run.files[name].transcript for name in plan.inserts}
         save_decisions(conn, run)
         # A collection that left the configuration gets no plan, so nothing would ever
         # replace its review-band pairs; they go here (D-12, D-18).
@@ -368,7 +375,9 @@ def _build_locked(
         )
 
     result = BuildResult(warnings=warnings, errors=list(run.errors))
-    if config.language_mode == "english":
+    if translations.missing_extra:
+        result.warnings.append(translations.missing_warning())
+    if any(plan.mode == "english" for plan in plans) and translations.has_summary():
         result.lines.append(translations.summary())
     with ExitStack() as resources:
         embedders = _Embedders(alias, backend, remote_role, resources)
@@ -412,6 +421,7 @@ def _build_locked(
                     plan.name,
                     plan.store,
                     plan.width,
+                    plan.mode,
                     plan.removals,
                     plan.stored_links,
                     kept,
@@ -470,6 +480,7 @@ def _removal_plan(
     name: str,
     store: Path,
     width: int | None,
+    mode: str,
     removals: set[str],
     stored_links: dict[str, str | None],
     kept: dict[str, DuplicateMember],
@@ -485,6 +496,7 @@ def _removal_plan(
         store=store,
         exists=True,
         width=width,
+        mode=mode,
         removals=removals,
         inserts=set(),
         changed=set(),
@@ -842,7 +854,8 @@ def _write_collection(
         if not plan.exists:
             # A local identity needs no model load, so an empty store loads nothing.
             identity = embedders.backend if remote_role is None else embedders.get(None)
-            create_store_schema(conn, identity, remote_role, config.language_mode)
+            create_store_schema(conn, identity, remote_role, plan.mode)
+        check_mode(conn, plan.mode, "mnv build")
         for meeting_id in plan.order:
             if meeting_id in plan.removals:
                 delete_meeting(conn, meeting_id)

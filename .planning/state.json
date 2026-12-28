@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v12.0 \u2014 Translate to English",
+  "milestone": "v12.0 — Translate to English",
   "phases": [
     {
       "number": "80",
@@ -26,7 +26,7 @@
     {
       "number": "84",
       "name": "Measure both modes, set the default",
-      "status": "pending"
+      "status": "planned"
     },
     {
       "number": "88",
@@ -45,9 +45,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-verify-work 80",
-    "label": "Verify Translator choice",
-    "reason": "Phase 82 has three plans and depends on phase 80"
+    "command": "$gsd-execute-phase 84",
+    "label": "Execute phase 84",
+    "reason": "Eight plans ready for execution"
   },
-  "updated_at": "2026-12-28T04:41:15.088Z"
+  "updated_at": "2026-12-28T19:22:24.236Z"
 }

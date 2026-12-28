@@ -48,7 +48,7 @@ def test_ask_mode_mismatch_before_answer(two_collections, monkeypatch, grants):
     config = load_config()
     if grants == "single":
         config = replace(config, collections={"finance": config.collections["finance"]})
-    config = replace(config, language_mode="english")
+    config = replace(config, language_mode="english", mode_explicit=True)
     with open_catalog(config.data_dir) as db:
         db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1)")
         admin, _ = create_key(db, "alex", None)

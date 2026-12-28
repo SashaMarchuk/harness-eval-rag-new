@@ -34,6 +34,7 @@ jobs:
           - "test_cli or test_mcp"
           - "(test_http or test_web or test_eval) and not (test_cli or test_mcp)"
           - "(test_build or test_enrich or test_store or test_retrieval or test_find) and not (test_cli or test_mcp or test_http or test_web or test_eval)"
+          # The recorded language-mode replay runs once with the remaining benchmark tests.
           - "not (test_cli or test_mcp or test_http or test_web or test_eval or test_build or test_enrich or test_store or test_retrieval or test_find)"
     env:
       HF_HUB_OFFLINE: "1"

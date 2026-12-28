@@ -201,7 +201,8 @@ def retrieval_store(tmp_path):
     return store
 
 
-TWO_COLLECTIONS_CONFIG = """sources:
+TWO_COLLECTIONS_CONFIG = """language: {mode: multilingual}
+sources:
   team:
     type: folder
     path: meetings
