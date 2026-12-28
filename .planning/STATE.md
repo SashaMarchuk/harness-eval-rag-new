@@ -10,7 +10,7 @@ last_updated: "2026-12-28T00:50:19Z"
 last_activity: 2026-12-28
 last_activity_desc: Opened v12.0
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -25,7 +25,7 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and the [index](REQUIREM
 
 ## Current Position
 
-Phase: 80 of 84 (Translator choice)
+Phase: 80 of 89 (Translator choice)
 Plan: 0 of 0
 Status: Ready to plan
 Last activity: 2026-12-28 — Opened v12.0 with five pending phases.

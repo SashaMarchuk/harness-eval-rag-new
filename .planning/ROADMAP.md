@@ -53,3 +53,9 @@
 **Requirements**: TRN-006
 **Depends on:** Phase 83
 **Plans:** 0 plans
+
+### Phase 89: Ticket 178 - Synthetic generator and scale floors
+
+**Requirements**: QLT-001, QLT-002
+**Depends on:** None
+**Plans:** 0 plans

@@ -27,6 +27,11 @@
       "number": "84",
       "name": "Measure both modes, set the default",
       "status": "pending"
+    },
+    {
+      "number": "89",
+      "name": "Ticket 178 - Synthetic generator and scale floors",
+      "status": "pending"
     }
   ],
   "next": {
