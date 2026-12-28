@@ -7,6 +7,8 @@ YAML parser. The workflow must stay in the block style used in the file.
 import re
 from pathlib import Path
 
+import pytest
+
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
 PYTEST_CONDITION = "if: ${{ !cancelled() && steps.sync.outcome == 'success' }}"
 
@@ -87,8 +89,14 @@ def test_ruff_step_runs_ruff_check():
     assert above.strip() == "- name: Ruff", f"the Ruff run must follow '- name: Ruff': {above!r}"
 
 
-def test_steps_run_in_order():
-    text = _text()
+@pytest.fixture(params=["check", "audit"])
+def job(request):
+    jobs = _top_block(_text(), "jobs")
+    return "\n".join(_sub_block(jobs, request.param))
+
+
+def test_steps_run_in_order(job):
+    text = job
     markers = [
         "actions/checkout@",
         "astral-sh/setup-uv@",
@@ -96,13 +104,15 @@ def test_steps_run_in_order():
         "run: uv run ruff check .",
         "run: uv run pytest",
     ]
+    if "run: uv run --locked python security/audit.py" in text:
+        markers[2:] = ["run: uv sync --locked", "run: uv run --locked python security/audit.py"]
     for marker in markers:
         assert text.count(marker) == 1, f"{marker!r} must occur exactly once"
     offsets = [text.index(marker) for marker in markers]
     assert offsets == sorted(offsets), f"steps are out of order: {markers} at {offsets}"
 
 
-def test_token_is_read_only():
+def test_token_is_read_only(job):
     text = _text()
     lines = text.splitlines()
     assert [line for line in lines if line.lstrip().startswith("permissions:")] == [
@@ -112,6 +122,7 @@ def test_token_is_read_only():
     assert entries == ["contents: read"], f"permissions must be only contents: read: {entries}"
     assert not re.search(r":[ \t]*write[ \t]*$", text, re.MULTILINE), "no write value is allowed"
 
+    lines = job.splitlines()
     checkout = next(i for i, line in enumerate(lines) if "uses: actions/checkout@" in line)
     step = []
     for line in lines[checkout + 1 :]:
@@ -121,10 +132,11 @@ def test_token_is_read_only():
     assert "persist-credentials: false" in step, "checkout must set persist-credentials: false"
 
 
-def test_only_pinned_first_party_actions():
+def test_only_pinned_first_party_actions(job):
+    assert sum("uses:" in line for line in _text().splitlines()) == 4
     uses = [
         m.group(1).split("#", 1)[0].strip()
-        for m in re.finditer(r"^\s*(?:-\s+)?uses:\s*(.+)$", _text(), re.MULTILINE)
+        for m in re.finditer(r"^\s*(?:-\s+)?uses:\s*(.+)$", job, re.MULTILINE)
     ]
     assert len(uses) == 2, f"exactly two actions are allowed: {uses}"
     names = {value.split("@", 1)[0] for value in uses}

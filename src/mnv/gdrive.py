@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from mnv.diagnostics import Diagnostic
+from mnv.ingest import ReaderRefusal
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.search import strip_control_chars
 
 SCOPES = ("https://www.googleapis.com/auth/drive.readonly",)
@@ -67,8 +69,9 @@ def _call_errors() -> tuple[type[BaseException], ...]:
     import httplib2
     from google.auth.exceptions import GoogleAuthError
     from googleapiclient.errors import Error as ApiClientError
+    from requests.exceptions import RequestException
 
-    return ApiClientError, GoogleAuthError, httplib2.HttpLib2Error, OSError
+    return ApiClientError, GoogleAuthError, httplib2.HttpLib2Error, RequestException, OSError
 
 
 def open_drive(credentials_path: str) -> Any:
@@ -182,14 +185,33 @@ def list_tree(service: Any, folder_ids: tuple[str, ...] | list[str]) -> DriveLis
     return listing
 
 
-def fetch(service: Any, item: DriveFile) -> bytes:
+def fetch(service: Any, item: DriveFile, limits: Limits = DEFAULT_LIMITS) -> bytes:
     """Export a Google Doc as plain text, or download any other file."""
     errors = _call_errors()
     files = service.files()
     try:
         if item.mime_type == DOC_MIME:
             # files.export has no supportsAllDrives parameter.
-            return files.export_media(fileId=item.id, mimeType="text/plain").execute()
-        return files.get_media(fileId=item.id, supportsAllDrives=True).execute()
+            request = files.export_media(fileId=item.id, mimeType="text/plain")
+        else:
+            request = files.get_media(fileId=item.id, supportsAllDrives=True)
+        return _stream(request, limits)
     except errors as exc:
         raise DriveError(Diagnostic("{}", _reason(exc))) from None
+
+
+def _stream(request: Any, limits: Limits) -> bytes:
+    from google.auth.transport.requests import AuthorizedSession
+
+    # The discovery client's execute() buffers the whole response, even for exports.
+    budget = limits.max_file_mb << 20
+    content = bytearray()
+    with AuthorizedSession(request.http.credentials) as session, session.get(
+        request.uri, headers=request.headers, stream=True, timeout=limits.timeout_s
+    ) as response:
+        response.raise_for_status()
+        for chunk in response.iter_content(chunk_size=65536):
+            if len(content) + len(chunk) > budget:
+                raise ReaderRefusal("max_file_mb")
+            content.extend(chunk)
+    return bytes(content)

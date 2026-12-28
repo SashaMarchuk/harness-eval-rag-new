@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS files (
     first_sync      TEXT NOT NULL,
     last_sync       TEXT NOT NULL,
     status          TEXT NOT NULL
-        CHECK (status IN ('new', 'changed', 'unchanged', 'removed', 'error')),
+        CHECK (status IN ('new', 'changed', 'unchanged', 'removed', 'error', 'refused')),
     meeting_id      TEXT NOT NULL UNIQUE,
     origin          TEXT NOT NULL CHECK (origin IN ('sync', 'add')),
     format          TEXT,
@@ -125,7 +125,7 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         # executescript commits first, so it runs outside any transaction.
         conn.executescript(SCHEMA)
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version < SCHEMA_VERSION or _missing_provenance_columns(conn):
+        if version < SCHEMA_VERSION or _missing_provenance_columns(conn) or _needs_refusal_status(conn):
             _migrate(conn)
     except BaseException:
         conn.close()
@@ -162,6 +162,11 @@ def _missing_provenance_columns(conn: sqlite3.Connection) -> set[str]:
     return {"legacy_sha256", "legacy_created_time"} - {row[1] for row in columns}
 
 
+def _needs_refusal_status(conn: sqlite3.Connection) -> bool:
+    schema = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'files'").fetchone()[0]
+    return "'refused'" not in schema
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Upgrade older manifests, including those already tracking Drive exports."""
     # BEGIN IMMEDIATE serializes two processes opening an old manifest at once.
@@ -170,6 +175,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(files)")}
         if "source_path" not in columns:
             conn.execute("ALTER TABLE files ADD COLUMN source_path TEXT")
+        if _needs_refusal_status(conn):
+            conn.execute("ALTER TABLE files RENAME TO old_files")
+            conn.execute(SCHEMA.split(";", 1)[0])
+            columns = ", ".join(row[1] for row in conn.execute("PRAGMA table_info(files)"))
+            conn.execute(f"INSERT INTO files ({columns}) SELECT {columns} FROM old_files")
+            conn.execute("DROP TABLE old_files")
         for column in sorted(_missing_provenance_columns(conn)):
             conn.execute(f"ALTER TABLE drive_file_provenance ADD COLUMN {column} TEXT")
         if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:

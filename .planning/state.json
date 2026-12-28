@@ -27,6 +27,16 @@
       "number": "84",
       "name": "Measure both modes, set the default",
       "status": "pending"
+    },
+    {
+      "number": "88",
+      "name": "Ticket 177 - Dependency audit in CI",
+      "status": "pending"
+    },
+    {
+      "number": "89",
+      "name": "Ticket 178 - Synthetic generator and scale floors",
+      "status": "complete"
     }
   ],
   "next": {

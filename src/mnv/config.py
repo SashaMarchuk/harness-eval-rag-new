@@ -21,6 +21,7 @@ import yaml
 from mnv.diagnostics import Diagnostic
 from mnv.gdrive import DRIVE_ID
 from mnv.ingest import READERS
+from mnv.limits import Limits
 from mnv.provider_presets import PRESETS, expand_preset
 from mnv.windows import LayerSettings
 
@@ -337,14 +338,6 @@ class AuditSettings:
     log_queries: bool = False
 
 
-@dataclass(frozen=True)
-class Limits:
-    max_results: int = 50
-    max_response_chars: int = 20000
-    timeout_s: float = 10
-    requests_per_minute: int | None = None
-
-
 def _host_pattern(value: str) -> bool:
     match = re.fullmatch(r"(\[[^\]]+\]|[a-zA-Z0-9._-]+)(?::(\*|[0-9]{1,5}))?", value)
     if not match:
@@ -385,6 +378,10 @@ SECTION_FIELDS = {
     },
     "audit": {"log_queries": Field(lambda value: type(value) is bool)},
     "limits": {
+        "max_file_mb": Field(_positive_int),
+        "max_unpacked_mb": Field(_positive_int),
+        "max_json_depth": Field(_positive_int),
+        "max_line_chars": Field(_positive_int),
         "max_results": Field(_positive_int),
         "max_response_chars": Field(_positive_int),
         "timeout_s": Field(_positive_number),

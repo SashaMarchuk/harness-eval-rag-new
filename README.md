@@ -54,11 +54,14 @@ Both fields are optional. Without a title, the reader uses the heading, then the
 
 Under `routing.rules`, each rule needs at least one condition and exactly one action, `exclude` and `hold` take `true`, and the section "Collections and routing" shows a worked example.
 
+The [translation benchmark](docs/audit/translation.md) selected the local model for the planned translation role. The download size covers the files used for local inference.
+
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
 
 | Key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
+| `models.translate` | Planned | `local` | `Helsinki-NLP/opus-mt-tc-bible-big-ine-deu_eng_fra_por_spa` at `6b03579ab477751c0642fa61cdc57a56bdfce2a1` (924,864,322 bytes) |
 | `models.<role>` | Embed | Any | `model2vec` |
 | `models.<role>` | Chat | Any | `off` |
 | `models.<role>.type` | All | Any | Required |
@@ -118,10 +121,16 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `server.allowed_hosts` | — | Any | `[127.0.0.1:*, localhost:*]` |
 | `server.allowed_origins` | — | Any | `[]` |
 | `audit.log_queries` | — | Any | `false` |
+| `limits.max_file_mb` | — | Any | `50` |
+| `limits.max_unpacked_mb` | — | Any | `200` |
+| `limits.max_json_depth` | — | Any | `64` |
+| `limits.max_line_chars` | — | Any | `100000` |
 | `limits.max_results` | — | Any | `50` |
 | `limits.max_response_chars` | — | Any | `20000` |
 | `limits.timeout_s` | — | Any | `10` |
 | `limits.requests_per_minute` | — | Any | Unlimited (`null`) |
+
+Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
 
@@ -610,7 +619,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-Ordinary tests and CI use the deterministic `hash` embedder and run offline. The opt-in ranking test reads the pinned weights from the Hugging Face cache and fails if they are missing. To populate the cache once, run the production loader with network access outside pytest:
+Ordinary tests and the CI test jobs use the deterministic `hash` embedder and run offline. The opt-in ranking test reads the pinned weights from the Hugging Face cache and fails if they are missing. To populate the cache once, run the production loader with network access outside pytest:
 
 ```bash
 uv run python -c 'from mnv.embeddings import get_embedder; get_embedder("model2vec")'
@@ -621,6 +630,50 @@ Then run the ranking test offline using the same cache (keep the same `HF_HOME` 
 ```bash
 uv run pytest -m model
 ```
+
+### Synthetic scale measurements
+
+Generate transcripts in an empty directory, or measure a fresh corpus in a temporary directory.
+
+```bash
+uv run python bench/generate.py --meetings 12 --seed 42 --out synthetic
+uv run python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+```
+
+The generator writes speaker text, WebVTT and SRT in English, Ukrainian and Spanish. The benchmark uses the hash embedder and original text. It times ingest and 100 separate `mnv find` calls, including startup. The report includes median and 95th percentile latency, peak child memory and store bytes before edits. At 1,000 meetings it also checks which files ingest processed after ten edits.
+
+The [audit](docs/audit/scale.json) records both sizes from GitHub Actions run 52209414820 on commit `a08429bb73d88fb631c3068cd371fd4bf8e1fc9e`. Run the Scale workflow manually to collect both reports. Check the commit, run ID, runner and workload before updating the audit.
+
+Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time and 95th percentile latency against 1.5 times the baseline. It checks peak memory and store size against 1.2 times the baseline. Equality passes. Median latency and the manual 10,000-meeting run are informational.
+
+Compare a report from the matching runner with the audit.
+
+```bash
+uv run python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+```
+
+See the [scale scenarios](openspec/changes/quality-and-security/specs/scale/spec.md) and [measurement design](openspec/changes/quality-and-security/design.md#d3-floors-come-from-measurements).
+
+### Dependency audit
+
+Run the same check as CI from the repository root.
+
+```bash
+uv run --locked python security/audit.py
+```
+
+The audit exports the lock with all extras and dependency groups, including development tools. pip-audit checks packages that match the current Python version and platform. CI uses Python 3.11 on Linux. The scan needs network access to PyPI for advisories.
+
+A finding with a published fix fails the check. Findings without a fix appear in the report. For a temporary exception, replace `ignore = []` in `security/audit-ignore.toml` with one or more records like this example.
+
+```toml
+[[ignore]]
+id = "EXAMPLE-123"
+reason = "Upgrade scheduled after compatibility testing"
+expires = 2027-01-31
+```
+
+Use the exact advisory ID and a nonblank reason. The exception lasts through the stated UTC date. An expired entry fails the check even if the advisory disappears. Remove expired entries and check for duplicate IDs. If the scan fails, check PyPI access and run `uv sync --locked` to verify the lock.
 
 ## Requirements and planning
 

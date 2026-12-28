@@ -20,7 +20,30 @@ from typing import NamedTuple
 
 from mnv import markdown
 from mnv.diagnostics import Diagnostic
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.path_checks import PathError, check_name, contained
+
+
+class ReaderRefusal(ValueError):
+    def __init__(self, key: str):
+        self.key = f"limits.{key}"
+        super().__init__(Diagnostic("exceeds {}", self.key))
+
+
+def check_size(raw: bytes, limits: Limits) -> None:
+    if len(raw) > limits.max_file_mb << 20:
+        raise ReaderRefusal("max_file_mb")
+
+
+def read_bytes(path: Path, limits: Limits) -> bytes:
+    budget = limits.max_file_mb << 20
+    raw = bytearray()
+    with path.open("rb") as stream:
+        while chunk := stream.read(min(65536, budget - len(raw) + 1)):
+            raw.extend(chunk)
+            if len(raw) > budget:
+                raise ReaderRefusal("max_file_mb")
+    return bytes(raw)
 
 
 @dataclass(frozen=True)
@@ -62,6 +85,7 @@ def read_transcript(
     format: str | None = None,
     meeting_id: str | None = None,
     drive_created_time: datetime.datetime | None = None,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> Transcript:
     """Read one transcript file by content through parse_transcript_bytes (SRC-005).
 
@@ -70,7 +94,8 @@ def read_transcript(
     """
     path = Path(path)
     return parse_transcript_bytes(
-        path.read_bytes(),
+        read_bytes(path, limits),
+        limits=limits,
         filename=path.name,
         format=format,
         meeting_id=meeting_id,
@@ -83,13 +108,13 @@ def read_transcript(
 # its title is None (35-D10).
 
 
-def parse_txt(text: str) -> Transcript:
+def parse_txt(text: str, *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
     """Read transcript text with the reader that SRC-005 chooses."""
-    return parse_transcript_bytes(text.encode("utf-8"))
+    return parse_transcript_bytes(text.encode("utf-8"), limits=limits)
 
 
-def read_txt(path: str | os.PathLike[str]) -> Transcript:
-    return read_transcript(path)
+def read_txt(path: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
+    return read_transcript(path, limits=limits)
 
 
 def discover_files(
@@ -122,19 +147,19 @@ def skipped_names(skipped: list[str]) -> str:
     return ", ".join(repr(name) for name in skipped)
 
 
-def read_txt_dir(directory: str | os.PathLike[str]) -> list[tuple[Path, Transcript]]:
+def read_txt_dir(directory: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> list[tuple[Path, Transcript]]:
     """Read the top-level .txt files (lowercase suffix) of a folder, sorted by path."""
     paths = discover_files(Path(directory), lambda p: p.suffix == ".txt")
-    return [(Path(directory) / path.name, read_transcript(path)) for path in paths]
+    return [(Path(directory) / path.name, read_transcript(path, limits=limits)) for path in paths]
 
 
-def parse_vtt(text: str) -> Transcript:
+def parse_vtt(text: str, *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
     """Read text with the WebVTT reader."""
-    return parse_transcript_bytes(text.encode("utf-8"), format="webvtt")
+    return parse_transcript_bytes(text.encode("utf-8"), limits=limits, format="webvtt")
 
 
-def read_vtt(path: str | os.PathLike[str]) -> Transcript:
-    return read_transcript(path)
+def read_vtt(path: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -> Transcript:
+    return read_transcript(path, limits=limits)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -156,7 +181,23 @@ class EmptyTranscriptError(ValueError):
 _LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
 
 
-def _decode(raw: bytes) -> str:
+def check_lines(text: str, limits: Limits) -> None:
+    start = 0
+    for match in _LINE_BREAK_RE.finditer(text):
+        if match.start() - start > limits.max_line_chars:
+            raise ReaderRefusal("max_line_chars")
+        start = match.end()
+    if len(text) - start > limits.max_line_chars:
+        raise ReaderRefusal("max_line_chars")
+
+
+def _decode(raw: bytes, limits: Limits) -> str:
+    text = _decode_bytes(raw)
+    check_lines(text, limits)
+    return text
+
+
+def _decode_bytes(raw: bytes) -> str:
     """SRC-007: UTF-8 with or without BOM, or UTF-16 with BOM; anything else is strict UTF-8.
 
     UnicodeDecodeError (a ValueError) propagates for bytes that are not valid UTF-8.
@@ -620,19 +661,47 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
 # Whisper / WhisperX JSON segments (SRC-005, SRC-007, 35-D06).
 
 
-def _whisper_segments(text: str) -> list[object] | None:
+def _check_depth(text: str, limits: Limits) -> None:
+    depth = 0
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+            if depth > limits.max_json_depth:
+                raise ReaderRefusal("max_json_depth")
+        elif char in "]}":
+            depth -= 1
+
+
+def _whisper_segments(text: str, limits: Limits) -> list[object] | None:
     """SRC-005: the segments list of a JSON object, or None when the text is not Whisper JSON.
 
-    JSON is tried only when the first non-whitespace character is {. Malformed or too deeply
-    nested JSON (ValueError, RecursionError) is not Whisper JSON and never raises here.
+    Malformed JSON falls back to text readers. Check depth even when the decoder
+    hits Python's recursion or integer conversion limit.
     """
     if not text.lstrip().startswith("{"):
         return None
     try:
         data = json.loads(text)
-    except (ValueError, RecursionError):
+    except json.JSONDecodeError:
         return None
+    except (ValueError, RecursionError):
+        _check_depth(text, limits)
+        return None
+    _check_depth(text, limits)
     if isinstance(data, dict) and isinstance(data.get("segments"), list):
+        for segment in data["segments"]:
+            if isinstance(segment, dict) and isinstance(segment.get("text"), str):
+                check_lines(segment["text"], limits)
         return data["segments"]
     return None
 
@@ -874,7 +943,7 @@ def _is_docx_name(filename: str | None) -> bool:
     return filename is not None and Path(filename).name.lower().endswith(".docx")
 
 
-def _read_docx(raw: bytes) -> tuple[list[str], list[Utterance], list[int]]:
+def _read_docx(raw: bytes, limits: Limits) -> tuple[list[str], list[Utterance], list[int]]:
     """SRC-005, SRC-008, 35-D13: DOCX paragraphs read as numbered text lines.
 
     The speaker-lines rule reads them, so the lines before the first speaker line are the
@@ -886,7 +955,7 @@ def _read_docx(raw: bytes) -> tuple[list[str], list[Utterance], list[int]]:
 
     lines = [
         (number, line.strip(" \t"))
-        for number, line in enumerate(docx_lines(raw), start=1)
+        for number, line in enumerate(docx_lines(raw, limits), start=1)
         if not _blank(line)
     ]
     return _read_speaker_lines(lines)
@@ -899,18 +968,20 @@ def parse_transcript_bytes(
     format: str | None = None,
     meeting_id: str | None = None,
     drive_created_time: datetime.datetime | None = None,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> Transcript:
     """Read one transcript file's bytes with the chosen or the named reader (SRC-005).
 
     Raises ValueError for an unknown reader name or bytes that cannot be decoded, and
     EmptyTranscriptError (a ValueError) when the file has no utterances (SRC-009).
     """
+    check_size(raw, limits)
     if format is not None and format not in READERS:
         readers = Diagnostic(", ".join(READERS))
         raise ValueError(Diagnostic("unknown reader {}: expected one of {}", repr(format), readers))
     markdown_title = markdown_day = None
     if format is None and filename is not None and filename.lower().endswith(".md"):
-        text = _decode(raw)
+        text = _decode(raw, limits)
 
         def is_speaker(line: str) -> bool:
             return _speaker_line(line) is not None
@@ -939,10 +1010,10 @@ def parse_transcript_bytes(
     elif format == "docx" or (format is None and _is_docx_name(filename)):
         # 35-D13: chosen by the name before any decoding; DOCX bytes are never read as text.
         reader = "docx"
-        header, utterances, appended = _read_docx(raw)
+        header, utterances, appended = _read_docx(raw, limits)
     else:
-        text = _decode(raw)
-        segments = _whisper_segments(text) if format in (None, "whisper") else None
+        text = _decode(raw, limits)
+        segments = _whisper_segments(text, limits) if format in (None, "whisper") else None
         if format == "whisper" and segments is None:
             raise ValueError(Diagnostic("cannot read the file as Whisper JSON"))
         if segments is not None:
@@ -969,7 +1040,9 @@ def parse_transcript_bytes(
     )
 
 
-def transcript_text(raw: bytes, *, filename: str | None = None, format: str | None = None) -> str:
+def transcript_text(
+    raw: bytes, *, filename: str | None = None, format: str | None = None, limits: Limits = DEFAULT_LIMITS
+) -> str:
     """The text routing reads for `keywords` and the classify pre-score (D-08, COL-001, COL-002).
 
     The reader is chosen as `parse_transcript_bytes` chooses it. Line-based formats (txt, vtt,
@@ -978,13 +1051,14 @@ def transcript_text(raw: bytes, *, filename: str | None = None, format: str | No
     keyword rule (phase 39 resolution 2, a refinement of D-08). Bytes that cannot be decoded
     raise the same ValueError family as the readers.
     """
+    check_size(raw, limits)
     if format == "docx" or (format is None and _is_docx_name(filename)):
         # Imported here so that importing mnv.ingest does not load python-docx and lxml.
         from mnv.docx_text import docx_lines
 
-        return "\n".join(docx_lines(raw))
-    text = _decode(raw)
-    segments = _whisper_segments(text) if format in (None, "whisper") else None
+        return "\n".join(docx_lines(raw, limits))
+    text = _decode(raw, limits)
+    segments = _whisper_segments(text, limits) if format in (None, "whisper") else None
     if segments is not None:
         return "\n".join(
             segment["text"].strip()

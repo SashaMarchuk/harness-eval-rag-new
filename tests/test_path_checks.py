@@ -216,7 +216,8 @@ def drive_case(outside):
         fetched = []
         listing = gdrive.DriveListing([])
 
-        def fetch(service, item):
+        def fetch(service, item, limits):
+            assert limits == cfg.limits
             fetched.append(item.id)
             return CONTENT
 

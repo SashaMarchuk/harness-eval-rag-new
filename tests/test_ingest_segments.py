@@ -197,7 +197,9 @@ def test_deeply_nested_json_neither_raises_nor_hangs():
     raw = ('{"a": ' + "[" * 100000 + "]" * 100000 + "}").encode("utf-8")
 
     started = time.perf_counter()
-    transcript = ingest.parse_transcript_bytes(raw, filename="deep.json")
+    transcript = ingest.parse_transcript_bytes(
+        raw, filename="deep.json", limits=ingest.Limits(max_line_chars=len(raw), max_json_depth=100001)
+    )
     elapsed = time.perf_counter() - started
 
     assert elapsed < 1.0

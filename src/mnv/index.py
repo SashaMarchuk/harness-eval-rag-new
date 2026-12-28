@@ -15,11 +15,13 @@ from mnv.chunking import Chunk, chunk_utterances
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import (
     EmptyTranscriptError,
+    ReaderRefusal,
     Utterance,
     discover_files,
     read_transcript,
     skipped_names,
 )
+from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.path_checks import PathError, child
 
 K1 = 1.5
@@ -152,6 +154,7 @@ def index_folder(
     skipped: list[str] | None = None,
     *,
     suffixes: Collection[str] = TRANSCRIPT_SUFFIXES,
+    limits: Limits = DEFAULT_LIMITS,
 ) -> dict:
     """Read, chunk and index every transcript in ``folder``, then save the index.
 
@@ -189,7 +192,9 @@ def index_folder(
     for path in paths:
         try:
             # The meeting id is the file stem (ING-003); it is also the SRC-008 fallback title.
-            transcript = read_transcript(path, meeting_id=path.stem)
+            transcript = read_transcript(path, meeting_id=path.stem, limits=limits)
+        except ReaderRefusal:
+            raise
         except EmptyTranscriptError as exc:
             # SRC-009: zero utterances is an error, not an empty meeting (35-D07).
             raise IndexBuildError(Diagnostic("cannot read {}: no utterances", path.name)) from exc
