@@ -28,7 +28,7 @@ DEFAULT_INDEX_DIR = Path("index")
 # free text may hold non-English words, and an ASCII-only rule would drop them.
 TOKEN_RE = re.compile(r"[^\W_]+")
 
-TRANSCRIPT_SUFFIXES = {".txt", ".vtt"}
+TRANSCRIPT_SUFFIXES = {".txt", ".vtt", ".json"}
 
 
 class IndexBuildError(Exception):
@@ -158,7 +158,7 @@ def index_folder(
     except OSError as exc:
         raise IndexBuildError(Diagnostic("cannot list transcripts in {}: {}", folder, exc)) from exc
     if not paths:
-        raise IndexBuildError(Diagnostic("no .txt or .vtt transcripts in {}", folder))
+        raise IndexBuildError(Diagnostic("no .txt, .vtt or .json transcripts in {}", folder))
 
     # The meeting id is the file name without extension (ING-003), so it must be unique.
     seen: dict[str, str] = {}

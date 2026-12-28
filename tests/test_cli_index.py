@@ -202,7 +202,7 @@ def test_empty_folder_is_a_clear_error(tmp_path, monkeypatch, capsys):
     assert main(["index", str(folder)]) == 1
     captured = capsys.readouterr()
     assert captured.err.startswith("mnv: error:")
-    assert "no .txt or .vtt" in captured.err
+    assert "no .txt, .vtt or .json transcripts" in captured.err
     assert captured.out == ""
     assert not (work / "index").exists()
 
