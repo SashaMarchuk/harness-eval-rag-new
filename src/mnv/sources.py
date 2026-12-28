@@ -551,23 +551,8 @@ def _sync_drive(
             continue
         is_doc_export = item.mime_type == gdrive.DOC_MIME
         suffix = name_suffix(item.name)
-        # Keep hidden files excluded, but allow dot-only and relative display titles.
-        hidden = (
-            item.name.startswith(".")
-            and bool(item.name.strip("."))
-            and not item.name.startswith(("./", "../"))
-        )
-        if hidden:
+        if item.name.startswith("."):
             accept = False
-        elif item.mime_type == "text/plain" and (
-            suffix == ".txt"
-            or not suffix and (
-                not item.name.strip(".")
-                or any(marker in item.name.lower() for marker in ("/", "\\", ":", "%2f", "%5c"))
-            )
-        ):
-            # Path-like display titles may lack a filename extension.
-            accept, cache_suffix, strip_suffix = ".txt" in source.suffixes, ".txt", True
         elif is_doc_export:
             # A Doc has no suffix: `Q3 plan v2.1` keeps `.1` in its meeting id.
             accept, cache_suffix, strip_suffix = True, ".txt", False

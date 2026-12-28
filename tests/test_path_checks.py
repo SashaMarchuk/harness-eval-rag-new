@@ -234,16 +234,21 @@ def drive_case(outside):
             assert not fetched
             titles = [
                 "Ana // Ben", "Notes w/", "A: review of plan", r"Plan \ review",
-                "Q1%2FQ2 report", "...", "../../outside.txt", "Line\nbreak.txt",
+                "Q1%2FQ2 report",
             ]
-            listing.files[:] = [
-                gdrive.DriveFile(f"file-{i}", title, title, "text/plain", None, None)
-                for i, title in enumerate(titles)
-            ]
-            for i, title in enumerate(("...", "../../outside.txt")):
-                listing.files.append(gdrive.DriveFile(f"doc-{i}", title, title, gdrive.DOC_MIME, None, None))
-            listing.files.append(gdrive.DriveFile("hidden", ".draft", ".draft", "text/plain", None, None))
-            listing.files.append(gdrive.DriveFile("plain", "notes", "notes", "text/plain", None, None))
+            def files(prefix, names, mime):
+                return [
+                    gdrive.DriveFile(f"{prefix}-{i}", title, title, mime, None, None)
+                    for i, title in enumerate(names)
+                ]
+
+            accepted = files("doc", titles, gdrive.DOC_MIME)
+            uploads = [title + ".txt" for title in titles] + ["Line\nbreak.txt"]
+            accepted.extend(files("file", uploads, "text/plain"))
+            dotted = ["...", "../../outside.txt"]
+            skipped = files("skip-doc", dotted, gdrive.DOC_MIME)
+            skipped.extend(files("skip-file", titles + ["notes", ".draft"] + dotted, "text/plain"))
+            listing.files[:] = accepted + skipped
             writes = []
             manifest = (cfg.data_dir / MANIFEST_FILE).resolve()
             database = {manifest.with_name(manifest.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
@@ -257,23 +262,20 @@ def drive_case(outside):
             sys.addaudithook(record_writes)
             result = sync(cfg)
             assert not result.failed
-            assert "skipped\tteam\t.draft" in result.lines
-            assert "skipped\tteam\tnotes" in result.lines
-            assert "plain" not in fetched
-            assert len(result.lines) == 2 * (len(titles) + 2) + 2
-            for title in titles:
-                label = title.replace("\n", " ")
-                expected = 2 if title in ("...", "../../outside.txt") else 1
-                assert sum(line.startswith(f"new\tteam\t{label}\t") for line in result.lines) == expected
+            assert len(result.lines) == 2 * len(accepted) + len(skipped)
+            assert sorted(fetched) == sorted(item.id for item in accepted)
+            for item in skipped:
+                assert f"skipped\tteam\t{item.name}" in result.lines
+            for item in accepted:
+                label = item.name.replace("\n", " ")
+                assert any(line.startswith(f"new\tteam\t{label}\t") for line in result.lines)
             cache = (cfg.data_dir / "cache" / "team").resolve()
-            assert len(writes) >= len(titles)
+            assert len(writes) >= len(accepted)
             assert all(target.parent == cache for target in writes), writes
             with closing(open_manifest(cfg.data_dir)) as conn:
                 rows = {row["source_file_id"]: row for row in conn.execute("SELECT * FROM files")}
-                assert len(rows) == len(titles) + 2
-                assert "hidden" not in rows
-                assert "plain" not in rows
-                for item in listing.files[:-2]:
+                assert set(rows) == {item.id for item in accepted}
+                for item in accepted:
                     row = rows[item.id]
                     assert row["name"] == item.name
                     target = cfg.data_dir / row["cache_path"]
@@ -281,7 +283,7 @@ def drive_case(outside):
                     assert target.name == cache_name(item.id, ".txt")
                     assert target.read_bytes() == CONTENT
                 run = route_manifest(conn, cfg)
-                assert run.decisions[rows["file-0"]["meeting_id"]].collection == "eng"
+                assert run.decisions[rows["doc-0"]["meeting_id"]].collection == "eng"
             item = gdrive.DriveFile("valid", "call.txt", "call.txt", "text/plain", None, None)
             listing.files[:] = [item]
             assert not sync(cfg).failed
