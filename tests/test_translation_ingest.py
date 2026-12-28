@@ -251,6 +251,7 @@ def test_local_languages():
 
 @pytest.fixture
 def fake_model(monkeypatch):
+    local_translation.load_model.cache_clear()
     calls = []
 
     def tokenizer(texts, **kw):

@@ -7,7 +7,7 @@
 - [x] **TRN-003**: English mode at ingest — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-004**: Question translation — openspec/changes/translate-to-english/specs/translation/spec.md
 - [x] **TRN-005**: Store mode — openspec/changes/translate-to-english/specs/translation/spec.md
-- [ ] **TRN-006**: Modes measured, English by default — openspec/changes/translate-to-english/specs/translation/spec.md
+- [x] **TRN-006**: Modes measured, English by default — openspec/changes/translate-to-english/specs/translation/spec.md
 - [x] **TRN-007**: Resumable translation — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **TRN-008**: Both texts in results — openspec/changes/translate-to-english/specs/translation/spec.md
 - [ ] **SEC-003**: Path checks — openspec/changes/quality-and-security/specs/security/spec.md
@@ -27,7 +27,7 @@
 | TRN-003 | Phase 82 | Complete |
 | TRN-004 | Phase 83 | Pending |
 | TRN-005 | Phase 82 | Complete |
-| TRN-006 | Phase 84 | Pending |
+| TRN-006 | Phase 84 | Complete |
 | TRN-007 | Phase 82 | Complete |
 | TRN-008 | Phase 83 | Pending |
 | SEC-003 | Phase 87 | Pending |
