@@ -15,6 +15,33 @@ from mnv import semantic, store
 BENCH = Path("tests/eval/bench")
 
 
+def test_decisions_match_paired_bounds(monkeypatch):
+    monkeypatch.syspath_prepend("bench")
+    from embedding_decision import CANDIDATES, qualifies, winner
+
+    audit = Path("docs/audit/embeddings.md").read_text()
+    results = json.loads(Path("docs/audit/embedding-decision.json").read_text())
+    assert set(results) == {"english", "multilingual"}
+    for mode, report in results.items():
+        rows = report["rows"]
+        assert rows.keys() == CANDIDATES.keys()
+        chosen = winner(mode, rows)
+        assert report["winner"] == chosen
+        section = audit.split(f"### {mode.capitalize()} mode", 1)[1].split("### ", 1)[0]
+        assert f"Decision: {CANDIDATES[chosen][0].split('/')[1]}" in section
+        for name, scores in rows.items():
+            model = CANDIDATES[name][0].split("/")[1]
+            line, = [line for line in section.splitlines() if line.startswith(f"| {model} |")]
+            verdict = "baseline" if name == "current" else "yes" if qualifies(mode, scores) else "no"
+            assert line.endswith(f"| {verdict} |")
+            for group, values in scores.items():
+                gain = values["recall"] - rows["current"][group]["recall"]
+                assert values["gain"] == pytest.approx(gain)
+                assert values["lower"] <= gain <= values["upper"]
+                assert f"{values['recall']:.3f}" in section
+            assert "cross-language" in scores and "QMSum" in scores
+
+
 def test_loading_adapters_defers_model_imports_until_build():
     probe = """
 import argparse

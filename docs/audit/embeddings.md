@@ -1,5 +1,61 @@
 # Embedding audit
 
+## Milestone 14 under convex fusion
+
+These decisions record the benchmark results. The current installation still uses potion-base-8M by default.
+
+We measured all four pinned candidates on 2026-12-29 on a Mac16,8 (arm64, macOS 26.5.2). We used Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The keyword weight was 0.5. English mode used recorded translations for the synthetic questions. Both modes searched all 70 QMSum validation and test meetings in one store for each of the 481 questions.
+
+Each cell reports recall@5. The gain columns give the change from potion-base-8M and its paired 95% interval. We resampled questions 10,000 times with seed 0. We used unrounded bounds for the decisions. The pool combines 54 cross-language questions from BEN-001 and 60 questions from BEN-007. Same-language covers the remaining 186 questions of BEN-001.
+
+The weight sizes are decimal MB. The tokenizer and configuration bring the 128M download to 531 MB. We timed the 240-question BEN-001 commands below in listed order and then in reverse. Each pair shows forward and reverse seconds to build and milliseconds at query p95. The current adapter loads its model per query. The other adapters reuse the encoder loaded at build time. The timing columns in both tables refer to this same run. These timings describe the adapters, including their loading costs. All question scores matched across both runs.
+
+### Multilingual mode
+
+**Decision: potion-multilingual-128M.** The pooled gain must have a lower bound above zero and the QMSum bound must exceed -0.03. The largest passing pooled gain wins. The same-language recall loss was 0.086.
+
+| Candidate | Weights MB | Build s | Query p95 ms | BEN-001 | Cross-language | Same-language | BEN-007 | Pool | QMSum | Decision gain | QMSum gain | Pass |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| potion-base-8M | 30.2 | 4.214 / 0.722 | 90.57 / 94.38 | 0.588 | 0.056 | 0.742 | 0.267 | 0.167 | 0.352 | +0.000 [+0.000, +0.000] | +0.000 [+0.000, +0.000] | baseline |
+| potion-retrieval-32M | 129.2 | 1.125 / 0.973 | 21.28 / 21.12 | 0.600 | 0.259 | 0.699 | 0.317 | 0.289 | 0.358 | +0.123 [+0.044, +0.211] | +0.006 [-0.015, +0.028] | yes |
+| potion-base-32M | 129.2 | 1.110 / 0.986 | 21.85 / 20.34 | 0.596 | 0.056 | 0.753 | 0.333 | 0.202 | 0.356 | +0.035 [-0.018, +0.088] | +0.004 [-0.013, +0.020] | no |
+| potion-multilingual-128M | 512.4 | 5.079 / 3.545 | 23.11 / 20.39 | 0.629 | 0.537 | 0.656 | 0.700 | 0.623 | 0.352 | +0.456 [+0.351, +0.553] | +0.000 [-0.021, +0.022] | yes |
+
+- potion-base-8M by tag and language. paraphrase 0.341, speaker 1.000, time 0.316, multi 0.800, de 0.333, es 0.200, fr 0.133, uk 0.400.
+- potion-retrieval-32M by tag and language. paraphrase 0.349, speaker 1.000, time 0.316, multi 0.825, de 0.333, es 0.200, fr 0.267, uk 0.467.
+- potion-base-32M by tag and language. paraphrase 0.373, speaker 1.000, time 0.316, multi 0.800, de 0.267, es 0.333, fr 0.200, uk 0.533.
+- potion-multilingual-128M by tag and language. paraphrase 0.389, speaker 0.960, time 0.158, multi 0.900, de 0.733, es 0.733, fr 0.800, uk 0.533.
+
+### English mode
+
+**Decision: potion-base-32M.** The lower bound must exceed zero on BEN-001 or QMSum and -0.02 on the other. With no passing candidate the baseline stays. The winning model uses 512 dimensions.
+
+| Candidate | Weights MB | Build s | Query p95 ms | BEN-001 | Cross-language | Same-language | BEN-007 | Pool | QMSum | Decision gain | QMSum gain | Pass |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| potion-base-8M | 30.2 | 4.214 / 0.722 | 90.57 / 94.38 | 0.725 | 0.796 | 0.704 | 0.950 | 0.877 | 0.352 | +0.000 [+0.000, +0.000] | +0.000 [+0.000, +0.000] | baseline |
+| potion-retrieval-32M | 129.2 | 1.125 / 0.973 | 21.28 / 21.12 | 0.742 | 0.833 | 0.715 | 0.967 | 0.904 | 0.358 | +0.017 [-0.021, +0.054] | +0.006 [-0.015, +0.028] | no |
+| potion-base-32M | 129.2 | 1.110 / 0.986 | 21.85 / 20.34 | 0.754 | 0.815 | 0.737 | 0.950 | 0.886 | 0.356 | +0.029 [+0.008, +0.054] | +0.004 [-0.013, +0.020] | yes |
+| potion-multilingual-128M | 512.4 | 5.079 / 3.545 | 23.11 / 20.39 | 0.708 | 0.796 | 0.683 | 0.950 | 0.877 | 0.352 | -0.017 [-0.054, +0.017] | +0.000 [-0.021, +0.022] | no |
+
+- potion-base-8M by tag and language. paraphrase 0.500, speaker 1.000, time 0.263, multi 1.000, de 0.933, es 1.000, fr 0.933, uk 0.933.
+- potion-retrieval-32M by tag and language. paraphrase 0.524, speaker 1.000, time 0.263, multi 1.000, de 1.000, es 1.000, fr 0.933, uk 0.933.
+- potion-base-32M by tag and language. paraphrase 0.556, speaker 1.000, time 0.316, multi 1.000, de 0.933, es 1.000, fr 0.933, uk 0.933.
+- potion-multilingual-128M by tag and language. paraphrase 0.468, speaker 1.000, time 0.211, multi 1.000, de 0.933, es 1.000, fr 0.933, uk 0.933.
+
+### Mixed stores
+
+Each store embeds the query in its own vector space. Convex fusion scales all returned vector scores using the lowest and highest scores across the searched stores. A model with a higher range can rank ahead of another model even when each gives its own best match. The scores are not calibrated across models.
+
+### Reproduction
+
+Use the pinned local snapshots and the verified QMSum validation and test files in DIR. Set HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1, MNV_EMBEDDER=model2vec, OMP_NUM_THREADS=1, OPENBLAS_NUM_THREADS=1 and RAYON_NUM_THREADS=1. Run the four commands below with outputs in separate temporary directories for the two timing orders. For each candidate and mode run the paired replay with the translation extra installed.
+
+```sh
+uv run --offline --extra translate python bench/embedding_decision.py DIR CANDIDATE MODE
+```
+
+## Milestone 10 under reciprocal rank fusion
+
 **Keep potion-base-8M.** No alternative qualified.
 
 The 32M base model raised recall@5 from 56.25% to 57.50%. The 95% gain interval ran from −1.25 to +3.75 percentage points. Build time rose 14.05% and query p95 rose 140.37%. Peak memory also rose. The other two models had lower bounds of −2.92 and −5.42 percentage points. Neither cleared the cost test's quality margin.

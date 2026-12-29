@@ -6,6 +6,8 @@ Search uses convex fusion by default. Set `search.fusion: rrf` for reciprocal ra
 
 BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
+The [embedding audit](docs/audit/embeddings.md) selected `potion-base-32M` for English and `potion-multilingual-128M` for multilingual search. These benchmark decisions await changes to the embedder requirements. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The current default has about 30 MB.
+
 ## Status
 
 Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary index and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
@@ -63,6 +65,8 @@ The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/op
 The table lists the loader defaults. New stores use `english` by default. The `models.translate` setting selects the translator for meetings and questions. See [Questions in English mode](#questions-in-english-mode).
 
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
+
+The `model2vec` entry in the configuration table currently selects `potion-base-8M` in both language modes.
 
 | Configuration key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
