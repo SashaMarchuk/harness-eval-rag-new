@@ -1118,7 +1118,7 @@ def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    app = create_app(config=config)
+    app = create_app(store_directory(config), config=config)
     return _run_listener(args, app, secrets)
 
 
