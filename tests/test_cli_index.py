@@ -42,6 +42,7 @@ def test_reserved_index_in_source(tmp_path, monkeypatch, command, directory):
     nested.mkdir()
     for folder in (root, nested):
         (folder / "index.json").write_text('{"meetings": [], "chunks": []}')
+    (root / "alias.json").symlink_to("index.json")
     segments = [
         {"start": i * 5, "end": i * 5 + 5, "text": f"Review delivery milestone {i} with the team."}
         for i in range(720)
@@ -51,7 +52,7 @@ def test_reserved_index_in_source(tmp_path, monkeypatch, command, directory):
     original = Path.open
 
     def guard(path, *args, **kwargs):
-        assert path.name != "index.json"
+        assert path.resolve().name != "index.json"
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", guard)

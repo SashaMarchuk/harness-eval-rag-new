@@ -35,7 +35,7 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.sources import accepted, format_line
+from mnv.sources import LEGACY_INDEX_NAME, accepted, format_line
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
@@ -490,6 +490,10 @@ def insert_meeting(
     )
 
 
+def _links_to_legacy_index(path: Path) -> bool:
+    return path.is_symlink() and path.resolve().name == LEGACY_INDEX_NAME
+
+
 def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
     try:
@@ -497,6 +501,8 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
             sources = discover_files(
                 path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
+            # Check link targets after discovery has verified containment.
+            sources = [source for source in sources if not _links_to_legacy_index(source)]
             if not sources:
                 suffixes = Diagnostic(", ".join(DEFAULT_SUFFIXES))
                 if skipped:
@@ -516,7 +522,7 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
                 seen.add(source.stem)
             return sources
         if path.is_file():
-            if not accepted(path.name, DEFAULT_SUFFIXES):
+            if not accepted(path.name, DEFAULT_SUFFIXES) or _links_to_legacy_index(path):
                 raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
     except OSError as exc:
