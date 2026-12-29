@@ -1,50 +1,50 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v14.0 \u2014 Ranking that works in every language",
+  "milestone": "v15.0 \u2014 One store, one way in (milestone 15)",
   "phases": [
     {
-      "number": "92",
-      "name": "Ticket 197 - Open milestone v14.0 for parallel lanes",
-      "status": "complete"
+      "number": "99",
+      "name": "Page, API and old commands on the one store",
+      "status": "pending"
     },
     {
-      "number": "93",
-      "name": "Score fusion and language guard",
-      "status": "complete"
+      "number": "100",
+      "name": "Ingest folders into the default store",
+      "status": "pending"
     },
     {
-      "number": "94",
-      "name": "Embedder decision",
-      "status": "complete"
+      "number": "101",
+      "name": "Remove a meeting",
+      "status": "pending"
     },
     {
-      "number": "95",
-      "name": "Local reranker",
-      "status": "complete"
+      "number": "102",
+      "name": "Rebuild in place",
+      "status": "pending"
     },
     {
-      "number": "96",
-      "name": "Whole-second start times",
-      "status": "complete"
+      "number": "103",
+      "name": "Clean install on three systems",
+      "status": "pending"
     },
     {
-      "number": "97",
-      "name": "Ticket 202 - Close milestone v14.0 and archive ranking-for-every-language",
-      "status": "complete"
+      "number": "104",
+      "name": "Cite the matching passage",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete \u2014 start a new milestone"
+    "command": "$gsd-plan-phase 99",
+    "label": "Plan phases 99 and 101 in parallel",
+    "reason": "Phases 99 and 101 have no dependencies"
   },
-  "updated_at": "2026-12-29T12:03:00.077Z",
+  "updated_at": "2026-12-29T14:12:21Z",
   "progress": {
     "total_phases": 6,
-    "completed_phases": 6,
-    "total_plans": 12,
-    "completed_plans": 12,
-    "percent": 100
+    "completed_phases": 0,
+    "total_plans": 0,
+    "completed_plans": 0,
+    "percent": 0
   }
 }
