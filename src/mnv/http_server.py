@@ -29,6 +29,7 @@ from mnv.mcp_search import register_search
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.read_budget import read_budget
+from mnv.search import MAX_QUERY_CHARS
 from mnv.store import ModeMismatch, StoreError
 
 MAX_ASK_BYTES = 64 * 1024
@@ -36,7 +37,7 @@ MAX_ASK_BYTES = 64 * 1024
 
 class AskBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    question: str = Field(max_length=4000)
+    question: str = Field(max_length=MAX_QUERY_CHARS)
     collections: list[str] = Field(default_factory=list, max_length=50)
 
 

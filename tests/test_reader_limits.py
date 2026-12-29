@@ -381,13 +381,16 @@ def test_one_line_whisper(tmp_path, monkeypatch, capsys):
     assert all(len(line) <= 100000 for line in texts)
     (folder / "file.json").write_bytes(raw)
 
-    # The index command selects .txt and .vtt files and detects the reader by content.
+    # Check content detection through the compatibility command.
     index_input = tmp_path / "index_input"
     index_input.mkdir()
-    (index_input / "file.txt").write_bytes(raw)
+    (index_input / "copy.txt").write_bytes(raw)
     assert main(["index", "index_input"]) == 0
     assert "meetings: 1" in capsys.readouterr().out
-    assert "Segment 719" in (tmp_path / "index/index.json").read_text()
+    from mnv.store import open_store_reader
+
+    with closing(open_store_reader(tmp_path / "index", guarded=False)) as conn:
+        assert conn.execute("SELECT text FROM utterances ORDER BY position DESC LIMIT 1").fetchone() == (texts[-1],)
 
     for args in (["ingest", "src", "--embedder", "hash"],
                  ["add", "src/file.json"], ["sync"]):

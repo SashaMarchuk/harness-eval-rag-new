@@ -3,7 +3,6 @@
 The requirement text lives in openspec/specs/web/spec.md.
 """
 
-import re
 import shutil
 from collections import Counter
 from html import escape
@@ -12,11 +11,12 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from test_api import write_damaged_index
+from test_api_meeting import save_mixed_meeting, title_only_client
 
 from mnv.api import INDEX_UNAVAILABLE, MEETING_NOT_FOUND, create_app
-from mnv.chunking import chunk_utterances
-from mnv.index import IndexBuildError, build_index, index_folder, save_index
-from mnv.ingest import Utterance, read_transcript
+from mnv.ingest import read_transcript
+from mnv.store import ingest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 HTML = "text/html; charset=utf-8"
@@ -27,13 +27,13 @@ def write(path: Path, lines: list[str]) -> None:
 
 
 def client_for(folder: Path, tmp_path: Path) -> TestClient:
-    index_folder(folder, tmp_path / "index")
+    ingest(folder, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
 @pytest.fixture
 def client(tmp_path):
-    index_folder(DATA_DIR, tmp_path / "index")
+    ingest(DATA_DIR, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
@@ -164,21 +164,11 @@ def test_unknown_meeting_returns_html_404(client, path_id, needle):
 
 
 @pytest.mark.parametrize(
-    "contents",
-    [
-        None,  # no index folder at all
-        "{not json",
-        '{"version": 1, "meetings": [{"meeting_id": "x"}]}',
-        '{"version": 2, "meetings": [{"meeting_id": "x", "title": null}]}',
-        "[]",
-    ],
-    ids=["missing", "not-json", "version-1", "row-without-utterances", "wrong-shape"],
+    "damage", ["missing_file", "not_database", "missing_version", "missing_meetings", "json_list"]
 )
-def test_index_unavailable_returns_html_503(tmp_path, contents):
+def test_index_unavailable_returns_html_503(tmp_path, damage):
     index_dir = tmp_path / "index"
-    if contents is not None:
-        index_dir.mkdir()
-        (index_dir / "index.json").write_text(contents, encoding="utf-8")
+    write_damaged_index(index_dir, damage)
 
     response = TestClient(create_app(index_dir)).get("/meetings/x")
 
@@ -329,28 +319,8 @@ def test_same_second_utterances_stay_separate_in_file_order(tmp_path):
     ]
 
 
-def title_only_client(tmp_path: Path) -> TestClient:
-    """SRC-009: mnv index refuses a title-only file, so the page still renders an index row
-    without utterances, but that row is now built directly with build_index."""
-    folder = tmp_path / "t"
-    folder.mkdir()
-    write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
-    write(folder / "e.txt", ["# Only title"])
-    with pytest.raises(IndexBuildError, match=re.escape("cannot read e.txt: no utterances")):
-        index_folder(folder, tmp_path / "refused")
-
-    hello = [Utterance("Ann", 1, "Hello")]
-    index = build_index(
-        [("a.txt", chunk_utterances(hello, "a")), ("e.txt", [])],
-        {"a.txt": "A", "e.txt": "Only title"},
-        {"a.txt": hello},
-    )
-    save_index(index, tmp_path / "index")
-    return TestClient(create_app(tmp_path / "index"))
-
-
 def test_title_only_meeting_shows_no_lines(tmp_path):
-    # SRC-009: the title-only meeting comes from build_index; see title_only_client.
+    # SRC-009: the title-only meeting is inserted directly; see title_only_client.
     response = title_only_client(tmp_path).get("/meetings/e")
 
     assert response.status_code == 200
@@ -482,7 +452,7 @@ def test_target_line_is_highlighted_and_kept_clear_of_the_top_edge(client):
 
 
 def test_single_utterance_and_title_only_meetings(tmp_path):
-    # SRC-009: the title-only meeting comes from build_index; see title_only_client.
+    # SRC-009: the title-only meeting is inserted directly; see title_only_client.
     client = title_only_client(tmp_path)
 
     assert li_ids(parse(client.get("/meetings/a"))) == ["t-1"]
@@ -524,18 +494,7 @@ def test_untimed_utterances_have_no_anchor_and_show_unknown_and_dashes(tmp_path)
 
     Timed items keep the WEB-003 rule: only the first utterance of each second has the id.
     """
-    utterances = [
-        Utterance("Anna", 5, "first"),
-        Utterance(None, None, "second"),
-        Utterance("Omar", None, "third"),
-        Utterance("Bo", 5, "fourth"),
-    ]
-    index = build_index(
-        [("mixed.txt", chunk_utterances(utterances, "mixed"))],
-        {"mixed.txt": "Mixed"},
-        {"mixed.txt": utterances},
-    )
-    save_index(index, tmp_path / "index")
+    save_mixed_meeting(tmp_path / "index", fourth=True)
     client = TestClient(create_app(tmp_path / "index"), raise_server_exceptions=False)
 
     response = client.get("/meetings/mixed")
@@ -596,7 +555,7 @@ def test_real_reader_nulls_show_unknown_and_dashes_on_the_pages(tmp_path):
     search = client.get("/", params={"q": "budget"})
     assert search.status_code == 200
     assert 'href="/meetings/notes"' in search.text
-    assert "#t-" not in search.text
+    assert 'href="/meetings/notes#t-' not in search.text
     assert "--:--:--" in search.text
     assert "Unknown" in search.text
 

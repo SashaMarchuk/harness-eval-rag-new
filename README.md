@@ -1,30 +1,39 @@
 # Meeting Notes Vectorization
 
-A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time. Each reader rounds utterance starts down to whole seconds so citations never start after the words.
+A small local search over meeting transcripts. It reads transcript files, splits them into search windows with the speaker and the time, builds a local DuckDB store and finds the windows that answer a question, with a citation to the meeting and the time. Each reader rounds utterance starts down to whole seconds so citations never start after the words.
 
 Search uses convex fusion by default. Set `search.fusion: rrf` for reciprocal rank fusion. Set `search.keyword_weight` from 0 to 1 to control the keyword share. When the question and indexed text have different known languages, convex fusion uses the full normalised vector score. Existing stores need no rebuild.
 
-BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
+Search combines BM25 keyword scores with local embeddings. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
 The [embedding audit](docs/audit/embeddings.md) selected `potion-base-8M` for English and `potion-multilingual-128M` for multilingual search. Both use 256 dimensions. The larger English candidate failed the QMSum training check. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The English default has about 30 MB.
 
 ## Status
 
-Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary index and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
+Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary store and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
 
-Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv search --help`.
+Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv find --help`.
 
-Index the sample transcripts with `uv run mnv index data`, search them with `uv run mnv search "billing"`, or start the local web app with `uv run mnv serve`.
+Build the sample store and search it from the project directory.
+
+```sh
+uv run mnv ingest data
+uv run mnv find "charged twice"
+```
+
+Run `uv run mnv serve` to search the same store in your browser. The API and CLI use the same ranking.
+
+Older scripts can use `mnv index` for `mnv ingest` and `mnv search` for `mnv find`. The `chunks` count from `mnv index` counts search windows across the whole store. The `saved` line shows the path to `layers.duckdb`. You can delete an old `index.json` file.
 
 ## File paths
 
-Local paths can be absolute or relative to the working directory. For example, `mnv index ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. All three skip discovered filenames with drive prefixes, backslashes or encoded separators such as `%2f`. For `mnv add`, use a regular file. The file or its parent folder can be a link.
+Local paths can be absolute or relative to the working directory. For example, `mnv ingest ../notes` can use a folder link. The resolved folder sets the boundary for discovery. Index and ingest report links outside it as `skipped`. Folder sync skips all links it finds. All three skip discovered filenames with drive prefixes, backslashes or encoded separators such as `%2f`. For `mnv add`, use a regular file. The file or its parent folder can be a link.
 
 The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
 
 Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
 
-HTTP and MCP look up meeting IDs and collections in the index or store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.
+HTTP and MCP look up meeting IDs and collections in the store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.
 
 HTTP decodes the URL once. For example, the link for the meeting ID `demo%2e` uses `/meetings/demo%252e`. The name check still rejects encoded separators and dot components such as `%2e%2e`.
 

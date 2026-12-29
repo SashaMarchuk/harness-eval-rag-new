@@ -1,6 +1,8 @@
 import re
+from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from mnv import cli
 
@@ -61,9 +63,22 @@ def test_hidden_operation(tmp_path, monkeypatch, capsys):
     folder = tmp_path / "meetings"
     folder.mkdir()
     (folder / "notes.txt").write_text("Ada: Discuss billing today.\n")
+    legacy = Path("index/index.json")
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"legacy data")
+
+    def check_page(args, app, secrets):
+        with TestClient(app) as client:
+            assert "billing" in client.get("/", params={"q": "billing"}).text
+            assert client.get("/api/meetings/notes").status_code == 200
+        return 0
+
+    monkeypatch.setattr(cli, "_run_listener", check_page)
     assert cli.main(["index", str(folder)]) == 0
     assert cli.main(["search", "billing"]) == 0
     assert "billing" in capsys.readouterr().out
+    assert cli.main(["serve"]) == 0
+    assert legacy.read_bytes() == b"legacy data"
 
 
 @pytest.mark.parametrize("arguments", [[], ["--all", "--unknown=synthetic\nsecret"]])

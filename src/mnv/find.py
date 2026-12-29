@@ -132,6 +132,11 @@ def store_ref(path: Path, mode=None) -> StoreRef:
     return StoreRef(Path(os.path.abspath(path)).name, path, mode=mode)
 
 
+def store_directory(config: Config, option: Path | None = None) -> Path:
+    """Choose the command's directory before the configured project root."""
+    return config.index_dir if option is None else option
+
+
 def resolve_stores(
     config: Config,
     *,
@@ -149,7 +154,10 @@ def resolve_stores(
     a full `mnv build` writes a store for every configured collection, an empty one included.
     """
     if store is not None:
-        return [store_ref(store, config.requested_mode)]
+        return [store_ref(store_directory(config, store), config.requested_mode)]
+    base = store_directory(config, index_dir)
+    if not collections and not config.collections:
+        return [store_ref(base, config.requested_mode)]
     if collections:
         names = sorted(set(collections))
         for name in names:
@@ -157,11 +165,6 @@ def resolve_stores(
                 raise ConfigError(Diagnostic("unknown collection {}", name))
     else:
         names = sorted(config.collections)
-        if not names:
-            raise ConfigError(
-                Diagnostic("no collections configured; add collections to the configuration or pass --store DIR")
-            )
-    base = config.index_dir if index_dir is None else index_dir
     mode = config.requested_mode
     try:
         return [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
@@ -490,6 +493,21 @@ def find(
     settings: SearchSettings | None = None,
 ) -> list[FindHit]:
     return search(stores, query, filters, limit, role=role, config=None, settings=settings)[0]
+
+
+def search_configured(
+    config: Config,
+    query: str,
+    limit: int,
+    *,
+    filters: Filters = Filters(),
+    store: Path | None = None,
+    collections: Iterable[str] | None = None,
+    index_dir: Path | None = None,
+) -> tuple[list[FindHit], Question]:
+    """Apply the same store selection and ranking to CLI and web queries."""
+    stores = resolve_stores(config, store=store, collections=collections, index_dir=index_dir)
+    return search(stores, query, filters, limit, role=config.models["embed"], config=config)
 
 
 def search(

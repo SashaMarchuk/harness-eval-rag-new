@@ -21,6 +21,7 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import sqlite3
 import sys
 from contextlib import closing, contextmanager
@@ -61,9 +62,10 @@ from mnv.find import (
     Filters,
     FindHit,
     resolve_stores,
+    search_configured,
+    store_directory,
 )
 from mnv.help_cli import add_commands, register_help, show_all
-from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
 from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.path_checks import PathError, child
@@ -72,17 +74,17 @@ from mnv.review import ReviewError, check_collection, record_decision, review_li
 from mnv.search import (
     MAX_RESULTS,
     NO_MATCH_MESSAGE,
+    Hit,
     SearchError,
     display_speaker,
     format_hit,
     format_time,
-    load_index,
-    search,
+    make_snippet,
     strip_control_chars,
 )
 from mnv.show import show_meeting
 from mnv.sources import SourceError, format_line, sync
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
@@ -256,7 +258,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return "Check the model cache and retry."
     if message.startswith("Unknown embedder:"):
         return "Set MNV_EMBEDDER to a supported embedder."
-    if isinstance(error, rerank.RerankError) or (isinstance(error, SearchError) and message.endswith("mnv index <folder>")):
+    if isinstance(error, rerank.RerankError):
         return ""
     if isinstance(error, StoreError) and message.endswith((
         "run mnv ingest first", "run mnv ingest first.", "run mnv build first",
@@ -270,9 +272,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return f"Check {_config_hint(path)} and retry."
     if command in ("add", "index", "ingest"):
         return _LIMIT_REMEDY if isinstance(error, ReaderRefusal) else "Check the input path and file permissions."
-    if command == "search":
-        return "Run mnv index <folder> and retry."
-    if command == "semantic":
+    if command in ("search", "semantic"):
         return "Check the store path and run mnv ingest."
     if command in ("find", "show", "ask"):
         return "Check the store path and run mnv build."
@@ -324,16 +324,19 @@ def _parser() -> _ArgumentParser:
     config_parser = subparsers.add_parser("config", help="inspect configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
     config_commands.add_parser("check", help="check the configuration")
-    index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
+    index_parser = subparsers.add_parser(
+        "index", help="alias for mnv ingest (each chunk is a search window)",
+        description="Use mnv ingest instead. Each chunk is a search window.",
+    )
     index_parser.add_argument("folder", type=Path)
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
-    ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    ingest_parser.add_argument("--store", type=Path)
     recordings = ingest_parser.add_mutually_exclusive_group()
     recordings.add_argument("--replay", type=Path, metavar="DIR")
     recordings.add_argument("--record", type=Path, metavar="DIR")
     ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
-    search_parser = subparsers.add_parser("search", help="search the saved index")
+    search_parser = subparsers.add_parser("search", help="search transcript windows")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
         "--limit",
@@ -347,7 +350,7 @@ def _parser() -> _ArgumentParser:
     semantic_parser.add_argument(
         "--layer", choices=("utterance", "segment", "meeting", "all"), default="all"
     )
-    semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    semantic_parser.add_argument("--store", type=Path)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
     ask_parser = subparsers.add_parser("ask", help="answer a question with meeting citations")
     ask_parser.add_argument("question")
@@ -630,7 +633,7 @@ def _main(arguments: list[str]) -> int:
             raise
         return _dispatch(args, config, secrets)
     except (
-        CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
+        CatalogError, ConfigError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
         PathError,
     ) as exc:
@@ -657,7 +660,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "show":
         return _run_show(args, config, secrets)
     if args.command == "search":
-        return _run_search(args, secrets)
+        return _run_search(args, config, secrets)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
@@ -720,10 +723,21 @@ def _report_skips(command: str, secrets: set[str]):
 
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    lines = _ingest(
+        args.path, store_directory(config, args.store), config, secrets, command=args.command,
+        embedder=args.embedder, replay=args.replay, record=args.record,
+    )
+    _print_output(secrets, *lines)
+    return 0
+
+
+def _ingest(
+    path: Path, store: Path, config: Config, secrets: set[str], *, command: str,
+    embedder: str | None = None, replay: Path | None = None, record: Path | None = None,
+) -> list[str]:
     from mnv.embeddings import env_embedder
     from mnv.store import ingest
 
-    embedder = args.embedder
     if embedder is None and not config.embedder_env_is_credential:
         try:
             embedder = env_embedder()
@@ -736,16 +750,18 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
     warnings = []
-    with _report_skips("ingest", secrets) as skipped:
+    with _report_skips(command, secrets) as skipped:
         lines = ingest(
-            args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
-            config=config, replay=args.replay, record=args.record,
+            path, store, embedder, role=config.models["embed"], layers=config.layers,
+            config=config, replay=replay, record=record,
             skipped=skipped, warnings=warnings, limits=config.limits,
         )
     for warning in warnings:
         print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
-    _print_output(secrets, *lines)
-    return 0
+    if config.collections and store == config.index_dir:
+        message = f"mnv build fills collections. Read this store with mnv find --store {shlex.quote(str(store))}"
+        print(f"mnv: {_diagnostic(message, secrets)}", file=sys.stderr)
+    return lines
 
 
 def _run_mcp(args: argparse.Namespace, config: Config) -> int:
@@ -865,25 +881,46 @@ def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
 
 
 def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    with _report_skips("index", secrets) as skipped:
-        index = index_folder(args.folder, DEFAULT_INDEX_DIR, skipped, limits=config.limits)
+    from contextlib import closing
 
+    from mnv.store import open_store_reader, store_file
+
+    if args.folder.is_file():
+        raise StoreError(Diagnostic("not a folder: {}", args.folder))
+    store = store_directory(config)
+    _ingest(args.folder, store, config, secrets, command=args.command)
+    with closing(open_store_reader(store, guarded=True)) as reader:
+        meetings, windows = reader.execute(
+            "SELECT (SELECT count(*) FROM meetings), (SELECT count(*) FROM windows)"
+        ).fetchone()
+    print("mnv: use mnv ingest instead (each chunk is a search window).", file=sys.stderr)
     _print_output(
         secrets,
-        f"meetings: {index['num_meetings']}",
-        f"chunks: {index['num_chunks']}",
-        f"saved: {(DEFAULT_INDEX_DIR / INDEX_FILE).as_posix()}",
+        f"meetings: {meetings}",
+        f"chunks: {windows}",
+        f"saved: {store_file(store).as_posix()}",
     )
     return 0
 
 
-def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
-    hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
+def _search_hit(hit: FindHit) -> Hit:
+    return Hit(
+        meeting_id=hit.meeting_id,
+        speaker=hit.speakers[0] if hit.speakers else None,
+        start_seconds=hit.start_seconds,
+        snippet=make_snippet(hit.text),
+        score=hit.fused,
+    )
 
+
+def _run_search(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    hits = []
+    if args.query.strip():
+        hits, _ = search_configured(config, args.query, args.limit)
     if not hits:
         _print_output(secrets, NO_MATCH_MESSAGE)
         return 0
-    _print_output(secrets, *(format_hit(rank, hit) for rank, hit in enumerate(hits, start=1)))
+    _print_output(secrets, *(format_hit(rank, _search_hit(hit)) for rank, hit in enumerate(hits, start=1)))
     return 0
 
 
@@ -897,7 +934,7 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
     from mnv.semantic import semantic_result
 
     hits, question = semantic_result(
-        args.store, args.query, args.layer, args.limit, role=config.models["embed"],
+        store_directory(config, args.store), args.query, args.layer, args.limit, role=config.models["embed"],
         mode=config.requested_mode, config=config,
     )
 
@@ -983,11 +1020,6 @@ def _find_line(hit: FindHit) -> str:
 
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.find import search
-
-    stores = resolve_stores(
-        config, store=args.store, collections=args.collections, index_dir=args.index_dir
-    )
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
     filters = Filters(
@@ -997,8 +1029,9 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         date_to=args.date_to,
         include_duplicates=args.include_duplicates,
     )
-    hits, question = search(
-        stores, args.query, filters, args.limit, role=config.models["embed"], config=config
+    hits, question = search_configured(
+        config, args.query, args.limit, filters=filters,
+        store=args.store, collections=args.collections, index_dir=args.index_dir,
     )
     # D-16: one line per requested type that no store table holds yet, in the order given.
     for item_type in types:
@@ -1045,7 +1078,9 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
         print(run(args, config, secrets))
         return 0
     assert config is not None
-    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.requested_mode)
+    rates = evaluate(
+        args.file, store_directory(config, args.store), role=config.models["embed"], mode=config.requested_mode
+    )
 
     _print_output(
         secrets,
@@ -1084,10 +1119,7 @@ def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    if config.requested_mode == "english" or config.collections or (config.index_dir / STORE_FILE).exists():
-        app = create_app(config.index_dir, config=config)
-    else:
-        app = create_app(DEFAULT_INDEX_DIR)
+    app = create_app(store_directory(config), config=config)
     return _run_listener(args, app, secrets)
 
 

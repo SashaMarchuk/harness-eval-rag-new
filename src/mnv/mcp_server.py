@@ -57,7 +57,10 @@ def create_server(
         server = _SingleStoreServer(store_dir)
     else:
         config = config if config is not None else load_config()
-        stores = resolve_stores(config, index_dir=index_dir) if config.collections else []
+        stores = resolve_stores(config, index_dir=index_dir)
+        # An uninitialized project still exposes an empty discovery scope.
+        if not config.collections and not store_file(stores[0].store_dir).is_file():
+            stores = []
         for ref in stores:
             if not store_file(ref.store_dir).is_file():
                 raise StoreError(Diagnostic("collection {} has no store; run mnv build first", ref.collection))
