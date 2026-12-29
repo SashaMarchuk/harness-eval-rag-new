@@ -251,11 +251,13 @@ def _weights(config: Config) -> Check:
     if role.provider != "off":
         override = role.provider if config.embedder_env_is_credential else None
         try:
-            name, _ = embeddings.select_embedder(override, role=role)
-            if name == "model2vec":
+            name, backend = embeddings.select_embedder(override, role=role)
+            if issubclass(backend, embeddings.Model2VecEmbedder):
                 embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
+                return Check("cached weights", detail=backend.model_id)
         except embeddings.ModelLoadError:
-            return Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.")
+            return Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.",
+                         detail=backend.model_id)
         except (ValueError, embeddings.ProviderError):
             return Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder.")
     return Check("cached weights")

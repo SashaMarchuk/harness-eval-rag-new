@@ -19,6 +19,7 @@ from mnv.catalog import open_catalog
 from mnv.catalog_keys import create_key
 from mnv.cli import main
 from mnv.config import load_config
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.find import Filters, rank_candidates, resolve_stores
 from mnv.store import STORE_FILE, ingest
 from mnv.windows import LayerSettings
@@ -32,7 +33,7 @@ VISIBLE = {
 
 
 @pytest.fixture
-def matrix(tmp_path, request):
+def matrix(tmp_path, request, monkeypatch):
     path = tmp_path / "mnv.yaml"
     # Record the exact input at the provider boundary, including the window IDs.
     script = tmp_path / "record_answer.py"
@@ -53,7 +54,13 @@ def matrix(tmp_path, request):
             "answer": {"context_k": 20},
         })
     )
-    config = load_config(path, environ={"MNV_EMBEDDER": "hash"})
+    use_default = getattr(request, "param", None) == "default"
+    if use_default:
+        monkeypatch.delenv("MNV_EMBEDDER")
+        monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda self, **kw: None)
+        monkeypatch.setattr(Model2VecEmbedder, "embed", HashEmbedder.embed)
+        monkeypatch.setattr(Model2VecEmbedder, "embed_query", HashEmbedder.embed_query)
+    config = load_config(path, environ={} if use_default else {"MNV_EMBEDDER": "hash"})
     for name, count in COUNTS.items():
         source = tmp_path / name
         source.mkdir()
@@ -65,7 +72,8 @@ def matrix(tmp_path, request):
                 f"2026-11-03\nTitle{name} {number}\n" + "\n".join(lines)
             )
         store = config.index_dir / name
-        ingest(source, store, "hash", layers=LayerSettings(window_max_tokens=5, overlap_max_tokens=0))
+        ingest(source, store, None if use_default else "hash",
+               layers=LayerSettings(window_max_tokens=5, overlap_max_tokens=0))
         if name == "eng":
             with closing(duckdb.connect(str(store / STORE_FILE))) as db:
                 db.execute("UPDATE meetings SET duplicate_of='finance-0' WHERE meeting_id='eng-1'")
@@ -153,7 +161,7 @@ def sessions(matrix, monkeypatch):
         yield client, headers, invoke
 
 
-@pytest.mark.parametrize("matrix", [True], indirect=True)
+@pytest.mark.parametrize("matrix", [True, "default"], indirect=True)
 def test_default_scores_use_only_readable_stores(matrix):
     config, path, keys = matrix
     assert "search" not in yaml.safe_load(path.read_text())

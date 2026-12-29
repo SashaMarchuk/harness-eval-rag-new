@@ -10,7 +10,13 @@ import numpy as np
 
 from mnv.config import Config, RoleConfig
 from mnv.diagnostics import Diagnostic
-from mnv.embeddings import HashEmbedder, Model2VecEmbedder, ModelLoadError, get_embedder
+from mnv.embeddings import (
+    HashEmbedder,
+    Model2VecEmbedder,
+    ModelLoadError,
+    MultilingualEmbedder,
+    get_embedder,
+)
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 from mnv.search import display_speaker
@@ -33,7 +39,11 @@ _PROJECTIONS = {
     "utterance": "SELECT utterance_id, start_seconds, NULL, text, embedding, meeting_id, "
     "segment_id, speaker, NULL FROM utterances",
 }
-_BACKENDS = {HashEmbedder.name: "hash", Model2VecEmbedder.name: "model2vec"}
+_BACKENDS = {
+    HashEmbedder.name: "hash",
+    Model2VecEmbedder.name: "model2vec",
+    MultilingualEmbedder.name: "model2vec-multilingual",
+}
 
 
 @dataclass(frozen=True)

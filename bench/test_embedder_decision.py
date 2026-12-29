@@ -2,7 +2,22 @@ from types import SimpleNamespace
 
 import pytest
 from candidates.embeddings import static
-from embedding_decision import compare, qualifies, winner
+from embedding_decision import compare, groups, qualifies, winner
+
+
+def test_benchmark_cardinalities():
+    gold = [{"qid": f"b{i}", "tags": ["cross-language"] if i < 54 else []} for i in range(240)]
+    other = [{"qid": f"o{i}", "language": "de"} for i in range(60)]
+    real = [{"qid": f"q{i}"} for i in range(481)]
+    assert len(groups(gold, other, real)["pool"]) == 114
+    for rows in (gold, other, real):
+        rows.append({**rows[0], "qid": "extra"})
+        with pytest.raises(ValueError, match="wrong question count"):
+            groups(gold, other, real)
+        rows.pop()
+    gold[54]["tags"] = ["cross-language"]
+    with pytest.raises(ValueError, match="wrong question count"):
+        groups(gold, other, real)
 
 
 def test_largest_passing_gain_and_fallback():

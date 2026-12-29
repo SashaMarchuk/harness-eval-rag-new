@@ -1,6 +1,7 @@
 """Embedding backends for ordered batches of transcript text."""
 
 import os
+import sys
 from hashlib import sha256
 
 import numpy as np
@@ -12,6 +13,7 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.providers import ProviderError
 
 DIMENSION = 256
+LOCAL_EMBEDDERS = ("hash", "model2vec", "model2vec-multilingual")
 STOP_WORDS = frozenset(
     (
         "a", "an", "and", "are", "as", "at", "be", "by", "do", "for", "from", "has",
@@ -53,6 +55,8 @@ class ModelLoadError(Exception):
 
 
 class Model2VecEmbedder:
+    model_id = MODEL_ID
+    revision = REVISION
     name = f"model2vec:{MODEL_ID}@{REVISION}"
     dimension = DIMENSION
 
@@ -63,8 +67,8 @@ class Model2VecEmbedder:
             from model2vec.persistence.utils import SilentTqdm
 
             path = snapshot_download(
-                repo_id=MODEL_ID,
-                revision=REVISION,
+                repo_id=self.model_id,
+                revision=self.revision,
                 local_files_only=local_files_only,
                 tqdm_class=SilentTqdm if quiet else None,
                 allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "modules.json"],
@@ -73,7 +77,7 @@ class Model2VecEmbedder:
             if self._model.dim != self.dimension:
                 raise ValueError("Unexpected model dimension")
         except Exception as exc:
-            raise ModelLoadError(Diagnostic("Could not load " + MODEL_ID)) from exc
+            raise ModelLoadError(Diagnostic("Could not load " + self.model_id)) from exc
 
     def embed(self, texts: list[str]) -> np.ndarray:
         rows = np.zeros((len(texts), self.dimension), dtype=np.float32)
@@ -86,6 +90,27 @@ class Model2VecEmbedder:
         return self.embed([text])[0]
 
 
+class MultilingualEmbedder(Model2VecEmbedder):
+    model_id = "minishlab/potion-multilingual-128M"
+    revision = "73908c3438cf03b6a01bcb9611d62b23d0726f08"
+    name = f"model2vec:{model_id}@{revision}"
+
+    def __init__(self, *, local_files_only: bool = True, quiet: bool = False):
+        super().__init__(local_files_only=local_files_only, quiet=quiet)
+
+    @classmethod
+    def for_new_store(cls):
+        from huggingface_hub import try_to_load_from_cache
+
+        if not all(
+            isinstance(try_to_load_from_cache(cls.model_id, filename, revision=cls.revision), str)
+            for filename in ("config.json", "tokenizer.json", "model.safetensors")
+        ):
+            print(f"Downloading {cls.model_id} (512 MB of weights).", file=sys.stderr, flush=True)
+            return cls(local_files_only=False, quiet=True)
+        return cls(quiet=True)
+
+
 def select_embedder(
     name: str | None = None, *, role: RoleConfig | None = None,
 ) -> tuple[str, type[HashEmbedder] | type[Model2VecEmbedder] | type[OpenAIEmbedder]]:
@@ -96,6 +121,8 @@ def select_embedder(
         return selected, HashEmbedder
     if selected == "model2vec":
         return selected, Model2VecEmbedder
+    if selected == "model2vec-multilingual":
+        return selected, MultilingualEmbedder
     if selected == "openai":
         if role is None or role.provider != "openai":
             raise ProviderError(Diagnostic("embed configuration: expected an openai role"))
@@ -111,6 +138,8 @@ def get_embedder(
     if backend is OpenAIEmbedder:
         assert role is not None
         return backend(role)
+    if backend is MultilingualEmbedder:
+        return backend(quiet=quiet)
     if backend is Model2VecEmbedder:
         return backend(local_files_only=local_files_only, quiet=quiet)
     return backend()

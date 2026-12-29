@@ -14,6 +14,7 @@ from mnv.embeddings import (
     HashEmbedder,
     Model2VecEmbedder,
     ModelLoadError,
+    MultilingualEmbedder,
     get_embedder,
     select_embedder,
 )
@@ -279,7 +280,10 @@ def check_store_identity(
                 )
     elif stored_name != backend.name:
         raise StoreError(
-            Diagnostic("store uses {}, but selected {}. delete the store to rebuild", stored_name, backend.name)
+            Diagnostic(
+                "store uses {}, but selected {}. delete the store to rebuild with {}",
+                stored_name, backend.name, Diagnostic(command),
+            )
         )
     if remote_role is None and metadata.get("dimension") != str(backend.dimension):
         raise StoreError(Diagnostic("cannot add layers for {} to this store", backend.name))
@@ -297,6 +301,8 @@ def load_embedder(
 ) -> Embedder:
     """Load the selected embedder; a remote one is closed with `resources`."""
     if remote_role is None:
+        if backend is MultilingualEmbedder and stored_width is None and not local_files_only:
+            return MultilingualEmbedder.for_new_store()
         return get_embedder(alias, local_files_only=local_files_only)
     embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
     if stored_width is not None and embedder.dimension != stored_width:
