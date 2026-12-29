@@ -16,6 +16,12 @@ Ticket 201, task group 4. See SRC-011 for scope.
 </canonical_refs>
 
 <decisions>
+Ticket 201 comment 5 supersedes D-01 through D-03 below and the discussion log.
+Use task 1 of 96-01-PLAN.md to reconcile SRC-011 with that decision before
+implementing the tests. The roadmap and requirements index use the old title.
+
+## Historical decisions
+
 ## Citation scope
 
 - D-01. Follow the numeric start through stored hits. SRC-011 and ING-003 connect the reader to the chunk. Ticket 201 comments 2 and 3 settle citation scope. Keep the existing store contract under STO-001. Its table scenario leaves numeric types open. Limit any storage adjustment to precision in existing fields within the proposal's non-goals.
