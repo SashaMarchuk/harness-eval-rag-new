@@ -8,7 +8,7 @@ last_updated: "2026-12-29T08:31:57Z"
 last_activity: 2026-12-29
 last_activity_desc: Completed phase 94 execution
 progress:
-  total_phases: 4
+  total_phases: 5
   completed_phases: 4
   total_plans: 10
   completed_plans: 10
@@ -239,6 +239,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 97 added: Ticket 202 - Close milestone v14.0 and archive ranking-for-every-language
 - Phase 92 added: Ticket 197 - Open milestone v14.0 for parallel lanes
 - Phase 91 added: Ticket 210 - Close milestone v12.0 and archive both changes
 - Phase 90 added: Ticket 179 - Public QMSum benchmark

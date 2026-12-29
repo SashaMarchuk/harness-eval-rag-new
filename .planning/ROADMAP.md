@@ -16,7 +16,7 @@
 
 - ✅ **v12.0 Translate to English** — Phases 80–91 (completed 2026-12-29) — [archive](milestones/v12.0-ROADMAP.md)
 
-- 🚧 **v14.0 Ranking that works in every language (milestone 14)** — Phases 93–96 (active)
+- 🚧 **v14.0 Ranking that works in every language (milestone 14)** — Phases 93–97 (active)
 
 ## Setup history
 
@@ -75,3 +75,13 @@ Plans:
 **Plans:** 1/1 complete
 
 - [x] 96-01-PLAN.md — Whole-second start times
+
+### Phase 97: Ticket 202 - Close milestone v14.0 and archive ranking-for-every-language
+
+**Goal:** Audit and close v14.0 and archive ranking-for-every-language.
+**Requirements**: SEM-003, RNK-001, RNK-002, RNK-003, ANS-003, SRC-011
+**Depends on:** Phase 93, Phase 94, Phase 95, Phase 96
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 97 to break down)
