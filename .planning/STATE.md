@@ -4,11 +4,11 @@ milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
 current_phase: 99
 status: verifying
-stopped_at: Phase 99 UI check complete
-last_updated: "2026-12-29T17:41:12.825Z"
+stopped_at: Phase 104 context gathered
+last_updated: "2026-12-29T20:21:32.380Z"
 last_activity: 2026-12-30
 last_activity_desc: Verified phase 99 and captured the sample search page
-state_head: d451f67042447516904b43698fd89ee5cce79005
+state_head: b02bbd03f8bcc476def93671c95ca88576d41a19
 progress:
   total_phases: 6
   completed_phases: 0
@@ -429,6 +429,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T17:41:12.825Z
-Stopped at: Phase 99 UI check complete
-Resume file: .planning/phases/99-page-api-and-old-commands-on-the-one-store/99-VERIFICATION.md
+Last session: 2026-12-29T20:21:32.338Z
+Stopped at: Phase 104 context gathered
+Resume file: .planning/phases/104-cite-the-matching-passage/104-CONTEXT.md
