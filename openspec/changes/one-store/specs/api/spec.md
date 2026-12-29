@@ -20,3 +20,8 @@ The system SHALL serve `GET /api/search?q=<query>&k=<n>` that returns JSON with 
 - **GIVEN** a store holding a `.docx` meeting and a `.md` meeting
 - **WHEN** a client searches for a phrase of each and opens the result
 - **THEN** both are found, and `GET /api/meetings/<id>` returns their utterances
+
+#### Scenario: Query length
+- **WHEN** a client sends a query of 4,000 characters to `GET /api/search` or to the search page
+- **THEN** it is searched
+- **AND** at 4,001 characters the response is HTTP 400 with one sentence that names the limit, and no embedder, translator or store is used
