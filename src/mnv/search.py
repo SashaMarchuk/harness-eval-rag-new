@@ -1,19 +1,12 @@
-"""Search the saved BM25 index (SRCH-001).
+"""In-memory BM25 scoring and citation formatting."""
 
-The requirement text lives in openspec/specs/search/spec.md.
-"""
-
-import json
 import math
 import re
 import textwrap
 from collections import defaultdict
 from dataclasses import dataclass
-from pathlib import Path
 
-from mnv.diagnostics import Diagnostic
-from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, tokenize
-from mnv.path_checks import contained
+from mnv.index import tokenize
 
 MAX_RESULTS = 5
 SNIPPET_CHARS = 160
@@ -37,23 +30,6 @@ class Hit:
     start_seconds: int | None
     snippet: str
     score: float
-
-
-def load_index(directory: Path = DEFAULT_INDEX_DIR) -> dict:
-    """Read the saved index; a missing, unreadable or not-JSON file raises SearchError."""
-    path = directory / INDEX_FILE
-    try:
-        return json.loads(contained(directory, path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise SearchError(
-            Diagnostic("no index at {}; build it first with: mnv index <folder>", path.as_posix())
-        ) from None
-    except OSError as exc:
-        raise SearchError(Diagnostic("cannot read the index {}: {}", path.as_posix(), exc)) from exc
-    except ValueError as exc:
-        raise SearchError(
-            Diagnostic("the index {} is damaged; rebuild it with: mnv index <folder>", path.as_posix())
-        ) from exc
 
 
 def search(index: dict, query: str, limit: int = MAX_RESULTS) -> list[Hit]:

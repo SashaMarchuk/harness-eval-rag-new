@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from mnv.chunking import Chunk
-from mnv.index import build_index, index_folder
+from mnv.chunking import Chunk, chunk_utterances
+from mnv.index import build_index, collect_transcripts
+from mnv.ingest import read_transcript
 from mnv.search import (
     MAX_RESULTS,
     SNIPPET_CHARS,
@@ -87,10 +88,11 @@ def test_scores_match_hand_computation():
         ),
     ],
 )
-def test_sample_ranking_matches_hand_computation(
-    tmp_path, query, expected_citations, expected_scores
-):
-    index = index_folder(DATA_DIR, tmp_path / "index")
+def test_sample_ranking_matches_hand_computation(query, expected_citations, expected_scores):
+    index = build_index([
+        (path.name, chunk_utterances(read_transcript(path).utterances, path.stem))
+        for path in collect_transcripts(DATA_DIR)
+    ])
 
     hits = search(index, query)
 
@@ -119,6 +121,7 @@ def test_results_are_capped_at_max_results():
 
     assert MAX_RESULTS == 5
     assert [hit.start_seconds for hit in hits] == [0, 10, 20, 30, 40]
+    assert [hit.start_seconds for hit in search(index, "alpha", limit=6)] == [0, 10, 20, 30, 40, 50]
 
 
 def test_ties_are_stable_when_query_terms_are_reordered():
@@ -176,6 +179,10 @@ def test_snippet_keeps_short_text_and_collapses_whitespace():
 
 def test_snippet_cuts_long_text_at_a_word_boundary():
     assert SNIPPET_CHARS == 160
+    exact = "a" * 156 + " end"
+    assert len(exact) == 160
+    assert make_snippet(exact) == exact
+    assert make_snippet(exact + "s") == "a" * 156 + "..."
 
     snippet = make_snippet(" ".join(["word"] * 100))
 
