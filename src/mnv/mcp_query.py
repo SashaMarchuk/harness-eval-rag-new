@@ -84,6 +84,15 @@ _COLUMN_DESCRIPTIONS = {
         "key": "Setting name: format_version, embedder, dimension, query_prefix, document_prefix.",
         "value": "Persisted value of the setting as text.",
     },
+    "active_sources": {
+        "meeting_id": "ID of the stored meeting.",
+        "source_digest": "Digest of the source identity.",
+        "synced": "Whether the identity comes from a synced source.",
+    },
+    "removed_meetings": {
+        "source_digest": "Digest of the removed source identity.",
+        "id_digest": "Digest of the removed meeting ID.",
+    },
     "segment_notes": {
         "segment_id": "Segment covered by the notes.",
         "title": "Generated segment title.",

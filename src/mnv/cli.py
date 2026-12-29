@@ -81,7 +81,7 @@ from mnv.search import (
     strip_control_chars,
 )
 from mnv.show import show_meeting
-from mnv.sources import SourceError, format_line, sync
+from mnv.sources import CacheInputError, SourceError, format_line, sync
 from mnv.store import STORE_FILE, StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
@@ -326,6 +326,12 @@ def _parser() -> _ArgumentParser:
     config_commands.add_parser("check", help="check the configuration")
     index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
     index_parser.add_argument("folder", type=Path)
+    remove = subparsers.add_parser("remove", help="permanently remove a meeting")
+    remove.add_argument("meeting_id")
+    selector = remove.add_mutually_exclusive_group()
+    selector.add_argument("--store", type=Path, metavar="DIR")
+    selector.add_argument("--collection", metavar="NAME")
+    remove.add_argument("--yes", action="store_true")
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
     ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
@@ -629,6 +635,9 @@ def _main(arguments: list[str]) -> int:
                 return configuration_failure(str(exc), secrets)
             raise
         return _dispatch(args, config, secrets)
+    except CacheInputError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except (
         CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
@@ -658,6 +667,12 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_show(args, config, secrets)
     if args.command == "search":
         return _run_search(args, secrets)
+    if args.command == "remove":
+        from mnv.remove import remove_meeting
+
+        lines = remove_meeting(config, args.meeting_id, args.store, args.collection, args.yes)
+        _print_output(secrets, *lines)
+        return int(not args.yes)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":

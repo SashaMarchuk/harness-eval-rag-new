@@ -21,6 +21,8 @@ from mnv.manifest import open_manifest
 from mnv.sources import (
     SourceError,
     accepted,
+    cache_roots,
+    check_input,
     format_line,
     parse_error_reason,
     parse_summary,
@@ -45,6 +47,7 @@ def add_file(
         # The resolved path is the source file id: it is hashed, stored and printed.
         key = str(path.resolve())
         key.encode("utf-8")
+        check_input(path, cache_roots(config))
     except UnicodeEncodeError:
         raise SourceError(Diagnostic("{}: the path is not valid UTF-8", label)) from None
     except (OSError, RuntimeError):

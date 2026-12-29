@@ -4,11 +4,12 @@ Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.
 Schema version 2 (phase 39, D-14) adds the routing tables of COL-001 to COL-005:
 openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
 
-One row per (source, source file id). Removed rows keep their meeting id, so an id
-is never given to another meeting.
+One row per (source, source file id). A missing file keeps its row. Permanent
+removal reserves the id by digest instead.
 """
 
 import hashlib
+import os
 import re
 import sqlite3
 import tempfile
@@ -19,8 +20,10 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mnv.config import Config
 from mnv.diagnostics import Diagnostic
 from mnv.path_checks import PathError, database_path
+from mnv.removal_ids import id_key, source_key
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -82,6 +85,10 @@ CREATE TABLE IF NOT EXISTS classify_scores (
     score       REAL NOT NULL,
     PRIMARY KEY (sha256, question)
 );
+CREATE TABLE IF NOT EXISTS removed_meetings (
+    source_digest BLOB PRIMARY KEY NOT NULL,
+    id_digest BLOB NOT NULL
+);
 """
 _SEPARATORS = re.compile(r"(?:[^\w-]|_)+")
 
@@ -131,6 +138,32 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+@contextmanager
+def writer_lock(data_dir: Path, *, locked_dir: Path | None = None) -> Iterator[None]:
+    """Serialize cache writes with removal across SQLite's per-file transactions."""
+    # SQLite reserves byte ranges starting at 1 GiB on Windows. Lock a separate
+    # byte, or use a whole-file advisory lock on Unix. Never create a lock file.
+    path = _manifest_file(data_dir)
+    if not path.exists() or (os.name != "nt" and locked_dir is not None and locked_dir.resolve() == data_dir.resolve()):
+        yield
+        return
+    # Keep the Unix lock on a directory, away from SQLite's own file locks.
+    fd = os.open(path if os.name == "nt" else data_dir, os.O_RDONLY)
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(fd, 2**31, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 @contextmanager
@@ -229,10 +262,147 @@ def assign_meeting_id(
     digest = clash_hex(source, source_file_id)
     for candidate in (slug, f"{slug}-{digest[:8]}", f"{slug}-{digest[:16]}", f"{slug}-{digest}"):
         taken = conn.execute("SELECT 1 FROM files WHERE meeting_id = ?", (candidate,)).fetchone()
-        if taken is None:
+        if taken is None and not conn.execute(
+            "SELECT 1 FROM removed_meetings WHERE id_digest = ?", (id_key(candidate),)
+        ).fetchone():
             return candidate
     raise ManifestError(Diagnostic("no free meeting id for {}", slug))
 
 
 def now_utc() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+@contextmanager
+def _read_manifest(config: Config) -> Iterator[sqlite3.Connection | None]:
+    """Inspect the original schema without opening a writer or creating a database."""
+    path = _manifest_file(config.data_dir)
+    if not path.exists():
+        yield None
+        return
+    # A clean database can be read without creating WAL sidecars.
+    options = "mode=ro" if path.with_name(path.name + "-wal").exists() else "mode=ro&immutable=1"
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?{options}", uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
+
+
+def _has_removals(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'removed_meetings'").fetchone() is not None
+
+
+def removed_ids(conn: sqlite3.Connection) -> set[bytes]:
+    if not _has_removals(conn):
+        return set()
+    return {row[0] for row in conn.execute("SELECT id_digest FROM removed_meetings")}
+
+
+def lookup(config: Config, meeting_id: str) -> bytes | None:
+    with _read_manifest(config) as conn:
+        if conn is None:
+            return None
+        row = conn.execute("SELECT source, source_file_id FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
+        if row is not None:
+            return source_key(*row)
+        if _has_removals(conn):
+            record = conn.execute(
+                "SELECT source_digest FROM removed_meetings WHERE id_digest = ?", (id_key(meeting_id),)
+            ).fetchone()
+            if record is not None:
+                return record[0]
+    return None
+
+
+def was_removed(config: Config, meeting_id: str) -> bool:
+    with _read_manifest(config) as conn:
+        return conn is not None and id_key(meeting_id) in removed_ids(conn)
+
+
+def provenance(config: Config, meeting_id: str) -> tuple[str, str] | None:
+    with _read_manifest(config) as conn:
+        if conn is None:
+            return None
+        return conn.execute("SELECT name, sha256 FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
+
+
+def folder_keys(config: Config, paths: list[Path]) -> Iterator[tuple[Path, str, str]]:
+    from mnv.sources import safe_name
+
+    for source in config.sources.values():
+        if source.type != "folder" or not source.path:
+            continue
+        root = Path(source.path).resolve()
+        for path in paths:
+            resolved = path.resolve()
+            if resolved.is_relative_to(root):
+                label = safe_name(resolved.relative_to(root).as_posix())
+                yield path, source.name, label
+
+
+def removed_paths(config: Config, paths: list[Path]) -> dict[Path, bytes]:
+    """Match a local file against the same folder labels used by sync."""
+    with _read_manifest(config) as conn:
+        if conn is None or not _has_removals(conn):
+            return {}
+        removed = {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings")}
+    matches = {}
+    if removed:
+        for path, name, label in folder_keys(config, paths):
+            digest = source_key(name, label)
+            if digest in removed:
+                matches[path] = digest
+    return matches
+
+
+def restore(config: Config, source_digest: bytes) -> None:
+    with closing(open_manifest(config.data_dir)) as conn:
+        conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (source_digest,))
+
+
+def _checkpoint(conn: sqlite3.Connection) -> None:
+    busy, _, _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy:
+        raise ManifestError(Diagnostic("manifest checkpoint is busy"))
+
+
+def _allow_shared_ids(conn: sqlite3.Connection) -> None:
+    # Earlier manifests made the ID unique. A named import can reuse a stem
+    # reserved by another source, so only the source digest is a key.
+    if not any(index["origin"] == "u" for index in conn.execute("PRAGMA index_list(removed_meetings)")):
+        return
+    conn.execute("ALTER TABLE removed_meetings RENAME TO old_removals")
+    conn.execute("CREATE TABLE removed_meetings (source_digest BLOB PRIMARY KEY NOT NULL, id_digest BLOB NOT NULL)")
+    conn.execute("INSERT INTO removed_meetings SELECT source_digest, id_digest FROM old_removals")
+    conn.execute("DROP TABLE old_removals")
+
+
+def files(config: Config) -> dict[str, sqlite3.Row]:
+    with _read_manifest(config) as conn:
+        if conn is None:
+            return {}
+        return {row["meeting_id"]: row for row in conn.execute("SELECT * FROM files")}
+
+
+def erase(config: Config, records: dict[bytes, str]) -> None:
+    """Publish all removals together and compact the database, including its WAL."""
+    with closing(open_manifest(config.data_dir)) as conn:
+        conn.execute("PRAGMA secure_delete = ON")
+        conn.execute("BEGIN IMMEDIATE")
+        with conn:
+            _allow_shared_ids(conn)
+            for row in conn.execute("SELECT * FROM files").fetchall():
+                key = row["source"], row["source_file_id"]
+                if source_key(*key) not in records:
+                    continue
+                owner = row["meeting_id"]
+                conn.execute("DELETE FROM files WHERE source = ? AND source_file_id = ?", key)
+                conn.execute("DELETE FROM drive_file_provenance WHERE source = ? AND source_file_id = ?", key)
+                conn.execute("DELETE FROM routing WHERE meeting_id = ?", (owner,))
+                conn.execute("DELETE FROM person_decisions WHERE meeting_id = ?", (owner,))
+                conn.execute("DELETE FROM duplicate_pairs WHERE meeting_a = ? OR meeting_b = ?", (owner, owner))
+            conn.execute("DELETE FROM classify_scores WHERE sha256 NOT IN (SELECT sha256 FROM files)")
+            conn.executemany("INSERT OR IGNORE INTO removed_meetings VALUES (?, ?)",
+                             [(key, id_key(name)) for key, name in records.items()])
+        _checkpoint(conn)
+        conn.execute("VACUUM")
+        _checkpoint(conn)

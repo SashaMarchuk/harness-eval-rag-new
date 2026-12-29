@@ -42,6 +42,7 @@ SAMPLE_COUNTS = {
     "terms": None,
     "term_docs": 37,
     "store_info": 6,
+    "active_sources": 3,
 }
 
 
@@ -66,7 +67,7 @@ def store(tmp_path):
             DATA / "2026-11-03-weekly-sync.txt",
             {
                 "meetings": 1, "segments": 1, "windows": 1, "utterances": 13,
-                "terms": None, "term_docs": 16, "store_info": 6,
+                "terms": None, "term_docs": 16, "store_info": 6, "active_sources": 1,
             },
         ),
     ],

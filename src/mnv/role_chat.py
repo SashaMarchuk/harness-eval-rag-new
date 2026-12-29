@@ -20,6 +20,8 @@ from mnv.path_checks import child
 from mnv.provider_json import request_json, validated_json_reply
 from mnv.providers import OpenAIProvider, ProviderError
 
+RECORDING_FILE = "replies.jsonl"
+
 
 def replay_key(role: str, model: str | Sequence[str], messages: Sequence[Mapping[str, str]]) -> str:
     prompt = json.dumps(
@@ -57,7 +59,7 @@ class ReplayError(ProviderError):
 
 class Recording:
     def __init__(self, directory: Path, record: bool):
-        self.path = child(directory, "replies.jsonl")
+        self.path = child(directory, RECORDING_FILE)
         self.record = record
         self.replies: dict[str, str | bytes] = {}
         try:

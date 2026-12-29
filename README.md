@@ -22,6 +22,8 @@ Local paths can be absolute or relative to the working directory. For example, `
 
 The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
 
+The `.translations`, `data_dir/enrich-cache` and `data_dir/cache` folders belong to mnv.
+
 Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
 
 HTTP and MCP look up meeting IDs and collections in the index or store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.

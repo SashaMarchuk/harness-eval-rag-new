@@ -1,10 +1,13 @@
 """Persist linked transcript layers in a local DuckDB database."""
 
 import os
-from contextlib import ExitStack, closing
+from collections.abc import Collection
+from contextlib import ExitStack, closing, nullcontext
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
+from weakref import WeakKeyDictionary, WeakSet
 
 import duckdb
 
@@ -35,7 +38,8 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.sources import accepted, format_line
+from mnv.removal_ids import blocked_sources, id_key, path_key, remember, source_key
+from mnv.sources import accepted, cache_roots, check_input, format_line, in_cache
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
@@ -122,16 +126,63 @@ def check_mode(conn, mode, command="mnv ingest"):
     return stored
 
 
+_reader_lock = Lock()
+_readers = WeakKeyDictionary()
+_isolated = WeakSet()
+
+
+def _connect_reader(path: Path, guarded: bool) -> duckdb.DuckDBPyConnection:
+    # DuckDB shares a database instance by path while a reader is alive. A query
+    # that overlaps a swap needs its own instance to read the newly published file.
+    with _reader_lock:
+        path = path.resolve()
+        try:
+            info = path.stat()
+        except OSError:
+            # Preserve DuckDB's diagnostic for a missing or inaccessible store.
+            identity = None
+        else:
+            identity = (info.st_dev, info.st_ino)
+        if identity is not None and any(name == path and inode != identity for name, inode in _readers.values()):
+            reader = duckdb.connect(":memory:")
+            try:
+                filename = str(path).replace("'", "''")
+                reader.execute(f"ATTACH '{filename}' AS published (READ_ONLY)")
+                reader.execute("USE published")
+                if guarded:
+                    reader.execute("SET enable_external_access = false")
+                    reader.execute("SET lock_configuration = true")
+            except BaseException:
+                reader.close()
+                raise
+            _isolated.add(reader)
+            return reader
+        reader = duckdb.connect(
+            str(path), read_only=True,
+            config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
+        )
+        _readers[reader] = (path, identity)
+        return reader
+
+
+def reader_cursor(reader: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
+    """A new cursor starts in the primary database, even after USE on its parent."""
+    cursor = reader.cursor()
+    if reader in _isolated:
+        try:
+            cursor.execute("USE published")
+        except BaseException:
+            cursor.close()
+            raise
+    return cursor
+
+
 def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, command="mnv ingest") -> duckdb.DuckDBPyConnection:
     """Open compatible read-only connections for overlapping store queries."""
     budget = current_budget.get()
     if budget is not None:
         budget.remaining()
-    reader = duckdb.connect(
-        str(store_file(store_dir)),
-        read_only=True,
-        config={"enable_external_access": "false", "lock_configuration": "true"} if guarded else {},
-    )
+    reader = _connect_reader(store_file(store_dir), guarded)
     if mode is not None:
         try:
             check_mode(reader, mode, command)
@@ -337,6 +388,8 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         [meeting_id],
     )
     tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
+    if "active_sources" in tables:
+        conn.execute("DELETE FROM active_sources WHERE meeting_id = ?", [meeting_id])
     if "segment_notes" in tables:
         conn.execute(
             "DELETE FROM segment_notes WHERE segment_id IN "
@@ -490,7 +543,7 @@ def insert_meeting(
     )
 
 
-def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]:
+def _find_sources(path: Path, *, skipped: list[str] | None = None, caches: Collection[Path] = ()) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
     # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
@@ -498,6 +551,10 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
             sources = discover_files(
                 path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
+            blocked = {source for source in sources if in_cache(source, caches)}
+            if skipped is not None:
+                skipped.extend(source.name for source in sorted(blocked))
+            sources = [source for source in sources if source not in blocked]
             if not sources:
                 suffixes = Diagnostic(", ".join(DEFAULT_SUFFIXES))
                 if skipped:
@@ -517,6 +574,7 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
                 seen.add(source.stem)
             return sources
         if path.is_file():
+            check_input(path, caches)
             if not accepted(path.name, DEFAULT_SUFFIXES):
                 raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
@@ -558,6 +616,8 @@ def _write_store(
     sources: list[Path],
     embedder_name: str | None,
     *,
+    identities: dict[Path, bytes],
+    named: bool,
     role: RoleConfig | None,
     initialize: bool,
     translations: Translations | None,
@@ -618,6 +678,7 @@ def _write_store(
         # English progress needs the number of changed files before the first group.
         # Keep only paths and digests across groups, and verify each file on re-read.
         changes = []
+        unchanged = set()
         for source in sources:
             meeting_id = source.stem
             raw, digest = _read_source(source, limits)
@@ -630,6 +691,7 @@ def _write_store(
             )
             if previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata and not refresh:
                 report[meeting_id] = f"{meeting_id}: unchanged"
+                unchanged.add(source)
             elif mode == "english":
                 changes.append((source, digest, previous is not None))
             else:
@@ -644,6 +706,9 @@ def _write_store(
                 for source, digest, replacing in group:
                     store_meeting(source, digest, replacing, meetings[source.stem])
                 del meetings
+        for source in sources:
+            remember(conn, source.stem, identities.get(source) or path_key(source), synced=source in identities,
+                     unchanged=source in unchanged, local_path=source, named=named)
         lines = [report[source.stem] for source in sources]
         if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
@@ -668,29 +733,55 @@ def ingest(
     warnings: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
+    from mnv.build import build_lock
+    from mnv.manifest import folder_keys, removed_paths, restore, writer_lock
+
     discovered_skips = [] if skipped is None else skipped
-    sources = _find_sources(path, skipped=discovered_skips)
+    caches = cache_roots(config, store_dir) if config else {store_dir / ".translations"}
+    sources = _find_sources(path, skipped=discovered_skips, caches=caches)
     destination = store_file(store_dir)
     try:
-        translations = Translations(config, store_dir / ".translations", replay, record) if config else None
-        store_dir.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations, limits=limits
-            )
-        else:
-            with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
-                staged = Path(private_dir) / STORE_FILE
+        lock = writer_lock(config.data_dir, locked_dir=store_dir) if config else nullcontext()
+        with build_lock(store_dir, standalone=True), lock:
+            matches = removed_paths(config, sources) if config else {}
+            identities = {file: source_key(name, label)
+                          for file, name, label in folder_keys(config, sources)} if config else {}
+            removed = []
+            named = not path.is_dir()
+            if not named:
+                blocked = set()
+                if destination.exists():
+                    with closing(duckdb.connect(str(destination), read_only=True)) as reader:
+                        blocked = blocked_sources(reader)
+                removed = [source for source in sources if source in matches or path_key(source) in blocked
+                           or identities.get(source) in blocked or id_key(source.stem) in blocked]
+                sources = [source for source in sources if source not in removed]
+                if not sources:
+                    return [f"{source.stem}: removed" for source in removed]
+            translations = Translations(config, store_dir / ".translations", replay, record) if config else None
+            if destination.exists():
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations, limits=limits
+                    destination, sources, embedder_name, identities=identities, role=role, initialize=False, named=named,
+                    settings=layers, translations=translations, limits=limits
                 )
-                # A hard link publishes without overwriting a competing import.
-                try:
-                    os.link(staged, destination)
-                except FileExistsError as exc:
-                    raise StoreError(
-                        Diagnostic("cannot publish {}: destination already exists", destination)
-                    ) from exc
+            else:
+                with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
+                    staged = Path(private_dir) / STORE_FILE
+                    lines = _write_store(
+                        staged, sources, embedder_name, identities=identities, role=role, initialize=True, named=named,
+                        settings=layers, translations=translations, limits=limits
+                    )
+                    # A hard link publishes without overwriting a competing import.
+                    try:
+                        os.link(staged, destination)
+                    except FileExistsError as exc:
+                        raise StoreError(
+                            Diagnostic("cannot publish {}: destination already exists", destination)
+                        ) from exc
+            if config and named:
+                for digest in matches.values():
+                    restore(config, digest)
+            lines.extend(f"{source.stem}: removed" for source in removed)
     except (ModelLoadError, ProviderError) as exc:
         raise StoreError(Diagnostic("{}", exc)) from exc
     except OSError as exc:

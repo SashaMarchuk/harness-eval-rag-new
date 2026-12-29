@@ -419,6 +419,18 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     )
 
 
+def meeting_sources(meeting: Meeting) -> set[str]:
+    """Cache ownership keys for this meeting, including legacy and collision keys."""
+    prompts = [digest(segment_prompt(meeting, segment)) for segment in meeting.segments]
+    sources = set(prompts)
+    sources.update(_collision_source(meeting, source) for source in prompts)
+    sources.add(digest(prompts))
+    for legacy in (False, True):
+        sources.add(meeting_source(meeting, legacy=legacy))
+        sources.update(segment_source(meeting, segment, legacy=legacy) for segment in meeting.segments)
+    return sources
+
+
 def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | None,
                       *, prune: bool) -> BuildResult:
     cache = EnrichCache(child(config.data_dir, "enrich-cache"), config.models["summarize"])
@@ -451,13 +463,7 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
             meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune, mode=config.requested_mode)
             for meeting in meetings:
                 if prune:
-                    prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
-                    live_sources.update(prompt_sources)
-                    live_sources.update(_collision_source(meeting, source) for source in prompt_sources)
-                    live_sources.add(digest(prompt_sources))
-                    for legacy in (False, True):
-                        live_sources.add(meeting_source(meeting, legacy=legacy))
-                        live_sources.update(segment_source(meeting, s, legacy=legacy) for s in meeting.segments)
+                    live_sources.update(meeting_sources(meeting))
                 else:
                     work = plan_meeting(cache, meeting)
                     calls += work.calls

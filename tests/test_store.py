@@ -20,6 +20,7 @@ DATA_DIR = PRODUCT_REVIEW.parent
 # STO-001 format 2: (column, type, nullable) of every table, in order. Time, date and
 # speaker columns accept null; term_docs holds one keyword length row per item (SEM-002).
 TABLE_COLUMNS = {
+    "active_sources": [("meeting_id", "VARCHAR", "NO"), ("source_digest", "BLOB", "NO"), ("synced", "BOOLEAN", "NO")],
     "store_info": [("key", "VARCHAR", "NO"), ("value", "VARCHAR", "NO")],
     "meetings": [
         ("meeting_id", "VARCHAR", "NO"),
@@ -329,6 +330,10 @@ def test_reingest_replaces_only_the_edited_meeting(tmp_path):
     for table, rows in _meeting_rows(expected, edited.stem).items():
         assert rows, table
         assert edited_rows[table] == rows, table
+        if table == "active_sources":
+            # The path stays the same even though the contents changed.
+            assert rows == first_run[table]
+            continue
         # No row of the first run is left unless the new run wrote the same row again.
         stale = [row for row in first_run[table] if row not in rows]
         assert stale, f"the edit changed no {table} row"

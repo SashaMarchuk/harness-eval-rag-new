@@ -81,18 +81,7 @@ class EnrichCache:
             entry["owners"] = sorted({*owners, owner})
             if entry == old:
                 return
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.directory,
-                                         delete=False) as tmp:
-            path = Path(tmp.name)
-            try:
-                json.dump(entry, tmp, ensure_ascii=True)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-                tmp.close()
-                os.replace(path, child(self.directory, f"{key.key}.json"))
-            finally:
-                path.unlink(missing_ok=True)
+        write_entry(self.directory, key.key, entry)
 
     def prune(self, live_sources: set[str]) -> int:
         removed = 0
@@ -114,3 +103,18 @@ class EnrichCache:
                 path.unlink()
                 removed += 1
         return removed
+
+
+def write_entry(directory: Path, key: str, entry: dict) -> None:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
+                                     delete=False) as tmp:
+        path = Path(tmp.name)
+        try:
+            json.dump(entry, tmp, ensure_ascii=True)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            tmp.close()
+            os.replace(path, child(directory, f"{key}.json"))
+        finally:
+            path.unlink(missing_ok=True)
