@@ -210,6 +210,7 @@ def _stores(config: Config) -> list[Check]:
     refs = resolve_stores(config, store=None if config.collections else config.index_dir)
     checks = []
     modes: dict[str, None] = {}
+    aliases: dict[str, None] = {}
     for ref in refs:
         detail = ref.collection if ref.configured else ""
         mode = config.language_mode
@@ -219,7 +220,7 @@ def _stores(config: Config) -> list[Check]:
                 mode = check_mode(reader, config.requested_mode)
                 if config.requested_mode is None and mode != config.language_mode:
                     source = "store"
-                check_store_embedder(reader, role=config.models["embed"])
+                alias = check_store_embedder(reader, role=config.models["embed"])
                 reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
         except (duckdb.Error, StoreError, OSError):
             action = "mnv build" if ref.configured else "mnv ingest"
@@ -227,15 +228,17 @@ def _stores(config: Config) -> list[Check]:
             checks.append(Check("store", "fail", remedy, detail))
         else:
             checks.append(Check("store", detail=detail))
+            aliases[alias] = None
         checks.append(Check("language.mode", detail=f"{detail} {mode} ({source})".strip()))
         modes[mode] = None
     if "english" in modes:
         checks.append(_translate_package())
-    # Check each effective mode once, even when collections share a model.
-    for mode in modes or [config.language_mode]:
-        checks.append(_weights(config, mode))
-        if not config.uses_default_embedder:
-            break
+    if config.uses_default_embedder:
+        # Collections in the same mode can record different models.
+        for alias in aliases or [embeddings.default_embedder(config.language_mode)]:
+            checks.append(_weights(config, alias))
+    else:
+        checks.append(_weights(config, None))
     return checks
 
 
@@ -251,12 +254,11 @@ def _translate_package() -> Check:
     return Check("translate package", detail="installed")
 
 
-def _weights(config: Config, mode: str) -> Check:
+def _weights(config: Config, override: str | None) -> Check:
     role = config.models["embed"]
     if role.provider != "off":
-        override = role.provider if config.embedder_env_is_credential else None
-        if config.uses_default_embedder:
-            override = embeddings.default_embedder(mode)
+        if override is None and config.embedder_env_is_credential:
+            override = role.provider
         try:
             name, backend = embeddings.select_embedder(override, role=role)
             if issubclass(backend, embeddings.Model2VecEmbedder):

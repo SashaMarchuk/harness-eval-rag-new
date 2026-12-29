@@ -131,8 +131,8 @@ def read_stored_prefixes(
 
 def check_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None, label: str = Diagnostic("store"),
-) -> None:
-    """Refuse an openai store that the configured embed role does not match, offline.
+) -> str:
+    """Return the recorded backend alias after checking the configured role offline.
 
     Checks the model, dimension and prefixes without contacting the provider, so a caller
     that opens several stores can check them all before any store probes its provider.
@@ -143,6 +143,7 @@ def check_store_embedder(
         openai_store_dimension(name, info.get("dimension"), role)
         assert role is not None  # openai_store_dimension refuses a missing role
         check_openai_prefixes(info, role, label)
+    return alias
 
 
 def store_embedder(

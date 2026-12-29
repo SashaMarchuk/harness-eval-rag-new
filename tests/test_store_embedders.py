@@ -223,6 +223,28 @@ def test_new_multilingual_store_uses_selected_model(mixed, capsys):
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.parametrize("missing", [Model2VecEmbedder, MultilingualEmbedder])
+def test_doctor_checks_each_stored_model_in_one_mode(mixed, monkeypatch, capsys, missing):
+    from mnv import embeddings
+
+    checked = []
+
+    def cache(name, *, role, local_files_only, quiet):
+        assert local_files_only and quiet
+        _, backend = embeddings.select_embedder(name, role=role)
+        checked.append(backend)
+        if backend is missing:
+            raise embeddings.ModelLoadError("missing")
+
+    monkeypatch.setattr(embeddings, "get_embedder", cache)
+    assert main(["doctor", "--offline"]) == 0
+    assert checked == [Model2VecEmbedder, MultilingualEmbedder]
+    lines = capsys.readouterr().out.splitlines()
+    for model in checked:
+        status = "warn" if model is missing else "ok"
+        assert f"{status} cached weights {model.model_id}" in lines
+
+
 @pytest.mark.parametrize("cached", [True, False])
 @pytest.mark.parametrize("inferred", [True, False])
 def test_multilingual_doctor(mixed, monkeypatch, cached, capsys, inferred):
@@ -242,8 +264,7 @@ def test_multilingual_doctor(mixed, monkeypatch, cached, capsys, inferred):
     status = "ok" if cached else "warn"
     lines = capsys.readouterr().out.splitlines()
     expected = [f"{status} cached weights {embeddings.MultilingualEmbedder.model_id}"]
-    if inferred:
-        expected.insert(0, f"{status} cached weights {embeddings.Model2VecEmbedder.model_id}")
+    expected.insert(0, f"{status} cached weights {embeddings.Model2VecEmbedder.model_id}")
     assert [line for line in lines if "cached weights" in line] == expected
 
 

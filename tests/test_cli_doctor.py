@@ -61,7 +61,9 @@ def check(capsys, expected, *args):
     lines = iter(output.out.splitlines())
     for name, status in expected.items():
         detail = ""
-        if name == "cached weights" and load_config().models["embed"].provider == "model2vec":
+        if name == "cached weights" and load_config().models["embed"].provider == "model2vec" and (
+            not load_config().uses_default_embedder or expected.get("store") == "fail"
+        ):
             detail = " minishlab/potion-base-8M"
         assert next(lines, None) == f"{status} {name}{detail}"
         if status != "ok":
@@ -97,7 +99,8 @@ def test_missing_folder_terminal_encoding(tmp_path, encoding, folder, expected):
     Path("mnv.yaml").write_text(f"data_dir: {folder}\n", encoding="utf-8")
     result = subprocess.run(
         [Path(sys.executable).with_name("mnv"), "doctor", "--offline"],
-        env={**os.environ, "PYTHONIOENCODING": encoding, "HF_HOME": str(tmp_path / "empty")},
+        env={**os.environ, "PYTHONIOENCODING": encoding, "HF_HOME": str(tmp_path / "empty"),
+             "MNV_EMBEDDER": "model2vec"},
         capture_output=True,
         check=False,
     )
@@ -192,6 +195,7 @@ def test_doctor_language_status(monkeypatch, capsys, installed):
 
 
 def test_missing_cache(capsys, monkeypatch):
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
     def missing(*args, **kwargs):
         raise embeddings.ModelLoadError("missing")
 
@@ -345,6 +349,7 @@ def test_one_request_per_provider(capsys, monkeypatch, timeout):
 
 
 def test_credential_equal_to_two_fixed_lines_leaves_output_unchanged(capsys, monkeypatch):
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
     baseline = check(capsys, LOCAL, "--offline")
 
     fixed_lines = "ok configuration\nwarn data folder"
