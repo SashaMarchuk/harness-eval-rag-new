@@ -39,7 +39,11 @@ Plans:
 **Goal:** Score fusion and language guard.
 **Requirements**: SEM-003, RNK-001, RNK-002
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 3 plans
+
+- [ ] [93-01](phases/93-score-fusion-and-language-guard/93-01-PLAN.md) Search settings and guarded fusion
+- [ ] [93-02](phases/93-score-fusion-and-language-guard/93-02-PLAN.md) Weight tuning and configuration
+- [ ] [93-03](phases/93-score-fusion-and-language-guard/93-03-PLAN.md) Ranking gate and baseline checks
 
 ### Phase 94: Embedder decision
 
