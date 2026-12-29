@@ -84,7 +84,8 @@ def test_search_then_fetch(retrieval_store):
     asyncio.run(check())
 
 
-def test_remote_mcp_search_uses_explicit_config(remote_mcp_store):
+def test_remote_mcp_search_uses_explicit_config(remote_mcp_store, monkeypatch):
+    monkeypatch.setenv("MNV_SEARCH__FUSION", "rrf")
     settings = remote_mcp_store
     params = mcp.StdioServerParameters(
         command=str(settings.command),

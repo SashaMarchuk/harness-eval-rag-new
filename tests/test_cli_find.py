@@ -432,12 +432,11 @@ def test_default_reads_every_collection_in_order(
     code, lines, err = run_find(capsys, "budget")
     assert (code, err) == (0, [])
     assert {fields[COLLECTION] for fields in lines} == {"eng", "finance"}
-    # The finance window is the only keyword match, so it is first in both of its store's
-    # lists (2/61) and prints first although the eng store is opened first (D-04).
+    # The finance window is the only keyword match.
     assert (lines[0][COLLECTION], lines[0][ID]) == ("finance", "2026-01-07-budget-review#w0001")
 
     hits = find(stores, "budget", Filters(), DEFAULT_FIND_LIMIT, role=None)
-    assert hits[0].fused == pytest.approx(2 / 61)
+    assert hits[0].fused == pytest.approx(1.0)
     assert hits == sorted(hits, key=lambda hit: (-hit.fused, hit.collection, hit.item_id))
     assert [(fields[COLLECTION], fields[ID]) for fields in lines] == [
         (hit.collection, hit.item_id) for hit in hits
@@ -853,3 +852,14 @@ def test_openai_prefix_mismatch_in_a_later_store_sends_no_request(
     assert line.startswith("mnv: error:")
     assert "store index/b uses query_prefix 'q: ', but configuration sets query_prefix 'question: '" in line
     assert fake.requests[8:] == []
+
+
+@pytest.mark.parametrize("confidence", [0.399, 0.4, 0.401])
+def test_cli_convex(ukrainian_store, capsys, monkeypatch, confidence):
+    monkeypatch.setenv("MNV_SEARCH__FUSION", "convex")
+    monkeypatch.setenv("MNV_SEARCH__KEYWORD_WEIGHT", "0.3")
+    calls = []
+    monkeypatch.setattr("mnv.translation.detect", lambda text: (calls.append(text) or "uk", confidence))
+    code, rows, _ = run_find(capsys, "план", "--store", str(ukrainian_store))
+    assert code == 0 and rows and calls[0] == "план"
+    assert (len(calls) > 1) == (confidence >= 0.4)

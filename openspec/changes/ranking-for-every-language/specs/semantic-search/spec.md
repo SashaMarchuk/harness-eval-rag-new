@@ -4,7 +4,7 @@
 `mnv find "<query>"` SHALL, per store, take the top 50 items by BM25 and the top 50 by dot product with the query vector (SEM-001) and fuse them as `search.fusion` says: `convex` or `rrf`. The default SHALL be the ranking that the gate of RNK-002 recorded in `docs/audit/ranking.md`. Results of several stores SHALL be merged by fused score, ties by collection name, then id. Each hit SHALL keep its vector score and whether it had a keyword match.
 
 #### Scenario: Convex arithmetic
-- **GIVEN** `search.keyword_weight: 0.3`, the BM25 scores of the ranked lists of all searched stores min-max normalised together to [0, 1] and the vector scores likewise, with a missing score counting as 0
+- **GIVEN** `search.keyword_weight: 0.3`, the BM25 scores of the ranked lists of all searched stores min-max normalised together to [0, 1] and the vector scores likewise, using only scores present in each ranked list and assigning missing scores 0 after scaling
 - **WHEN** an item has normalised keyword score 1.0 and vector score 0.5
 - **THEN** its fused score is `0.3 * 1.0 + 0.7 * 0.5 = 0.65`
 

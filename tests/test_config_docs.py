@@ -97,6 +97,8 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         assert getattr(defaults.enrich, name) is None
         expected[f"enrich.{name}", "Any"] = "Unlimited (`null`)"
 
+    for name, value in vars(defaults.search).items():
+        expected[f"search.{name}", "Any"] = f"`{value}`"
     for name, value in vars(defaults.answer).items():
         default = "off" if value is None or value is False else value
         expected[f"answer.{name}", "Any"] = f"`{default}`"

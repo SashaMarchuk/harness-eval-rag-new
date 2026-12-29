@@ -64,3 +64,40 @@ def test_repeatable(tmp_path):
     for key, value in a["costs"].items():
         expected = f"{(b['costs'][key] - value) / value:+.2%}" if value else "undefined"
         assert f"{key} {expected}".encode() in output
+
+
+def paired():
+    return {
+        name: [
+            {"qid": str(i), "tags": [tag], "convex": 1, "rrf": 0}
+            for i, tag in enumerate(("speaker", "time"))
+        ] for name in ("BEN-001", "QMSum", "QMSum train")
+    }
+
+
+@pytest.mark.parametrize("index,bound", [(0, -0.02), (1, -0.02), (2, -0.02), (3, 0), (6, 0)])
+def test_gate_boundary(monkeypatch, index, bound):
+    from compare import ranking
+
+    def check(low):
+        values = iter([low if i == index else 1 for i in range(9)])
+        monkeypatch.setattr("compare.bootstrap", lambda rows: (1, next(values), 1))
+        return ranking(paired())[0]
+
+    assert not check(bound)
+    assert check(bound + 0.000001)
+
+
+def test_gate_pairs():
+    from compare import ranking
+
+    data = paired()
+    passed, lines = ranking(data)
+    assert passed and len(lines) == 9
+    assert all("+1.000000" in line for line in lines)
+    data["QMSum"][0]["convex"] = 0
+    data["QMSum"][1]["convex"] = 0
+    assert not ranking(data)[0]
+    data["QMSum"].append(data["QMSum"][0])
+    with pytest.raises(ValueError, match="duplicate"):
+        ranking(data)

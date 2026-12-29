@@ -126,7 +126,7 @@ def answer_result(config: Config, stores: Sequence[StoreRef], question: str) -> 
     """Resolve citations only against windows sent to the answer role."""
     role = config.models["embed"]
     if all(store.mode == "multilingual" for store in stores):
-        hits = find(stores, question, Filters(), config.answer.retrieve_k, role=role)
+        hits = find(stores, question, Filters(), config.answer.retrieve_k, role=role, settings=config.search)
         prepared = Question(question, question, None, "multilingual")
     else:
         hits, prepared = search(stores, question, Filters(), config.answer.retrieve_k, role=role, config=config)
