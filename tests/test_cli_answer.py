@@ -155,6 +155,21 @@ def test_nothing_relevant(recorded_answer, monkeypatch, capsys):
     assert not recorded_answer.exists()
 
 
+def test_rerank_corrupt_cache(recorded_answer, monkeypatch, capsys):
+    from mnv import rerank
+
+    def corrupt_cache():
+        raise Exception("invalid tokenizer JSON")  # noqa: TRY002 — matches Tokenizer.from_file
+
+    monkeypatch.setattr(rerank, "_load", corrupt_cache)
+    monkeypatch.setenv("MNV_ANSWER__RERANK", "local")
+    assert main(["ask", QUESTION, "--store", "index"]) == 1
+    assert capsys.readouterr().err == (
+        "mnv: error: local reranking failed. Check the model cache and network\n"
+    )
+    assert not recorded_answer.exists()
+
+
 def _reply(claims):
     path = Path("mnv.yaml")
     config = yaml.safe_load(path.read_text())
@@ -212,3 +227,126 @@ def test_nothing_cited(recorded_answer, monkeypatch, capsys):
     assert result["abstained"] and result["claims"][0]["uncited"]
     assert result["closest_hits"][0]["id"] == WINDOW
     assert recorded_answer.exists() and not Path("scores").exists()
+
+
+def test_rerank_by_local(recorded_answer, monkeypatch):
+    from mnv import rerank
+
+    hits = find([store_ref(Path("index"))], QUESTION, Filters(), 20, role=None)
+    config = yaml.safe_load(Path("mnv.yaml").read_text())
+    config["answer"] = {"rerank": "local"}
+    Path("mnv.yaml").write_text(yaml.safe_dump(config))
+
+    def scores(question, passages):
+        assert question == QUESTION
+        assert passages == [hit.text for hit in hits]
+        return [0.1, 0.9, 0.5]
+
+    monkeypatch.setattr(rerank, "score", scores)
+    assert main(["ask", QUESTION, "--store", "index"]) == 0
+    ids = re.findall(r"^ID: (.*)$", recorded_answer.read_text(), re.MULTILINE)
+    assert ids == [hits[i].item_id for i in (1, 2, 0)]
+
+
+@pytest.mark.parametrize("mode", [None, "off"])
+def test_rerank_off(recorded_answer, monkeypatch, mode):
+    from mnv import rerank, role_contracts
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("unexpected scorer")
+
+    monkeypatch.setattr(rerank, "_load", unexpected)
+    monkeypatch.setattr(role_contracts, "classify", unexpected)
+    if mode:
+        monkeypatch.setenv("MNV_ANSWER__RERANK", mode)
+    hits = find([store_ref(Path("index"))], QUESTION, Filters(), 20, role=None)
+    assert main(["ask", QUESTION, "--store", "index"]) == 0
+    ids = re.findall(r"^ID: (.*)$", recorded_answer.read_text(), re.MULTILINE)
+    assert ids == [hit.item_id for hit in hits]
+
+
+@pytest.mark.parametrize("mode", ["local", "classify"])
+def test_rerank_ties(recorded_answer, monkeypatch, mode):
+    from mnv import rerank
+
+    hits = find([store_ref(Path("index"))], QUESTION, Filters(), 20, role=None)
+    monkeypatch.setenv("MNV_ANSWER__RERANK", mode)
+    if mode == "classify":
+        _record_scores(0.1, 0.1, 0.9)
+        monkeypatch.setattr(rerank, "_load", lambda: pytest.fail("unexpected load"))
+    else:
+        monkeypatch.setattr(rerank, "score", lambda *args: [-2, -2, -1])
+    assert main(["ask", QUESTION, "--store", "index"]) == 0
+    ids = re.findall(r"^ID: (.*)$", recorded_answer.read_text(), re.MULTILINE)
+    assert ids == [hits[i].item_id for i in (2, 0, 1)]
+
+
+def test_rerank_lazy_load(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from mnv import rerank
+
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    downloads = []
+    sessions = []
+
+    def download(model, filename, *, revision):
+        downloads.append((model, filename, revision))
+        return filename
+
+    class Tokenizer:
+        @classmethod
+        def from_file(cls, path):
+            assert path == "tokenizer.json"
+            return cls()
+
+        def enable_truncation(self, *, max_length):
+            assert max_length == 512
+
+        def enable_padding(self):
+            pass
+
+        def encode_batch(self, pairs):
+            assert pairs == [(QUESTION, "first"), (QUESTION, "second")]
+            return [SimpleNamespace(ids=[i], attention_mask=[1], type_ids=[0]) for i in (1, 2)]
+
+    class Session:
+        def __init__(self, path, *, providers):
+            sessions.append((path, providers))
+
+        def run(self, outputs, inputs):
+            assert outputs == ["logits"]
+            assert inputs["input_ids"].tolist() == [[1], [2]]
+            return [np.array([[0.1], [0.9]])]
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(hf_hub_download=download))
+    monkeypatch.setitem(sys.modules, "tokenizers", SimpleNamespace(Tokenizer=Tokenizer))
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(InferenceSession=Session))
+    rerank._load.cache_clear()
+    try:
+        assert rerank.score(QUESTION, []) == []
+        assert not downloads
+        for _ in range(2):
+            assert rerank.score(QUESTION, ["first", "second"]) == [0.1, 0.9]
+        assert downloads == [
+            ("cross-encoder/ms-marco-MiniLM-L6-v2", name, "233902d25c440f23af6f7d6e94d2946bac0bee0a")
+            for name in ("tokenizer.json", "onnx/model.onnx")
+        ]
+        assert sessions == [("onnx/model.onnx", ["CPUExecutionProvider"])]
+    finally:
+        rerank._load.cache_clear()
+
+
+def test_rerank_missing_extra(recorded_answer, monkeypatch, capsys):
+    from mnv import rerank
+
+    rerank._load.cache_clear()
+    monkeypatch.setitem(sys.modules, "onnxruntime", None)
+    monkeypatch.setenv("MNV_ANSWER__RERANK", "local")
+    assert main(["ask", QUESTION, "--store", "index"]) == 1
+    assert capsys.readouterr().err == (
+        "mnv: error: local reranking requires the rerank extra. Run uv sync --extra rerank\n"
+    )
+    assert not recorded_answer.exists()

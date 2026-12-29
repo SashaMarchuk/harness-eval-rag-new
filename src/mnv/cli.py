@@ -35,7 +35,7 @@ import duckdb
 import uvicorn
 from uvicorn.logging import AccessFormatter, DefaultFormatter
 
-from mnv import mcp_config
+from mnv import mcp_config, rerank
 from mnv.admin_cli import register_admin_commands, run_admin
 from mnv.answer import answer_result
 from mnv.api import MAX_K, create_app
@@ -256,7 +256,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return "Check the model cache and retry."
     if message.startswith("Unknown embedder:"):
         return "Set MNV_EMBEDDER to a supported embedder."
-    if isinstance(error, SearchError) and message.endswith("mnv index <folder>"):
+    if isinstance(error, rerank.RerankError) or (isinstance(error, SearchError) and message.endswith("mnv index <folder>")):
         return ""
     if isinstance(error, StoreError) and message.endswith((
         "run mnv ingest first", "run mnv ingest first.", "run mnv build first",

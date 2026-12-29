@@ -6,13 +6,13 @@ status: planning
 stopped_at: Phase 92 complete
 last_updated: "2026-12-28T23:35:54Z"
 last_activity: 2026-12-29
-last_activity_desc: Opened v14.0
+last_activity_desc: Completed phase 95
 progress:
   total_phases: 4
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 1
+  completed_plans: 1
+  percent: 25
 current_phase: 93
 current_phase_name: Score fusion and language guard
 ---
@@ -27,9 +27,9 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and [index](REQUIREMENTS
 
 Phase: 93 (Score fusion and language guard)
 Plan: 0 of 0
-Status: v14.0 open (4 pending phases, 0 completed phases, 0 plans)
-Last activity: 2026-12-29 — Opened v14.0
-Next action: Plan phases 93, 95 and 96 in parallel.
+Status: v14.0 open (3 pending phases, 1 completed phase, 1 plan)
+Last activity: 2026-12-29 — Completed phase 95
+Next action: Plan phases 93 and 96 in parallel.
 
 ## Previous milestone
 
@@ -421,5 +421,5 @@ Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
-- Plan phases 93, 95 and 96 in parallel.
+- Plan phases 93 and 96 in parallel.
 - Plan phase 94 after phase 93.
