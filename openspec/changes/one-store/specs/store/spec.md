@@ -43,7 +43,7 @@ The system SHALL provide `mnv ingest <path>... [--store DIR] [--embedder NAME]`.
 - **THEN** the store has two meetings with different ids, and running it again prints `unchanged` for both
 
 ### Requirement: STO-002 Re-ingest is idempotent
-`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched.
+`mnv ingest` and `mnv build` SHALL key every meeting by its meeting id and the SHA-256 of its file. An unchanged file SHALL leave the meeting's rows untouched, except that a missing path hash is added, and print `<meeting_id>: unchanged`. A changed file SHALL replace all rows of that meeting, including rows that later milestones attach to it, and leave other meetings untouched.
 
 #### Scenario: Old row without a path
 - **GIVEN** a meeting stored by an earlier version, without its path, and a file of the same name with other content
