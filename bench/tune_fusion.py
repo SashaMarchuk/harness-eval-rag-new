@@ -7,6 +7,7 @@ import random
 import tempfile
 from collections import Counter
 from contextlib import closing
+from fractions import Fraction
 from pathlib import Path
 
 import qmsum
@@ -91,8 +92,17 @@ def mean(rows, weight):
     return sum(row["recalls"][weight] for row in rows) / len(rows)
 
 
+def exact_recall(row, weight):
+    # Recall is the fraction of relevant spans credited by score().
+    total = len(row["relevant"])
+    return Fraction(round(row["recalls"][weight] * total), total)
+
+
 def objective(sets, weight):
-    gains = [mean(rows, weight) - mean(rows, "rrf") for rows in sets.values()]
+    gains = [
+        sum(exact_recall(row, weight) - exact_recall(row, "rrf") for row in rows) / len(rows)
+        for rows in sets.values()
+    ]
     return min(gains), sum(gains) / len(gains)
 
 

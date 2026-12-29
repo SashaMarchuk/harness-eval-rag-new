@@ -28,9 +28,22 @@ def test_smaller_gain_wins():
     sets = {"BEN-001": rows(5, 0), "QMSum": rows(5, 1)}
     for data in sets.values():
         for row in data:
+            row["relevant"] *= 10
             row["recalls"]["rrf"] = 0.1
             row["recalls"][0.5] = 0.2
     assert tune(sets)[0]["default_weight"] == 0.5
+
+
+def test_equal_gains_choose_larger_weight():
+    sets = {"BEN-001": rows(5, 0), "QMSum": rows(5, 1)}
+    for name, data in sets.items():
+        for row in data:
+            row["relevant"] *= 10
+            recalls = (0, 0.1, 0.3) if name == "BEN-001" else (0.5, 0.8, 0.6)
+            row["recalls"].update(zip(("rrf", 0, 1), recalls, strict=True))
+    report, _ = tune(sets)
+    assert all(fold["weight"] == 1 for fold in report["folds"])
+    assert report["default_weight"] == 1
 
 
 def test_connected_groups():
