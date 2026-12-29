@@ -2,18 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
+current_phase: 99
 status: planning
-stopped_at: Plan phases 99 and 101 in parallel
-last_updated: "2026-12-29T14:12:21Z"
+stopped_at: Phase 99 context gathered
+last_updated: "2026-12-29T15:36:10.547Z"
 last_activity: 2026-12-29
 last_activity_desc: Opened milestone v15.0
+state_head: d2dad92e3acd890c42bfc6ae4f0c741ad64f750a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
   percent: 0
-current_phase: 99
 current_phase_name: Page, API and old commands on the one store
 ---
 
@@ -428,6 +429,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T14:12:21Z
-Stopped at: Plan phases 99 and 101 in parallel
-Resume file: .planning/ROADMAP.md
+Last session: 2026-12-29T15:36:10.497Z
+Stopped at: Phase 99 context gathered
+Resume file: .planning/phases/99-page-api-and-old-commands-on-the-one-store/99-CONTEXT.md
