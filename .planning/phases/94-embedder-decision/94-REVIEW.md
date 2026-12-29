@@ -1,6 +1,6 @@
 ---
 phase: 94-embedder-decision
-reviewed: 2026-12-29T08:35:20Z
+reviewed: 2026-12-29T08:38:42Z
 depth: standard
 files_reviewed: 16
 files_reviewed_list:
@@ -21,12 +21,12 @@ files_reviewed_list:
   - tests/test_http_access.py
   - tests/test_store_embedders.py
 findings:
-  critical: 2
-  warning: 1
+  critical: 0
+  warning: 0
   info: 0
-  total: 3
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 94 Code Review
@@ -37,37 +37,11 @@ I reviewed the Python changes in the execution commit against RNK-003 and EMB-00
 
 ## Narrative Findings (AI reviewer)
 
-### CR-01: Existing stores can trigger a large download
+The re-review found no open issues. The three fixes preserve the pinned models and add regression coverage for both write commands.
 
-**Severity:** BLOCKER
-
-**File:** `src/mnv/store.py:263-307`
-
-**Issue:** The lead limited the large download to new multilingual stores. The write path uses `stored_width is None` to authorize the download. The identity check returns None for every local store, including a populated one. A cache miss while updating an existing store can therefore initiate the download. Both ingest at line 594 and build at `src/mnv/build.py:885` pass this value. The mixed-store fixture always mocks a cache hit.
-
-**Fix:** Pass the creation state from `initialize` and `not plan.exists` to the loader. Keep the width for remote dimension checks. Test an existing multilingual store with missing weights and a changed source in both commands.
-
-### CR-02: An internal alias enables the large download in English mode
-
-**Severity:** BLOCKER
-
-**File:** `src/mnv/embeddings.py:127-134`
-
-**Issue:** The public environment selector accepts the internal alias `model2vec-multilingual`. With that value and the default English mode, `src/mnv/cli.py:725-738` passes the alias through to the loader. The same happens in build. A new English store can therefore trigger a 512 MB download. The CLI option and role configuration already restrict public choices.
-
-**Fix:** Validate public selectors before resolving internal aliases. Preserve the internal name for stored identities. Test an English store with this environment value and an empty cache.
-
-## Warnings
-
-### WR-01: Remote mismatch omits the rebuild command
-
-**Severity:** WARNING
-
-**File:** `src/mnv/store.py:82-93,271-288`
-
-**Issue:** Choosing an OpenAI-compatible embedder for an existing local store raises in `openai_store_dimension` before reaching the new mismatch message. The same happens when the configured remote model changes. The message names both models but omits the command. The new mismatch test covers only a local hash selector.
-
-**Fix:** Supply the write command when validating remote identities. Keep query diagnostics separate. Test both write commands with a remote role and assert zero provider calls.
+- The download fix separates store creation from remote vector width. Existing stores use cached weights. A mixed build can share one download when a new collection has inserts. An empty collection loads no model at creation. Its first later update needs cached weights under the lead's download restriction.
+- The selector fix validates environment values before backend resolution. Both commands reject the internal alias. Stored identities still resolve to their pinned models.
+- The diagnostic fix passes the rebuild command to the remote identity check on writes. The new tests check the message, unchanged bytes and zero provider requests for local and remote stores.
 
 ## Tests retaining the English pin
 
