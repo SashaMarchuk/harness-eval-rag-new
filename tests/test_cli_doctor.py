@@ -37,7 +37,8 @@ def setup(tmp_path, monkeypatch, request):
     assert main(["ingest", "sample.txt", "--embedder", "hash"]) == 0
 
     def cached(name, *, role, local_files_only, quiet):
-        assert name == "model2vec" and local_files_only and quiet
+        assert name in {"model2vec", "model2vec-multilingual"}
+        assert local_files_only and quiet
         return object()
 
     monkeypatch.setattr(embeddings, "get_embedder", cached)

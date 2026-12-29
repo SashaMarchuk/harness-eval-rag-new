@@ -209,7 +209,7 @@ def _data_folder(config: Config) -> Check:
 def _stores(config: Config) -> list[Check]:
     refs = resolve_stores(config, store=None if config.collections else config.index_dir)
     checks = []
-    uses_english = False
+    modes: dict[str, None] = {}
     for ref in refs:
         detail = ref.collection if ref.configured else ""
         mode = config.language_mode
@@ -228,9 +228,14 @@ def _stores(config: Config) -> list[Check]:
         else:
             checks.append(Check("store", detail=detail))
         checks.append(Check("language.mode", detail=f"{detail} {mode} ({source})".strip()))
-        uses_english |= mode == "english"
-    if uses_english:
+        modes[mode] = None
+    if "english" in modes:
         checks.append(_translate_package())
+    # Check each effective mode once, even when collections share a model.
+    for mode in modes or [config.language_mode]:
+        checks.append(_weights(config, mode))
+        if not config.uses_default_embedder:
+            break
     return checks
 
 
@@ -246,12 +251,12 @@ def _translate_package() -> Check:
     return Check("translate package", detail="installed")
 
 
-def _weights(config: Config) -> Check:
+def _weights(config: Config, mode: str) -> Check:
     role = config.models["embed"]
     if role.provider != "off":
         override = role.provider if config.embedder_env_is_credential else None
         if config.uses_default_embedder:
-            override = embeddings.default_embedder(config.language_mode)
+            override = embeddings.default_embedder(mode)
         try:
             name, backend = embeddings.select_embedder(override, role=role)
             if issubclass(backend, embeddings.Model2VecEmbedder):
@@ -342,7 +347,7 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
         return configuration_failure(str(exc), secrets)
     if problems:
         return configuration_failure(", ".join(problems), secrets)
-    checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
+    checks = [Check("configuration"), _data_folder(config), *_stores(config)]
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))

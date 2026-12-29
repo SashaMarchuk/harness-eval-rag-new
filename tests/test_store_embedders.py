@@ -224,9 +224,14 @@ def test_new_multilingual_store_uses_selected_model(mixed, capsys):
 
 
 @pytest.mark.parametrize("cached", [True, False])
-def test_multilingual_doctor(mixed, monkeypatch, cached, capsys):
+@pytest.mark.parametrize("inferred", [True, False])
+def test_multilingual_doctor(mixed, monkeypatch, cached, capsys, inferred):
     from mnv import embeddings
 
+    if inferred:
+        Path("mnv.yaml").write_text("collections: {eng: {}, finance: {}}\n")
+        with duckdb.connect(str(Path("index") / "eng" / STORE_FILE)) as db:
+            db.execute("UPDATE store_info SET value='english' WHERE key='language.mode'")
     if not cached:
         def missing(**kwargs):
             assert kwargs["local_files_only"]
@@ -235,7 +240,11 @@ def test_multilingual_doctor(mixed, monkeypatch, cached, capsys):
         monkeypatch.setattr("huggingface_hub.snapshot_download", missing)
     main(["doctor", "--offline"])
     status = "ok" if cached else "warn"
-    assert f"{status} cached weights {embeddings.MultilingualEmbedder.model_id}" in capsys.readouterr().out
+    lines = capsys.readouterr().out.splitlines()
+    expected = [f"{status} cached weights {embeddings.MultilingualEmbedder.model_id}"]
+    if inferred:
+        expected.insert(0, f"{status} cached weights {embeddings.Model2VecEmbedder.model_id}")
+    assert [line for line in lines if "cached weights" in line] == expected
 
 
 def test_ask_uses_both_stores(mixed, capsys):

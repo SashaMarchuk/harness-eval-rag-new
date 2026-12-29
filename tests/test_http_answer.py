@@ -21,7 +21,7 @@ from mnv.role_chat import chat_role_json
 
 
 @pytest.fixture
-def answer_service(two_collections, monkeypatch):
+def answer_service(access_collections, monkeypatch):
     config = load_config()
     with open_catalog(config.data_dir) as db:
         db.execute("INSERT INTO users(name, is_admin) VALUES ('alex', 1), ('bea', 0)")
@@ -44,7 +44,7 @@ def answer_service(two_collections, monkeypatch):
 
 
 @pytest.mark.parametrize("grants", ["single", "multiple"])
-def test_ask_mode_mismatch_before_answer(two_collections, monkeypatch, grants):
+def test_ask_mode_mismatch_before_answer(access_collections, monkeypatch, grants):
     config = load_config()
     if grants == "single":
         config = replace(config, collections={"finance": config.collections["finance"]})

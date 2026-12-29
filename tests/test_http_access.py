@@ -19,7 +19,6 @@ from mnv.catalog import open_catalog
 from mnv.catalog_keys import create_key
 from mnv.cli import main
 from mnv.config import load_config
-from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.find import Filters, rank_candidates, resolve_stores
 from mnv.store import STORE_FILE, ingest
 from mnv.windows import LayerSettings
@@ -33,7 +32,7 @@ VISIBLE = {
 
 
 @pytest.fixture
-def matrix(tmp_path, request, monkeypatch):
+def matrix(tmp_path, request, offline_mode_default):
     path = tmp_path / "mnv.yaml"
     # Record the exact input at the provider boundary, including the window IDs.
     script = tmp_path / "record_answer.py"
@@ -54,11 +53,6 @@ def matrix(tmp_path, request, monkeypatch):
             "answer": {"context_k": 20},
         })
     )
-    monkeypatch.delenv("MNV_EMBEDDER")
-    # Keep the production model selection and use deterministic vectors offline.
-    monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda self, **kw: None)
-    monkeypatch.setattr(Model2VecEmbedder, "embed", HashEmbedder.embed)
-    monkeypatch.setattr(Model2VecEmbedder, "embed_query", HashEmbedder.embed_query)
     index_config = tmp_path / "index.yaml"
     index_config.write_text("language: {mode: multilingual}\n")
     indexing = load_config(index_config)
