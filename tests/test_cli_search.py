@@ -167,6 +167,7 @@ def test_search_prints_best_first_with_citations(tmp_path, monkeypatch, capsys):
     [
         pytest.param("zzzz", id="unknown_word"),
         pytest.param("", id="empty"),
+        pytest.param(" \t ", id="whitespace"),
         pytest.param("!!!", id="punctuation"),
     ],
 )
@@ -174,9 +175,14 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)
     assert main(["index", "data"]) == 0
-    if query:
+    if query.strip():
         with duckdb.connect("index/layers.duckdb") as conn:
             conn.execute("DELETE FROM windows")
+    else:
+        def unexpected_search(*args, **kwargs):
+            pytest.fail("Blank queries must bypass ranking")
+
+        monkeypatch.setattr("mnv.cli.search_configured", unexpected_search)
     capsys.readouterr()
 
     assert main(["search", query]) == 0

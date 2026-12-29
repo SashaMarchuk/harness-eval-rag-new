@@ -908,8 +908,10 @@ def _search_hit(hit: FindHit) -> Hit:
 
 
 def _run_search(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    hits, _ = search_configured(config, args.query, args.limit)
-    if not hits or not args.query.strip():
+    hits = []
+    if args.query.strip():
+        hits, _ = search_configured(config, args.query, args.limit)
+    if not hits:
         _print_output(secrets, NO_MATCH_MESSAGE)
         return 0
     _print_output(secrets, *(format_hit(rank, _search_hit(hit)) for rank, hit in enumerate(hits, start=1)))
