@@ -61,6 +61,7 @@ from mnv.find import (
     Filters,
     FindHit,
     resolve_stores,
+    search_configured,
 )
 from mnv.help_cli import add_commands, register_help, show_all
 from mnv.index import DEFAULT_INDEX_DIR, IndexBuildError
@@ -72,12 +73,12 @@ from mnv.review import ReviewError, check_collection, record_decision, review_li
 from mnv.search import (
     MAX_RESULTS,
     NO_MATCH_MESSAGE,
+    Hit,
     SearchError,
     display_speaker,
     format_hit,
     format_time,
-    load_index,
-    search,
+    make_snippet,
     strip_control_chars,
 )
 from mnv.show import show_meeting
@@ -256,7 +257,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return "Check the model cache and retry."
     if message.startswith("Unknown embedder:"):
         return "Set MNV_EMBEDDER to a supported embedder."
-    if isinstance(error, rerank.RerankError) or (isinstance(error, SearchError) and message.endswith("mnv index <folder>")):
+    if isinstance(error, rerank.RerankError):
         return ""
     if isinstance(error, StoreError) and message.endswith((
         "run mnv ingest first", "run mnv ingest first.", "run mnv build first",
@@ -270,9 +271,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return f"Check {_config_hint(path)} and retry."
     if command in ("add", "index", "ingest"):
         return _LIMIT_REMEDY if isinstance(error, ReaderRefusal) else "Check the input path and file permissions."
-    if command == "search":
-        return "Run mnv index <folder> and retry."
-    if command == "semantic":
+    if command in ("search", "semantic"):
         return "Check the store path and run mnv ingest."
     if command in ("find", "show", "ask"):
         return "Check the store path and run mnv build."
@@ -336,7 +335,7 @@ def _parser() -> _ArgumentParser:
     recordings.add_argument("--replay", type=Path, metavar="DIR")
     recordings.add_argument("--record", type=Path, metavar="DIR")
     ingest_parser.add_argument("--embedder", choices=("hash", "model2vec", "openai"))
-    search_parser = subparsers.add_parser("search", help="search the saved index")
+    search_parser = subparsers.add_parser("search", help="search transcript windows")
     search_parser.add_argument("query", help="words to search for")
     search_parser.add_argument(
         "--limit",
@@ -660,7 +659,7 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.command == "show":
         return _run_show(args, config, secrets)
     if args.command == "search":
-        return _run_search(args, secrets)
+        return _run_search(args, config, secrets)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
@@ -898,13 +897,24 @@ def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     return 0
 
 
-def _run_search(args: argparse.Namespace, secrets: set[str]) -> int:
-    hits = search(load_index(DEFAULT_INDEX_DIR), args.query, args.limit)
+def _search_hit(hit: FindHit) -> Hit:
+    return Hit(
+        meeting_id=hit.meeting_id,
+        speaker=hit.speakers[0] if hit.speakers else None,
+        start_seconds=hit.start_seconds,
+        snippet=make_snippet(hit.text),
+        score=hit.fused,
+    )
 
-    if not hits:
+
+def _run_search(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.index import tokenize
+
+    hits, _ = search_configured(config, args.query, args.limit)
+    if not hits or not tokenize(args.query):
         _print_output(secrets, NO_MATCH_MESSAGE)
         return 0
-    _print_output(secrets, *(format_hit(rank, hit) for rank, hit in enumerate(hits, start=1)))
+    _print_output(secrets, *(format_hit(rank, _search_hit(hit)) for rank, hit in enumerate(hits, start=1)))
     return 0
 
 
@@ -1004,11 +1014,6 @@ def _find_line(hit: FindHit) -> str:
 
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.find import search
-
-    stores = resolve_stores(
-        config, store=args.store, collections=args.collections, index_dir=args.index_dir
-    )
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
     built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
     filters = Filters(
@@ -1018,8 +1023,9 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         date_to=args.date_to,
         include_duplicates=args.include_duplicates,
     )
-    hits, question = search(
-        stores, args.query, filters, args.limit, role=config.models["embed"], config=config
+    hits, question = search_configured(
+        config, args.query, args.limit, filters=filters,
+        store=args.store, collections=args.collections, index_dir=args.index_dir,
     )
     # D-16: one line per requested type that no store table holds yet, in the order given.
     for item_type in types:

@@ -492,6 +492,23 @@ def find(
     return search(stores, query, filters, limit, role=role, config=None, settings=settings)[0]
 
 
+def search_configured(
+    config: Config,
+    query: str,
+    limit: int,
+    *,
+    filters: Filters = Filters(),
+    store: Path | None = None,
+    collections: Iterable[str] | None = None,
+    index_dir: Path | None = None,
+) -> tuple[list[FindHit], Question]:
+    """Apply the same store selection and ranking to CLI and web queries."""
+    if store is None and not collections and not config.collections:
+        store = config.index_dir if index_dir is None else index_dir
+    stores = resolve_stores(config, store=store, collections=collections, index_dir=index_dir)
+    return search(stores, query, filters, limit, role=config.models["embed"], config=config)
+
+
 def search(
     stores: Sequence[StoreRef],
     query: str,

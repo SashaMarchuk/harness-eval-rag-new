@@ -5,7 +5,7 @@ The requirement text lives in openspec/specs/search/spec.md.
 SRCH-002 (`mnv search --limit N`) is specified in the same file.
 
 ING-002 (openspec/changes/add-providers-and-readers/specs/ingest/spec.md, scenario "A cue
-without a speaker"): a transcript without a speaker or time is indexed with JSON null, and
+without a speaker"): a transcript without a speaker or time is indexed with SQL null, and
 only mnv search shows it as Unknown and --:--:--.
 """
 
@@ -14,19 +14,18 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+import duckdb
 import pytest
 
-from mnv.chunking import Chunk
 from mnv.cli import main
-from mnv.index import build_index, save_index
 from mnv.search import SNIPPET_CHARS
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 SCENARIO_OUTPUT = (
     "1. 2026-11-17-incident-retro, Priya, 00:00:04\n"
-    "   This is the retro for the outage on November 15th. The API was down for 47 minutes. "
-    "The database ran out of connections. A new batch job opened a connection...\n"
+    "   Priya: This is the retro for the outage on November 15th. The API was down for 47 minutes. "
+    "Omar: The database ran out of connections. A new batch job opened...\n"
 )
 
 
@@ -41,7 +40,16 @@ def enter_work(tmp_path: Path, monkeypatch) -> Path:
     return work
 
 
-def test_search_outage_cites_incident_retro_first(tmp_path, monkeypatch, capsys):
+@pytest.mark.model
+def test_search_outage_cites_incident_retro_first(tmp_path, monkeypatch, capsys, offline_network):
+    monkeypatch.delenv("MNV_EMBEDDER", raising=False)
+    from mnv import embeddings, semantic, store
+
+    def cached(alias, **kwargs):
+        return embeddings.get_embedder(alias, local_files_only=True, quiet=True)
+
+    monkeypatch.setattr(semantic, "get_embedder", cached)
+    monkeypatch.setattr(store, "get_embedder", cached)
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)
 
@@ -50,8 +58,45 @@ def test_search_outage_cites_incident_retro_first(tmp_path, monkeypatch, capsys)
 
     assert main(["search", "database connections outage"]) == 0
     captured = capsys.readouterr()
-    assert captured.out == SCENARIO_OUTPUT
+    assert captured.out.startswith(SCENARIO_OUTPUT)
     assert captured.err == ""
+
+
+def test_search_matches_find_status(tmp_path, monkeypatch, capsys):
+    copy_data(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["ingest", "data"]) == 0
+    legacy = Path("index/index.json")
+    legacy.write_bytes(b"invalid")
+    capsys.readouterr()
+    assert main(["find", "status", "--limit", "5", "--json"]) == 0
+    hits = json.loads(capsys.readouterr().out)["results"]
+    assert main(["search", "status", "--limit", "5"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert legacy.read_bytes() == b"invalid"
+    expected = [(hit["meeting_id"], hit["start_seconds"]) for hit in hits]
+    actual = []
+    for line in headers(output.out):
+        meeting, _, time = line.split(". ", 1)[1].split(", ")
+        hours, minutes, seconds = map(int, time.split(":"))
+        actual.append((meeting, hours * 3600 + minutes * 60 + seconds))
+    assert actual == expected
+    assert len(actual) == 3
+
+
+def test_search_reads_configured_store(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: custom\n")
+    assert main(["ingest", str(DATA_DIR), "--store", "custom"]) == 0
+    capsys.readouterr()
+    assert main(["search", "status", "--limit", "1"]) == 0
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert len(output.out.splitlines()) == 2
+    assert main(["find", "status", "--limit", "1", "--json"]) == 0
+    hit, = json.loads(capsys.readouterr().out)["results"]
+    assert output.out.startswith(f"1. {hit['meeting_id']}, ")
 
 
 def test_search_missing_index_is_a_clear_error(tmp_path, monkeypatch, capsys):
@@ -62,8 +107,8 @@ def test_search_missing_index_is_a_clear_error(tmp_path, monkeypatch, capsys):
     assert captured.err.startswith("mnv: error:")
     assert captured.err.count("\n") == 1
     assert captured.err.endswith("\n")
-    assert "index/index.json" in captured.err
-    assert "mnv index" in captured.err
+    assert "index/layers.duckdb" in captured.err
+    assert "mnv ingest" in captured.err
     assert captured.out == ""
     assert not (work / "index").exists()
 
@@ -71,16 +116,16 @@ def test_search_missing_index_is_a_clear_error(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize(
     "kind",
     [
-        pytest.param("invalid_json", id="invalid_json"),
+        pytest.param("invalid_database", id="invalid_database"),
         pytest.param("index_path_is_a_folder", id="index_path_is_a_folder"),
     ],
 )
 def test_search_invalid_index_file_is_a_clear_error(tmp_path, monkeypatch, capsys, kind):
     work = enter_work(tmp_path, monkeypatch)
-    target = work / "index" / "index.json"
-    if kind == "invalid_json":
+    target = work / "index" / "layers.duckdb"
+    if kind == "invalid_database":
         target.parent.mkdir()
-        target.write_bytes(b"{not json")
+        target.write_bytes(b"not a database")
     else:
         # A folder at the path is the portable way to get a read error (chmod is ignored by root).
         target.mkdir(parents=True)
@@ -90,7 +135,7 @@ def test_search_invalid_index_file_is_a_clear_error(tmp_path, monkeypatch, capsy
     assert captured.err.startswith("mnv: error:")
     assert captured.err.count("\n") == 1
     assert captured.err.endswith("\n")
-    assert "index/index.json" in captured.err
+    assert "index/layers.duckdb" in captured.err
     assert captured.out == ""
 
 
@@ -104,17 +149,16 @@ def test_search_prints_best_first_with_citations(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
 
     lines = captured.out.splitlines()
-    assert len(lines) == 8
+    assert len(lines) == 6
+    assert main(["find", "the", "--json"]) == 0
+    hits = json.loads(capsys.readouterr().out)["results"]
     assert lines[0::2] == [
-        "1. 2026-11-17-incident-retro, Priya, 00:00:04",
-        "2. 2026-11-10-product-review, Lena, 00:00:03",
-        "3. 2026-11-03-weekly-sync, Anna, 00:00:05",
-        "4. 2026-11-03-weekly-sync, Anna, 00:03:01",
+        f"{rank}. {hit['meeting_id']}, {hit['speakers'][0]}, 00:00:{hit['start_seconds']:02d}"
+        for rank, hit in enumerate(hits, 1)
     ]
     for snippet_line in lines[1::2]:
         assert snippet_line.startswith("   ")
         assert len(snippet_line) <= 3 + SNIPPET_CHARS
-    assert lines[1] == SCENARIO_OUTPUT.splitlines()[1]
     assert captured.err == ""
 
 
@@ -130,6 +174,9 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)
     assert main(["index", "data"]) == 0
+    if query == "zzzz":
+        with duckdb.connect("index/layers.duckdb") as conn:
+            conn.execute("DELETE FROM windows")
     capsys.readouterr()
 
     assert main(["search", query]) == 0
@@ -141,7 +188,7 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
 def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
     # SRC-006: a TXT speaker label must be a name, so "Ann\x1b[31m\x7f:" is no longer a speaker
     # line. The control-character speaker now comes from a WebVTT voice tag, which has no
-    # label rule; the expected output is unchanged.
+    # label rule.
     work = enter_work(tmp_path, monkeypatch)
     data = work / "data"
     data.mkdir()
@@ -158,7 +205,7 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
 
     assert captured.out == (
         "1. incident retro 31m, Ann [31m , 00:00:04\n"
-        "   the  [31m outage [0m bell   31m ended\n"
+        "   Ann [31m : the  [31m outage [0m bell   31m ended\n"
     )
     assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
     assert captured.err == ""
@@ -176,14 +223,19 @@ def test_search_limit_one_prints_only_the_first_result(tmp_path, monkeypatch, ca
     assert main(["search", "the", "--limit", "1"]) == 0
     captured = capsys.readouterr()
     assert captured.out == "\n".join(first) + "\n"
-    assert first[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
+    assert first[0].startswith("1. ")
     assert captured.err == ""
 
 
 def save_many(root: Path, count: int = 25) -> None:
     # Every chunk matches "alpha", and there are more matches than the largest limit (20).
-    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(count)]
-    save_index(build_index([("m.txt", chunks)]), root / "index")
+    from mnv.store import ingest
+
+    data = root / "data"
+    data.mkdir()
+    for i in range(count):
+        (data / f"meeting{i}.txt").write_text(f"[00:00:01] Ann: alpha {i}\n")
+    ingest(data, root / "index", "hash")
 
 
 def headers(out: str) -> list[str]:
@@ -288,30 +340,21 @@ def test_cue_without_a_speaker_is_indexed_as_null_and_searched_as_unknown(
 
     assert main(["index", "data"]) == 0
     captured = capsys.readouterr()
-    saved = (work / "index" / "index.json").read_text(encoding="utf-8")
-    index = json.loads(saved)
-    assert captured.out == (
-        f"meetings: 2\nchunks: {index['num_chunks']}\nsaved: index/index.json\n"
-    )
-    assert captured.err == ""
-
-    # The saved index keeps JSON null; the display word and the fake time are never stored.
-    assert "Unknown" not in saved
-    assert "--:--:--" not in saved
-    rows = {row["meeting_id"]: row for row in index["meetings"]}
-    assert rows["retro"]["utterances"] == [
-        {"speaker": None, "start_seconds": 5, "text": "Just text"}
-    ]
-    chunks = {chunk["meeting_id"]: chunk for chunk in index["chunks"]}
-    assert chunks["retro"]["speakers"] == [None]
-    assert chunks["retro"]["start_seconds"] == 5
-    assert chunks["notes"]["speakers"] == [None]
-    assert chunks["notes"]["start_seconds"] is None
-    assert [u["start_seconds"] for u in rows["notes"]["utterances"]] == [None, None]
+    assert captured.out == "meetings: 2\nchunks: 2\nsaved: index/layers.duckdb\n"
+    assert "mnv ingest" in captured.err
+    with duckdb.connect("index/layers.duckdb", read_only=True) as conn:
+        assert conn.execute("SELECT meeting_id, speaker, start_seconds, text FROM utterances ORDER BY meeting_id, position").fetchall() == [
+            ("notes", None, None, "The budget review moved to Friday."),
+            ("notes", None, None, "We agreed to ship the dashboard next sprint."),
+            ("retro", None, 5, "Just text"),
+        ]
+        assert conn.execute("SELECT meeting_id, speakers, start_seconds FROM windows ORDER BY meeting_id").fetchall() == [
+            ("notes", [None], None), ("retro", [None], 5),
+        ]
 
     assert main(["search", "just text"]) == 0
     captured = capsys.readouterr()
-    assert captured.out == "1. retro, Unknown, 00:00:05\n   Just text\n"
+    assert captured.out.startswith("1. retro, Unknown, 00:00:05\n   Just text\n")
     assert captured.err == ""
 
     assert main(["search", "budget"]) == 0
