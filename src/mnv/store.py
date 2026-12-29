@@ -92,10 +92,12 @@ def openai_store_dimension(
     model = role.options["model"]
     stored = parse_openai_identity(name)
     if stored is None or stored[0] != model:
-        mismatch = Diagnostic("store uses {}, but selected openai:{}", name, model)
         if command is not None:
-            mismatch = Diagnostic("{}. delete the store to rebuild with {}", mismatch, Diagnostic(command))
-        raise StoreError(mismatch)
+            raise StoreError(Diagnostic(
+                "store uses {}, but selected openai:{}. delete the store to rebuild with {}",
+                name, model, Diagnostic(command),
+            ))
+        raise StoreError(Diagnostic("store uses {}, but selected openai:{}", name, model))
     stored_width = stored[1]
     if str(stored_width) != dimension:
         raise StoreError(Diagnostic("inconsistent dimension metadata for {}", name))
