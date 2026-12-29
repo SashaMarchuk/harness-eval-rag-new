@@ -1,12 +1,18 @@
 ---
 phase: 99-page-api-and-old-commands-on-the-one-store
-verified: 2026-12-29T17:26:41Z
+verified: 2026-12-29T18:33:40Z
 status: human_needed
 score: 13/13 must-haves verified
-covered_files: [".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-SUMMARY.md","README.md","openspec/changes/one-store/specs/api/spec.md","src/mnv/api.py","src/mnv/cli.py","src/mnv/demo.py","src/mnv/doctor.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/index.py","src/mnv/mcp_search.py","src/mnv/search.py","src/mnv/store.py","src/mnv/web.py","tests/test_api.py","tests/test_api_meeting.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_help.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_search.py","tests/test_cli_serve.py","tests/test_console_script.py","tests/test_demo.py","tests/test_index.py","tests/test_null_display.py","tests/test_path_checks.py","tests/test_path_local.py","tests/test_reader_limits.py","tests/test_search.py","tests/test_web.py","tests/test_web_meeting.py"]
-covered_digest: "v4:sha256:756462df6d09aacd30dc9ce00bc91357feadb223e51a13d2072eb4490d140d93"
+covered_files: [".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-SUMMARY.md","README.md","docs/ui-230-search.png","openspec/changes/one-store/specs/api/spec.md","openspec/changes/one-store/specs/index/spec.md","openspec/changes/one-store/specs/search/spec.md","src/mnv/api.py","src/mnv/cli.py","src/mnv/demo.py","src/mnv/doctor.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/index.py","src/mnv/mcp_search.py","src/mnv/mcp_server.py","src/mnv/retrieval_eval.py","src/mnv/search.py","src/mnv/store.py","src/mnv/web.py","tests/test_api.py","tests/test_api_meeting.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_help.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_search.py","tests/test_cli_serve.py","tests/test_console_script.py","tests/test_demo.py","tests/test_index.py","tests/test_null_display.py","tests/test_path_checks.py","tests/test_path_local.py","tests/test_reader_limits.py","tests/test_search.py","tests/test_store_selection.py","tests/test_web.py","tests/test_web_meeting.py"]
+covered_digest: "v4:sha256:9350bb941e1fe29f0909b9b7cd2861b5942c66022e24f7066e0e2ecec39aff22"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: human_needed
+  previous_score: 13/13
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 human_verification:
   - test: Inspect the pull request description for PRC-001.
     expected: The changed page screenshot appears in the description.
@@ -22,15 +28,15 @@ Rechecked the four plans and the added API-001 scenario. The roadmap lists three
 | Plan and check | Status | Evidence |
 | --- | --- | --- |
 | 01.1 IDX-001 | Verified | tests/test_cli_index.py test_index_sample_data compares the three source rows and checks file absence. |
-| 01.2 IDX-001 | Verified | cli.py:879–898 counts both tables after ingestion. test_index_sample_data compares all output lines with SQL counts. test_index_counts_whole_store exercises repeated ingestion. |
+| 01.2 IDX-001 | Verified | cli.py:883–903 counts both tables after ingestion. test_index_sample_data compares all output lines with SQL counts. test_index_counts_whole_store exercises repeated ingestion. |
 | 01.3 IDX-001, ONB-002 | Verified | test_index_then_offline_doctor passed. test_legacy_file_untouched guards file opens, checks bytes and counts the info line. |
 | 01.4 SRCH-001 | Verified | tests/test_cli_search.py test_search_outage_cites_incident_retro_first checks the first result. test_search_matches_find_status passed with three ordered pairs. |
 | 01.5 SRCH-001 | Verified | cli.py:901–918 passes the first speaker, time and snippet to search.py:102. test_search_prints_best_first_with_citations and test_search_no_match_prints_message cover output and exit status. |
-| 02.1 API-001 | Verified | tests/test_api.py test_scenario_charged_twice_finds_weekly_sync_first and test_bad_q_returns_400 exercise api.py:158–166. |
+| 02.1 API-001 | Verified | tests/test_api.py test_scenario_charged_twice_finds_weekly_sync_first and test_bad_q_returns_400 exercise api.py:152–165. |
 | 02.2 API-001 | Verified | test_status_page_matches_find_order_and_times compares three ordered pairs at 5 and 6. The 5 case passed independently. tests/test_web.py:109–124 compares the rendered rows with API and CLI data. |
 | 02.3 API-001, API-002 | Verified | tests/test_api.py:80–108 compares complete JSON objects. tests/test_api_meeting.py test_docx_and_markdown_searches_open_ordered_utterances passed. |
-| 02.4 API-001 | Verified | cli.py:1106–1116 gates listener startup. tests/test_cli_serve.py:15–72 checks the exact line count, message, return code and absence of listener calls. |
-| 03.1 IDX-001, ONB-001 | Verified | The only production reference to index.json is doctor.py:337–338. demo.py:28–37 builds in memory. tests/test_demo.py test_fresh_machine covers offline use. |
+| 02.4 API-001 | Verified | cli.py:1113–1123 gates listener startup. tests/test_cli_serve.py:15–72 checks the exact line count, message, return code and absence of listener calls. |
+| 03.1 IDX-001, ONB-001 | Verified | The only production reference to index.json is doctor.py:339–340. demo.py:28–37 builds in memory. tests/test_demo.py test_fresh_machine covers offline use. |
 | 03.2 SRCH-001, API-001 | Verified | tests/test_cli_search.py:65–98 opens the ingest store. tests/test_web.py:109–124 and tests/test_api.py:129–139 check persisted data. |
 | 04.1 IDX-001 | Verified | README.md:20–26 contains the quick start and explains the count. |
 | 04.2 API-001, IDX-001, SRCH-001 | Verified | All eight scenario checks are mapped below. The parent worker records full-suite results separately. |
@@ -41,14 +47,25 @@ GSD artifact checks passed for all four plans. The key-link matcher missed Pytho
 
 | Artifact | Wiring and data flow |
 | --- | --- |
-| cli.py, doctor.py | cli.py:738–753 imports store.ingest. Lines 882–896 read the two counts through store.open_store_reader. Doctor emits the metadata check at lines 337–338. |
-| cli.py, api.py, web.py | cli.py:914 and 1027 and api.py:74 call find.search_configured. find.py:495–526 supplies default filters. web.py:22–23 imports the shared handlers. Lines 205–217 use the search results. The meeting route reads ordered utterances from DuckDB in api.py:106–129. |
+| cli.py, doctor.py | cli.py:738–753 imports store.ingest. Lines 890–895 read the two counts through store.open_store_reader. Doctor emits the metadata check at lines 339–340. |
+| cli.py, api.py, web.py | cli.py:919 and 1032 and api.py:68 call find.search_configured. find.py:495–526 supplies default filters. web.py:22–23 imports the shared handlers. Lines 205–217 use the search results. The meeting route reads ordered utterances from DuckDB in api.py:92–124. |
 | index.py, search.py | demo.py:15–19 imports the helpers and lines 28–37 consume their output. |
 | README.md | Lines 20–21 match the CLI dispatch in cli.py:658–664. |
 
 ## Behavioral checks
 
-Each named test ran separately with `nice -n 10 uv run --offline pytest -q` and offline model access.
+At 7fecae4, `nice -n 10 .venv/bin/pytest -q tests/test_store_selection.py tests/test_api.py tests/test_api_meeting.py tests/test_cli_index.py tests/test_cli_search.py tests/test_cli_serve.py tests/test_web.py tests/test_demo.py` passed 288 cases and deselected one. The separate `-m model tests/test_cli_search.py::test_search_outage_cites_incident_retro_first` run passed with cached weights. Both runs used offline model access.
+
+### Store selection, ticket 230 comment 21
+
+The 59 cases in `tests/test_store_selection.py` also passed alone. The matrix ran 44 rows across 15 command forms. Each row populated only the expected directory. Results covered 15 defaults, 15 configured roots and 14 explicit overrides. Six further cases exercised build, enrich and server with both collection roots.
+
+- `find.py:135–165` chooses the directory. The CLI passes it to ingestion, semantic search, evaluation and serve. Search and show use `resolve_stores`. The page and API use the same root at `api.py:146`.
+- `test_configured_writes_reach_every_reader` passed for both writers against a pre-existing store. Both searches, both routes and offline doctor succeeded without creating a default directory.
+- `test_collection_writer_guidance` passed four cases. The suggested command parsed into four arguments even for a path containing spaces. Each writer issued one collection notice.
+- `test_legacy_notice_once` passed with a legacy file in either directory or both. The separate `tests/test_cli_doctor.py::test_bad_store` run passed both missing and corrupt cases.
+
+### API and command checks
 
 - `tests/test_api.py::test_query_at_limit_reaches_embedder` passed twice. Both routes returned 200 with results and passed all 4,000 characters to the hash embedder.
 - `tests/test_api.py::test_query_over_limit_stops_before_search` passed eight cases. Both routes returned 400 at 4,001 characters for ASCII, emoji, padded text and whitespace. The API returned the exact detail. The page showed the message, an empty field and no results. Neither search nor embedding ran.
@@ -67,15 +84,27 @@ No orphaned IDs, shell probes or unresolved debt markers surfaced. The sample ha
 
 ## Human verification
 
-PRC-001 awaits the pull request description. Ticket 230 comment 13 accepts the verification evidence for this step. The UI check owns the screenshot and shipping owns its inclusion. The operator checks the rendered image before merge.
+PRC-001 awaits the pull request description. Ticket 230 comment 13 accepts the verification evidence for this step. The branch contains docs/ui-230-search.png. Shipping owns its inclusion. The operator checks the rendered image before merge.
 
 ## Query length recheck
 
-The prior run found unbounded input. The API at api.py:159 and page at web.py:207 now check decoded length before trimming or calling the shared search handler. The HTTP server and MCP search import the same value from search.py:12. The isolated specification commit changed only the API delta. The parent worker records the independent probes and full suite separately.
+The prior run found unbounded input. The API at api.py:152 and page at web.py:207 now check decoded length before trimming or calling the shared search handler. The HTTP server and MCP search import the same value from search.py:12. The isolated specification commit changed only the API delta. The parent worker records the independent probes and full suite separately.
 
-## Re-verification
+## Independent checks at 7fecae4
 
-The fingerprint matched the report in commit 0e3ecdf. The named scenario and boundary checks ran with `nice -n 10 .venv/bin/pytest -q` and offline model access. The first run passed 13 cases. The second passed 24 and deselected the model case. A separate `-m model` run of `test_search_outage_cites_incident_retro_first` passed with cached weights.
+The cached default model saved three meetings and three windows to index/layers.duckdb. Offline doctor returned 0 with both store and MCP server marked ok. The outage search ranked the incident retrospective first at 00:00:04.
+
+The eight one-hour fixtures passed through sync and build with a configured root. All eight meeting responses returned 900 utterances each. Both routes returned 400 with zero embedder calls for 4,001 emoji. An injected provider error returned 503. Retry, a 4,000-character query and four concurrent searches per route all returned 200.
+
+An English store used a fake chat provider. Both routes returned the translated question during recording and replay. The provider received one call across four requests.
+
+The fake HTTP embedding transport received no calls at 4,001 characters. At 4,000 it received a dimension probe and the full query per route. A simulated read timeout returned 503. Retry and four concurrent requests per route returned 200.
+
+The full offline run with `nice -n 10 uv run pytest -q` passed 4,302 cases with six model cases deselected. Ruff passed. Strict OpenSpec validation passed all 26 items. The focused path checks passed all 22 cases.
+
+## Earlier verification evidence
+
+The preceding verification matched the report in commit 0e3ecdf. The named scenario and boundary checks ran with `nice -n 10 .venv/bin/pytest -q` and offline model access. The first run passed 13 cases. The second passed 24 and deselected the model case. A separate `-m model` run of `test_search_outage_cites_incident_retro_first` passed with cached weights.
 
 An in-process TestClient probe used the eight one-hour fixtures in test_reader_fuzz.py. Seven returned 900 utterances each after hash ingestion. The default suffix list skipped Markdown. With the configured Markdown source from test_api_meeting.py, sync and build returned 900 utterances and both routes found the meeting.
 
