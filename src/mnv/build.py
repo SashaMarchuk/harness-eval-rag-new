@@ -38,7 +38,7 @@ import duckdb
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
-from mnv.embeddings import ModelLoadError, default_embedder, select_embedder
+from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest
@@ -146,7 +146,7 @@ def embedder_name(config: Config) -> str:
     """`MNV_EMBEDDER` unless it names a credential, else the configured embed provider."""
     if config.uses_default_embedder:
         return default_embedder(config.language_mode)
-    name = None if config.embedder_env_is_credential else os.environ.get("MNV_EMBEDDER")
+    name = None if config.embedder_env_is_credential else env_embedder()
     if name is None:
         name = config.models["embed"].provider
         if name is None:

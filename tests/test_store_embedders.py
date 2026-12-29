@@ -163,6 +163,20 @@ def test_mixed_build_shares_download_for_new_store(mixed, monkeypatch, capsys):
     assert (Path("index/sales") / STORE_FILE).exists()
 
 
+@pytest.mark.parametrize("command", ["ingest", "build"])
+def test_internal_alias_cannot_select_multilingual_weights_in_english(mixed, monkeypatch, capsys, command):
+    config = Path("mnv.yaml")
+    config.write_text(config.read_text().replace("multilingual", "english") + "index_dir: fresh\n")
+    monkeypatch.setenv("MNV_EMBEDDER", "model2vec-multilingual")
+    monkeypatch.delenv("HF_HUB_OFFLINE")
+    monkeypatch.setattr("huggingface_hub.try_to_load_from_cache", lambda *a, **kw: None)
+    monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **kw: pytest.fail("model loaded"))
+    args = ["ingest", "meetings/eng", "--store", "fresh"] if command == "ingest" else ["build"]
+    assert main(args) == 1
+    assert "Unknown embedder: 'model2vec-multilingual'" in capsys.readouterr().err
+    assert not list(Path("fresh").rglob(STORE_FILE))
+
+
 def test_implicit_writes_preserve_existing_models(mixed, capsys):
     for collection in ("eng", "finance"):
         assert main(["ingest", f"meetings/{collection}", "--store", f"index/{collection}"]) == 0

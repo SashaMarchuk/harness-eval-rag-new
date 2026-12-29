@@ -120,12 +120,20 @@ def default_embedder(mode: str) -> str:
     return "model2vec-multilingual" if mode == "multilingual" else "model2vec"
 
 
+def env_embedder() -> str | None:
+    """Keep the internal store alias out of the public environment selector."""
+    name = os.environ.get("MNV_EMBEDDER")
+    if name is not None and name not in ("hash", "model2vec", "openai"):
+        raise ValueError(Diagnostic("Unknown embedder: {}", repr(name)))
+    return name
+
+
 def select_embedder(
     name: str | None = None, *, role: RoleConfig | None = None,
 ) -> tuple[str, type[HashEmbedder] | type[Model2VecEmbedder] | type[OpenAIEmbedder]]:
     """Resolve the requested alias and backend type without loading a model."""
     default = "model2vec" if role is None else role.provider
-    selected = os.environ.get("MNV_EMBEDDER", default) if name is None else name
+    selected = name if name is not None else env_embedder() or default
     if selected == "hash":
         return selected, HashEmbedder
     if selected == "model2vec":
