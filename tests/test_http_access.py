@@ -5,6 +5,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import duckdb
@@ -18,6 +19,7 @@ from mnv.catalog import open_catalog
 from mnv.catalog_keys import create_key
 from mnv.cli import main
 from mnv.config import load_config
+from mnv.find import Filters, rank_candidates, resolve_stores
 from mnv.store import STORE_FILE, ingest
 from mnv.windows import LayerSettings
 
@@ -30,7 +32,7 @@ VISIBLE = {
 
 
 @pytest.fixture
-def matrix(tmp_path):
+def matrix(tmp_path, request):
     path = tmp_path / "mnv.yaml"
     # Record the exact input at the provider boundary, including the window IDs.
     script = tmp_path / "record_answer.py"
@@ -46,7 +48,7 @@ def matrix(tmp_path):
         "collections: {eng: {}, finance: {}, handbook: {}, board: {}}\n"
         + yaml.safe_dump({
             # The access matrix compares identical scores across collection subsets.
-            "search": {"fusion": "rrf"},
+            **({} if getattr(request, "param", False) else {"search": {"fusion": "rrf"}}),
             "models": {"answer": {"type": "command", "argv": command}},
             "answer": {"context_k": 20},
         })
@@ -57,6 +59,8 @@ def matrix(tmp_path):
         source.mkdir()
         for number in range(count):
             lines = [f"Ada: update Topic{name} detail {i}" for i in range(3)]
+            if getattr(request, "param", False) and name == "board" and number == 0:
+                lines[0] = "Ada: update cobalt orchid"
             (source / f"{name}-{number}.txt").write_text(
                 f"2026-11-03\nTitle{name} {number}\n" + "\n".join(lines)
             )
@@ -147,6 +151,47 @@ def sessions(matrix, monkeypatch):
             return payload
 
         yield client, headers, invoke
+
+
+@pytest.mark.parametrize("matrix", [True], indirect=True)
+def test_default_scores_use_only_readable_stores(matrix):
+    config, path, keys = matrix
+    assert "search" not in yaml.safe_load(path.read_text())
+    assert config.search.fusion == "convex"
+    query = "update cobalt orchid"
+    ranked, _ = rank_candidates(
+        resolve_stores(config), query, Filters(), role=config.models["embed"],
+        config=config, detect_language=True,
+    )
+    for field in ("keyword", "vector"):
+        best = max(getattr(row, field) for row in ranked)
+        assert {row.hit.collection for row in ranked if getattr(row, field) == best} == {"board"}
+
+    def results(server_config, user):
+        with TestClient(
+            http_server.create_app(server_config, allow_isolated_commands=True),
+            base_url="http://localhost:8765",
+        ) as client:
+            headers = initialize(client, keys[user][0])
+            responses = []
+            for selection in ({}, {"collections": sorted(VISIBLE[user] - {"handbook"})}):
+                response = rpc(client, headers, "tools/call", {
+                    "name": "search", "arguments": {"query": query, "limit": 50, **selection},
+                })
+                result = response.json()["result"]
+                assert not result["isError"]
+                hits = json.loads(result["content"][0]["text"])["results"]
+                assert hits
+                answer = client.post("/api/ask", headers=headers, json={"question": query, **selection})
+                assert answer.status_code == 200
+                prompt = path.with_name("prompt")
+                responses.append((hits, answer.json(), prompt.read_text()))
+                prompt.unlink()
+            return responses
+
+    for user, visible in VISIBLE.items():
+        restricted = replace(config, collections={name: config.collections[name] for name in visible})
+        assert results(config, user) == results(restricted, user)
 
 
 def test_discovery_and_interleaved_readers(sessions):
