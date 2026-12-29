@@ -386,6 +386,7 @@ def test_nested_same_names(tmp_path):
     (False, False, "nested", "warn"),
 ])
 def test_import_identity(tmp_path, known, same, location, action):
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
     original = tmp_path / "original/brief.txt"
     original.parent.mkdir()
     original.write_text("Ada: Previous status report.\n")
@@ -434,6 +435,7 @@ def test_import_identity(tmp_path, known, same, location, action):
 
 
 def test_seven_folders_with_identical_relative_paths(tmp_path):
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
     folders = [f"project{i}" for i in range(7)]
     args = ("ingest", "--embedder", "hash")
     ids = []
