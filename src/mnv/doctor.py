@@ -233,12 +233,7 @@ def _stores(config: Config) -> list[Check]:
         modes[mode] = None
     if "english" in modes:
         checks.append(_translate_package())
-    if config.uses_default_embedder:
-        # Collections in the same mode can record different models.
-        for alias in aliases or [embeddings.default_embedder(config.language_mode)]:
-            checks.append(_weights(config, alias))
-    else:
-        checks.append(_weights(config, None))
+    checks.extend(_weights(config, aliases))
     return checks
 
 
@@ -254,22 +249,32 @@ def _translate_package() -> Check:
     return Check("translate package", detail="installed")
 
 
-def _weights(config: Config, override: str | None) -> Check:
+def _weights(config: Config, aliases: dict[str, None]) -> list[Check]:
+    # Search follows each store even when writes use another provider or are disabled.
     role = config.models["embed"]
-    if role.provider != "off":
-        if override is None and config.embedder_env_is_credential:
-            override = role.provider
+    checks = []
+    if config.uses_default_embedder:
+        if not aliases:
+            aliases[embeddings.default_embedder(config.language_mode)] = None
+    elif role.provider != "off":
+        override = role.provider if config.embedder_env_is_credential else None
         try:
-            name, backend = embeddings.select_embedder(override, role=role)
-            if issubclass(backend, embeddings.Model2VecEmbedder):
-                embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
-                return Check("cached weights", detail=backend.model_id)
-        except embeddings.ModelLoadError:
-            return Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.",
-                         detail=backend.model_id)
+            name, _ = embeddings.select_embedder(override, role=role)
+            aliases[name] = None
         except (ValueError, embeddings.ProviderError):
-            return Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder.")
-    return Check("cached weights")
+            checks.append(Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder."))
+
+    for alias in aliases:
+        if alias in ("hash", "openai"):
+            continue
+        name, backend = embeddings.select_embedder(alias, role=role)
+        try:
+            embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
+            checks.append(Check("cached weights", detail=backend.model_id))
+        except embeddings.ModelLoadError:
+            checks.append(Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.",
+                                detail=backend.model_id))
+    return checks or [Check("cached weights")]
 
 
 def _mcp(config: Config) -> Check:

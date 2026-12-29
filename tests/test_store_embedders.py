@@ -224,8 +224,16 @@ def test_new_multilingual_store_uses_selected_model(mixed, capsys):
 
 
 @pytest.mark.parametrize("missing", [Model2VecEmbedder, MultilingualEmbedder])
-def test_doctor_checks_each_stored_model_in_one_mode(mixed, monkeypatch, capsys, missing):
+@pytest.mark.parametrize("selector", ["implicit", "hash", "off", "model2vec", "env"])
+def test_doctor_checks_each_stored_model_in_one_mode(mixed, monkeypatch, capsys, missing, selector):
     from mnv import embeddings
+
+    if selector == "env":
+        monkeypatch.setenv("MNV_EMBEDDER", "model2vec")
+    elif selector != "implicit":
+        embed = "off" if selector == "off" else f"{{type: {selector}}}"
+        with Path("mnv.yaml").open("a") as file:
+            file.write(f"\nmodels: {{embed: {embed}}}\n")
 
     checked = []
 
@@ -238,7 +246,9 @@ def test_doctor_checks_each_stored_model_in_one_mode(mixed, monkeypatch, capsys,
 
     monkeypatch.setattr(embeddings, "get_embedder", cache)
     assert main(["doctor", "--offline"]) == 0
-    assert checked == [Model2VecEmbedder, MultilingualEmbedder]
+    assert sorted(model.model_id for model in checked) == [
+        Model2VecEmbedder.model_id, MultilingualEmbedder.model_id,
+    ]
     lines = capsys.readouterr().out.splitlines()
     for model in checked:
         status = "warn" if model is missing else "ok"
