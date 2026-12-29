@@ -108,8 +108,9 @@ finally:
     else:
         assert log == []
         if empty:
+            operation = "ingest" if entry == "index" else entry
             assert output.splitlines() == [
-                f"skipped\t{entry}\tescape.txt",
+                f"skipped\t{operation}\tescape.txt",
                 "mnv: error: cannot read empty.txt: no utterances. Check the input path and file permissions.",
             ]
         elif only_escape:
@@ -187,7 +188,7 @@ def test_local_authority(tmp_path, monkeypatch, capsys, form):
     (root / "index").mkdir()
     (work / "index").symlink_to(root / "index", target_is_directory=True)
     assert "meetings: 1" in run("index", str(prefix / "notes"))
-    assert (root / "index/index.json").is_file()
+    assert (root / "index/layers.duckdb").is_file()
     store = str(prefix / "stores/team")
     assert "sample" in run("ingest", str(prefix / "notes/sample.txt"), "--store", store)
     assert (root / "stores/team/layers.duckdb").is_file()

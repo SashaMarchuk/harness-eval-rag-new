@@ -492,7 +492,6 @@ def insert_meeting(
 
 def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
-    # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
             sources = discover_files(

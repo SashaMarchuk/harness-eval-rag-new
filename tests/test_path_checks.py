@@ -18,14 +18,12 @@ from mnv.catalog import open_catalog
 from mnv.config import ConfigError, load_config
 from mnv.docx_text import docx_lines
 from mnv.find import open_find_store, resolve_stores
-from mnv.index import INDEX_FILE, IndexBuildError, save_index
 from mnv.manifest import MANIFEST_FILE, ManifestError, open_manifest
 from mnv.path_checks import PathError
 from mnv.role_chat import replay
 from mnv.routing import route_manifest
-from mnv.search import SearchError, load_index
 from mnv.sources import cache_name, record_entry, sync
-from mnv.store import StoreError, store_file
+from mnv.store import StoreError, ingest, open_store_reader, store_file
 
 FORMS = {
     "parent": "../outside.txt",
@@ -186,12 +184,14 @@ def _enter(manager):
 
 
 def auxiliary_case(outside):
+    source = Path("sample.txt")
+    source.write_text("Ada: Budget approved.")
     root = Path("local")
     root.mkdir()
     with audit(outside):
         for name, operation, error in (
-            (INDEX_FILE, lambda: load_index(root), SearchError),
-            (INDEX_FILE, lambda: save_index({}, root), IndexBuildError),
+            ("layers.duckdb", lambda: open_store_reader(root, guarded=False), StoreError),
+            ("layers.duckdb", lambda: ingest(source, root, "hash"), StoreError),
             ("audit.jsonl", lambda: audit_change(root, "test", "sample"), PathError),
             ("catalog.sqlite", lambda: _enter(open_catalog(root)), PathError),
             ("replies.jsonl", lambda: _enter(replay(root)), PathError),

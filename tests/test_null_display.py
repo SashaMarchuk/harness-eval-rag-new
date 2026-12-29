@@ -5,20 +5,22 @@ Every output that shows a speaker or a time (here `mnv search`, the HTTP API and
 shows a missing value with the display text only; the data keeps null. A missing time is
 never shown or served as 0, 00:00:00 or a #t-0 link, which would be a false citation.
 
-The indexes are built by hand with build_index and save_index, so no reader is involved.
+The stores use synthetic utterances directly, so no reader is involved.
 """
 
 from pathlib import Path
 
+import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
 import mnv.search as search_module
 from mnv.api import create_app
-from mnv.chunking import Chunk
-from mnv.cli import main
-from mnv.index import build_index, save_index
-from mnv.ingest import Utterance
+from mnv.cli import _search_hit, main
+from mnv.embeddings import HashEmbedder
+from mnv.find import Filters, find, store_ref
+from mnv.ingest import Transcript, Utterance
+from mnv.store import DEFAULT_SETTINGS, create_store_schema, insert_meeting
 
 
 def save_meeting(
@@ -28,15 +30,16 @@ def save_meeting(
     text: str = "zebra crossing notes",
     meeting_id: str = "m",
 ) -> None:
-    """Save an index with one meeting (title M), one chunk and one matching utterance."""
-    file_name = f"{meeting_id}.txt"
-    chunk = Chunk(meeting_id, speakers, start, text)
-    index = build_index(
-        [(file_name, [chunk])],
-        {file_name: "M"},
-        {file_name: [Utterance(speakers[0], start, text)]},
-    )
-    save_index(index, index_dir)
+    index_dir.mkdir()
+    utterances = [Utterance(speaker, start, text) for speaker in speakers]
+    embedder = HashEmbedder()
+    with duckdb.connect(str(index_dir / "layers.duckdb")) as conn:
+        create_store_schema(conn, embedder, None)
+        insert_meeting(
+            conn, meeting_id, Transcript("M", utterances),
+            source_file=f"{meeting_id}.txt", digest="synthetic",
+            embedder=embedder, settings=DEFAULT_SETTINGS,
+        )
 
 
 @pytest.fixture
@@ -123,21 +126,19 @@ def test_first_named_speaker_is_cited_even_with_a_null_after_it(tmp_path, monkey
     assert 'href="/meetings/m#t-7"' in page
 
 
-def null_hit_index() -> dict:
-    """An index with one speakerless, untimed chunk, built by hand."""
-    return build_index([("m.txt", [Chunk("m", [None], None, "zebra crossing notes")])])
+def null_hit(null_index):
+    hits = find([store_ref(null_index / "index")], "zebra", Filters(), 1, role=None)
+    return _search_hit(hits[0])
 
 
-def test_search_returns_a_hit_with_null_speaker_and_start():
-    """ING-002: search() keeps a missing speaker and start as None in the Hit."""
-    hits = search_module.search(null_hit_index(), "zebra")
-
-    assert [(hit.meeting_id, hit.speaker, hit.start_seconds) for hit in hits] == [("m", None, None)]
+def test_search_returns_a_hit_with_null_speaker_and_start(null_index):
+    hit = null_hit(null_index)
+    assert (hit.meeting_id, hit.speaker, hit.start_seconds) == ("m", None, None)
 
 
-def test_format_hit_shows_unknown_and_dashes_for_a_null_hit():
+def test_format_hit_shows_unknown_and_dashes_for_a_null_hit(null_index):
     """ING-002: format_hit shows a null speaker as Unknown and a null time as --:--:--."""
-    hit = search_module.search(null_hit_index(), "zebra")[0]
+    hit = null_hit(null_index)
 
     assert search_module.format_hit(1, hit) == "1. m, Unknown, --:--:--\n   zebra crossing notes"
 

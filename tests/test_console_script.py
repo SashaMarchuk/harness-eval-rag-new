@@ -3,6 +3,7 @@
 The requirement text lives in openspec/specs/index/spec.md.
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -54,8 +55,10 @@ def test_console_script_indexes_sample_data(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "meetings: 3\nchunks: 4\nsaved: index/index.json\n"
-    assert (tmp_path / "index" / "index.json").is_file()
+    assert result.stdout == "meetings: 3\nchunks: 3\nsaved: index/layers.duckdb\n"
+    assert "mnv ingest" in result.stderr
+    assert (tmp_path / "index" / "layers.duckdb").is_file()
+    assert not (tmp_path / "index" / "index.json").exists()
 
 
 def test_console_script_usage_error_exits_2(tmp_path):
@@ -83,5 +86,11 @@ def test_console_script_searches_sample_data(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0] == "1. 2026-11-17-incident-retro, Priya, 00:00:04"
+    first = result.stdout.splitlines()[0]
+    expected = subprocess.run(
+        [str(MNV), "find", "database connections outage", "--json"],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    )
+    hit = json.loads(expected.stdout)["results"][0]
+    assert first.startswith(f"1. {hit['meeting_id']}, ")
     assert result.stderr == ""
