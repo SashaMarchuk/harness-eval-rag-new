@@ -299,8 +299,8 @@ def test_search_passage_matches_find(tmp_path, monkeypatch, response_format, eng
         assert hit["citation"]["start_time"] == "00:02:10"
         assert hit["citation"]["position"] == 2
         assert hit["citation"]["snippet"] == translated
-        assert hit["citation"]["text"] == translated
         if english:
+            assert hit["citation"]["text"] == translated
             assert hit["citation"]["text_original"] == original
             assert hit["citation"]["language"] == "es"
 

@@ -27,8 +27,8 @@ from mnv.store import ModeMismatch, StoreError
 
 def _citation_payload(citation: Citation, max_chars: int | None) -> dict:
     payload = citation.payload()
-    payload["text"] = citation.text[:max_chars]
     if citation.text_original is not None:
+        payload["text"] = citation.text[:max_chars]
         payload["text_original"] = citation.text_original[:max_chars]
     return payload
 

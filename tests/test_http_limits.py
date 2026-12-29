@@ -121,6 +121,10 @@ def test_character_limit_counts_unicode_once(two_collections, monkeypatch):
         assert len(response.text) <= 2000 < len(response.content)
         result = response.json()["result"]["structuredContent"]
         assert result["results"][0]["untrusted_text"] == "界" * 500
+        preview = json.loads(response.json()["result"]["content"][0]["text"])
+        assert preview["truncated"] and preview["next_cursor"] == result["next_cursor"]
+        assert preview["results"][0]["citation"] == result["results"][0]["citation"]
+        assert preview["results"][0]["untrusted_text"] == "界" * 160
         message["id"] = "界" * 2000
         assert client.post("/mcp", headers=headers, json=message).status_code == 413
 

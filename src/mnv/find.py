@@ -208,16 +208,16 @@ class Citation:
     language: str | None
 
     def payload(self):
-        return {
+        result = {
             "position": self.position,
             "speaker": self.speaker,
             "start_seconds": self.start_seconds,
             "start_time": format_time(self.start_seconds),
             "snippet": make_snippet(self.text),
-            "text": self.text,
-            "text_original": self.text_original,
-            "language": self.language,
         }
+        if self.text_original is not None:
+            result.update(text=self.text, text_original=self.text_original, language=self.language)
+        return result
 
 
 def select_citation(conn, meeting_id, item_type, item_id, query_vector) -> Citation | None:
