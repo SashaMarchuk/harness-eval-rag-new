@@ -3,6 +3,7 @@
 The current reader matched four of five synthetic exports. It rounded the first
 Teams start down from 0.250 seconds to zero. The other readers matched all
 their supported files. Each file contains two cues with millisecond timestamps.
+Start times are whole seconds, rounded down, by rule SRC-011.
 
 We used the published export formats. The synthetic cues use voice tags for Teams
 and name prefixes for Zoom, Webex and Otter. Fireflies omits speaker labels.
