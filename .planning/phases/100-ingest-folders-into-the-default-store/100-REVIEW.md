@@ -1,6 +1,6 @@
 ---
 phase: 100-ingest-folders-into-the-default-store
-reviewed: 2026-12-29T20:45:33.102Z
+reviewed: 2026-12-29T20:46:19.041Z
 depth: standard
 files_reviewed: 29
 files_reviewed_list:
@@ -35,23 +35,13 @@ files_reviewed_list:
   - tests/test_translation_ingest.py
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 ## Summary
 
-Reviewed the phase changes against STO-001, STO-003 and design decisions D2 and D3.
-
-## Warnings
-
-### WR-01 Edited transcripts duplicate legacy meetings
-
-**File** src/mnv/store.py:565-574
-
-A format 2 store created before this change has no source fingerprint. The digest check rejects an edited file even when the original filename matches. The importer keeps stale rows and creates a second meeting.
-
-Use the stored filename for a matching top-level source and retain the digest check for nested files. Add a regression test for the first edit after upgrading.
+Reviewed the ingestion and store selection changes against STO-001, STO-003 and design decisions D2 and D3. The regression test now confirms that editing a legacy transcript replaces the original meeting and that a repeat import reports it unchanged. The nested collision check still preserves the earlier meeting. See the [fix report](100-REVIEW-FIX.md) for the resolved warning.
