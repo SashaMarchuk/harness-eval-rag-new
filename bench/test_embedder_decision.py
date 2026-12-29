@@ -1,6 +1,42 @@
 from types import SimpleNamespace
 
+import pytest
 from candidates.embeddings import static
+from embedding_decision import compare, qualifies, winner
+
+
+def test_largest_passing_gain_and_fallback():
+    results = {
+        name: {"pool": {"gain": gain, "lower": gain}, "QMSum": {"lower": lower}}
+        for name, gain, lower in (("a", 0.1, 0), ("b", 0.2, 0), ("c", 0.3, -0.03))
+    }
+    assert winner("multilingual", results) == "b"
+    assert winner("multilingual", {"c": results["c"]}) == "current"
+
+
+@pytest.mark.parametrize(("mode", "first", "real", "passes"), [
+    ("multilingual", 0, 0, False),
+    ("multilingual", 0.001, -0.03, False),
+    ("multilingual", 0.001, -0.029, True),
+    ("english", 0, 0, False),
+    ("english", 0.001, -0.02, False),
+    ("english", 0.001, -0.019, True),
+    ("english", -0.02, 0.001, False),
+    ("english", -0.019, 0.001, True),
+])
+def test_strict_bounds(mode, first, real, passes):
+    key = "pool" if mode == "multilingual" else "BEN-001"
+    rows = {key: {"lower": first}, "QMSum": {"lower": real}}
+    assert qualifies(mode, rows) is passes
+
+
+def test_pool_weights_questions_and_checks_pairs():
+    ids = [str(n) for n in range(114)]
+    base = dict.fromkeys(ids, 0)
+    candidate = {qid: int(n < 54) for n, qid in enumerate(ids)}
+    assert compare(base, candidate, ids)["gain"] == pytest.approx(54 / 114)
+    with pytest.raises(ValueError, match="questions differ"):
+        compare(base, candidate, ids + ["missing"])
 
 
 def test_encoder_reused_across_build_and_queries(monkeypatch):

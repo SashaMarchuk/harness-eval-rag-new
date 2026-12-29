@@ -101,10 +101,18 @@ def test_local_encoder(monkeypatch, tmp_path, candidate, width):
         raise FileNotFoundError
 
     monkeypatch.setattr("huggingface_hub.snapshot_download", missing)
+    # A warm adapter can still serve queries after the snapshot becomes unavailable.
+    assert adapter.query(gold[0]["query"]) == hits
+    cold = type(adapter)()
+    cold.name = adapter.name
+    cold.stores = adapter.stores
+    cold.filters = adapter.filters
+    cold.role = adapter.role
+    cold.settings = adapter.settings
     with pytest.raises(FileNotFoundError):
-        adapter.query("missing")
+        cold.query("missing")
     with pytest.raises(FileNotFoundError):
-        adapter.build(meetings, tmp_path / "missing")
+        cold.build(meetings, tmp_path / "missing")
     assert original == (store.select_embedder, store.get_embedder, semantic.get_embedder,
                         semantic._BACKENDS)
 
