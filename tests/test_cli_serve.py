@@ -48,8 +48,8 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     built = []
     real_create_app = cli.create_app
 
-    def recording_create_app(index_dir):
-        app = real_create_app(index_dir)
+    def recording_create_app(index_dir, *, config):
+        app = real_create_app(index_dir, config=config)
         built.append((index_dir, app))
         return app
 
@@ -85,6 +85,22 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
     assert kwargs.pop("log_config")["handlers"]["default"]["filters"] == ["bind"]
     assert kwargs == {"host": host, "port": port, "workers": 1}
 
+
+
+def test_serve_keeps_configured_directory_before_store_exists(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: notes\nmodels: {embed: {type: hash}}\n")
+    apps = []
+    monkeypatch.setattr(cli, "_run_listener", lambda args, app, secrets: apps.append(app) or 0)
+    assert main(["serve"]) == 0
+    from fastapi.testclient import TestClient
+
+    client = TestClient(apps[0])
+    assert client.get("/api/search", params={"q": "budget"}).status_code == 503
+    Path("weekly.txt").write_text("Ann: Review the budget")
+    assert main(["ingest", "weekly.txt", "--store", "notes"]) == 0
+    assert client.get("/api/search", params={"q": "budget"}).json()[0]["meeting_id"] == "weekly"
+    assert not Path("index").exists()
 
 
 @pytest.mark.parametrize("configured", [False, True])

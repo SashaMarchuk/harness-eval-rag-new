@@ -36,8 +36,8 @@ ERRORS = [
     (
         ["index", "missing"],
         1,
-        "not a folder: missing. Check the input path and file permissions.",
-        "index.py",
+        "transcript file or directory not found: missing. Check the input path and file permissions.",
+        "store.py",
     ),
     (
         ["ingest", "missing.txt"],
@@ -48,8 +48,8 @@ ERRORS = [
     (
         ["search", "budget"],
         1,
-        "no index at index/index.json; build it first with: mnv index <folder>",
-        "search.py",
+        "collection team has no store at index/team/layers.duckdb; run mnv build first",
+        "find.py",
     ),
     (["semantic", "budget"], 1, "semantic store missing; run mnv ingest first", "semantic.py"),
     (
@@ -212,12 +212,12 @@ def test_index_collision(capsys, monkeypatch, debug, folder, expected):
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
     monkeypatch.setenv("TEST_KEY", "Check")
     lines = run_error(capsys, ["index", folder], debug, 1).splitlines()
-    assert lines.pop() == f"mnv: error: not a folder: {expected}. Check the input path and file permissions."
+    assert lines.pop() == f"mnv: error: transcript file or directory not found: {expected}. Check the input path and file permissions."
     if debug:
         assert lines.pop(0) == "Traceback (most recent call last):"
-        assert lines.pop() == "IndexBuildError"
-        assert len(lines) == 4
-        for line, name in zip(lines, ["_main", "_dispatch", "_run_index", "index_folder"], strict=True):
+        assert lines.pop() == "StoreError"
+        frames = ["_main", "_dispatch", "_run_index", "_ingest", "ingest", "_find_sources"]
+        for line, name in zip(lines, frames, strict=True):
             assert re.fullmatch(rf'  File "[^"]+\.py", line \d+, in {name}', line)
             assert "Check" not in line
     else:
@@ -226,9 +226,9 @@ def test_index_collision(capsys, monkeypatch, debug, folder, expected):
 
 @pytest.mark.parametrize(("secret", "args", "status", "expected"), [
     ("mnv: error:", ["index", "mnv: error:"], 1,
-     "not a folder: <redacted>. Check the input path and file permissions."),
+     "transcript file or directory not found: <redacted>. Check the input path and file permissions."),
     ("folder", ["index", "folder/folder"], 1,
-     "not a folder: <redacted>. Check the input path and file permissions."),
+     "transcript file or directory not found: <redacted>. Check the input path and file permissions."),
     ("collection", ["show", "absent", "--collection", "collection"], 1,
      "unknown collection <redacted>. Choose a collection listed in mnv.yaml."),
     ("Check", ["route", "--Check"], 2,
@@ -236,11 +236,11 @@ def test_index_collision(capsys, monkeypatch, debug, folder, expected):
     ("https://example.invalid/synthetic", ["serve", "--port", "https://example.invalid/synthetic"], 2,
      "argument --port: invalid int value: <redacted>. Check mnv serve --help."),
     ("private\nvalue", ["index", r"private\nvalue"], 1,
-     "not a folder: <redacted>. Check the input path and file permissions."),
+     "transcript file or directory not found: <redacted>. Check the input path and file permissions."),
     ("private\x1b", ["index", "private\x1b"], 1,
-     "not a folder: <redacted>. Check the input path and file permissions."),
-    ("IndexBuildError", ["index", "IndexBuildError"], 1,
-     "not a folder: <redacted>. Check the input path and file permissions."),
+     "transcript file or directory not found: <redacted>. Check the input path and file permissions."),
+    ("StoreError", ["index", "StoreError"], 1,
+     "transcript file or directory not found: <redacted>. Check the input path and file permissions."),
 ])
 def test_diagnostic_fields(capsys, monkeypatch, debug, secret, args, status, expected):
     monkeypatch.setenv("MNV_MODELS__ANSWER__API_KEY_ENV", "TEST_KEY")
@@ -250,7 +250,7 @@ def test_diagnostic_fields(capsys, monkeypatch, debug, secret, args, status, exp
     assert bool(lines) == debug
     for line in lines:
         if line in (
-            "Traceback (most recent call last):", "IndexBuildError", "ConfigError",
+            "Traceback (most recent call last):", "StoreError", "ConfigError",
             "_UsageError", "ArgumentError", "ValueError",
         ):
             continue
@@ -313,7 +313,7 @@ def test_provider_explanation_collision(capsys, monkeypatch, debug, openai_trans
             monkeypatch.setattr(provider, "_send", lambda *args: (None, False))
             provider.post("chat/completions", {})
 
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     lines = run_error(capsys, ["index", "missing"], debug, 1).splitlines()
     assert lines.pop() == (
         "mnv: error: answer chat/completions: request failed. Check the input path and file permissions."
@@ -414,8 +414,11 @@ def test_parse_collision(capsys, monkeypatch, debug, command, suffix, content, e
         assert lines.pop() == ("SourceError" if command == "add" else "RuntimeError")
         assert lines
         for line in lines:
-            frame = re.fullmatch(r'  File "([^"]+)", line \d+, in (\w+)', line)
+            # A numeric secret can also match the source line number.
+            frame = re.fullmatch(r'  File "([^"]+)", line (\d+|<redacted>), in (\w+)', line)
             assert frame
+            if frame.group(2) == "<redacted>":
+                assert secret == "0"
             assert all(secret not in field for field in frame.groups())
     else:
         assert lines == []
@@ -428,7 +431,7 @@ def test_provider_message_collision(capsys, monkeypatch, debug):
     def fail(*args, **kwargs):
         raise cli.ProviderError("https://example.invalid/Check\nCheck")
 
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     lines = run_error(capsys, ["index", "missing"], debug, 1).splitlines()
     assert lines.pop() == "mnv: error: <redacted>. Check the input path and file permissions."
     assert bool(lines) == debug
@@ -444,7 +447,7 @@ def test_trace_fields(capsys, monkeypatch, debug, secret):
         raise OSError("failure")
 
     fail.__code__ = fail.__code__.replace(co_filename=secret, co_name=secret)
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     lines = run_error(capsys, ["index", "missing"], debug, 1).splitlines()
     expected = "mnv: error: failure. Check the input path and file permissions."
     if debug:
@@ -467,7 +470,7 @@ def test_external_trace_type(capsys, monkeypatch, debug, secret):
     def fail(*args, **kwargs):
         raise external("failure")
 
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     stderr = run_error(capsys, ["index", "missing"], debug, 1)
     _assert_diagnostic(stderr, "failure. Check the input path and file permissions.", debug, secret)
     if debug:
@@ -572,7 +575,7 @@ def test_exception_chain_does_not_leak_credentials(capsys, monkeypatch, debug):
         except OSError as exc:
             raise OSError("cannot read file") from exc
 
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     stderr = run_error(capsys, ["index", "missing"], debug, 1)
     assert "synthetic-private" not in stderr
     assert "credential" not in stderr
@@ -728,14 +731,12 @@ _COMMANDS = {
     "eval": (["eval", "--file", "questions"], _EVAL),
     "find": (["find", "budget"], _STORE),
     "gdrive": (["sync"], _SYNC),
-    "index": (["index", "notes"], _INPUT),
     "manifest": (["sync"], _SYNC),
     "mcp_server": (["mcp"], _MEETING),
     "retrieval_eval": (["eval", "--file", "questions"], _EVAL),
     "review": (["review"], _MEETING),
     "role_chat": (["route"], _MEETING),
     "routing": (["route"], _MEETING),
-    "search": (["search", "budget"], "Run mnv index <folder> and retry."),
     "semantic": (["semantic", "budget"], "Check the store path and run mnv ingest."),
     "show": (["show", "absent"], _STORE),
     "sources": (["sync"], _SYNC),
@@ -837,7 +838,7 @@ def _fixed_cases():
                     assert ast.unparse(message) in {"detail", "self._exit_detail(completed)"}
                 elif module in _COMMANDS and kind in {
                     "BuildError", "CatalogError", "ConfigError", "DriveError", "EvalError",
-                    "IndexBuildError", "ManifestError", "ProviderError", "ReviewError",
+                    "ManifestError", "ProviderError", "ReviewError",
                     "SearchError", "SourceError", "StoreError",
                 }:
                     raise AssertionError(f"Unstructured diagnostic at {module}:{node.lineno}")
@@ -923,7 +924,7 @@ def test_trace_boundary_collision(capsys, monkeypatch):
         raise OSError("failure")
 
     fail.__code__ = fail.__code__.replace(co_filename="synthetic.py")
-    monkeypatch.setattr(cli, "index_folder", fail)
+    monkeypatch.setattr("mnv.store.ingest", fail)
     stderr = run_error(capsys, ["index", "missing"], True, 1)
     assert secret not in stderr
     assert 'File "<redacted>", line ' in stderr
@@ -1258,7 +1259,7 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         repair = "Set MNV_EMBEDDER to a supported embedder."
     if expected == "a build is running":
         repair = "Wait for it to finish and retry."
-    if expected.endswith(("mnv index <folder>", "run mnv ingest first", "run mnv ingest first.",
+    if expected.endswith(("run mnv ingest first", "run mnv ingest first.",
                           "run mnv build first", "run mnv ingest or mnv build first",
                           "with mnv build or mnv ingest")):
         repair = ""

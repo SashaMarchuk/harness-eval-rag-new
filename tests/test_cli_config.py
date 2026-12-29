@@ -577,7 +577,7 @@ def test_cli_redacts_credential_in_command_errors(tmp_path, arguments):
     assert result.returncode == 1
     assert result.stdout == ""
     diagnostic = {
-        "index": "not a folder: <redacted>. Check the input path and file permissions.",
+        "index": "transcript file or directory not found: <redacted>. Check the input path and file permissions.",
         "eval": "cannot read <redacted>: No such file or directory. Check the evaluation files and options.",
         "semantic": "<redacted>. Check the store path and run mnv ingest.",
         "ingest": "transcript file or directory not found: <redacted>. Check the input path and file permissions.",

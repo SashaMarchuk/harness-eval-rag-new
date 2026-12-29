@@ -132,13 +132,13 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     (data / "ignored.TXT").write_text("not a transcript\n", encoding="utf-8")
     (data / "folder.vtt").mkdir()
 
-    indexed = run_mnv(tmp_path, "index", "data")
-    assert indexed.returncode == 0, indexed.stderr
     destination = tmp_path / "index"
+    destination.mkdir()
     unrelated = destination / "notes.txt"
     unrelated.write_bytes(b"leave these bytes alone\n")
     index = destination / "index.json"
-    index_before = index.read_bytes()
+    index_before = b"legacy index bytes"
+    index.write_bytes(index_before)
 
     result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash")
 

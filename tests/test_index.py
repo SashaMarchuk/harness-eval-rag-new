@@ -3,23 +3,17 @@
 The requirement text lives in openspec/specs/index/spec.md.
 """
 
-import json
 import os
 import re
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from mnv.chunking import Chunk
-from mnv.index import (
-    IndexBuildError,
-    build_index,
-    collect_transcripts,
-    index_folder,
-    save_index,
-    serialize,
-    tokenize,
-)
+from mnv.chunking import Chunk, chunk_utterances
+from mnv.index import build_index, collect_transcripts, tokenize
+from mnv.ingest import read_transcript
+from mnv.store import StoreError, ingest, open_store_reader, store_file
 
 # Hand-built chunks, so the statistics need no reader. The expected values below were
 # computed by hand.
@@ -78,17 +72,24 @@ def test_statistics_match_hand_computation():
     ]
 
 
-def test_params_record_bm25_settings(tmp_path):
+def test_params_record_bm25_settings():
     index = build_index([("a.txt", A), ("b.vtt", B)])
     expected = {"b": 0.75, "k1": 1.5, "tokenizer": "lower-unicode-alnum-v1"}
 
     assert index["params"] == expected
     assert index["version"] == 2
 
-    path = save_index(index, tmp_path / "idx")
-    saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["params"] == expected
-    assert saved["version"] == 2
+
+def _memory_index(folder):
+    meetings = []
+    titles = {}
+    utterances = {}
+    for path in collect_transcripts(folder):
+        transcript = read_transcript(path, meeting_id=path.stem)
+        titles[path.name] = transcript.title
+        utterances[path.name] = transcript.utterances
+        meetings.append((path.name, chunk_utterances(transcript.utterances, path.stem)))
+    return build_index(meetings, titles, utterances)
 
 
 def test_meeting_rows_carry_title_and_utterances_in_reader_order(tmp_path):
@@ -100,7 +101,7 @@ def test_meeting_rows_carry_title_and_utterances_in_reader_order(tmp_path):
     )
     write_vtt(folder / "c.vtt", "Cy", "Hello from the vtt file")
 
-    index = index_folder(folder, tmp_path / "idx")
+    index = _memory_index(folder)
     rows = {row["file"]: row for row in index["meetings"]}
 
     assert rows["a.txt"]["title"] == "Meeting a"
@@ -108,7 +109,7 @@ def test_meeting_rows_carry_title_and_utterances_in_reader_order(tmp_path):
         {"speaker": "Ann", "start_seconds": 30, "text": "Late by clock"},
         {"speaker": "Bo", "start_seconds": 10, "text": "Early by clock"},
     ]
-    # SRC-008: index_folder passes the meeting id, so a file without a title stores it.
+    # SRC-008: the reader receives the meeting id, so a file without a title stores it.
     assert rows["c.vtt"]["title"] == "c"
     assert rows["c.vtt"]["utterances"] == [
         {"speaker": "Cy", "start_seconds": 1, "text": "Hello from the vtt file"},
@@ -143,14 +144,15 @@ def test_chunk_rows_carry_citation_fields():
     ]
 
 
-def test_serialize_is_compact_sorted_utf8():
-    data = serialize(build_index([("ü.txt", [Chunk("ü", ["Олена"], 0, "Привіт світе")])]))
-
-    assert data.endswith(b"\n")
-    assert data.count(b"\n") == 1
-    assert "Привіт".encode() in data  # str.encode defaults to UTF-8
-    assert b"\\u" not in data
-    assert serialize(json.loads(data)) == data
+def test_store_preserves_unicode(tmp_path):
+    source = tmp_path / "ü.txt"
+    write_txt(source, ["[00:00:00] Олена: Привіт світе"])
+    directory = tmp_path / "out"
+    ingest(source, directory, "hash")
+    with closing(open_store_reader(directory, guarded=True)) as conn:
+        assert conn.execute("SELECT meeting_id, speaker, text FROM utterances").fetchall() == [
+            ("ü", "Олена", "Привіт світе")
+        ]
 
 
 def test_every_transcript_represented(tmp_path):
@@ -164,18 +166,22 @@ def test_every_transcript_represented(tmp_path):
     write_vtt(folder / "c.vtt", "Cy", "Hello from the vtt file")
 
     # SRC-009: a title-only file has zero utterances, which is an error, not an empty meeting.
-    with pytest.raises(IndexBuildError, match=re.escape("cannot read b.txt: no utterances")):
-        index_folder(folder, tmp_path / "out")
-    assert not (tmp_path / "out").exists()
+    with pytest.raises(StoreError, match=re.escape("cannot read b.txt: no utterances")):
+        ingest(folder, tmp_path / "out", "hash")
+    assert not store_file(tmp_path / "out").exists()
 
     (folder / "b.txt").unlink()
-    index = index_folder(folder, tmp_path / "out")
+    index = _memory_index(folder)
 
     assert [m["file"] for m in index["meetings"]] == ["a.txt", "c.vtt"]
     assert [m["chunks"] for m in index["meetings"]] == [1, 1]
     assert index["num_meetings"] == 2
     assert index["num_chunks"] == 2
-    assert (tmp_path / "out" / "index.json").is_file()
+    ingest(folder, tmp_path / "out", "hash")
+    with closing(open_store_reader(tmp_path / "out", guarded=True)) as conn:
+        assert conn.execute("SELECT meeting_id FROM windows ORDER BY meeting_id").fetchall() == [
+            ("a",), ("c",)
+        ]
 
     (c_chunk,) = [chunk for chunk in index["chunks"] if chunk["meeting_id"] == "c"]
     assert c_chunk["speakers"] == ["Cy"]
@@ -195,7 +201,7 @@ def test_only_top_level_lowercase_suffixes(tmp_path):
 
     assert [p.name for p in collect_transcripts(folder)] == ["a.txt", "b.vtt"]
 
-    index = index_folder(folder, tmp_path / "out")
+    index = _memory_index(folder)
     assert [m["file"] for m in index["meetings"]] == ["a.txt", "b.vtt"]
     assert [m["chunks"] for m in index["meetings"]] == [1, 1]
 
@@ -207,54 +213,73 @@ def test_files_are_ordered_by_name(tmp_path):
     write_txt(folder / "a-b.txt", ["[00:00:01] Bo: Hyphen name"])
     write_vtt(folder / "a0.vtt", "Cy", "Digit name")
 
-    index = index_folder(folder, tmp_path / "out")
+    index = _memory_index(folder)
 
     # "-" (0x2D) sorts before "." (0x2E), and "." before "0" (0x30); by stem a.txt would lead.
     assert [m["file"] for m in index["meetings"]] == ["a-b.txt", "a.txt", "a0.vtt"]
     assert [chunk["meeting_id"] for chunk in index["chunks"]] == ["a-b", "a", "a0"]
 
 
-def test_save_is_atomic(tmp_path, monkeypatch):
+def test_failed_publication_cleans_up_staging(tmp_path, monkeypatch):
+    source = tmp_path / "a.txt"
+    write_txt(source, ["[00:00:01] Ann: Hello"])
     directory = tmp_path / "idx"
-    path = save_index(build_index([("a.txt", A)]), directory)
-    first = path.read_bytes()
 
-    def failing_replace(src, dst):
+    def fail_link(src, dst):
         raise OSError("simulated failure")
 
-    monkeypatch.setattr(os, "replace", failing_replace)
-    with pytest.raises(IndexBuildError):
-        save_index(build_index([("a.txt", A), ("b.vtt", B)]), directory)
+    monkeypatch.setattr(os, "link", fail_link)
+    with pytest.raises(StoreError, match="cannot save"):
+        ingest(source, directory, "hash")
+    assert not list(directory.iterdir())
 
-    assert path.read_bytes() == first
-    assert sorted(os.listdir(directory)) == ["index.json"]
+
+def test_failed_update_rolls_back(tmp_path):
+    source = tmp_path / "a.txt"
+    write_txt(source, ["[00:00:01] Ann: Original"])
+    directory = tmp_path / "idx"
+    ingest(source, directory, "hash")
+    write_txt(source, ["[00:00:01] Ann: Replacement"])
+    write_txt(tmp_path / "b.txt", ["# Title only"])
+
+    with pytest.raises(StoreError, match="cannot read b.txt: no utterances"):
+        ingest(tmp_path, directory, "hash")
+    with closing(open_store_reader(directory, guarded=True)) as conn:
+        assert conn.execute("SELECT meeting_id, text FROM utterances").fetchall() == [
+            ("a", "Original")
+        ]
+    assert list(directory.iterdir()) == [store_file(directory)]
 
 
 def test_overlapping_saves_use_separate_staging_files(tmp_path, monkeypatch):
-    first = build_index([("a.txt", A)])
-    second = build_index([("b.vtt", B)])
-    replace = os.replace
+    first = tmp_path / "a.txt"
+    second = tmp_path / "b.txt"
+    write_txt(first, ["[00:00:01] Ann: First"])
+    write_txt(second, ["[00:00:02] Bo: Second"])
+    directory = tmp_path / "idx"
+    link = os.link
     staged_paths = []
 
-    def interleaved_replace(src, dst):
+    def interleaved_link(src, dst):
         staged_paths.append(src)
         if len(staged_paths) == 1:
-            assert save_index(second, tmp_path).read_bytes() == serialize(second)
-            assert src.read_bytes() == serialize(first)
-        replace(src, dst)
+            ingest(second, directory, "hash")
+            assert src.is_file()
+        link(src, dst)
 
-    monkeypatch.setattr(os, "replace", interleaved_replace)
-    assert save_index(first, tmp_path).read_bytes() == serialize(first)
+    monkeypatch.setattr(os, "link", interleaved_link)
+    with pytest.raises(StoreError, match="destination already exists"):
+        ingest(first, directory, "hash")
     assert len(set(staged_paths)) == 2
-    assert sorted(os.listdir(tmp_path)) == ["index.json"]
+    assert list(directory.iterdir()) == [store_file(directory)]
+    with closing(open_store_reader(directory, guarded=True)) as conn:
+        assert conn.execute("SELECT meeting_id FROM meetings").fetchall() == [("b",)]
 
 
-def test_invalid_index_is_rejected_before_creating_output(tmp_path):
+def test_invalid_source_is_rejected_before_creating_output(tmp_path):
     directory = tmp_path / "idx"
-
-    with pytest.raises(IndexBuildError, match="cannot encode the index"):
-        save_index({"invalid": float("nan")}, directory)
-
+    with pytest.raises(StoreError, match="not found"):
+        ingest(tmp_path / "missing.txt", directory, "hash")
     assert not directory.exists()
 
 
@@ -267,7 +292,7 @@ def test_meeting_rows_carry_given_titles():
     ]
 
 
-def test_index_folder_saves_transcript_titles(tmp_path):
+def test_store_saves_transcript_titles(tmp_path):
     folder = tmp_path / "in"
     folder.mkdir()
     write_txt(folder / "a.txt", ["# Meeting a", "[00:00:01] Ann: Hello there"])
@@ -275,13 +300,12 @@ def test_index_folder_saves_transcript_titles(tmp_path):
     write_txt(folder / "c.txt", ["[00:00:03] Cy: No heading"])
     write_vtt(folder / "d.vtt", "Dee", "From the vtt file")
 
-    index_folder(folder, tmp_path / "out")
-
-    saved = json.loads((tmp_path / "out" / "index.json").read_text(encoding="utf-8"))
-    assert saved["version"] == 2
-    # SRC-008: an empty "#" line is not a title, and a file without a title falls back to
-    # its meeting id (the file stem that index_folder passes).
-    assert [m["title"] for m in saved["meetings"]] == ["Meeting a", "b", "c", "d"]
+    directory = tmp_path / "out"
+    ingest(folder, directory, "hash")
+    with closing(open_store_reader(directory, guarded=True)) as conn:
+        assert conn.execute("SELECT title FROM meetings ORDER BY meeting_id").fetchall() == [
+            ("Meeting a",), ("b",), ("c",), ("d",)
+        ]
 
 
 def test_file_of_only_unicode_whitespace_is_not_an_empty_meeting(tmp_path):
@@ -291,6 +315,6 @@ def test_file_of_only_unicode_whitespace_is_not_an_empty_meeting(tmp_path):
     write_txt(folder / "a.txt", ["[00:00:01] Ann: Hello there"])
     (folder / "b.txt").write_text(" \n　\n", encoding="utf-8")
 
-    with pytest.raises(IndexBuildError, match=re.escape("cannot read b.txt: no utterances")):
-        index_folder(folder, tmp_path / "out")
-    assert not (tmp_path / "out").exists()
+    with pytest.raises(StoreError, match=re.escape("cannot read b.txt: no utterances")):
+        ingest(folder, tmp_path / "out", "hash")
+    assert not store_file(tmp_path / "out").exists()

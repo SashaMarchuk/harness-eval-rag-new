@@ -501,7 +501,7 @@ def _old_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[s
         (_unknown_collection, ["unknown collection nope"]),
         (_remove_finance_store, ["collection finance", "run mnv build"]),
         (_remove_named_finance_store, ["collection finance", "run mnv build"]),
-        (_no_configuration, ["add collections to the configuration", "--store"]),
+        (_no_configuration, ["layer store missing at index/layers.duckdb", "mnv ingest"]),
         (_old_finance_store, ["unsupported layer store format 1", "mnv build"]),
     ],
     ids=[

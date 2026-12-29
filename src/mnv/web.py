@@ -3,7 +3,7 @@ link that opens a meeting at a cited utterance (WEB-003).
 
 The requirement text lives in openspec/specs/web/spec.md.
 register_search_page and register_meeting_page add the page routes to the one app that
-mnv.api.create_app builds; the index lookups they call come from mnv.api.
+mnv.api.create_app builds; the store lookups they call come from mnv.api.
 """
 
 from html import escape
@@ -18,10 +18,12 @@ from mnv.api import (
     DEFAULT_K,
     INDEX_UNAVAILABLE,
     MEETING_NOT_FOUND,
+    QUERY_TOO_LONG,
     _load_meeting,
     _search_results,
 )
 from mnv.config import Config
+from mnv.search import MAX_QUERY_CHARS
 from mnv.translation import Question
 
 # Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
@@ -197,12 +199,14 @@ def _render_page(
     )
 
 
-def register_search_page(app: FastAPI, index_dir: Path, config: Config | None = None) -> None:
-    """Add the search page GET / (WEB-001) to app; the index is loaded on each request."""
+def register_search_page(app: FastAPI, index_dir: Path, config: Config) -> None:
+    """Add the search page GET / (WEB-001) to app; the store is read on each request."""
 
     @app.get("/", response_class=HTMLResponse)
     def index_page(q: str | None = None) -> HTMLResponse:
-        # A blank query shows the plain page and never reads the index.
+        if q is not None and len(q) > MAX_QUERY_CHARS:
+            return HTMLResponse(_render_page("", message=QUERY_TOO_LONG), status_code=400)
+        # A blank query shows the plain page and never reads the store.
         if q is None or not q.strip():
             return HTMLResponse(_render_page(""))
         try:
@@ -213,7 +217,7 @@ def register_search_page(app: FastAPI, index_dir: Path, config: Config | None = 
         return HTMLResponse(_render_page(q, results, None if results else NO_MATCHES, question))
 
 
-def register_meeting_page(app: FastAPI, index_dir: Path, config: Config | None = None) -> None:
+def register_meeting_page(app: FastAPI, index_dir: Path, config: Config) -> None:
     """Add the meeting page GET /meetings/{meeting_id} (WEB-002) to app."""
 
     @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
