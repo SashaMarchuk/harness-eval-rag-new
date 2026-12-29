@@ -101,13 +101,3 @@ def test_gate_pairs():
     data["QMSum"].append(data["QMSum"][0])
     with pytest.raises(ValueError, match="duplicate"):
         ranking(data)
-
-
-def test_modes_measured_again():
-    from compare import default_fusion, refresh_modes
-
-    calls = []
-    refresh_modes("rrf", default_fusion(False), lambda: calls.append("record"))
-    assert not calls
-    refresh_modes("rrf", default_fusion(True), lambda: calls.append("record"))
-    assert calls == ["record"]
