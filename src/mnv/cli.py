@@ -63,7 +63,7 @@ from mnv.find import (
     resolve_stores,
 )
 from mnv.help_cli import add_commands, register_help, show_all
-from mnv.index import DEFAULT_INDEX_DIR, INDEX_FILE, IndexBuildError, index_folder
+from mnv.index import DEFAULT_INDEX_DIR, IndexBuildError
 from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.path_checks import PathError, child
@@ -324,7 +324,10 @@ def _parser() -> _ArgumentParser:
     config_parser = subparsers.add_parser("config", help="inspect configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
     config_commands.add_parser("check", help="check the configuration")
-    index_parser = subparsers.add_parser("index", help="build and save a BM25 index")
+    index_parser = subparsers.add_parser(
+        "index", help="alias for mnv ingest (each chunk is a search window)",
+        description="Use mnv ingest instead. Each chunk is a search window.",
+    )
     index_parser.add_argument("folder", type=Path)
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
@@ -720,10 +723,20 @@ def _report_skips(command: str, secrets: set[str]):
 
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    lines = _ingest(
+        args.path, args.store, config, secrets, embedder=args.embedder, replay=args.replay, record=args.record,
+    )
+    _print_output(secrets, *lines)
+    return 0
+
+
+def _ingest(
+    path: Path, store: Path, config: Config, secrets: set[str], *,
+    embedder: str | None = None, replay: Path | None = None, record: Path | None = None,
+) -> list[str]:
     from mnv.embeddings import env_embedder
     from mnv.store import ingest
 
-    embedder = args.embedder
     if embedder is None and not config.embedder_env_is_credential:
         try:
             embedder = env_embedder()
@@ -738,14 +751,13 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     warnings = []
     with _report_skips("ingest", secrets) as skipped:
         lines = ingest(
-            args.path, args.store, embedder, role=config.models["embed"], layers=config.layers,
-            config=config, replay=args.replay, record=args.record,
+            path, store, embedder, role=config.models["embed"], layers=config.layers,
+            config=config, replay=replay, record=record,
             skipped=skipped, warnings=warnings, limits=config.limits,
         )
     for warning in warnings:
         print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
-    _print_output(secrets, *lines)
-    return 0
+    return lines
 
 
 def _run_mcp(args: argparse.Namespace, config: Config) -> int:
@@ -865,14 +877,23 @@ def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
 
 
 def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    with _report_skips("index", secrets) as skipped:
-        index = index_folder(args.folder, DEFAULT_INDEX_DIR, skipped, limits=config.limits)
+    from contextlib import closing
 
+    from mnv.store import open_store_reader, store_file
+
+    if args.folder.is_file():
+        raise StoreError(Diagnostic("not a folder: {}", args.folder))
+    _ingest(args.folder, DEFAULT_INDEX_DIR, config, secrets)
+    with closing(open_store_reader(DEFAULT_INDEX_DIR, guarded=True)) as reader:
+        meetings, windows = reader.execute(
+            "SELECT (SELECT count(*) FROM meetings), (SELECT count(*) FROM windows)"
+        ).fetchone()
+    print("mnv: use mnv ingest instead (each chunk is a search window).", file=sys.stderr)
     _print_output(
         secrets,
-        f"meetings: {index['num_meetings']}",
-        f"chunks: {index['num_chunks']}",
-        f"saved: {(DEFAULT_INDEX_DIR / INDEX_FILE).as_posix()}",
+        f"meetings: {meetings}",
+        f"chunks: {windows}",
+        f"saved: {store_file(DEFAULT_INDEX_DIR).as_posix()}",
     )
     return 0
 

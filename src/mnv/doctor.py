@@ -183,8 +183,7 @@ def _render(checks: list[Check], secrets: set[str], notices: Iterable[str] = ())
                     remedy = endpoint
             # Terminal escaping can create a new match inside a safe path.
             lines.append(("fix: ", _mask_spans(_printable_line(remedy), secrets)))
-    for name in notices:
-        notice = f"{name}: add .md to suffixes to read Markdown files"
+    for notice in notices:
         lines.append(("info: ", diagnostic(_mask_spans(notice, secrets), secrets)))
     _write_lines(lines, secrets)
     return int(any(check.status == "fail" for check in checks))
@@ -334,7 +333,9 @@ def _providers(config: Config) -> list[Check]:
     return checks
 
 
-def _unread_markdown_folders(config: Config) -> Iterator[str]:
+def _notices(config: Config) -> Iterator[str]:
+    if (config.index_dir / "index.json").is_file():
+        yield "index.json can be deleted."
     for source in config.sources.values():
         if source.type != "folder" or not source.path or ".md" in source.suffixes:
             continue
@@ -344,7 +345,7 @@ def _unread_markdown_folders(config: Config) -> Iterator[str]:
         except (SourceError, OSError, ValueError):
             continue
         if any(path and accepted(path.name, (".md",)) for _, path in listing.entries):
-            yield source.name
+            yield f"{source.name}: add .md to suffixes to read Markdown files"
 
 
 def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
@@ -358,4 +359,4 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))
-    return _render(checks, secrets, _unread_markdown_folders(config))
+    return _render(checks, secrets, _notices(config))
