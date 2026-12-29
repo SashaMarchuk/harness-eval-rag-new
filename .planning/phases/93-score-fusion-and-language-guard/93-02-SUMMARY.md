@@ -6,4 +6,4 @@ requirements-completed: [RNK-001, SEM-003]
 
 # Phase 93 plan 02
 
-The two hash runs produced identical fusion-tuning.json files. Both input digests matched. The five fold winners were 1.0 in all five folds. The loader uses 1.0. The lead clarified the setup. Both runs searched all 70 meetings together. Tests covered grouped folds, equal set weighting, tie breaks and default parity.
+Two hash runs produced identical temporary reports. Both searched all 70 meetings together. The cached default model selected 0.5 in all five folds. See docs/audit/fusion-tuning.json for the published results.

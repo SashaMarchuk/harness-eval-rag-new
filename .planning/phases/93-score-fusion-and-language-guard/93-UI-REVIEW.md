@@ -1,9 +1,9 @@
 # Phase 93 — UI Review
 
-**Audited** 2026-12-29  
-**Baseline** Six general design criteria. No phase UI specification.  
-**Screenshots** Code review only. The worker handles browser checks separately.  
-**Interaction captures** off
+- **Audited** 2026-12-29
+- **Baseline** Six general design criteria. No phase UI specification.
+- **Screenshots** [Results](results.png) and [meeting](meeting.png).
+- **Interaction captures** off
 
 ## Pillar scores
 
