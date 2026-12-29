@@ -31,6 +31,8 @@ class Hit:
     start_seconds: int | None
     snippet: str
     score: float
+    position: int | None = None
+    text_original: str | None = None
 
 
 def search(index: dict, query: str, limit: int = MAX_RESULTS) -> list[Hit]:
@@ -92,7 +94,11 @@ def display_speaker(speaker: str | None) -> str:
 
 def make_snippet(text: str) -> str:
     """The start of the chunk text, whitespace collapsed, cut at a word boundary."""
-    return textwrap.shorten(text, width=SNIPPET_CHARS, placeholder="...")
+    snippet = textwrap.shorten(text, width=SNIPPET_CHARS, placeholder="...")
+    if snippet == "..." and len(text.lstrip()) > SNIPPET_CHARS:
+        # A single long word still needs a visible beginning.
+        return text.lstrip()[:SNIPPET_CHARS - 3] + "..."
+    return snippet
 
 
 def strip_control_chars(text: str) -> str:
@@ -107,4 +113,10 @@ def format_hit(rank: int, hit: Hit) -> str:
         for value in (hit.meeting_id, display_speaker(hit.speaker), hit.snippet)
     )
     header = f"{rank}. {meeting_id}, {speaker}, {format_time(hit.start_seconds)}"
+    if hit.position is not None:
+        header += f", position {hit.position}"
+    if hit.text_original is not None:
+        original = make_snippet(hit.text_original)
+        if original != hit.snippet:
+            snippet += f"\n   {strip_control_chars(original)}"
     return f"{header}\n   {snippet}"

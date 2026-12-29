@@ -144,12 +144,13 @@ def test_result_lines(ukrainian_store: Path, capsys: pytest.CaptureFixture[str])
         title,
         "no date",
         "00:00:05",
-        ", ".join(speakers),
-        text[:200],
+        hit.citation.speaker,
+        hit.citation.text[:200],
+        str(hit.citation.position),
     ]
     assert ", ".join(speakers) == "Олена, Йосип, Марко"
     assert not lines[0][TEXT].startswith(header)
-    assert all(len(fields) == 9 for fields in lines)
+    assert all(len(fields) == 10 for fields in lines)
     assert all(re.fullmatch(r"[0-9]\.[0-9]{4}", fields[SCORE]) for fields in lines)
 
 
@@ -320,7 +321,16 @@ def test_type_result_fields(
     assert {fields[ID] for fields in lines} == set(expected)
     for fields in lines:
         assert fields[TYPE] == item_type
-        assert fields[TITLE:] == expected[fields[ID]], fields[ID]
+        if item_type == "segment":
+            assert fields[TITLE:TIME] == expected[fields[ID]][:2]
+            with closing(duckdb.connect(str(data_store / STORE_FILE), read_only=True)) as conn:
+                speaker, start, text = conn.execute(
+                    "SELECT speaker, start_seconds, text FROM utterances "
+                    "WHERE segment_id = ? AND position = ?", [fields[ID], int(fields[-1])]
+                ).fetchone()
+            assert fields[TIME:-1] == [_time(start), _speakers([speaker]), text[:200]]
+        else:
+            assert fields[TITLE:] == expected[fields[ID]], fields[ID]
     if item_type == "meeting":
         assert all(fields[TIME] == "--:--:--" for fields in lines)
 
@@ -863,3 +873,28 @@ def test_cli_convex(ukrainian_store, capsys, monkeypatch, confidence):
     code, rows, _ = run_find(capsys, "план", "--store", str(ukrainian_store))
     assert code == 0 and rows and calls[0] == "план"
     assert (len(calls) > 1) == (confidence >= 0.4)
+
+
+def test_citation_and_item_metadata(tmp_path, monkeypatch, capsys):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
+    Path("sync.txt").write_text("[00:00:01] Sam: greeting\n[00:02:10] Ada: billing\n")
+    assert main(["ingest", "sync.txt", "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    for kind in ("window", "segment"):
+        args = ["find", "billing", "--type", kind]
+        assert main([*args, "--json"]) == 0
+        hit = json.loads(capsys.readouterr().out)["results"][0]
+        assert hit["start_seconds"] == 1
+        assert hit["speakers"] == ["Sam", "Ada"]
+        citation = hit["citation"]
+        assert citation["position"] == 2
+        assert citation["start_time"] == "00:02:10"
+        assert citation["speaker"] == "Ada"
+        assert citation["snippet"] == "billing"
+        assert main(args) == 0
+        assert capsys.readouterr().out.strip().split("\t")[6:] == ["00:02:10", "Ada", "billing", "2"]
+    assert main(["search", "billing"]) == 0
+    assert capsys.readouterr().out == "1. sync, Ada, 00:02:10, position 2\n   billing\n"
