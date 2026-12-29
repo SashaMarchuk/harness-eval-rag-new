@@ -86,8 +86,9 @@ CREATE TABLE IF NOT EXISTS classify_scores (
     PRIMARY KEY (sha256, question)
 );
 CREATE TABLE IF NOT EXISTS removed_meetings (
-    source_digest BLOB PRIMARY KEY NOT NULL,
-    id_digest BLOB NOT NULL
+    source_digest BLOB NOT NULL,
+    id_digest BLOB NOT NULL,
+    PRIMARY KEY (source_digest, id_digest)
 );
 """
 _SEPARATORS = re.compile(r"(?:[^\w-]|_)+")
@@ -313,9 +314,13 @@ def lookup(config: Config, meeting_id: str) -> bytes | None:
     return None
 
 
-def was_removed(config: Config, meeting_id: str) -> bool:
+def removal_sources(config: Config, digest: bytes) -> set[bytes]:
     with _read_manifest(config) as conn:
-        return conn is not None and id_key(meeting_id) in removed_ids(conn)
+        if conn is None or not _has_removals(conn):
+            return set()
+        return {row[0] for row in conn.execute(
+            "SELECT source_digest FROM removed_meetings WHERE id_digest = ?", (digest,)
+        )}
 
 
 def provenance(config: Config, meeting_id: str) -> tuple[str, str] | None:
@@ -365,13 +370,16 @@ def _checkpoint(conn: sqlite3.Connection) -> None:
         raise ManifestError(Diagnostic("manifest checkpoint is busy"))
 
 
-def _allow_shared_ids(conn: sqlite3.Connection) -> None:
-    # Earlier manifests made the ID unique. A named import can reuse a stem
-    # reserved by another source, so only the source digest is a key.
-    if not any(index["origin"] == "u" for index in conn.execute("PRAGMA index_list(removed_meetings)")):
+def _allow_aliases(conn: sqlite3.Connection) -> None:
+    # Older manifests made the source alone, and sometimes the ID, unique.
+    indexes = conn.execute("PRAGMA index_list(removed_meetings)").fetchall()
+    if len(indexes) == 1 and sum(row["pk"] > 0 for row in conn.execute(
+        "PRAGMA table_info(removed_meetings)"
+    )) == 2:
         return
     conn.execute("ALTER TABLE removed_meetings RENAME TO old_removals")
-    conn.execute("CREATE TABLE removed_meetings (source_digest BLOB PRIMARY KEY NOT NULL, id_digest BLOB NOT NULL)")
+    conn.execute("CREATE TABLE removed_meetings (source_digest BLOB NOT NULL, id_digest BLOB NOT NULL, "
+                 "PRIMARY KEY (source_digest, id_digest))")
     conn.execute("INSERT INTO removed_meetings SELECT source_digest, id_digest FROM old_removals")
     conn.execute("DROP TABLE old_removals")
 
@@ -383,13 +391,13 @@ def files(config: Config) -> dict[str, sqlite3.Row]:
         return {row["meeting_id"]: row for row in conn.execute("SELECT * FROM files")}
 
 
-def erase(config: Config, records: dict[bytes, str]) -> None:
+def erase(config: Config, records: dict[bytes, str | set[bytes]]) -> None:
     """Publish all removals together and compact the database, including its WAL."""
     with closing(open_manifest(config.data_dir)) as conn:
         conn.execute("PRAGMA secure_delete = ON")
         conn.execute("BEGIN IMMEDIATE")
         with conn:
-            _allow_shared_ids(conn)
+            _allow_aliases(conn)
             for row in conn.execute("SELECT * FROM files").fetchall():
                 key = row["source"], row["source_file_id"]
                 if source_key(*key) not in records:
@@ -402,7 +410,8 @@ def erase(config: Config, records: dict[bytes, str]) -> None:
                 conn.execute("DELETE FROM duplicate_pairs WHERE meeting_a = ? OR meeting_b = ?", (owner, owner))
             conn.execute("DELETE FROM classify_scores WHERE sha256 NOT IN (SELECT sha256 FROM files)")
             conn.executemany("INSERT OR IGNORE INTO removed_meetings VALUES (?, ?)",
-                             [(key, id_key(name)) for key, name in records.items()])
+                             [(key, digest) for key, ids in records.items()
+                              for digest in ([id_key(ids)] if isinstance(ids, str) else sorted(ids))])
         _checkpoint(conn)
         conn.execute("VACUUM")
         _checkpoint(conn)

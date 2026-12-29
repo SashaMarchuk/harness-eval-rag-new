@@ -945,3 +945,69 @@ def test_readback_detects_orphan_utterances(standalone, monkeypatch, capsys):
     monkeypatch.setattr(remove, "_copy", copy)
     assert main(["remove", "one", "--yes"]) == 0
     assert "zanzibarquartz" not in repr(snapshot())
+
+
+@pytest.mark.parametrize("meeting", ["Agenda", "agenda"])
+@pytest.mark.parametrize("local_first", [False, True], ids=["initial", "after-local"])
+@pytest.mark.parametrize("selector", [[], ["--collection", "eng"], ["--store", "index/eng"]],
+                         ids=["all", "collection", "store"])
+def test_agenda_removal_table(tmp_path, monkeypatch, capsys, meeting, local_first, selector):
+    from mnv import manifest
+    from mnv.config import load_config
+    from mnv.removal_ids import id_key, source_key
+
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\n"
+        "language: {mode: multilingual}\n"
+        "sources: {team: {type: folder, path: originals}}\n"
+        "collections: {eng: {}, other: {}}\n"
+        "routing: {rules: [{folder: team/, collection: eng}]}\n"
+    )
+    source = Path("originals/team/Agenda.txt")
+    source.parent.mkdir(parents=True)
+    original = b"Anna: distinctiveagenda\n"
+    source.write_bytes(original)
+    config = load_config()
+    root = Path("index/eng")
+    local = ["--store", str(root)]
+    pair = {(source_key("team", "team/Agenda.txt"), id_key(name)) for name in ("Agenda", "agenda")}
+
+    def run(*args):
+        assert main(list(args)) == 0, capsys.readouterr()
+        return capsys.readouterr().out
+
+    def check(retained):
+        assert source.read_bytes() == original
+        assert set(manifest.files(config)) == ({"agenda"} if retained else set())
+        assert cache.exists() == retained
+        if retained:
+            assert cache.read_bytes() == original
+        else:
+            with closing(manifest.open_manifest(config.data_dir)) as conn:
+                assert pair <= {tuple(row) for row in conn.execute("SELECT * FROM removed_meetings")}
+            assert not any(b"distinctiveagenda" in p.read_bytes() for p in Path(".mnv").rglob("*") if p.is_file())
+        for db in Path("index").rglob("layers.duckdb"):
+            tables = snapshot(db.parent)
+            assert "distinctiveagenda" not in repr(tables)
+            assert b"distinctiveagenda" not in db.read_bytes()
+        assert pair <= {row[:2] for row in snapshot(root)["removed_meetings"]}
+
+    run("sync")
+    run("build")
+    cache = config.data_dir / manifest.files(config)["agenda"]["cache_path"]
+    run("ingest", str(source), *local)
+    assert {row[0] for row in snapshot(root)["meetings"]} == {"Agenda", "agenda"}
+    if local_first:
+        run("remove", meeting, *local, "--yes")
+        run("sync")
+        run("build")
+        check(True)
+    for attempt in range(2):
+        output = run("remove", meeting, *selector, "--yes")
+        if attempt:
+            assert "already removed" in output
+        check(selector == local)
+    run("sync")
+    run("build")
+    check(selector == local)

@@ -20,7 +20,11 @@ def id_key(meeting_id: str) -> bytes:
 def blocked_sources(conn) -> set[bytes]:
     if not conn.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'removed_meetings'").fetchone():
         return set()
-    return {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings").fetchall()}
+    # The manifest controls restoration for managed records. Only local
+    # records keep a source out of this store after another store restores it.
+    columns = {row[0] for row in conn.execute("DESCRIBE removed_meetings").fetchall()}
+    condition = "WHERE NOT managed" if "managed" in columns else ""
+    return {row[0] for row in conn.execute(f"SELECT source_digest FROM removed_meetings {condition}").fetchall()}
 
 
 def remember(conn, meeting_id: str, digest: bytes, *, synced: bool, unchanged: bool = False,
@@ -49,3 +53,57 @@ def remember(conn, meeting_id: str, digest: bytes, *, synced: bool, unchanged: b
         local = path_key(local_path) if local_path is not None else digest
         conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (?, ?, ?)",
                      [digest, local, id_key(meeting_id)])
+
+
+def select_removals(config, stores, files, name, selected):
+    """Follow the requested ID through live and removed source pairs in its scope."""
+    from mnv import manifest
+    from mnv.diagnostics import Diagnostic
+    from mnv.store import StoreError
+
+    requested = id_key(name)
+    sources = {key: source_key(row["source"], row["source_file_id"]) for key, row in files.items()}
+    scope = [selected] if selected else stores
+    keys = set()
+    if selected is None:
+        keys.update(manifest.removal_sources(config, requested))
+        keys.add(sources.get(name))
+    for root in scope:
+        rows, _, removed, _ = stores[root]
+        keys.add(rows.get(name))
+        keys.update(source for source, identifier in removed if identifier == requested)
+    unknown = requested in keys
+    keys.discard(None)
+    keys.discard(requested)
+    if not keys and not unknown and not any(name in stores[root][0] for root in scope):
+        raise StoreError(Diagnostic("meeting not found: {}", name))
+
+    targets = {}
+    aliases = {key: {requested} for key in keys}
+    synced = set(sources.values())
+    for root, (rows, _, _, known) in stores.items():
+        synced.update(known)
+        targets[root] = {
+            identifier: source for identifier, source in rows.items()
+            if source in keys or (identifier == name and selected in (None, root))
+        }
+        for identifier, source in targets[root].items():
+            if source is not None:
+                aliases[source].add(id_key(identifier))
+        for source, identifier in stores[root][2]:
+            if source in keys:
+                aliases[source].add(identifier)
+    for identifier, source in sources.items():
+        if source in keys:
+            aliases[source].add(id_key(identifier))
+
+    pairs = {}
+    for root, names in targets.items():
+        records = set()
+        for identifier, source in names.items():
+            if source is None:
+                records.add((id_key(identifier), id_key(identifier)))
+            else:
+                records.update((source, alias) for alias in aliases[source])
+        pairs[root] = records - stores[root][2]
+    return targets, {key: aliases[key] for key in keys & synced}, keys, pairs

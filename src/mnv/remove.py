@@ -9,7 +9,7 @@ from mnv import manifest, remove_cache
 from mnv.build import build_lock, staged_store
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
-from mnv.removal_ids import id_key, source_key
+from mnv.removal_ids import select_removals, source_key
 from mnv.sources import known_stores
 from mnv.store import DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX, StoreError, store_file
 
@@ -39,7 +39,7 @@ def _filter(conn, table, ids):
     return "FALSE", []
 
 
-def _copy(conn, path, targets, records):
+def _copy(conn, path, targets, pairs, managed):
     checks = {}
     filename = str(path.resolve()).replace("'", "''")
     conn.execute(f"ATTACH '{filename}' AS old (READ_ONLY)")
@@ -57,12 +57,15 @@ def _copy(conn, path, targets, records):
     if targets:
         conn.execute("UPDATE meetings SET duplicate_of = NULL WHERE duplicate_of IN (SELECT unnest(?))", [list(targets)])
         conn.execute("CREATE TABLE IF NOT EXISTS removed_meetings (source_digest BLOB NOT NULL, id_digest BLOB NOT NULL)")
-    for name, digest in targets.items():
-        if digest in records:
-            continue
-        key = digest or id_key(name)
-        conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", [key])
-        conn.execute("INSERT INTO removed_meetings VALUES (?, ?)", [key, id_key(name)])
+        if "managed" not in {row[0] for row in conn.execute("DESCRIBE removed_meetings").fetchall()}:
+            conn.execute("ALTER TABLE removed_meetings ADD COLUMN managed BOOLEAN DEFAULT FALSE")
+        # A previously managed source can be restored in another store and rebuilt here.
+        local = set(targets.values()) - managed.keys() - {None}
+        if local:
+            conn.execute("UPDATE removed_meetings SET managed = FALSE WHERE source_digest IN (SELECT unnest(?))",
+                         [sorted(local)])
+    for source, identifier in sorted(pairs):
+        conn.execute("INSERT INTO removed_meetings VALUES (?, ?, ?)", [source, identifier, source in managed])
     return checks
 
 
@@ -91,24 +94,8 @@ def _inspect(root):
         rows = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
         removed = set()
         if "removed_meetings" in tables:
-            removed = {row[0] for row in conn.execute("SELECT id_digest FROM removed_meetings").fetchall()}
+            removed = set(conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall())
         return {name: sources.get(name) for name in rows}, rows, removed, synced
-
-
-def _select(stores, files, name, selected):
-    sources = {key: source_key(row["source"], row["source_file_id"]) for key, row in files.items()}
-    keys = ({stores[selected][0].get(name)} if selected else
-            {rows.get(name) for rows, _, _, _ in stores.values()} | {sources.get(name)})
-    keys.discard(None)
-    targets = {root: {key: digest for key, digest in rows.items()
-                      if digest in keys or (key == name and selected in (None, root))}
-               for root, (rows, _, _, _) in stores.items()}
-    records = {digest: key for key, digest in sources.items() if digest in keys}
-    for root, names in targets.items():
-        for key, digest in names.items():
-            if digest in stores[root][3]:
-                records.setdefault(digest, key)
-    return targets, records, keys
 
 
 def remove_meeting(config: Config, meeting_id: str, store: Path | None, collection: str | None,
@@ -134,14 +121,11 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             locks.enter_context(manifest.writer_lock(config.data_dir, locked_dir=config.index_dir))
         stores = {root: _inspect(root) for root in known | roots}
         files = manifest.files(config)
-        targets, records, keys = _select({root: stores[root] for root in roots}, files, meeting_id, selected)
-        managed = not store and (not selected or bool(stores[selected][0].get(meeting_id)))
+        targets, records, keys, pairs = select_removals(
+            config, {root: stores[root] for root in roots}, files, meeting_id, selected)
+        managed = not store and (not selected or bool(keys))
         if not managed:
             records.clear()
-        seen = any(id_key(meeting_id) in stores[root][2] for root in ({selected} if selected else roots))
-        seen |= bool(collection and not targets[selected] and manifest.was_removed(config, meeting_id))
-        if not (any(targets.values()) or records or seen or (managed and manifest.lookup(config, meeting_id))):
-            raise StoreError(Diagnostic("meeting not found: {}", meeting_id))
         survivors = {key: row for key, row in files.items()
                      if source_key(row["source"], row["source_file_id"]) not in records}
         caches = {selected, config.index_dir} if collection and not managed else roots | shared
@@ -176,23 +160,21 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         lines.extend(f"{verb} {path}" for path in sorted(deleted))
         lines.extend(f"update {path}" for path in sorted(updates))
         lines.extend(f"kept {path}" for path in sorted(kept))
+        if not any(targets.values()) and survivors == files:
+            lines.append(f"{meeting_id} already removed")
         if not confirmed:
             return [*lines, "Use --yes to confirm."]
         remove_cache.cleanup(deleted, updates)
-        # Preserve every requested ID until aliases in all stores are gone.
-        for aliases in (True, False):
-            if not aliases and managed and (records or db.exists()):
-                manifest.erase(config, records)
-            for root in sorted(roots, key=lambda path: (path == selected, path)):
-                # Write the requested ID last when aliases share a local removal record.
-                names = {key: targets[root][key] for key in sorted(targets[root], key=lambda key: key == meeting_id)
-                         if (key != meeting_id and not store) == aliases}
-                if names or (not aliases and not targets[root] and not selected and store_file(root).exists()):
-                    with staged_store(store_file(root), fresh=True) as conn:
-                        checks = _copy(conn, store_file(root), names, records)
-                        _verify(conn, root, meeting_id, checks)
-                    with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
-                        _verify(published, root, meeting_id, checks)
+        if managed and (records or db.exists()):
+            manifest.erase(config, records)
+        for root in sorted(roots, key=lambda path: (path == selected, path)):
+            names = targets[root]
+            if names or (not selected and store_file(root).exists()):
+                with staged_store(store_file(root), fresh=True) as conn:
+                    checks = _copy(conn, store_file(root), names, pairs[root], records)
+                    _verify(conn, root, meeting_id, checks)
+                with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
+                    _verify(published, root, meeting_id, checks)
         current = manifest.files(config)
         if records.keys() & {source_key(row["source"], row["source_file_id"]) for row in current.values()}:
             raise StoreError(Diagnostic("{} remains in {}", meeting_id, db))
