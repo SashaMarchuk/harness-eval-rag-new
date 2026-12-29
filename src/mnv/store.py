@@ -79,7 +79,9 @@ def parse_openai_identity(name: str) -> tuple[str, int] | None:
     return model, dimension
 
 
-def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | None) -> int:
+def openai_store_dimension(
+    name: str, dimension: str | None, role: RoleConfig | None, *, command: str | None = None,
+) -> int:
     """Check stored metadata against the configured role without contacting the provider."""
     if role is None or role.provider != "openai":
         raise StoreError(Diagnostic("store requires an openai embed role"))
@@ -90,7 +92,10 @@ def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | 
     model = role.options["model"]
     stored = parse_openai_identity(name)
     if stored is None or stored[0] != model:
-        raise StoreError(Diagnostic("store uses {}, but selected openai:{}", name, model))
+        mismatch = Diagnostic("store uses {}, but selected openai:{}", name, model)
+        if command is not None:
+            mismatch = Diagnostic("{}. delete the store to rebuild with {}", mismatch, Diagnostic(command))
+        raise StoreError(mismatch)
     stored_width = stored[1]
     if str(stored_width) != dimension:
         raise StoreError(Diagnostic("inconsistent dimension metadata for {}", name))
@@ -269,7 +274,9 @@ def check_store_identity(
     stored_name = metadata.get("embedder", "unknown")
     stored_width = None
     if remote_role is not None:
-        stored_width = openai_store_dimension(stored_name, metadata.get("dimension"), remote_role)
+        stored_width = openai_store_dimension(
+            stored_name, metadata.get("dimension"), remote_role, command=command,
+        )
         # D-04: the prefixes are part of the embedder identity. Checked once, before
         # the unchanged check and before any provider request, so an unchanged
         # source is refused too and no text leaves for a store that is refused.

@@ -77,6 +77,29 @@ def test_explicit_mismatch_preserves_store_bytes(mixed, capsys, command):
     assert mixed == []
 
 
+@pytest.mark.parametrize("command", ["ingest", "build"])
+@pytest.mark.parametrize("remote", [False, True])
+def test_remote_mismatch_names_rebuild_command(mixed, capsys, command, remote, openai_transport):
+    provider = openai_transport()
+    database = Path("index/eng") / STORE_FILE
+    previous = Model2VecEmbedder.name
+    if remote:
+        previous = "openai:previous:256"
+        with duckdb.connect(str(database)) as db:
+            db.execute("UPDATE store_info SET value=? WHERE key='embedder'", [previous])
+    before = database.read_bytes()
+    with Path("mnv.yaml").open("a") as file:
+        file.write("\nmodels: {embed: {type: openai, model: other, base_url: https://embed.example.test/v1}}\n")
+    args = [command]
+    if command == "ingest":
+        args += ["meetings/eng", "--store", "index/eng"]
+    assert main(args) == 1
+    (line,) = capsys.readouterr().err.splitlines()
+    assert previous in line and "openai:other" in line and f"mnv {command}" in line
+    assert provider.requests == []
+    assert database.read_bytes() == before
+
+
 def test_query_by_store(mixed):
     for collection, cls in (("eng", Model2VecEmbedder), ("finance", MultilingualEmbedder)):
         with duckdb.connect(str(Path("index") / collection / STORE_FILE), read_only=True) as db:
