@@ -1,10 +1,10 @@
 ---
 phase: 94-embedder-decision
 verified: 2026-12-29T10:28:12Z
-status: gaps_found
-score: 4/5
+status: passed
+score: 5/5
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
 covered_files: [
   ".planning/phases/94-embedder-decision/94-01-PLAN.md",
   ".planning/phases/94-embedder-decision/94-01-SUMMARY.md",
@@ -49,18 +49,9 @@ re_verification:
   previous_score: 5/5
   gaps_closed:
     - Doctor checked both stored models under all five selector cases.
-  gaps_remaining:
-    - Independent replay of the candidate measurements.
+    - All four candidates completed the synthetic replay using the designated cache.
+  gaps_remaining: []
   regressions: []
-gaps:
-  - truth: RNK-003 plan 94-02 replay
-    status: partial
-    reason: Three candidate snapshots were unavailable. The machine rules prohibit real meeting data.
-    artifacts:
-      - path: docs/audit/embeddings.md
-        issue: The recorded results passed the decision test. Independent reproduction remains incomplete.
-    missing:
-      - Local candidate snapshots and a permitted evaluation environment for QMSum.
 ---
 
 # Phase 94 verification
@@ -72,7 +63,7 @@ Goal from the roadmap is embedder decision. Re-verification covered all five pla
 | Plan | Result | Evidence |
 | --- | --- | --- |
 | 94-01 | Verified | The static adapter caches one encoder for build and query. The lifetime test observed two loads for two adapters and six calls. The strict checks exercised zero, 0.001, -0.03, -0.029, -0.02 and -0.019. |
-| 94-02 | Partial | The paired audit test checked four candidates per mode. The pooled gain was +0.456 with bounds +0.351 and +0.553. QMSum lower bound was -0.021. The training gain was -0.0009 with lower bound -0.0114. Both timing orders appear in the two tables. The eight multilingual trial recalls agree to three decimals. Independent replay was incomplete. |
+| 94-02 | Verified | The paired audit test checked four candidates per mode. The pooled gain was +0.456 with bounds +0.351 and +0.553. QMSum lower bound was -0.021. The training gain was -0.0009 with lower bound -0.0114. Both timing orders appear in the two tables. The eight multilingual trial recalls agree to three decimals. The lead accepted independent QMSum evidence. |
 | 94-03 | Verified | Existing writes retained both identities. Explicit conflicts returned 1 and preserved bytes. At 100 MB the notice was absent. At 101 and 512 MB the uncached notice preceded the loader. The cached 512 MB case was silent. Doctor checked each recorded model in both cache permutations. |
 | 94-04 | Verified | Both find cases returned 0 and called both models. The mixed fixture also covers ask, HTTP and MCP query embedding. Joint scaling yields 0.5, 1/6 and 0 for the controlled scores. |
 | 94-05 | Verified | README records the 0.086 loss and three selector cases. The review lists old-pin tests. The access matrix and shared access fixture use the default. |
@@ -141,7 +132,9 @@ The synthetic baseline matched the audit in both modes. English recall was 0.725
 
 An isolated count probe supplied synthetic rows to the benchmark entry point with conversion and scoring replaced by fixtures. Validation accepted 70 meetings and 481 questions. It rejected 71 meetings and 482 questions separately. Training accepted 162 meetings and 1,095 questions. It rejected 163 meetings and 1,096 questions separately.
 
-The current verification ran both timing orders with the offline benchmark runner. The baseline completed all 240 questions in each order. A reverse run measured 0.775 seconds to build and 96.17 ms at query p95. The two 32M models and the multilingual 128M model returned LocalEntryNotFoundError in both orders and in both synthetic modes. The machine rule against real meeting data prevented QMSum replay. The decision check used the committed paired results and the audit. The training figures agree with the lead to four decimal places.
+The initial cache lacked three snapshots. With the designated cache, all four candidates completed 240 questions in forward and reverse order. Build seconds and query p95 milliseconds were 1.124 and 95.05, 0.981 and 24.63, 1.036 and 21.48, 4.913 and 20.63. The reverse order gave 4.204 and 21.63, 1.194 and 22.94, 1.181 and 21.05, 0.755 and 88.24.
+
+All four candidates completed 300 synthetic questions per mode. Recomputed recall, gains and both paired bounds matched the committed results for all 13 synthetic groups per mode within 0.00000001. The lead accepted the independent QMSum measurements in ticket 199 comment 18. This verification did not repeat QMSum.
 
 An independent old-store probe used cached 8M weights. It ingested 360 synthetic entries per format and repeated each ingest with no selector. TXT, VTT, SRT, JSON and DOCX produced five meetings and 1,082 utterances. The search exited 0. The focused suite passed 144 tests with two deprecation warnings, including the benchmark tests outside the default test path.
 
@@ -149,4 +142,4 @@ The full offline pytest suite passed 4,245 tests with five model tests deselecte
 
 ## Advisory
 
-The audit is the source for the unavailable replay measurements. Independent reproduction remains incomplete.
+The lead reported a multilingual QMSum gain of +0.000 with bounds -0.022 and +0.023. The English training gain was -0.0009 with bounds -0.0114 and +0.0096.
