@@ -31,4 +31,11 @@ The language of an item is known when the detector gives at least 0.9 for its te
 Every quality claim uses the paired bootstrap and the decision rule of `audit-open-alternatives` design D4 (archived in milestone 10). Timings on a shared machine are noisy (the milestone 10 replay reversed a chunking cost win), so cost claims are repeated in alternating order before they count.
 
 ## D5. Embedder per language mode
+Use D4 paired 95% intervals for recall@5 gains over `potion-base-8M`. Repeat build and query timings in forward and reverse candidate order. Cost does not override the quality gates below. QMSum means all 481 questions against one store containing all 70 validation and test meetings.
+
+- In multilingual mode pool the 54 BEN-001 cross-language questions with the 60 BEN-007 questions before bootstrapping. Require a lower bound above zero on the pool and above -0.03 on QMSum. Choose the largest passing pooled gain. Accept and report the loss on the other 186 BEN-001 questions.
+- In english mode use all BEN-001 questions with recorded translations and QMSum. Require a lower bound above zero on one set and above -0.02 on the other.
+
+Keep `potion-base-8M` if no candidate passes. Apply a changed default only to new stores.
+
 The two modes need different things: in english mode all text is English and a small model is enough; in multilingual mode questions and meetings differ in language. RNK-003 therefore decides the default embedder for each mode on its own. A changed default must not break a store: when `models.embed` is not set, a command follows the embedder that the store records, as the language mode does.

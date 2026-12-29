@@ -31,7 +31,19 @@ The gate SHALL compare guarded convex fusion with rrf on held-out questions usin
 - **THEN** both language modes are measured again and `docs/audit/language-modes.json` is updated (TRN-006)
 
 ### Requirement: RNK-003 Embedder decision under the new ranking
-The milestone 10 embedding candidates SHALL be measured again with the new default ranking in both language modes, on BEN-001 with its tags, BEN-007 and QMSum. The default embedder of each mode SHALL change only by the D4 rule of `audit-open-alternatives`. When `models.embed` is not set, a command on an existing store SHALL use the embedder the store records.
+The milestone 10 candidates SHALL be measured in both modes on BEN-001 by tag, BEN-007 and QMSum with the new ranking. Selection SHALL use D4 paired 95% recall@5 gains over potion-base-8M and design D5. Timings SHALL repeat in alternating order. Existing stores SHALL retain their recorded embedder when models.embed is unset.
+
+#### Scenario: Multilingual decision
+- **WHEN** candidates are compared on the 114 pooled questions and all 481 QMSum questions in one store of 70 meetings
+- **THEN** Multilingual mode SHALL select the largest pooled gain among candidates with lower bounds above zero on the combined BEN-001 cross-language and BEN-007 questions and above -0.03 on QMSum. The audit and README SHALL quantify the accepted same-language loss.
+
+#### Scenario: English decision
+- **WHEN** candidates are compared in english mode
+- **THEN** English mode SHALL require a lower bound above zero on either BEN-001 with recorded translations or QMSum and above -0.02 on the other. If no candidate passes, the mode SHALL keep `potion-base-8M`.
+
+#### Scenario: New defaults
+- **WHEN** a default changes
+- **THEN** Changed defaults SHALL apply only to new stores. Before a new multilingual store downloads the larger default, stderr SHALL show one line naming the model and its 512 MB size. `mnv doctor` SHALL report the mode's model and cache status.
 
 #### Scenario: Recorded decision
 - **WHEN** `docs/audit/embeddings.md` is read
