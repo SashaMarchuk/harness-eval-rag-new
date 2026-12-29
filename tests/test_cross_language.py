@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from mnv.config import SearchSettings
 from mnv.embeddings import HashEmbedder
 from mnv.find import find, load_candidates, open_find_store
 from mnv.ingest import read_transcript
@@ -47,13 +48,9 @@ def faros_search(tmp_path, monkeypatch):
     return adapter, questions, rows
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Ticket 194 lead decision (comment 8) defers the SEM-003 ranking change to milestone 13.",
-)
 def test_perfect_cross_language_match_should_rank_first(faros_search):
     adapter, questions, _ = faros_search
+    adapter.settings = SearchSettings(fusion="convex")
     hits = adapter.query(questions[0]["query"])
     assert hits[0][0] == "faros"
 
@@ -66,7 +63,11 @@ def test_sem_003_keyword_matches_displace_perfect_cross_language_match(
     meetings = BENCH / "meetings"
     from run import evaluate
 
-    fused = find(adapter.stores, questions[0]["query"], adapter.filters, 50, role=adapter.role)
+    adapter.settings = SearchSettings("rrf")
+    fused = find(
+        adapter.stores, questions[0]["query"], adapter.filters, 50,
+        role=adapter.role, settings=adapter.settings,
+    )
     match = next(hit for hit in fused if hit.meeting_id == "faros")
     assert not match.keyword_matched
     assert match.vector_score == max(hit.vector_score for hit in fused)

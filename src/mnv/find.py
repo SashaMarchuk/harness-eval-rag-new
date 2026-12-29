@@ -5,7 +5,7 @@ openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 
 Per store, BM25 is computed at query time from the `terms` and `term_docs` tables with each
 type's own statistics, the vector score is the SEM-001 dot product with the query embedded by
-the store's own embedder, and the two top-50 lists are fused by reciprocal rank fusion.
+the store's own embedder, and the two top-50 lists are fused by the configured ranking.
 """
 
 import json
@@ -14,13 +14,14 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack, closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import duckdb
 import numpy as np
 
-from mnv.config import Config, ConfigError, RoleConfig
+from mnv import translation
+from mnv.config import Config, ConfigError, RoleConfig, SearchSettings
 from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.path_checks import PathError, child
@@ -227,15 +228,30 @@ def ranked_ids(scores: Mapping[str, float], size: int = LIST_SIZE) -> list[str]:
     return sorted(scores, key=lambda item_id: (-scores[item_id], item_id))[:size]
 
 
+@dataclass(frozen=True)
+class Ranked:
+    hit: FindHit
+    keyword: float
+    vector: float
+    cross_language: bool
+    has_keyword: bool
+    has_vector: bool
+
+
 def hits_for_store(
     collection: str,
     candidates: Mapping[str, Candidate],
     bm25: Mapping[str, float],
     vector: Mapping[str, float],
+    *,
+    ranked: list[Ranked] | None = None,
+    question_language: str | None = None,
+    indexed: Mapping[str, Candidate] | None = None,
 ) -> list[FindHit]:
     """Fuse one store's top BM25 and top vector lists into hits (SEM-003)."""
     keyword_list = ranked_ids({item_id: score for item_id, score in bm25.items() if score > 0})
     vector_list = ranked_ids(vector)
+    keywords, vectors = set(keyword_list), set(vector_list)
     hits = []
     for item_id, fused in fuse(keyword_list, vector_list).items():
         item = candidates[item_id]
@@ -259,7 +275,47 @@ def hits_for_store(
                 source_text=item.source_text,
             )
         )
+        if ranked is not None:
+            different = False
+            if question_language is not None:
+                source = indexed[item_id] if indexed is not None else item
+                language, confidence = translation.detect(source.text)
+                different = confidence >= 0.9 and language != question_language
+            ranked.append(Ranked(
+                hits[-1],
+                bm25[item_id] if item_id in keywords else 0.0,
+                vector[item_id] if item_id in vectors else 0.0,
+                different,
+                item_id in keywords,
+                item_id in vectors,
+            ))
     return hits
+
+
+def normalize(values, present):
+    scores = [value for value, included in zip(values, present, strict=True) if included]
+    if not scores:
+        return [0.0] * len(values)
+    low, high = min(scores), max(scores)
+    if low == high:
+        return [float(included) for included in present]
+    return [
+        (value - low) / (high - low) if included else 0.0
+        for value, included in zip(values, present, strict=True)
+    ]
+
+
+def combine(ranked: list[Ranked], settings: SearchSettings, limit: int) -> list[FindHit]:
+    if settings.fusion == "rrf" or not ranked:
+        return merge_hits((row.hit for row in ranked), limit)
+    keywords = normalize([row.keyword for row in ranked], [row.has_keyword for row in ranked])
+    vectors = normalize([row.vector for row in ranked], [row.has_vector for row in ranked])
+    weight = settings.keyword_weight
+    hits = [
+        replace(row.hit, fused=vector if row.cross_language else weight * keyword + (1 - weight) * vector)
+        for row, keyword, vector in zip(ranked, keywords, vectors, strict=True)
+    ]
+    return merge_hits(hits, limit)
 
 
 def merge_hits(hits: Iterable[FindHit], limit: int) -> list[FindHit]:
@@ -431,8 +487,9 @@ def find(
     limit: int,
     *,
     role: RoleConfig | None,
+    settings: SearchSettings | None = None,
 ) -> list[FindHit]:
-    return search(stores, query, filters, limit, role=role, config=None)[0]
+    return search(stores, query, filters, limit, role=role, config=None, settings=settings)[0]
 
 
 def search(
@@ -443,14 +500,23 @@ def search(
     *,
     role: RoleConfig | None,
     config: Config | None,
+    settings: SearchSettings | None = None,
 ) -> tuple[list[FindHit], Question]:
-    """Rank every store's items by BM25 plus vector RRF and merge the stores (SEM-003).
+    settings = settings or (config.search if config else SearchSettings())
+    ranked, question = rank_candidates(
+        stores, query, filters, role=role, config=config, detect_language=settings.fusion == "convex"
+    )
+    return combine(ranked, settings, limit), question
+
+
+def rank_candidates(stores, query, filters, *, role, config, detect_language):
+    """Collect the ranked lists for every store before combining scores.
 
     Every store is opened and its format checked, then every store's embedder is loaded and
     checked, before the query is embedded. So a missing or old store, or an embedder that does
     not match the configuration, fails before the query is sent to a provider (40-REVIEW WR-01).
     """
-    hits: list[FindHit] = []
+    ranked: list[Ranked] = []
     with ExitStack() as stack:
         conns = [(ref, stack.enter_context(closing(open_find_store(ref)))) for ref in stores]
         # STO-002: every store's stored identity is checked offline first, so a later
@@ -472,6 +538,7 @@ def search(
             for ref, conn in conns if filters.types
         ]
         question = prepare_question(config, query, [conn for _, conn in conns])
+        languages = {}
         for ref, conn, backend in backends:
             english = check_mode(conn, None) == "english"
             search_text = question.text if english else query
@@ -480,6 +547,7 @@ def search(
             loaded = load_candidates(conn, filters)
             scores = bm25_scores(conn, terms, filters)
             candidates = {item_id: item for item_id, (item, _) in loaded.items()}
+            indexed = candidates
             if english:
                 from mnv.evidence import project
 
@@ -489,5 +557,11 @@ def search(
                 item_id: float(np.dot(embedding, query_vector))
                 for item_id, (_, embedding) in loaded.items()
             }
-            hits.extend(hits_for_store(ref.collection, candidates, bm25, vector))
-    return merge_hits(hits, limit), question
+            if detect_language and search_text not in languages:
+                language, confidence = translation.detect(search_text)
+                languages[search_text] = language if confidence >= 0.4 else None
+            hits_for_store(
+                ref.collection, candidates, bm25, vector, ranked=ranked,
+                question_language=languages.get(search_text), indexed=indexed,
+            )
+    return ranked, question

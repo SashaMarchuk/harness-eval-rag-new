@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v14.0
 milestone_name: Ranking that works in every language (milestone 14)
-status: planning
-stopped_at: Phase 92 complete
+status: executing
+stopped_at: Phases 93, 95 and 96 complete
 last_updated: "2026-12-28T23:35:54Z"
 last_activity: 2026-12-29
-last_activity_desc: Completed phase 95
+last_activity_desc: Completed phases 93, 95 and 96
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-  percent: 25
-current_phase: 93
-current_phase_name: Score fusion and language guard
+  completed_phases: 3
+  total_plans: 5
+  completed_plans: 5
+  percent: 75
+current_phase: 94
+current_phase_name: Embedder decision
 ---
 
 # Project State
@@ -25,11 +25,11 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and [index](REQUIREMENTS
 
 ## Current Position
 
-Phase: 93 (Score fusion and language guard)
+Phase: 94 (Embedder decision)
 Plan: 0 of 0
-Status: v14.0 open (3 pending phases, 1 completed phase, 1 plan)
-Last activity: 2026-12-29 — Completed phase 95
-Next action: Plan phases 93 and 96 in parallel.
+Status: v14.0 open (1 pending phase, 3 completed phases, 5 plans executed)
+Last activity: 2026-12-29 — Completed phases 93, 95 and 96
+Next action: Plan phase 94.
 
 ## Previous milestone
 
@@ -416,10 +416,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-28T23:35:54Z
-Stopped at: Phase 92 complete
+Stopped at: Phases 93, 95 and 96 complete
 Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
-- Plan phases 93 and 96 in parallel.
-- Plan phase 94 after phase 93.
+- Plan phase 94.

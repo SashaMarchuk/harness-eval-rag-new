@@ -236,7 +236,7 @@ def test_search_paging_and_cli(windows, tmp_path):
 
 def test_search_scope_filters_and_cap(windows, tmp_path):
     path = tmp_path / "mnv.yaml"
-    path.write_text("limits:\n  max_results: 2\nmodels:\n  embed:\n    type: hash\n")
+    path.write_text("search: {fusion: rrf}\nlimits:\n  max_results: 2\nmodels:\n  embed:\n    type: hash\n")
     config = load_config(path, environ={})
     args = {"query": "status page"}
     stores = [windows, StoreRef("alpha", windows.store_dir)]

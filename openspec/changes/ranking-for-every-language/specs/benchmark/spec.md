@@ -1,19 +1,26 @@
 ## ADDED Requirements
 
 ### Requirement: RNK-001 Fusion weight tuning
-`uv run python bench/tune_fusion.py --qmsum DIR` SHALL tune `search.keyword_weight` on BEN-001 and QMSum as design D2 states and write `docs/audit/fusion-tuning.json` with each fold's weight, the held-out recall@5 of each fold and set, the mean recall@5 of every weight on each set, and `default_weight`.
+The tuning command `uv run python bench/tune_fusion.py --qmsum DIR` SHALL use the cached default embedder and D2 to choose `search.keyword_weight`. It SHALL write `docs/audit/fusion-tuning.json` with weights and held-out recall@5 per fold and set, mean recall@5 per weight and set, and `default_weight`.
+
+Tuning and the gate SHALL search all QMSum validation and test meetings in one store. Folds split only questions by meeting.
 
 #### Scenario: Reproducible
-- **WHEN** the tuning runs twice with the `hash` embedder
+- **WHEN** the tuning runs twice with the `hash` embedder and temporary output paths
 - **THEN** both JSON files are identical
 
-#### Scenario: Both sets count
-- **GIVEN** a small fake set on which weight 0 is best and another on which weight 1 is best
-- **WHEN** the tuning runs on both
-- **THEN** each weight's value is the average of its two means, and not the mean over all questions
+#### Scenario: Smaller gain wins
+- **GIVEN** one weight gains strongly on one set and loses on the other, and another gains on both
+- **WHEN** tuning maximises the smaller recall@5 gain over rrf, breaking ties by larger mean gain then larger weight
+- **THEN** the weight gaining on both wins
 
 ### Requirement: RNK-002 Ranking quality gate
-Held-out convex fusion with the language guard SHALL be compared with reciprocal rank fusion with cached default weights and recorded in `docs/audit/ranking.md`. It SHALL become the default only when the 95% lower bound of the recall@5 gain is above 0 on QMSum and above -0.02 on BEN-001 and on its `speaker` and `time` tags; otherwise `rrf` SHALL stay the default and the record SHALL say so. CI SHALL keep the BEN-002 floors for the `hash` embedder, re-measured in the same pull request.
+The gate SHALL compare guarded convex fusion with rrf on held-out questions using cached default weights. It SHALL record the decision in `docs/audit/ranking.md`. Convex SHALL become the default only if the 95% lower bound of recall@5 gain exceeds 0 on QMSum and −0.02 on BEN-001 overall and its speaker and time tags. Otherwise rrf SHALL remain the default. CI SHALL keep the BEN-002 hash floors remeasured in the same pull request.
+
+#### Scenario: Independent training check
+- **WHEN** tuning has selected the weight
+- **THEN** the gate tests it once on the unused QMSum training split in one store
+- **AND** the lower bound must exceed 0 for convex to become the default
 
 #### Scenario: Gate
 - **WHEN** `bench/compare.py` compares the two rankings on held-out questions of each set

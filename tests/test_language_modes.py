@@ -45,6 +45,31 @@ def sample(driver, tmp_path, monkeypatch):
     return corpus, replies, report
 
 
+def test_modes_measured_again(driver, sample, tmp_path, monkeypatch):
+    from compare import default_fusion, refresh_modes
+
+    corpus, replies, _ = sample
+    audit = tmp_path / "language-modes"
+    monkeypatch.setattr(driver, "AUDIT", audit)
+    metadata = dict.fromkeys(("date", "platform", "python", "translator", "adapter", "embedder"), "fake")
+    metadata.update(commands=driver.COMMANDS, packages={})
+
+    def record():
+        results = driver.run(corpus, replies, record=False)
+        driver.publish({"metadata": metadata, "runs": {"hash": results}})
+
+    path = audit.with_suffix(".json")
+    path.write_text("previous")
+    refresh_modes("rrf", default_fusion(False), record)
+    assert path.read_text() == "previous"
+    refresh_modes("rrf", default_fusion(True), record)
+    groups = json.loads(path.read_text())["runs"]["hash"]
+    assert set(groups) == {"English", "tag: garden", "language: es"}
+    for group in groups.values():
+        assert group["n"] == 1
+        assert all(0 <= group[mode] <= 1 for mode in ("english", "multilingual"))
+
+
 def test_record_replay_round_trip(driver, sample, monkeypatch):
     corpus, replies, report = sample
     assert len((replies / "replies.jsonl").read_text().splitlines()) == 2
