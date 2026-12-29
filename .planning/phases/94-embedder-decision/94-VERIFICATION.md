@@ -1,8 +1,8 @@
 ---
 phase: 94-embedder-decision
-verified: 2026-12-29T09:39:21Z
-status: passed
-score: 5/5
+verified: 2026-12-29T10:28:12Z
+status: gaps_found
+score: 4/5
 behavior_unverified: 0
 overrides_applied: 0
 covered_files: [
@@ -43,14 +43,24 @@ covered_files: [
   "tests/test_http_server.py",
   "tests/test_store_embedders.py"
 ]
-covered_digest: "v4:sha256:340c6cc52c927550e8f0eb8c81336ef91f9a8ed94a82d80ef3554800589235eb"
+covered_digest: "v4:sha256:ecb7d32cb36719d38d5886b68a6c8767169d63ca29e81082b52fc9569134188d"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 4/5
+  previous_status: passed
+  previous_score: 5/5
   gaps_closed:
-    - Doctor now checks the recorded 8M identity on a multilingual store.
-  gaps_remaining: []
+    - Doctor checked both stored models under all five selector cases.
+  gaps_remaining:
+    - Independent replay of the candidate measurements.
   regressions: []
+gaps:
+  - truth: RNK-003 plan 94-02 replay
+    status: partial
+    reason: Three candidate snapshots were unavailable. The machine rules prohibit real meeting data.
+    artifacts:
+      - path: docs/audit/embeddings.md
+        issue: The recorded results passed the decision test. Independent reproduction remains incomplete.
+    missing:
+      - Local candidate snapshots and a permitted evaluation environment for QMSum.
 ---
 
 # Phase 94 verification
@@ -62,7 +72,7 @@ Goal from the roadmap is embedder decision. Re-verification covered all five pla
 | Plan | Result | Evidence |
 | --- | --- | --- |
 | 94-01 | Verified | The static adapter caches one encoder for build and query. The lifetime test observed two loads for two adapters and six calls. The strict checks exercised zero, 0.001, -0.03, -0.029, -0.02 and -0.019. |
-| 94-02 | Verified against committed results | The paired audit test checked four candidates per mode. The pooled gain was +0.456 with bounds +0.351 and +0.553. QMSum lower bound was -0.021. The training gain was -0.0009 with lower bound -0.0114. Both timing orders appear in the two tables. The eight multilingual trial recalls agree to three decimals. |
+| 94-02 | Partial | The paired audit test checked four candidates per mode. The pooled gain was +0.456 with bounds +0.351 and +0.553. QMSum lower bound was -0.021. The training gain was -0.0009 with lower bound -0.0114. Both timing orders appear in the two tables. The eight multilingual trial recalls agree to three decimals. Independent replay was incomplete. |
 | 94-03 | Verified | Existing writes retained both identities. Explicit conflicts returned 1 and preserved bytes. At 100 MB the notice was absent. At 101 and 512 MB the uncached notice preceded the loader. The cached 512 MB case was silent. Doctor checked each recorded model in both cache permutations. |
 | 94-04 | Verified | Both find cases returned 0 and called both models. The mixed fixture also covers ask, HTTP and MCP query embedding. Joint scaling yields 0.5, 1/6 and 0 for the controlled scores. |
 | 94-05 | Verified | README records the 0.086 loss and three selector cases. The review lists old-pin tests. The access matrix and shared access fixture use the default. |
@@ -71,7 +81,7 @@ Goal from the roadmap is embedder decision. Re-verification covered all five pla
 
 I created a synthetic multilingual store with `mnv ingest sample.txt --embedder model2vec` using an offline deterministic encoder. I removed the mode configuration and left the selector unset. The snapshot substitute accepted only 8M. The command `mnv doctor --offline` returned 0 and printed `ok language.mode multilingual (store)` and `ok cached weights minishlab/potion-base-8M`. Both `mnv find budget --store index` and `mnv ingest new.txt` returned 0. The three loader calls all used 8M.
 
-The mixed-store test independently made each model unavailable. Doctor reported a warning for the missing model and success for the cached one. The alias flows from store metadata through `check_store_embedder` into `_weights`. The loader was quiet and local only.
+The mixed-store test independently made each model unavailable under implicit selection, hash, off, explicit model2vec and an environment override. Doctor reported a warning for the missing model and success for the cached one. The alias flows from store metadata through `check_store_embedder` into `_weights`. The loader was quiet and local only. Each model was checked once per run. The four inferred and configured mode cases also passed with the snapshot substitute.
 
 ## Artifacts and links
 
@@ -85,11 +95,11 @@ All five artifact checks passed. The automated link checker found no literal tar
 
 ## Behavioral checks
 
-Each named test ran separately with `nice -n 10 env HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --offline --no-sync pytest -q`.
+The earlier verification used `nice -n 10 env HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --offline --no-sync pytest -q`. This run used `nice -n 10 env HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run pytest -q` on each doctor test, the access matrix, implicit writes, explicit conflicts, find, download and audit checks. The remaining rows record earlier evidence.
 
 | Test | Passed cases |
 | --- | --- |
-| tests/test_store_embedders.py::test_doctor_checks_each_stored_model_in_one_mode | 2 |
+| tests/test_store_embedders.py::test_doctor_checks_each_stored_model_in_one_mode | 10 |
 | tests/test_store_embedders.py::test_multilingual_doctor | 4 |
 | tests/test_http_answer.py::test_access_applies | 1 |
 | tests/test_http_server.py::test_session_ownership_and_live_revocation | 1 |
@@ -131,10 +141,12 @@ The synthetic baseline matched the audit in both modes. English recall was 0.725
 
 An isolated count probe supplied synthetic rows to the benchmark entry point with conversion and scoring replaced by fixtures. Validation accepted 70 meetings and 481 questions. It rejected 71 meetings and 482 questions separately. Training accepted 162 meetings and 1,095 questions. It rejected 163 meetings and 1,096 questions separately.
 
-The parent ran both timing orders. The baseline build took 0.996 and 0.936 seconds. Query p95 was 115.55 and 101.01 ms. The other three candidates lacked local snapshots in both orders. The synthetic English baseline matched all 300 questions. The machine rule against real meeting data prevented QMSum replay. The decision check used the committed paired results and the audit. The training figures agree with the lead to four decimal places.
+The current verification ran both timing orders with the offline benchmark runner. The baseline completed all 240 questions in each order. A reverse run measured 0.775 seconds to build and 96.17 ms at query p95. The two 32M models and the multilingual 128M model returned LocalEntryNotFoundError in both orders and in both synthetic modes. The machine rule against real meeting data prevented QMSum replay. The decision check used the committed paired results and the audit. The training figures agree with the lead to four decimal places.
 
-The full offline pytest suite passed 4,237 tests with five model tests deselected and two deprecation warnings. Ruff passed. Strict OpenSpec validation passed all 27 items.
+An independent old-store probe used cached 8M weights. It ingested 360 synthetic entries per format and repeated each ingest with no selector. TXT, VTT, SRT, JSON and DOCX produced five meetings and 1,082 utterances. The search exited 0. The focused suite passed 144 tests with two deprecation warnings, including the benchmark tests outside the default test path.
+
+The full offline pytest suite passed 4,245 tests with five model tests deselected and two deprecation warnings. Ruff passed. Strict OpenSpec validation passed all 27 items.
 
 ## Advisory
 
-No unresolved debt markers, deferred items or human checks. The audit is the source for the unavailable replay measurements.
+The audit is the source for the unavailable replay measurements. Independent reproduction remains incomplete.
