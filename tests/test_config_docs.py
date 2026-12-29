@@ -103,6 +103,8 @@ def test_readme_configuration_table_matches_loader(tmp_path, monkeypatch):
         default = "off" if value is None or value is False else value
         expected[f"answer.{name}", "Any"] = f"`{default}`"
 
+    expected["answer.rerank", "Any"] += " (modes: `off`, `classify`, `local`)"
+
     for name in ("allowed_hosts", "allowed_origins"):
         values = getattr(defaults.server, name)
         expected[f"server.{name}", "Any"] = f"`[{', '.join(values)}]`"
@@ -158,6 +160,10 @@ def test_readme_answer_workflow():
     section = readme.partition("\n## Ask a question\n")[2].split("\n## ", 1)[0]
     assert "The support model must cover the languages of your transcripts." in section
     assert "mnv ask" in section and "POST /api/ask" in section
+    from mnv.rerank import MODEL_ID
+
+    assert "English-only" in section and MODEL_ID in section
+    assert "uv sync --extra rerank" in section and "answer.rerank: local" in section
     assert "support_check: on" in section and "rerank: classify" in section
 
 

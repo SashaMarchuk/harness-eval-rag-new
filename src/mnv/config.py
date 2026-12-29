@@ -370,7 +370,7 @@ SECTION_FIELDS = {
         "retrieve_k": Field(_positive_int),
         "context_k": Field(_positive_int),
         "max_context_tokens": Field(_positive_int),
-        "rerank": Field(lambda value: value in ("off", "classify")),
+        "rerank": Field(lambda value: value in ("off", "classify", "local")),
         "support_check": Field(lambda value: type(value) is bool or value in ("on", "off")),
         "support_threshold": Field(_fraction),
         "min_similarity": Field(

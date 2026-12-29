@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from mnv import role_contracts
+from mnv import rerank, role_contracts
 from mnv.config import AnswerSettings, Config
 from mnv.find import Filters, FindHit, StoreRef, find, search
 from mnv.read_budget import current_budget
@@ -33,13 +33,19 @@ def _rank(config: Config, question: str, hits: list[FindHit]) -> tuple[list[Find
     if settings.rerank == "off":
         return hits, True
 
-    prompt = f"Does this passage help answer: {question}?"
-    scores = []
-    for hit in hits:
+    if settings.rerank == "local":
         _check_deadline()
-        scores.append(role_contracts.classify(prompt, hit.text, config=config))
+        scores = rerank.score(question, [hit.text for hit in hits])
+        _check_deadline()
+    else:
+        prompt = f"Does this passage help answer: {question}?"
+        scores = []
+        for hit in hits:
+            _check_deadline()
+            scores.append(role_contracts.classify(prompt, hit.text, config=config))
     order = sorted(range(len(hits)), key=scores.__getitem__, reverse=True)
-    return [hits[i] for i in order], scores[order[0]] >= settings.min_relevance
+    relevant = settings.rerank == "local" or scores[order[0]] >= settings.min_relevance
+    return [hits[i] for i in order], relevant
 
 
 def _context(hits: list[FindHit], settings: AnswerSettings) -> dict[str, FindHit]:

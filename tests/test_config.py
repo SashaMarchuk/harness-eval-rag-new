@@ -393,3 +393,10 @@ def test_ranking_defaults():
     settings = load_config(environ={}).search
     assert settings.keyword_weight == json.loads((audit / "fusion-tuning.json").read_text())["default_weight"]
     assert f"Default fusion is `{settings.fusion}`" in (audit / "ranking.md").read_text()
+
+
+def test_local_rerank_override(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("answer: {rerank: local}")
+    assert load_config(path, environ={}).answer.rerank == "local"
+    assert load_config(path, environ={"MNV_ANSWER__RERANK": "off"}).answer.rerank == "off"

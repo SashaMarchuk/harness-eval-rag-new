@@ -1,6 +1,6 @@
 # Meeting Notes Vectorization
 
-A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time.
+A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time. Each reader rounds utterance starts down to whole seconds so citations never start after the words.
 
 Search uses convex fusion by default. Set `search.fusion: rrf` for reciprocal rank fusion. Set `search.keyword_weight` from 0 to 1 to control the keyword share. When the question and indexed text have different known languages, convex fusion uses the full normalised vector score. Existing stores need no rebuild.
 
@@ -96,7 +96,7 @@ The offline benchmark for questions in other languages overrides the embed defau
 | `answer.retrieve_k` | — | Any | `20` |
 | `answer.context_k` | — | Any | `8` |
 | `answer.max_context_tokens` | — | Any | `6000` |
-| `answer.rerank` | — | Any | `off` |
+| `answer.rerank` | — | Any | `off` (modes: `off`, `classify`, `local`) |
 | `answer.support_check` | — | Any | `off` |
 | `answer.support_threshold` | — | Any | `0.5` |
 | `answer.min_similarity` | — | Any | `off` |
@@ -406,7 +406,7 @@ The server accepts up to 64 KiB (65,536 bytes) of JSON, including whitespace. It
 
 The answer model receives up to `context_k` windows within `max_context_tokens`. Check the citations against the meetings. If no claim has a valid citation, the reply marks uncited claims and lists the closest hits.
 
-To enable either optional check, configure the `classify` role and add the corresponding setting to `mnv.yaml`.
+To use classifier reranking or support checks, configure the `classify` role and add the corresponding setting to `mnv.yaml`.
 
 ```yaml
 answer:
@@ -414,7 +414,11 @@ answer:
   support_check: on
 ```
 
-Reranking scores each of the `retrieve_k` hits before selecting windows. If the highest score falls below `min_relevance`, the reply abstains. You can also set `min_similarity` for questions with no keyword matches. Tune it for your embedder using vector scores.
+By default, `off` keeps the search order. Both reranking modes score the retrieved hits before selecting windows. Ties keep the search order. With `classify`, the reply abstains if the highest probability falls below `min_relevance`.
+
+For local CPU reranking, run `uv sync --extra rerank` and set `answer.rerank: local` in `mnv.yaml`. The English-only model `cross-encoder/ms-marco-MiniLM-L6-v2` downloads on first use and stays in the Hugging Face cache.
+
+You can also set `min_similarity` for questions with no keyword matches. Tune it for your embedder using vector scores.
 
 The support model must cover the languages of your transcripts. It scores each cited claim against its cited text. Scores below `support_threshold` mark the claim as unsupported.
 
