@@ -27,7 +27,7 @@
 **Goal:** Open v15.0 for the one-store change.
 **Requirements**: API-001, IDX-001, SRCH-001, STO-001, STO-003, STO-004, STO-002, STO-005, CI-002, SEM-006
 **Depends on:** Phase 97
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 98 to break down)
+- [ ] [98-01](phases/98-ticket-229-open-milestone-v15-0-for-parallel-lanes/98-01-PLAN.md) — Register the six groups and verify the milestone records.
