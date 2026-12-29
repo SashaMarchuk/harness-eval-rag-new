@@ -1,13 +1,19 @@
 ---
 phase: 93-score-fusion-and-language-guard
-verified: 2026-12-29T02:19:44Z
+verified: 2026-12-29T04:18:03Z
 status: passed
 score: 3/3 must-haves verified
 covered_files: [".planning/phases/93-score-fusion-and-language-guard/93-01-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-01-SUMMARY.md",".planning/phases/93-score-fusion-and-language-guard/93-02-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-02-SUMMARY.md",".planning/phases/93-score-fusion-and-language-guard/93-03-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-03-SUMMARY.md","README.md","bench/candidates/embeddings/current.py","bench/compare.py","bench/results/embeddings/current.json","bench/test_compare.py","bench/test_tune_fusion.py","bench/tune_fusion.py","docs/audit/baseline.json","docs/audit/fusion-tuning.json","docs/audit/language-modes.json","docs/audit/language-modes.md","docs/audit/ranking.md","openspec/changes/ranking-for-every-language/design.md","openspec/changes/ranking-for-every-language/specs/benchmark/spec.md","openspec/changes/ranking-for-every-language/specs/semantic-search/spec.md","src/mnv/answer.py","src/mnv/config.py","src/mnv/find.py","tests/test_cli_find.py","tests/test_config.py","tests/test_config_docs.py","tests/test_cross_language.py","tests/test_find.py","tests/test_http_access.py","tests/test_language_modes.py","tests/test_mcp_retrieval.py","tests/test_mcp_search_payload.py","tests/test_question_mcp.py"]
-covered_digest: "v4:sha256:3a143bc442d934a3ac129ff21a198bb6edb8787cbe2e613b1afe30b1c71ff15e"
+covered_digest: "v4:sha256:1ba2418a278f27c09c64d6b94aca006d4ae8b8163a702e384a4f1f72ed7fe185"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
+re_verification:
+  previous_status: passed
+  previous_score: 3/3
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 93 verification
@@ -95,6 +101,10 @@ No CONTEXT.md - nothing to check.
 
 No phase scripts were declared. The named tests and direct probes above exercised the code. The three-dot diff passed whitespace checks. No unresolved debt markers or placeholder implementations surfaced.
 
+## Advisory
+
+None.
+
 ## Human verification and gaps
 
 No manual checks or gaps identified for the phase.
@@ -107,10 +117,26 @@ The `find` probe used 43 synthetic meetings and a detector stub. Across all nine
 
 Six synthetic transcripts each supplied 600 turns. Speaker lines, paragraphs, WebVTT, SRT, Whisper JSON and DOCX all returned the target passage in the first five hits. The probe used local hash indexing and the default search settings.
 
-## Full runs
+## Prior full runs
 
 The pinned QMSum validation, test and train files matched all three digests in bench/qmsum.py. Two runs of `MNV_EMBEDDER=hash uv run --offline --locked python bench/tune_fusion.py --qmsum DIR --output FILE` produced identical bytes by `cmp`. The hash-only weight was 1.0. The cached-model audit supplied the configured weight.
 
 `nice -n 10 uv run --offline --locked pytest -q` passed 4,180 tests with two dependency warnings. The default marker excluded five real-model tests. The README table check and both language-mode floor checks passed.
 
 `nice -n 10 env HF_HUB_OFFLINE=1 uv run --offline --locked python bench/compare.py --ranking --qmsum DIR` passed. The output matched docs/audit/ranking.md byte for byte. The lower bounds were +0.012474 on QMSum validation and test, +0.026941 on training, −0.008333 on BEN-001 overall and 0 on both speaker and time. All five folds selected 0.5.
+
+## Verification after integration
+
+The full offline suite passed 4,200 tests with five model tests deselected and two dependency warnings. I ran `nice -n 10 env HF_HUB_OFFLINE=1 uv run --offline --locked pytest -q`. Ruff passed with `uv run --offline --locked ruff check .`. All 27 checks passed with `nice -n 10 openspec validate --all --strict`.
+
+At 2026-12-29T04:18:03Z, I checked the latest weight selection, the three plans and the current source. The prior full runs above are historical evidence. The machine rule excludes real meeting data, so I checked the recorded QMSum results without ingesting the corpus again. No raw split files were present in this worktree.
+
+- RNK-001. The new `test_equal_gains_choose_larger_weight` passed. I independently calculated both objectives for five questions per set with ten spans each. The two candidates tied at exactly 1/10 and 1/5. All five folds chose 1.0. The `test_smaller_gain_wins` fixture still chose 0.5. The two hash fixture outputs matched. The other-meeting competition test passed.
+- SEM-003. I reran the ranked detection limit, pooled score, missing score, tie, language guard and reciprocal arithmetic tests. All passed. The CLI checked the question threshold at 0.399, 0.400 and 0.401. The loading and configuration table tests passed, including the 0 and 1 endpoints and the −0.1 and 1.1 rejection cases. The former expected failure passed normally.
+- RNK-002. The gate, paired questions, mode refresh and hash replay checks passed. I checked all eight recorded gains against the recall columns and the five gate bounds against the decision. The two 11-point grids agree with the reported 0.5 recall values. All five audit folds chose 0.5. Both mode reports include ten groups. The lead accepted this result.
+- BEN-002. A fresh hash evaluation of the 240 synthetic questions returned recall@5 0.4875 and mrr@10 0.4085896164021164. Both matched the baseline exactly. The floor checks passed. For each metric separately, the live floor function accepted a drop of 0.02 and rejected 0.0201.
+- Access checks. The default test passed for all three users. The board led both raw lists. Full and restricted configurations returned identical ordered search hits, scores, answers and provider inputs with and without explicit collection selection.
+
+I ran each named test with `nice -n 10 env HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q FILE::TEST`. The hash replay took 14.65 seconds as a separate benchmark check. The three-dot diff passed `git diff --check`.
+
+A fresh direct probe gave 50 keyword and 50 vector entries at each input size of 50, 51, 100, 101 and 1,000. The union and detector counts were 50, 51, 100, 100 and 100. A second probe used 43 synthetic meetings and a vector-only hit. Its score was 0.3152543048151872 for the four pairs meeting both confidence thresholds and 0.1576271524075936 for the other five. Each of six independent 600-turn transcripts yielded 600 utterances and the target at rank 1. The readers were speaker lines, paragraphs, WebVTT, SRT, Whisper JSON and DOCX.
