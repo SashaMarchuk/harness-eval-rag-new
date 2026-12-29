@@ -47,3 +47,7 @@ Recall@5 with convex fusion at 0.5 in multilingual mode, trial by the lead befor
 | BEN-001 without cross-language (186) | 0.742 | 0.656 | -0.086 [-0.134, -0.043] |
 
 One rule over all questions keeps the small model in multilingual mode, because most questions of BEN-001 are in the language of the meeting; the mode exists for the others.
+
+After potion-base-32M passed the first English rule and before measuring the training split, the lead added one condition. A candidate with a larger download than potion-base-8M must also have a lower bound above 0 on the QMSum training split in one store.
+
+The lead measured 1,095 questions against all 162 training meetings in one store with convex fusion at 0.5. Recall@5 was 0.3651 for 8M and 0.3642 for 32M. The gain was -0.0009 [-0.0114, +0.0096]. The store files were 118 MB and 240 MB respectively. The larger model has 512 dimensions and a 125 MB download against 30 MB. The condition is not met. English keeps potion-base-8M and multilingual uses potion-multilingual-128M.

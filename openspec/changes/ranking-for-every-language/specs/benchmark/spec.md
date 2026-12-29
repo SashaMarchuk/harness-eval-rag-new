@@ -43,7 +43,7 @@ The milestone 10 embedding candidates SHALL be measured again with the default r
 
 #### Scenario: English mode
 - **WHEN** the candidates are compared in english mode with recorded translations
-- **THEN** a candidate replaces potion-base-8M only when the lower bound of its recall@5 gain is above 0 on one of BEN-001 and QMSum and above -0.02 on the other
+- **THEN** a candidate replaces potion-base-8M only when the lower bound of its recall@5 gain is above 0 on one of BEN-001 and QMSum and above -0.02 on the other, and when a candidate has a larger download than potion-base-8M, its lower bound is also above 0 on the QMSum training split in one store
 
 #### Scenario: Two stores with different embedders
 - **GIVEN** two stores built with different embedders and no embedder is configured (no `models` section, `--embedder` or `MNV_EMBEDDER`)
