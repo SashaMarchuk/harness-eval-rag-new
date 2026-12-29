@@ -155,7 +155,8 @@ def test_excluded_store_does_not_influence_language(store_fixture, monkeypatch):
     server = MCPServer("mnv")
     register_search(server, [store_ref(store_fixture), store_ref(Path("other"))], config)
     monkeypatch.setattr(translation, "_detector", lambda: SimpleNamespace(
-        rank=lambda text: [("es", 0.39), ("en", 0.31)]
+        rank=lambda text: [("es", 0.39), ("en", 0.31)],
+        classify=lambda text: ("es", 0.39),
     ))
     output = call(server, query=QUESTION, collections=["other"])
     assert output["question_language"] == "en"

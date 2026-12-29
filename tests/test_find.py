@@ -16,6 +16,7 @@ import pytest
 
 from mnv import store
 from mnv.cli import main
+from mnv.config import SearchSettings
 from mnv.find import (
     RRF_K,
     Candidate,
@@ -232,7 +233,7 @@ def test_query_without_keyword_tokens_ranks_by_vector(
     assert main(["find", "...", "--store", str(ukrainian_store)]) == 0
     assert capsys.readouterr().out.splitlines()
 
-    hits = find([store_ref(ukrainian_store)], "...", Filters(), 10, role=None)
+    hits = find([store_ref(ukrainian_store)], "...", Filters(), 10, role=None, settings=SearchSettings("rrf"))
     assert hits
     assert not any(hit.keyword_matched for hit in hits)
     # Only the vector list contributes: the k-th hit scores 1 / (RRF_K + k).
@@ -307,7 +308,7 @@ def test_enriched_ranking_uses_stored_text_and_vectors(tmp_path, kind):
     filters = Filters(types=(kind,))
 
     def ranked():
-        return find([store_ref(directory)], "billing", filters, 10, role=None)
+        return find([store_ref(directory)], "billing", filters, 10, role=None, settings=SearchSettings("rrf"))
 
     assert ranked() == []
     embedder = HashEmbedder()
@@ -346,7 +347,6 @@ def test_enriched_ranking_uses_stored_text_and_vectors(tmp_path, kind):
 
 
 def test_convex_across_stores():
-    from mnv.config import SearchSettings
     from mnv.find import combine
 
     ranked = []
@@ -382,7 +382,6 @@ def test_ranked_detection_limit(monkeypatch, count):
 ])
 @pytest.mark.parametrize("matched", [True, False])
 def test_language_guard(monkeypatch, language, confidence, guarded, matched):
-    from mnv.config import SearchSettings
     from mnv.find import combine
 
     monkeypatch.setattr("mnv.translation.detect", lambda text: (language, confidence))
@@ -396,7 +395,6 @@ def test_language_guard(monkeypatch, language, confidence, guarded, matched):
 
 
 def test_convex_ties_and_constant_range():
-    from mnv.config import SearchSettings
     from mnv.find import combine
 
     ranked = []
@@ -407,4 +405,14 @@ def test_convex_ties_and_constant_range():
     assert [(hit.collection, hit.item_id) for hit in hits] == [
         ("a", "a"), ("a", "b"), ("z", "a"), ("z", "b")
     ]
-    assert all(hit.fused == 1 for hit in hits)
+    assert all(hit.fused == 0.7 for hit in hits)
+
+
+def test_missing_score_after_scaling():
+    from mnv.find import combine
+
+    ranked = []
+    candidates = {key: _candidate(key) for key in "abc"}
+    hits_for_store("a", candidates, {"a": 2, "b": 4}, {"a": 1, "b": 2, "c": 3}, ranked=ranked)
+    scores = {hit.item_id: hit.fused for hit in combine(ranked, SearchSettings("convex", 0.5), 3)}
+    assert scores == {"a": 0, "b": 0.75, "c": 0.5}

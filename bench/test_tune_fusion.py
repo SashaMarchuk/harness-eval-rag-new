@@ -14,7 +14,7 @@ def rows(count, target):
 
 def test_paired_folds():
     sets = {"BEN-001": rows(5, 0), "QMSum": rows(20, 1)}
-    assert objective(sets, 0) == objective(sets, 1) == 0.5
+    assert objective(sets, 0) == objective(sets, 1) == (0, 0.5)
     report, held = tune(sets)
     assert report["default_weight"] == 1
     assert len(report["folds"]) == 5
@@ -22,6 +22,15 @@ def test_paired_folds():
     assert all(len(held[name]) == len(data) for name, data in sets.items())
     assert all(len(grid) == 11 for grid in report["mean_recall@5"].values())
     assert json.dumps(report) == json.dumps(tune(sets)[0])
+
+
+def test_smaller_gain_wins():
+    sets = {"BEN-001": rows(5, 0), "QMSum": rows(5, 1)}
+    for data in sets.values():
+        for row in data:
+            row["recalls"]["rrf"] = 0.1
+            row["recalls"][0.5] = 0.2
+    assert tune(sets)[0]["default_weight"] == 0.5
 
 
 def test_connected_groups():
@@ -44,7 +53,9 @@ def test_hash_repeatable(tmp_path):
     reports = []
     for i in range(2):
         results = list(evaluate(source, tmp_path / str(i), data, "hash"))
-        reports.append(json.dumps(tune({"BEN-001": results, "QMSum": results})[0]))
+        output = tmp_path / f"run-{i}.json"
+        output.write_text(json.dumps(tune({"BEN-001": results, "QMSum": results})[0]))
+        reports.append(output.read_bytes())
     assert reports[0] == reports[1]
 
 

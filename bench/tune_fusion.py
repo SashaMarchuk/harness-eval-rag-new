@@ -35,7 +35,7 @@ def folds(rows):
     return [assignment[row["relevant"][0]["meeting_id"]] for row in rows]
 
 
-def evaluate(source, index, rows, embedder):
+def evaluate(source, index, rows, embedder, weights=GRID):
     ingest(source, index, embedder)
     store = store_ref(index)
     filters = Filters()
@@ -46,7 +46,7 @@ def evaluate(source, index, rows, embedder):
             [store], row["query"], filters, role=None, config=None, detect_language=True
         )
         recalls = {}
-        for weight in (*GRID, "rrf"):
+        for weight in (*weights, "rrf"):
             settings = SearchSettings("rrf") if weight == "rrf" else SearchSettings("convex", weight)
             hits = combine(ranked, settings, 5)
             spans = [(hit.meeting_id, *positions[hit.item_type, hit.item_id]) for hit in hits]
@@ -72,12 +72,28 @@ def datasets(directory, embedder):
         return {"BEN-001": synthetic, "QMSum": real}
 
 
+def independent_check(directory, weight):
+    raw = (directory / "train.jsonl").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != qmsum.FILES["train"]:
+        raise ValueError("Invalid train digest")
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        root = Path(tmp)
+        meetings = qmsum.convert(root, {"train": raw})
+        queries = [row for rows in meetings.values() for row in rows]
+        results = evaluate(root / "data", root / "index", queries, "model2vec", (weight,))
+        return [
+            {"qid": row["qid"], "convex": row["recalls"][weight], "rrf": row["recalls"]["rrf"]}
+            for row in results
+        ]
+
+
 def mean(rows, weight):
     return sum(row["recalls"][weight] for row in rows) / len(rows)
 
 
 def objective(sets, weight):
-    return sum(mean(rows, weight) for rows in sets.values()) / len(sets)
+    gains = [mean(rows, weight) - mean(rows, "rrf") for rows in sets.values()]
+    return min(gains), sum(gains) / len(gains)
 
 
 def default_weight(results):
@@ -119,12 +135,15 @@ def tune(sets):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--qmsum", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=AUDIT)
     args = parser.parse_args()
-    embedder = os.getenv("MNV_EMBEDDER", "hash")
+    embedder = os.getenv("MNV_EMBEDDER", "model2vec")
     if embedder not in ("hash", "model2vec"):
         parser.error("Select a local embedder")
+    if embedder == "hash" and args.output.resolve() == AUDIT:
+        parser.error("Use --output for hash tuning")
     report, _ = tune(datasets(args.qmsum, embedder))
-    AUDIT.write_text(json.dumps(report, indent=2) + "\n")
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
 
 
 if __name__ == "__main__":

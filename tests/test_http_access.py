@@ -45,6 +45,8 @@ def matrix(tmp_path):
         f"data_dir: {tmp_path}/data\nindex_dir: {tmp_path}/index\n"
         "collections: {eng: {}, finance: {}, handbook: {}, board: {}}\n"
         + yaml.safe_dump({
+            # The access matrix compares identical scores across collection subsets.
+            "search": {"fusion": "rrf"},
             "models": {"answer": {"type": "command", "argv": command}},
             "answer": {"context_k": 20},
         })

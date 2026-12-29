@@ -234,6 +234,8 @@ class Ranked:
     keyword: float
     vector: float
     cross_language: bool
+    has_keyword: bool
+    has_vector: bool
 
 
 def hits_for_store(
@@ -284,22 +286,30 @@ def hits_for_store(
                 bm25[item_id] if item_id in keywords else 0.0,
                 vector[item_id] if item_id in vectors else 0.0,
                 different,
+                item_id in keywords,
+                item_id in vectors,
             ))
     return hits
 
 
-def normalize(values):
-    low, high = min(values), max(values)
+def normalize(values, present):
+    scores = [value for value, included in zip(values, present, strict=True) if included]
+    if not scores:
+        return [0.0] * len(values)
+    low, high = min(scores), max(scores)
     if low == high:
-        return [1.0] * len(values)
-    return [(value - low) / (high - low) for value in values]
+        return [float(included) for included in present]
+    return [
+        (value - low) / (high - low) if included else 0.0
+        for value, included in zip(values, present, strict=True)
+    ]
 
 
 def combine(ranked: list[Ranked], settings: SearchSettings, limit: int) -> list[FindHit]:
     if settings.fusion == "rrf" or not ranked:
         return merge_hits((row.hit for row in ranked), limit)
-    keywords = normalize([row.keyword for row in ranked])
-    vectors = normalize([row.vector for row in ranked])
+    keywords = normalize([row.keyword for row in ranked], [row.has_keyword for row in ranked])
+    vectors = normalize([row.vector for row in ranked], [row.has_vector for row in ranked])
     weight = settings.keyword_weight
     hits = [
         replace(row.hit, fused=vector if row.cross_language else weight * keyword + (1 - weight) * vector)

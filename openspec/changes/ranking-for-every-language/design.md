@@ -14,7 +14,9 @@ One set is not enough. The questions of BEN-001 share few words with their answe
 | convex, keyword weight 0.6 | 0.592 | 0.382 |
 | convex, keyword weight 0.7 | 0.558 | 0.397 |
 
-The weight is therefore the one from 0 to 1 in steps of 0.1 that maximises the average of the two mean recall@5 values, each set counting one half. It is tuned with 5-fold cross-validation grouped by meeting (seed 0) in each set; fold n of one set goes with fold n of the other. The default is the weight most folds picked (ties: the larger weight). QMSum is read at the pinned commit of QLT-003 and is not committed.
+The weight is therefore the one from 0 to 1 in steps of 0.1 that maximises the smaller of the two mean recall@5 gains over rrf (ties: larger mean gain, then larger weight). It is tuned with 5-fold cross-validation grouped by meeting (seed 0) in each set; fold n of one set goes with fold n of the other. The default is the weight most folds picked (ties: the larger weight). QMSum is read at the pinned commit of QLT-003 and is not committed.
+
+Tune with the cached default embedder. After selection, check only the chosen weight on the separate QMSum training split in one store. Never use this split to select weights.
 
 Ingest all 70 validation and test meetings into one store for tuning and the quality gate. Search the entire store for every question. The folds split questions by meeting and keep all meetings searchable in every fold. The weekly QLT-003 check keeps its per-meeting stores.
 

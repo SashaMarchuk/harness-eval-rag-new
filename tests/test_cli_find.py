@@ -423,8 +423,11 @@ def test_one_collection(two_collections: Path, capsys: pytest.CaptureFixture[str
 
 
 def test_default_reads_every_collection_in_order(
-    two_collections: Path, capsys: pytest.CaptureFixture[str]
+    two_collections: Path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
+    from mnv.config import SearchSettings
+
+    monkeypatch.setenv("MNV_SEARCH__FUSION", "rrf")
     stores = resolve_stores(load_config(None))
     assert [ref.collection for ref in stores] == ["eng", "finance"]
     assert [ref.store_dir for ref in stores] == [Path("index/eng"), Path("index/finance")]
@@ -436,7 +439,7 @@ def test_default_reads_every_collection_in_order(
     # lists (2/61) and prints first although the eng store is opened first (D-04).
     assert (lines[0][COLLECTION], lines[0][ID]) == ("finance", "2026-01-07-budget-review#w0001")
 
-    hits = find(stores, "budget", Filters(), DEFAULT_FIND_LIMIT, role=None)
+    hits = find(stores, "budget", Filters(), DEFAULT_FIND_LIMIT, role=None, settings=SearchSettings("rrf"))
     assert hits[0].fused == pytest.approx(2 / 61)
     assert hits == sorted(hits, key=lambda hit: (-hit.fused, hit.collection, hit.item_id))
     assert [(fields[COLLECTION], fields[ID]) for fields in lines] == [

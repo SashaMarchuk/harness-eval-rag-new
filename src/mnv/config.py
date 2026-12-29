@@ -332,8 +332,8 @@ class AnswerSettings:
 
 @dataclass(frozen=True)
 class SearchSettings:
-    fusion: str = "rrf"
-    keyword_weight: float = 1.0
+    fusion: str = "convex"
+    keyword_weight: float = 0.5
 
 
 @dataclass(frozen=True)
