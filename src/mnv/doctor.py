@@ -23,7 +23,7 @@ from mnv.config import (
     redact_diagnostic,
     redaction_markers,
 )
-from mnv.find import open_find_store, resolve_stores
+from mnv.find import open_find_store, resolve_stores, store_directory
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
@@ -282,7 +282,10 @@ def _mcp(config: Config) -> Check:
     try:
         from mnv import mcp_server
 
-        server = mcp_server.create_server(config=config)
+        # Validate the store itself, even when discovery would allow an empty scope.
+        server = mcp_server.create_server(
+            None if config.collections else store_directory(config), config=config
+        )
         tools = asyncio.run(server.list_tools())
         if {"describe", "search", "get"} <= {tool.name for tool in tools}:
             return Check("MCP server")
