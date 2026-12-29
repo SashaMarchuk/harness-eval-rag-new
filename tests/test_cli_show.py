@@ -97,6 +97,21 @@ def test_src_011_boundaries(
     assert [row[1] for row in rows] == expected
 
 
+def test_src_011_whisper_sub_millisecond_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "sample.json"
+    path.write_text(
+        '{"segments":[{"start":2.9998,"end":3.5,"text":"Hello"},'
+        '{"start":4.99999999999999999,"end":5.5,"text":"Hi"}]}'
+    )
+    transcript = read_transcript(path)
+    assert [cue.start_seconds for cue in transcript.utterances] == [2, 4]
+    meeting_id = _ingest_one(path, tmp_path, monkeypatch)
+    _, _, rows = _stored_meeting(tmp_path / "index", meeting_id)
+    assert [row[1] for row in rows] == [2, 4]
+
+
 def test_sample_meeting_positions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
