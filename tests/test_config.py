@@ -363,3 +363,10 @@ def test_layers_unknown_key_redacts_credential(tmp_path, text, environ):
     with pytest.raises(ConfigError) as error:
         load_config(path, environ={"KEY": "synthetic-layer-secret", **environ})
     assert str(error.value) == "unknown key <redacted>"
+
+
+def test_local_rerank_override(tmp_path):
+    path = tmp_path / "mnv.yaml"
+    path.write_text("answer: {rerank: local}")
+    assert load_config(path, environ={}).answer.rerank == "local"
+    assert load_config(path, environ={"MNV_ANSWER__RERANK": "off"}).answer.rerank == "off"

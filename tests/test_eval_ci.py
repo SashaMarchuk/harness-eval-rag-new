@@ -147,7 +147,8 @@ def test_milestone_configuration():
     text = (ROOT / "README.md").read_text()
     for name, value in vars(AnswerSettings()).items():
         default = "off" if value is None or value is False else value
-        assert f"| `answer.{name}` | — | Any | `{default}` |" in text
+        modes = " (modes: `off`, `classify`, `local`)" if name == "rerank" else ""
+        assert f"| `answer.{name}` | — | Any | `{default}`{modes} |" in text
     for role in ("answer", "judge", "classify", "translate"):
         assert f"`{role}`" in text.partition("Chat means")[2].partition(".")[0]
         assert f"| `models.{role}` | — | Any | `{ROLE_DEFAULTS[role]}` |" in text
