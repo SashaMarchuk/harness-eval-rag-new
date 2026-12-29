@@ -284,6 +284,7 @@ def test_real_reader_nulls_show_unknown_and_dashes(tmp_path):
         {
             "meeting_id": "retro",
             "title": "retro",
+            "position": 1,
             "speaker": "Unknown",
             "start_seconds": 5,
             "time": "00:00:05",

@@ -113,8 +113,8 @@ def test_scenario_status_page_lists_incident_retro(client, tmp_path, monkeypatch
     assert response.status_code == 200
     results = parse_page(response.text).results
     assert results[0]["title"] == "2026-11-17-incident-retro"
-    assert results[0]["speaker"] == "Priya"
-    assert results[0]["time"] == "00:00:04"
+    assert results[0]["speaker"] == "Anna"
+    assert results[0]["time"] == "00:00:46"
     assert results[0]["snippet"] != ""
     api_items = client.get("/api/search", params={"q": "status page"}).json()
     assert len(results) == 3
@@ -138,8 +138,8 @@ def test_form_submission_end_to_end(client):
     assert response.status_code == 200
     first = parse_page(response.text).results[0]
     assert first["title"] == "2026-11-17-incident-retro"
-    assert first["speaker"] == "Priya"
-    assert first["time"] == "00:00:04"
+    assert first["speaker"] == "Anna"
+    assert first["time"] == "00:00:46"
 
 
 @pytest.fixture
@@ -161,24 +161,23 @@ def test_each_result_shows_title_speaker_time_snippet(client):
     assert parse_page(response.text).results == [
         {
             "title": "Weekly sync \u2014 2026-11-03",
-            "speaker": "Anna",
-            "time": "00:00:05",
-            "snippet": "Anna: Morning everyone. Three items today: the onboarding flow, the billing bug"
-            " and the Q4 hiring plan. Marco: On onboarding, the new welcome email went out...",
+            "speaker": "Priya",
+            "time": "00:02:10",
+            "snippet": "Billing bug: customers on annual plans were charged twice in October. "
+            "37 accounts are affected.",
         },
         {
             "title": "Product review — 2026-11-10",
             "speaker": "Lena",
-            "time": "00:00:03",
-            "snippet": "Lena: Let's review the search feature demo. Tom, go ahead. Tom: Search now covers"
-            " tickets and docs. Median latency is 180 milliseconds. Lena: What about...",
+            "time": "00:00:42",
+            "snippet": "What about meeting notes? Sales asked for that twice.",
         },
         {
             "title": "2026-11-17-incident-retro",
             "speaker": "Priya",
             "time": "00:00:04",
-            "snippet": "Priya: This is the retro for the outage on November 15th. The API was down for"
-            " 47 minutes. Omar: The database ran out of connections. A new batch job opened...",
+            "snippet": "This is the retro for the outage on November 15th. The API was down for"
+            " 47 minutes.",
         },
     ]
 
@@ -247,13 +246,13 @@ def test_transcript_text_is_escaped(tmp_path):
             "title": '<script>alert(1)</script> & "T"',
             "speaker": "Ann",
             "time": "00:00:01",
-            "snippet": 'Ann: zebra <img src=x onerror=alert(1)> "quoted" & more',
+            "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
         },
         {
             "title": "v",
             "speaker": "<b>Ann</b> & Co",
             "time": "00:00:01",
-            "snippet": '<b>Ann</b> & Co: zebra <img src=x onerror=alert(1)> "quoted" & more',
+            "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
         },
     ]
 
@@ -291,14 +290,14 @@ def test_root_and_no_match_pages_have_no_links_and_each_result_has_one(client, t
 
     assert [owner for owner, _ in page.links] == [0, 1, 2]
     assert [attributes["href"] for _, attributes in page.links] == [
-        "/meetings/2026-11-17-incident-retro#t-4",
-        "/meetings/2026-11-10-product-review#t-3",
-        "/meetings/2026-11-03-weekly-sync#t-5",
+        "/meetings/2026-11-17-incident-retro#u-5",
+        "/meetings/2026-11-10-product-review#u-7",
+        "/meetings/2026-11-03-weekly-sync#u-1",
     ]
     api_items = client.get("/api/search", params={"q": "status page"}).json()
     assert [(item["meeting_id"], item["start_seconds"]) for item in api_items] == [
-        ("2026-11-17-incident-retro", 4),
-        ("2026-11-10-product-review", 3),
+        ("2026-11-17-incident-retro", 46),
+        ("2026-11-10-product-review", 125),
         ("2026-11-03-weekly-sync", 5),
     ]
     assert found.text.count("<a ") == 3
@@ -310,16 +309,16 @@ def test_result_link_opens_the_cited_line_of_its_meeting(client):
     path, fragment = href.split("#", 1)
 
     assert path == "/meetings/2026-11-17-incident-retro"
-    assert fragment == "t-4"
+    assert fragment == "u-5"
     response = client.get(path)
 
     assert response.status_code == 200
     body = response.text
     assert (
-        '<li class="utterance" id="t-4" data-seconds="4">'
-        '<span class="time">00:00:04</span> <span class="speaker">Priya</span>'
+        '<li class="utterance" id="t-46" data-seconds="46">'
+        '<span class="time" id="u-5">00:00:46</span> <span class="speaker">Anna</span>'
     ) in body
-    assert body.count('id="t-4"') == 1
+    assert body.count('id="u-5"') == 1
     start = body.index("li.utterance:target {")
     rule = body[start : body.index("}", start)]
     assert "background:" in rule
@@ -347,8 +346,8 @@ def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
 
     page = parse_page(client.get("/", params={"q": "expired"}).text)
     assert [attributes["href"] for _, attributes in page.links] == [
-        "/meetings/2026-11-03-weekly-sync#t-62",
-        "/meetings/2026-11-03-weekly-sync#t-5",
+        "/meetings/2026-11-03-weekly-sync#u-4",
+        "/meetings/2026-11-03-weekly-sync#u-1",
     ]
     path = page.links[0][1]["href"].split("#", 1)[0]
     response = client.get(path)
@@ -358,7 +357,7 @@ def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
     assert "<h1>Weekly sync \u2014 2026-11-03</h1>" in body
     assert (
         '<li class="utterance" id="t-62" data-seconds="62">'
-        '<span class="time">00:01:02</span> <span class="speaker">Marco</span> '
+        '<span class="time" id="u-4">00:01:02</span> <span class="speaker">Marco</span> '
         '<span class="text">Two users said the link expired too fast.'
     ) in body
     assert body.count('id="t-62"') == 1
@@ -379,8 +378,8 @@ def test_two_results_of_one_meeting_land_on_their_own_lines(tmp_path):
     page = parse_page(client.get("/", params={"q": "verification link"}).text)
     hrefs = [attributes["href"] for _, attributes in page.links]
     assert hrefs == [
-        "/meetings/2026-11-03-weekly-sync#t-5",
-        "/meetings/2026-11-03-weekly-sync#t-181",
+        "/meetings/2026-11-03-weekly-sync#u-1",
+        "/meetings/2026-11-03-weekly-sync#u-2",
     ]
     assert [owner for owner, _ in page.links] == [0, 1]
     assert len({href.split("#", 1)[1] for href in hrefs}) == 2
@@ -391,11 +390,11 @@ def test_two_results_of_one_meeting_land_on_their_own_lines(tmp_path):
     assert second.status_code == 200
     assert (
         '<li class="utterance" id="t-5" data-seconds="5">'
-        '<span class="time">00:00:05</span> <span class="speaker">Anna</span>'
+        '<span class="time" id="u-1">00:00:05</span> <span class="speaker">Anna</span>'
     ) in first.text
     assert (
         '<li class="utterance" id="t-181" data-seconds="181">'
-        '<span class="time">00:03:01</span> <span class="speaker">Anna</span>'
+        '<span class="time" id="u-2">00:03:01</span> <span class="speaker">Anna</span>'
     ) in second.text
     assert first.text.count('id="t-5"') == 1
     assert second.text.count('id="t-181"') == 1
@@ -410,7 +409,7 @@ async def test_result_link_preserves_literal_percent_escape(tmp_path):
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/", params={"q": "zebra"})
         href = parse_page(response.text).links[0][1]["href"]
-        assert href == "/meetings/demo%252e#t-1"
+        assert href == "/meetings/demo%252e#u-1"
         meeting = await client.get(href)
         assert meeting.status_code == 200
         assert 'id="t-1"' in meeting.text
@@ -425,7 +424,7 @@ def test_result_link_quotes_and_escapes_the_meeting_id(tmp_path):
     (source / 'a b#c%d?e<i>&"y.txt').write_text("[00:00:01] Ann: zebra here\n", encoding="utf-8")
     ingest(source, tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
-    expected = "/meetings/a%20b%23c%25d%3Fe%3Ci%3E%26%22y#t-1"
+    expected = "/meetings/a%20b%23c%25d%3Fe%3Ci%3E%26%22y#u-1"
 
     response = client.get("/", params={"q": "zebra"})
 
@@ -491,13 +490,13 @@ def test_unavailable_index_returns_503(tmp_path, damage):
         assert forbidden not in response.text
 
 
-def test_untimed_hit_with_markup_speaker_is_escaped_and_links_without_fragment(tmp_path):
+def test_untimed_hit_with_markup_speaker_is_escaped_and_links_by_position(tmp_path):
     """ING-002 with T-35-01: an untimed hit keeps its speaker escaped and has no #t- link."""
     source = tmp_path / "x y.txt"
     source.write_text("zebra")
     ingest(source, tmp_path / "index", "hash")
     with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE))) as conn:
-        conn.execute("UPDATE windows SET speakers=['<b>Ann</b> & Co']")
+        conn.execute("UPDATE utterances SET speaker='<b>Ann</b> & Co'")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/", params={"q": "zebra"})
@@ -510,4 +509,4 @@ def test_untimed_hit_with_markup_speaker_is_escaped_and_links_without_fragment(t
     assert page.results == [
         {"title": "x y", "speaker": "<b>Ann</b> & Co", "time": "--:--:--", "snippet": "zebra"}
     ]
-    assert [attributes["href"] for _, attributes in page.links] == ["/meetings/x%20y"]
+    assert [attributes["href"] for _, attributes in page.links] == ["/meetings/x%20y#u-1"]

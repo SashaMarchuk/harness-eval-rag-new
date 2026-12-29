@@ -94,6 +94,34 @@ def bounded_result(data, limits, request_id, state):
         data["parent"] = None
     item = data["results"][0] if data.get("results") else data.get("item")
     if item:
+        # Keep the complete hit in structured content when only its second copy
+        # exceeds the budget. Text clients still get the citation and cursor.
+        if len(data.get("results", [])) == 1 and item.get("citation") and item.get("untrusted_text"):
+            preview = {**item, "untrusted_text": item["untrusted_text"][:160]}
+            result = CallToolResult(
+                content=[TextContent(type="text", text=_json({**data, "results": [preview]}))],
+                structured_content=data.copy(),
+            )
+            if _fits(result, request_id, limits.max_response_chars):
+                return result
+        citation = item.get("citation")
+        if citation and "text_original" in citation:
+            # Keep both languages and the cursor when the two SDK copies
+            # exceed the budget. Shorten the duplicated fields together.
+            # Keep the full citation if shortening the surrounding window suffices.
+            for row, fields in (
+                (item, ("untrusted_text", "text", "text_original", "source_text")),
+                (citation, ("text", "text_original", "snippet")),
+            ):
+                width = max(len(row.get(field, "")) for field in fields)
+                while width > 1:
+                    width //= 2
+                    for field in fields:
+                        if field in row:
+                            row[field] = row[field][:width]
+                    result = encode()
+                    if result is not None:
+                        return result
         for field in ("untrusted_text", "what", "title"):
             if isinstance(item.get(field), str):
                 while item[field]:

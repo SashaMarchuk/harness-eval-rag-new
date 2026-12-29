@@ -65,4 +65,8 @@
 
 **Requirements**: SEM-006
 **Depends on:** Phase 99
-**Plans:** 0 plans
+**Plans:** 3 plans
+
+- [x] 104-01-PLAN.md — Cite the matching passage
+- [x] 104-02-PLAN.md — Connect the API, page and meeting search tool
+- [x] 104-03-PLAN.md — Measure and document citations

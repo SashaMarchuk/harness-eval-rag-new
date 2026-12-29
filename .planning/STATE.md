@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
-current_phase: 99
+current_phase: 104
 status: verifying
-stopped_at: Phase 99 UI check complete
-last_updated: "2026-12-29T17:41:12.825Z"
+stopped_at: Phase 104 execution complete
+last_updated: "2026-12-29T20:33:56.464Z"
 last_activity: 2026-12-30
-last_activity_desc: Verified phase 99 and captured the sample search page
-state_head: d451f67042447516904b43698fd89ee5cce79005
+last_activity_desc: Completed phase 104 execution
+state_head: 4f9bbf52f4b478d34243380d1361028260bf00fd
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 7
+  completed_plans: 7
   percent: 100
-current_phase_name: Page, API and old commands on the one store
+current_phase_name: Cite the matching passage
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) an
 
 ## Current Position
 
-Phase: 99 - Page, API and old commands on the one store
-Plan: 4 of 4
-Status: Review, verification and UI check complete
-Last activity: 2026-12-30 — Verified phase 99
-Next: Check the screenshot in the published pull request before merge
+Phase: 104 - Cite the matching passage
+Plan: 3 of 3
+Status: Execution complete
+Last activity: 2026-12-30 — Completed phase 104
+Next: Code review
 
 ## Milestone v14.0
 
@@ -429,6 +429,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T17:41:12.825Z
-Stopped at: Phase 99 UI check complete
-Resume file: .planning/phases/99-page-api-and-old-commands-on-the-one-store/99-VERIFICATION.md
+Last session: 2026-12-29T20:21:32.338Z
+Stopped at: Phase 104 planned
+Resume file: .planning/phases/104-cite-the-matching-passage/104-01-PLAN.md

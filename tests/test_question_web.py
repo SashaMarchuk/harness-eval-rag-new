@@ -76,7 +76,7 @@ def test_web_question(client, monkeypatch, outcome):
         assert escape(value) in page.text
     for tag in ("<script>", "<b>", "<img>"):
         assert tag not in page.text
-    assert 'href="/meetings/team#t-1"' in page.text
+    assert 'href="/meetings/team#u-1"' in page.text
     meeting = client.get("/meetings/team")
     assert 'id="t-1"' in meeting.text
     assert escape(SOURCE) in meeting.text and escape(ENGLISH) in meeting.text
@@ -159,7 +159,7 @@ def test_duplicate_meeting_links(client):
         ("alpha", "Ada", SOURCE),
         ("beta", "Brian", "The finance team owns the budget."),
     ]:
-        link = f"/meetings/team?collection={collection}#t-1"
+        link = f"/meetings/team?collection={collection}#u-1"
         assert link in links
         meeting = web.get(link)
         assert 'id="t-1"' in meeting.text
@@ -185,9 +185,9 @@ def test_mixed_collection_links(client, monkeypatch):
     mixed = TestClient(create_app(config.index_dir, config=config))
     monkeypatch.setattr(translation, "translate", lambda *_: TRANSLATED)
     page = mixed.get("/", params={"q": QUESTION})
-    assert 'href="/meetings/team?collection=translated#t-1"' in page.text
-    assert 'href="/meetings/plan?collection=raw"' in page.text
-    assert "Review the budget." in mixed.get("/meetings/plan?collection=raw").text
+    assert 'href="/meetings/team?collection=translated#u-1"' in page.text
+    assert 'href="/meetings/plan?collection=raw#u-1"' in page.text
+    assert "Review the budget." in mixed.get("/meetings/plan?collection=raw#u-1").text
     assert escape(SOURCE) in mixed.get("/meetings/team?collection=translated").text
 
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "english")

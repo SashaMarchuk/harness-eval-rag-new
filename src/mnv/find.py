@@ -13,7 +13,7 @@ import math
 import os
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -25,6 +25,7 @@ from mnv.config import Config, ConfigError, RoleConfig, SearchSettings
 from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.path_checks import PathError, child
+from mnv.search import format_time, make_snippet
 from mnv.semantic import check_store_embedder, open_store_embedder
 from mnv.store import FORMAT_VERSION, StoreError, check_mode, open_store_reader, store_file
 from mnv.terms import fold, keyword_tokens
@@ -198,6 +199,53 @@ class Candidate:
 
 
 @dataclass(frozen=True)
+class Citation:
+    position: int
+    speaker: str | None
+    start_seconds: int | None
+    text: str
+    text_original: str | None
+    language: str | None
+
+    def payload(self):
+        result = {
+            "position": self.position,
+            "speaker": self.speaker,
+            "start_seconds": self.start_seconds,
+            "start_time": format_time(self.start_seconds),
+            "snippet": make_snippet(self.text),
+        }
+        if self.text_original is not None:
+            result.update(text=self.text, text_original=self.text_original, language=self.language)
+        return result
+
+
+def select_citation(conn, meeting_id, item_type, item_id, query_vector) -> Citation | None:
+    """Use transcript order to break ties among the item's stored utterances."""
+    membership = {
+        "window": "list_contains(window_ids, ?)",
+        "segment": "segment_id = ?",
+    }[item_type]
+    evidence = "text_original, language" if check_mode(conn, None) == "english" else "NULL, NULL"
+    rows = conn.execute(
+        f"SELECT position, speaker, start_seconds, text, {evidence}, embedding "
+        f"FROM utterances WHERE meeting_id = ? AND {membership} ORDER BY position",
+        [meeting_id, item_id],
+    ).fetchall()
+    if not rows:
+        # A segment made entirely of later pieces of a long turn owns no utterances.
+        if item_type == "segment" and conn.execute(
+            "SELECT 1 FROM segments WHERE meeting_id = ? AND segment_id = ? "
+            "AND len(utterance_ids) = 0",
+            [meeting_id, item_id],
+        ).fetchone():
+            return None
+        raise StoreError(Diagnostic("missing utterances for {}", item_id))
+    winner = max(rows, key=lambda row: np.dot(row[-1], query_vector))
+    return Citation(*winner[:-1])
+
+
+@dataclass(frozen=True)
 class FindHit:
     collection: str
     item_type: str
@@ -215,6 +263,7 @@ class FindHit:
     text_original: str | None = None
     language: str | None = None
     source_text: str | None = None
+    citation: Citation | None = None
 
 
 def fuse(*ranked: Sequence[str]) -> dict[str, float]:
@@ -519,15 +568,31 @@ def search(
     role: RoleConfig | None,
     config: Config | None,
     settings: SearchSettings | None = None,
+    page: slice = slice(None),
 ) -> tuple[list[FindHit], Question]:
     settings = settings or (config.search if config else SearchSettings())
-    ranked, question = rank_candidates(
+    with _ranking(
         stores, query, filters, role=role, config=config, detect_language=settings.fusion == "convex"
-    )
-    return combine(ranked, settings, limit), question
+    ) as (ranked, question, sources):
+        hits = combine(ranked, settings, limit)
+        for index in range(len(hits))[page]:
+            hit = hits[index]
+            if hit.item_type in ("window", "segment"):
+                conn, vector = sources[hit.collection]
+                citation = select_citation(conn, hit.meeting_id, hit.item_type, hit.item_id, vector)
+                hits[index] = replace(hit, citation=citation)
+        return hits, question
 
 
 def rank_candidates(stores, query, filters, *, role, config, detect_language):
+    with _ranking(
+        stores, query, filters, role=role, config=config, detect_language=detect_language
+    ) as (ranked, question, _):
+        return ranked, question
+
+
+@contextmanager
+def _ranking(stores, query, filters, *, role, config, detect_language):
     """Collect the ranked lists for every store before combining scores.
 
     Every store is opened and its format checked, then every store's embedder is loaded and
@@ -556,12 +621,14 @@ def rank_candidates(stores, query, filters, *, role, config, detect_language):
             for ref, conn in conns if filters.types
         ]
         question = prepare_question(config, query, [conn for _, conn in conns])
+        sources = {}
         languages = {}
         for ref, conn, backend in backends:
             english = check_mode(conn, None) == "english"
             search_text = question.text if english else query
             terms = keyword_tokens(search_text)
             query_vector = backend.embed_query(search_text)
+            sources[ref.collection] = conn, query_vector
             loaded = load_candidates(conn, filters)
             scores = bm25_scores(conn, terms, filters)
             candidates = {item_id: item for item_id, (item, _) in loaded.items()}
@@ -582,4 +649,4 @@ def rank_candidates(stores, query, filters, *, role, config, detect_language):
                 ref.collection, candidates, bm25, vector, ranked=ranked,
                 question_language=languages.get(search_text), indexed=indexed,
             )
-    return ranked, question
+        yield ranked, question, sources

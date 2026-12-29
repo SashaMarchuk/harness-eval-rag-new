@@ -904,6 +904,17 @@ def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 
 
 def _search_hit(hit: FindHit) -> Hit:
+    citation = hit.citation
+    if citation:
+        return Hit(
+            meeting_id=hit.meeting_id,
+            speaker=citation.speaker,
+            start_seconds=citation.start_seconds,
+            snippet=make_snippet(citation.text),
+            score=hit.fused,
+            position=citation.position,
+            text_original=citation.text_original,
+        )
     return Hit(
         meeting_id=hit.meeting_id,
         speaker=hit.speakers[0] if hit.speakers else None,
@@ -1005,6 +1016,8 @@ def _run_ask(args: argparse.Namespace, config: Config, secrets: set[str]) -> int
 
 def _find_line(hit: FindHit) -> str:
     """One SEM-004 result line: tab-separated, every free-text field cleaned."""
+    citation = hit.citation
+    speakers = (citation.speaker,) if citation else hit.speakers
     fields = (
         _field(hit.collection),
         hit.item_type,
@@ -1012,9 +1025,10 @@ def _find_line(hit: FindHit) -> str:
         f"{hit.fused:.4f}",
         _field(hit.title),
         _field(hit.date or "no date"),
-        format_time(hit.start_seconds),
-        _field(", ".join(display_speaker(speaker) for speaker in hit.speakers)),
-        *_hit_text_fields(hit),
+        format_time(citation.start_seconds if citation else hit.start_seconds),
+        _field(", ".join(display_speaker(speaker) for speaker in speakers)),
+        *_hit_text_fields(citation or hit),
+        *((str(citation.position),) if citation else ()),
     )
     return "\t".join(fields)
 
@@ -1040,7 +1054,13 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
     if args.json:
         from dataclasses import asdict
 
-        result = {**question.payload(), "results": [asdict(hit) for hit in hits]}
+        results = []
+        for hit in hits:
+            row = asdict(hit)
+            if hit.citation:
+                row["citation"] = hit.citation.payload()
+            results.append(row)
+        result = {**question.payload(), "results": results}
         _print_output(secrets, json.dumps(result, ensure_ascii=False))
         return 0
     lines = [_field(line) for line in question.lines()]

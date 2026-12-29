@@ -23,14 +23,26 @@ from mnv.search import SNIPPET_CHARS
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 SCENARIO_OUTPUT = (
-    "1. 2026-11-17-incident-retro, Priya, 00:00:04\n"
-    "   Priya: This is the retro for the outage on November 15th. The API was down for 47 minutes. "
-    "Omar: The database ran out of connections. A new batch job opened...\n"
+    "1. 2026-11-17-incident-retro, Omar, 00:00:13, position 2\n"
+    "   The database ran out of connections. A new batch job opened a connection per row.\n"
 )
 
 
 def copy_data(root: Path) -> Path:
     return Path(shutil.copytree(DATA_DIR, root / "data"))
+
+
+@pytest.mark.parametrize("length", [160, 161])
+def test_citation_starts_with_long_first_word(tmp_path, monkeypatch, capsys, length):
+    monkeypatch.chdir(tmp_path)
+    word = "a" * length
+    Path("sync.txt").write_text(f"[00:00:01] Ada: {word}\n")
+    assert main(["ingest", "sync.txt", "--embedder", "hash"]) == 0
+    capsys.readouterr()
+    assert main(["search", word]) == 0
+    snippet = capsys.readouterr().out.splitlines()[1].strip()
+    assert len(snippet) == 160
+    assert snippet == (word if length == 160 else word[:157] + "...")
 
 
 def enter_work(tmp_path: Path, monkeypatch) -> Path:
@@ -86,10 +98,11 @@ def test_search_matches_find_status(tmp_path, monkeypatch, capsys):
     output = capsys.readouterr()
     assert output.err == ""
     assert legacy.read_bytes() == b"invalid"
-    expected = [(hit["meeting_id"], hit["start_seconds"]) for hit in hits]
+    expected = [(hit["meeting_id"], hit["citation"]["start_seconds"]) for hit in hits]
     actual = []
     for line in headers(output.out):
-        meeting, _, time = line.split(". ", 1)[1].split(", ")
+        meeting, _, time, position = line.split(". ", 1)[1].split(", ")
+        assert position == f"position {hits[len(actual)]['citation']['position']}"
         hours, minutes, seconds = map(int, time.split(":"))
         actual.append((meeting, hours * 3600 + minutes * 60 + seconds))
     assert actual == expected
@@ -164,7 +177,8 @@ def test_search_prints_best_first_with_citations(tmp_path, monkeypatch, capsys):
     assert main(["find", "the", "--json"]) == 0
     hits = json.loads(capsys.readouterr().out)["results"]
     assert lines[0::2] == [
-        f"{rank}. {hit['meeting_id']}, {hit['speakers'][0]}, 00:00:{hit['start_seconds']:02d}"
+        f"{rank}. {hit['meeting_id']}, {hit['citation']['speaker']}, "
+        f"{hit['citation']['start_time']}, position {hit['citation']['position']}"
         for rank, hit in enumerate(hits, 1)
     ]
     for snippet_line in lines[1::2]:
@@ -221,8 +235,8 @@ def test_search_output_has_no_control_characters(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert captured.out == (
-        "1. incident retro 31m, Ann [31m , 00:00:04\n"
-        "   Ann [31m : the  [31m outage [0m bell   31m ended\n"
+        "1. incident retro 31m, Ann [31m , 00:00:04, position 1\n"
+        "   the  [31m outage [0m bell   31m ended\n"
     )
     assert not [ch for ch in captured.out.replace("\n", "") if unicodedata.category(ch) == "Cc"]
     assert captured.err == ""
@@ -371,11 +385,11 @@ def test_cue_without_a_speaker_is_indexed_as_null_and_searched_as_unknown(
 
     assert main(["search", "just text"]) == 0
     captured = capsys.readouterr()
-    assert captured.out.startswith("1. retro, Unknown, 00:00:05\n   Just text\n")
+    assert captured.out.startswith("1. retro, Unknown, 00:00:05, position 1\n   Just text\n")
     assert captured.err == ""
 
     assert main(["search", "budget"]) == 0
     captured = capsys.readouterr()
-    assert captured.out.splitlines()[0] == "1. notes, Unknown, --:--:--"
+    assert captured.out.splitlines()[0] == "1. notes, Unknown, --:--:--, position 1"
     assert "budget review moved to Friday." in captured.out.splitlines()[1]
     assert captured.err == ""
