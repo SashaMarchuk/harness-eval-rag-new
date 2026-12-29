@@ -14,12 +14,19 @@ Run `uv run mnv demo` to search three synthetic meetings without configuration. 
 
 Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv find --help`.
 
-Build the sample store and search it from the project directory.
+Import a folder and a file in one command. The folder can contain subfolders.
 
 ```sh
-uv run mnv ingest data
-uv run mnv find "charged twice"
+uv sync
+mnv="$PWD/.venv/bin/mnv"
+sample=$(mktemp -d)
+mkdir -p "$sample/notes/team" "$sample/search"
+cp data/2026-11-03-weekly-sync.txt "$sample/notes/team/"
+"$mnv" ingest "$sample/notes" data/2026-11-10-product-review.txt
+(cd "$sample/search" && "$mnv" find "charged twice")
 ```
+
+In a fresh checkout, both commands use your user data folder. To choose a different folder, set `MNV_HOME` before running both commands. A command's `--store` option takes priority, followed by `index_dir` in your configuration and an existing `index/layers.duckdb` in the current folder.
 
 Run `uv run mnv serve` to search the same store in your browser. The API and CLI use the same ranking.
 

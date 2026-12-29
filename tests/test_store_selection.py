@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from test_http_server import call, initialize
 
 from mnv import cli, mcp_server
+from mnv.config import load_config
+from mnv.find import store_directory
 from mnv.store import ingest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +44,57 @@ def test_cross_directory_store(tmp_path):
     assert MEETING in result.stdout
     assert not (source / "index").exists()
     assert not (query / "index").exists()
+
+
+def test_existing_project_store(tmp_path):
+    home = Path(os.environ["MNV_HOME"])
+    ingest(ROOT / "data", tmp_path / "index", "hash")
+    result = subprocess.run(
+        [Path(sys.executable).with_name("mnv"), "find", "status"],
+        cwd=tmp_path, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert MEETING in result.stdout
+    assert not home.exists()
+
+
+def test_store_precedence(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    home = Path(os.environ["MNV_HOME"])
+    project = Path("index")
+    project.mkdir()
+    assert store_directory(load_config()) == home
+    assert not home.exists()
+    (project / "layers.duckdb").touch()
+    assert store_directory(load_config()) == project
+    Path("mnv.yaml").write_text("index_dir: configured\n")
+    assert store_directory(load_config()) == Path("configured")
+    assert store_directory(load_config(), Path("option")) == Path("option")
+    monkeypatch.setenv("MNV_INDEX_DIR", "index")
+    (project / "layers.duckdb").unlink()
+    assert store_directory(load_config()) == project
+    assert not home.exists()
+    assert not Path("configured").exists()
+    assert not Path("option").exists()
+
+
+@pytest.mark.parametrize(("platform", "xdg", "expected"), [
+    ("darwin", True, "home/Library/Application Support/mnv"),
+    ("win32", True, "local/mnv"),
+    ("linux", True, "xdg/mnv"),
+    ("linux", False, "home/.local/share/mnv"),
+])
+def test_platform_store(tmp_path, monkeypatch, platform, xdg, expected):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg") if xdg else "")
+    monkeypatch.delenv("MNV_HOME")
+    config = load_config()
+    monkeypatch.setattr(sys, "platform", platform)
+    assert store_directory(config) == tmp_path / expected
+    assert not (tmp_path / expected).exists()
+
 
 # Command, arguments, supported directory options. Each combination is a separate test.
 COMMANDS = [
