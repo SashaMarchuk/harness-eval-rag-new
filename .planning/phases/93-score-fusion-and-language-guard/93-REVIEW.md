@@ -1,6 +1,6 @@
 ---
 phase: 93-score-fusion-and-language-guard
-reviewed: 2026-12-29T04:05:12Z
+reviewed: 2026-12-29T05:08:17Z
 depth: standard
 files_reviewed: 28
 files_reviewed_list:
@@ -50,6 +50,12 @@ Reviewed the current ranking code after integration. The lead stated “the gate
 The default access test compares all three users against restricted server configurations. The board collection leads both raw score lists. The test compares ordered hits, answer responses and provider inputs with and without a collection filter. The explicit RRF test list and reasons in 93-REVIEW-FIX.md match the current fixtures.
 
 ## Narrative Findings (AI reviewer)
+
+### Independent training check
+
+The follow-up review found no open issues. The new RNK-002 test uses three synthetic meetings and a hash embedder. It checks the requested model, one shared index, one search per question and exactly two rankings per search. The test uses 0.7 to distinguish the selected weight from the configured default. Equal recall produces a zero lower bound, so the report retains reciprocal rank fusion in this fixture.
+
+The lead specified “The training split is never used to choose.” The gate reads the selected weight after tuning and checks it against the audit before loading the training split. The test exercises the gate with fixed tuning inputs. The measured default remains convex at 0.5.
 
 ## Resolved findings
 
