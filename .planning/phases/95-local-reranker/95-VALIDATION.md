@@ -1,9 +1,9 @@
 ---
 phase: 95
 slug: local-reranker
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 ---
 
 # Phase 95 validation
@@ -27,8 +27,10 @@ Use offline fakes and the hash embedder. Run the focused commands after each tas
 
 After package approval, use the cached revision with `HF_HUB_OFFLINE=1` and `uv run --offline --locked --extra rerank`. In a separate Python session invoke the production scorer with a synthetic question about a release date and three passages. Put the direct date answer second. Check CPU execution, finite scores and the top result. Repeat in the same process to verify reuse. Record revision, runtime, device and scores. If the cache lacks the required files, report the blocker without downloading weights.
 
+See [execution evidence](95-01-SUMMARY.md) for the approval and CPU results.
+
 ## Sign-off
 
-- [ ] Focused tests and all repository gates passed.
-- [ ] Human review and cached CPU evidence recorded.
-- [ ] Validation status updated after execution.
+- [x] Focused tests and all repository gates passed.
+- [x] Human review and cached CPU evidence recorded.
+- [x] Validation status updated after execution.
