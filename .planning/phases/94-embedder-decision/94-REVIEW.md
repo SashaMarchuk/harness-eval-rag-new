@@ -1,8 +1,8 @@
 ---
 phase: 94-embedder-decision
-reviewed: 2026-12-29T08:38:42Z
+reviewed: 2026-12-29T10:18:38Z
 depth: standard
-files_reviewed: 16
+files_reviewed: 20
 files_reviewed_list:
   - bench/candidates/embeddings/static.py
   - bench/embedding_decision.py
@@ -16,9 +16,13 @@ files_reviewed_list:
   - src/mnv/mcp_query_safety.py
   - src/mnv/semantic.py
   - src/mnv/store.py
+  - tests/conftest.py
   - tests/test_cli_doctor.py
   - tests/test_embedding_audit.py
   - tests/test_http_access.py
+  - tests/test_http_answer.py
+  - tests/test_http_audit.py
+  - tests/test_http_server.py
   - tests/test_store_embedders.py
 findings:
   critical: 0
@@ -33,17 +37,21 @@ status: clean
 
 ## Summary
 
-I reviewed the Python changes in the execution commit against RNK-003 and EMB-001. The audit supports both selections. The English training gain was −0.0009 and the multilingual pool gained 0.456. The README reports the 0.086 loss. The HTTP access fixture uses the multilingual default with deterministic test vectors.
+I reviewed the phase changes through 257ffbe (stored search weights) against RNK-003 and EMB-001. The audit supports both lead decisions. “English mode: potion-base-8M stays.” “Multilingual mode: potion-multilingual-128M” follows the pooled gain of 0.456. The English training gain was −0.0009. The README reports the 0.086 loss. The HTTP access fixture uses the multilingual default with deterministic test vectors.
 
 ## Narrative Findings (AI reviewer)
 
 The re-review found no open issues. The three fixes preserve the pinned models and add regression coverage for both write commands.
+
+The latest doctor change collects the recorded aliases after each successful store check. It adds the configured write model when applicable and checks each local model once. The mixed-store test makes each model unavailable in turn under implicit selection, hash, off, explicit model2vec and an environment override. The cache checks stay offline. The lead's “The provider rule stays” decision still applies to writes.
 
 - The download fix separates store creation from remote vector width. Existing stores use cached weights. A mixed build can share one download when a new collection has inserts. An empty collection loads no model at creation. Its first later update needs cached weights under the lead's download restriction.
 - The selector fix validates environment values before backend resolution. Both commands reject the internal alias. Stored identities still resolve to their pinned models.
 - The diagnostic fix passes the rebuild command to the remote identity check on writes. The new tests check the message, unchanged bytes and zero provider requests for local and remote stores.
 
 ## Tests retaining the English pin
+
+- `test_config_docs.py::test_contributor_guidance_covers_offline_models` checks the documented English revision. `test_cli_doctor.py::test_missing_cache` selects the English model to exercise the missing cache on a hash store. `test_store.py::test_old_store_is_refused_before_any_model_load` uses the public selector to check refusal before loading.
 
 - `test_embeddings.py` uses the old pin for loader arguments, selector precedence, error handling and the empty offline cache. `test_embeddings_model.py::test_real_model_ranks_paraphrase` checks the real model's ranking.
 - `test_layers_model.py::test_sample_meeting_model_segments` and `test_three_topics_model_segments` use the original segment boundaries. `test_eval.py::test_model2vec_thresholds` and `test_model2vec_console_streams` use the original retrieval floors and console contract.
