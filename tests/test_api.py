@@ -95,6 +95,15 @@ def test_status_page_matches_find_order_and_times(client, tmp_path, monkeypatch,
     assert legacy.read_bytes() == b"invalid legacy data"
 
 
+def test_punctuation_without_terms_matches_find_on_populated_store(client, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert find_citations("!!!", capsys) == []
+    response = client.get("/api/search", params={"q": "!!!"})
+    assert response.status_code == 200
+    assert response.json() == []
+    assert "No matches found." in client.get("/", params={"q": "!!!"}).text
+
+
 def test_explicit_directory_wins_over_configuration(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path("mnv.yaml").write_text("index_dir: other\nmodels: {embed: {type: hash}}\n")

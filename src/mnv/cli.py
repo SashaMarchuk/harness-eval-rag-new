@@ -908,10 +908,8 @@ def _search_hit(hit: FindHit) -> Hit:
 
 
 def _run_search(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    from mnv.index import tokenize
-
     hits, _ = search_configured(config, args.query, args.limit)
-    if not hits or not tokenize(args.query):
+    if not hits:
         _print_output(secrets, NO_MATCH_MESSAGE)
         return 0
     _print_output(secrets, *(format_hit(rank, _search_hit(hit)) for rank, hit in enumerate(hits, start=1)))
