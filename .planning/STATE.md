@@ -1,37 +1,48 @@
 ---
 gsd_state_version: "1.0"
-milestone: v12.0
-milestone_name: Translate to English
-status: completed
-stopped_at: Phase 91 milestone complete
-last_updated: "2026-12-28T22:06:27.420Z"
+milestone: v14.0
+milestone_name: Ranking that works in every language (milestone 14)
+status: planning
+stopped_at: Phase 92 complete
+last_updated: "2026-12-28T23:35:54Z"
 last_activity: 2026-12-29
-last_activity_desc: Milestone v12.0 completed and archived
-state_head: 17d14d816ebda9bdbce84121d068e95825a03e43
+last_activity_desc: Opened v14.0
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 30
-  completed_plans: 30
-  percent: 100
-current_phase: 91
-current_phase_name: Ticket 210 - Close milestone v12.0 and archive both changes
+  total_phases: 4
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+current_phase: 93
+current_phase_name: Score fusion and language guard
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and [index](REQUIREMENTS.md).
 
 ## Current Position
+
+Phase: 93 (Score fusion and language guard)
+Plan: 0 of 0
+Status: v14.0 open (4 pending phases, 0 completed phases, 0 plans)
+Last activity: 2026-12-29 — Opened v14.0
+Next action: Plan phases 93, 95 and 96 in parallel.
+
+## Previous milestone
+
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
+
+### Final position
 
 Phase: Milestone v12.0 complete
 Plan: 1 of 1
 Status: Complete (11 phases, 30 plans)
 Last activity: 2026-12-29 — Milestone v12.0 completed and archived
 
-## Previous milestone
+## Earlier milestone
 
 See [PROJECT.md](PROJECT.md) and the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).
 
@@ -228,6 +239,7 @@ Phase 65 (Eval metrics cross-check) also completed [plan 65-01](milestones/v10.0
 - [Phase 42]: Reuse the build lock and staged store writer for enrichment; derive segment embeddings from refreshed windows.
 
 ### Roadmap Evolution
+- Phase 92 added: Ticket 197 - Open milestone v14.0 for parallel lanes
 - Phase 91 added: Ticket 210 - Close milestone v12.0 and archive both changes
 - Phase 90 added: Ticket 179 - Public QMSum benchmark
 - Phase 87 added: Ticket 176 - Path checks for every entry point
@@ -403,10 +415,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-28T06:29:40.604Z
-Stopped at: Milestone v12.0 complete
-Resume file: .planning/milestones/v12.0-MILESTONE-AUDIT.md
+Last session: 2026-12-28T23:35:54Z
+Stopped at: Phase 92 complete
+Resume file: .planning/ROADMAP.md
 
 ## Operator Next Steps
 
-- Start the next milestone with $gsd-new-milestone
+- Plan phases 93, 95 and 96 in parallel.
+- Plan phase 94 after phase 93.
