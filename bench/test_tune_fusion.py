@@ -48,6 +48,17 @@ def test_hash_repeatable(tmp_path):
     assert reports[0] == reports[1]
 
 
+def test_model_requires_offline_cache(tmp_path, monkeypatch):
+    from compare import ranking_report
+    from tune_fusion import datasets
+
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    with pytest.raises(SystemExit, match="HF_HUB_OFFLINE=1"):
+        datasets(tmp_path, "model2vec")
+    with pytest.raises(SystemExit, match="HF_HUB_OFFLINE=1"):
+        ranking_report(tmp_path)
+
+
 def test_bad_digest(tmp_path):
     from tune_fusion import datasets
 

@@ -55,6 +55,8 @@ def evaluate(source, index, rows, embedder):
 
 
 def datasets(directory, embedder):
+    if embedder == "model2vec" and os.getenv("HF_HUB_OFFLINE") != "1":
+        raise SystemExit("Set HF_HUB_OFFLINE=1 to use cached model weights")
     files = {split: (directory / f"{split}.jsonl").read_bytes() for split in ("val", "test")}
     for split, raw in files.items():
         if hashlib.sha256(raw).hexdigest() != qmsum.FILES[split]:
