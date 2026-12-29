@@ -11,17 +11,17 @@ re_verification:
   previous_status: passed
   previous_score: 5/5
   gaps_closed: []
-  gaps_remaining: ["Explicit paths with matching stems"]
+  gaps_remaining: ["Stored paths with matching stems"]
   regressions: []
 gaps:
   - truth: "STO-001 and D3, explicit paths"
     status: failed
-    reason: "A single batch of two named files in one directory fails before ID assignment."
+    reason: "The duplicate check runs before the stored path lookup."
     artifacts:
       - path: src/mnv/store.py
         issue: "_batch_sources rejects a repeated stem even for two individually named files."
     missing:
-      - "Exercise ID allocation and repeat ingestion for explicit files while preserving folder validation."
+      - "See ticket 231, comment 22, for the missing test matrix."
 ---
 
 # Phase 100 verification
@@ -95,8 +95,8 @@ No disabled scenario tests, circular verdicts or missing assertions found. The c
 
 ## Gaps
 
-The five plan checks passed. One additional case fails against D3 and the lead's ID order. The folder validation test at test_cli_ingest.py:271–275 covers a folder containing mixed extensions. The failure here uses individually named files.
+The five plan checks passed. Ticket 231, comment 22, clarified the mixed-extension case after the initial review. The folder validation test at test_cli_ingest.py:271–275 covers two new files.
 
-In a fresh store, `mnv ingest --embedder hash team.txt team.vtt` returned 1 with "duplicate meeting id: team". Each file imported alone with exit 0, producing two distinct IDs. The reversed explicit batch still returned 1, with no unchanged lines. The duplicate check in store.py:541–546 precedes the known-path lookup in _meeting_ids. No human checks remain.
+The follow-up probe used `mnv ingest team.txt team.vtt`, the reverse order and `mnv ingest .` with the hash embedder. All nine calls returned 1 with "duplicate meeting id: team" and no stdout. With neither file stored, all three refusals passed. After importing team.txt alone, all three errors omitted team.vtt. After importing team.vtt alone, the store held team and team-0bc09ca2. All three repeats failed with zero unchanged lines. The duplicate check in store.py:541–546 precedes the known-path lookup in _meeting_ids. No human checks remain.
 
 _Verified 2026-12-29T22:15:25Z by gsd-verifier._
