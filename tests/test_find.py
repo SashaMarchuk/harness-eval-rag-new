@@ -62,7 +62,7 @@ def test_cyrillic_keywords_find_release_window(
     captured = capsys.readouterr()
     assert captured.err == ""
     first = captured.out.splitlines()[0].split("\t")
-    assert len(first) == 9
+    assert len(first) == 10
     assert first[0] == ukrainian_store.name
     assert first[1] == "window"
     assert first[2] == RELEASE_WINDOW
@@ -416,3 +416,85 @@ def test_missing_score_after_scaling():
     hits_for_store("a", candidates, {"a": 2, "b": 4}, {"a": 1, "b": 2, "c": 3}, ranked=ranked)
     scores = {hit.item_id: hit.fused for hit in combine(ranked, SearchSettings("convex", 0.5), 3)}
     assert scores == {"a": 0, "b": 0.75, "c": 0.5}
+
+
+@pytest.mark.parametrize("fusion", ["rrf", "convex"])
+@pytest.mark.parametrize("limit", [1, 3, 4])
+def test_cite_after_ranking(tmp_path, monkeypatch, fusion, limit):
+    import mnv.find as hybrid
+    from mnv.embeddings import HashEmbedder
+
+    refs = []
+    for name, speaker in [("a", "Ada"), ("b", "Ben")]:
+        source = tmp_path / "sync.txt"
+        source.write_text(
+            f"[00:00:01] Sam: greeting\n[00:02:10] {speaker}: billing\n"
+            "[00:02:11] Sam: billing\n"
+        )
+        directory = tmp_path / name
+        store.ingest(source, directory, "hash")
+        refs.append(store_ref(directory))
+    filters = Filters(types=("window", "segment"))
+    settings = SearchSettings(fusion)
+    ranked, _ = hybrid.rank_candidates(
+        refs, "billing", filters, role=None, config=None, detect_language=fusion == "convex"
+    )
+    expected = hybrid.combine(ranked, settings, limit)
+    selected, embedded = [], []
+    select = hybrid.select_citation
+    embed = HashEmbedder.embed_query
+
+    def track(conn, meeting, kind, item, vector):
+        selected.append(item)
+        return select(conn, meeting, kind, item, vector)
+
+    def track_query(self, query):
+        embedded.append(query)
+        return embed(self, query)
+
+    monkeypatch.setattr(hybrid, "select_citation", track)
+    monkeypatch.setattr(HashEmbedder, "embed_query", track_query)
+    hits = find(refs, "billing", filters, limit, role=None, settings=settings)
+    assert embedded == ["billing", "billing"]
+    assert selected == [hit.item_id for hit in expected]
+    assert len(hits) == limit
+    for hit, original in zip(hits, expected, strict=True):
+        assert hybrid.replace(hit, citation=None) == original
+        citation = hit.citation
+        assert citation.position == 2
+        assert citation.speaker == {"a": "Ada", "b": "Ben"}[hit.collection]
+        assert citation.start_seconds == 130
+        assert citation.text == "billing"
+        assert hit.start_seconds == 1
+
+
+def test_overlapping_windows_and_missing_metadata(tmp_path):
+    from mnv.embeddings import HashEmbedder
+    from mnv.find import select_citation
+
+    source = tmp_path / "sync.txt"
+    source.write_text("[00:00:01] Sam: greeting\n[00:00:02] Sam: billing\n")
+    directory = tmp_path / "store"
+    store.ingest(source, directory, "hash")
+    vector = HashEmbedder().embed_query("billing")
+    with duckdb.connect(str(directory / store.STORE_FILE)) as conn:
+        conn.execute("UPDATE utterances SET window_ids = ['a', 'b'], speaker = NULL, "
+                     "start_seconds = NULL WHERE position = 2")
+        conn.execute("UPDATE utterances SET window_ids = ['a', 'c'] WHERE position = 1")
+        for window in ("a", "b"):
+            citation = select_citation(conn, "sync", "window", window, vector)
+            assert (citation.position, citation.speaker, citation.start_seconds) == (2, None, None)
+        assert select_citation(conn, "sync", "window", "c", vector).position == 1
+
+
+def test_segment_with_no_owned_utterances_keeps_its_rank(tmp_path):
+    from mnv.windows import LayerSettings
+
+    source = tmp_path / "long.txt"
+    source.write_text("[00:00:01] Ada: " + "billing " * 800)
+    directory = tmp_path / "index"
+    store.ingest(source, directory, "hash", layers=LayerSettings(window_max_tokens=20))
+    hits = find([store_ref(directory)], "billing", Filters(types=("segment",)), 50, role=None)
+    assert len(hits) > 1
+    assert [hit.citation.position for hit in hits if hit.citation] == [1]
+    assert all(hit.citation is None for hit in hits if not hit.text)

@@ -29,8 +29,7 @@ from mnv.translation import Question
 # Search page message when nothing matches (WEB-001); the CLI keeps its own NO_MATCH_MESSAGE.
 NO_MATCHES = "No matches found."
 
-# The first utterance of each second gets the id ANCHOR_PREFIX + seconds. A link to that id
-# makes the browser scroll there and apply the highlight rule below; no script is needed.
+# Keep the first utterance of each second addressable by legacy time links.
 ANCHOR_PREFIX = "t-"
 
 _STYLE = """
@@ -43,7 +42,9 @@ body {
 }
 ol.utterances { list-style: none; padding: 0; }
 li.utterance { margin: 0.5rem 0; scroll-margin-top: 1rem; }
+li.utterance:has(> .time:target),
 li.utterance:target { background: #fff3b0; outline: 2px solid #1a1a1a; outline-offset: 2px; }
+.time:target { display: inline-block; scroll-margin-top: 1rem; }
 .time { color: #666; font-variant-numeric: tabular-nums; }
 .speaker { font-weight: bold; }
 h1, .speaker, .text { white-space: pre-wrap; }
@@ -71,17 +72,12 @@ def utterance_anchor(seconds: int) -> str:
     return f"{ANCHOR_PREFIX}{int(seconds)}"
 
 
-def meeting_href(meeting_id: str, seconds: int | None, collection: str | None = None) -> str:
-    """The root-relative link to a meeting page at the utterance that starts at this second.
-
-    An untimed hit (seconds None) links to the meeting page without a fragment (ING-002).
-    """
+def meeting_href(meeting_id: str, position: int, collection: str | None = None) -> str:
+    """Use the stored position even when a timestamp is repeated or missing."""
     page = f"/meetings/{quote(meeting_id, safe='')}"
     if collection is not None:
         page += f"?collection={quote(collection, safe='')}"
-    if seconds is None:
-        return page
-    return f"{page}#{utterance_anchor(seconds)}"
+    return f"{page}#u-{position}"
 
 
 def _source_text(row: dict) -> str:
@@ -101,8 +97,7 @@ def _source_text(row: dict) -> str:
 def render_meeting(meeting: dict) -> str:
     """The meeting page: the title and every utterance in the given order, text in full.
 
-    Only the first utterance of each second, in the given order, carries an id. An untimed
-    utterance (start None) has neither an id nor a data-seconds attribute (ING-002).
+    Every row has a position target. Only the first utterance of each second has a time id.
     """
     title = meeting["title"]
     seen: set[int] = set()
@@ -118,7 +113,7 @@ def render_meeting(meeting: dict) -> str:
         text = _source_text(u)
         lines.append(
             f'<li class="utterance"{attributes}>'
-            f'<span class="time">{escape(u["time"])}</span> '
+            f'<span class="time" id="u-{u["position"]}">{escape(u["time"])}</span> '
             f'<span class="speaker">{escape(u["speaker"])}</span> '
             f"{text}"
             "</li>"
@@ -154,8 +149,8 @@ _PAGE_STYLE = (
 
 def _render_result(result: dict) -> str:
     """One result as a list item; every value is escaped and the title links to the meeting page
-    at the cited second (WEB-003)."""
-    link = meeting_href(result["meeting_id"], result["start_seconds"], result.get("collection"))
+    at the cited utterance (WEB-003)."""
+    link = meeting_href(result["meeting_id"], result["position"], result.get("collection"))
     href = escape(link, quote=True)
     snippet = _source_text(result) if result.get("language") else escape(result["snippet"])
     return (
@@ -163,6 +158,7 @@ def _render_result(result: dict) -> str:
         f'<span class="title"><a href="{href}">{escape(result["title"])}</a></span>'
         f'<span class="speaker">{escape(result["speaker"])}</span>'
         f'<span class="time">{escape(result["time"])}</span>'
+        f' <span class="position">#{result["position"]}</span>'
         f'<p class="snippet">{snippet}</p>'
         "</li>"
     )
@@ -223,7 +219,7 @@ def register_meeting_page(app: FastAPI, index_dir: Path, config: Config) -> None
     @app.get("/meetings/{meeting_id}", response_class=HTMLResponse)
     def meeting_page(meeting_id: str, collection: str | None = None) -> HTMLResponse:
         try:
-            meeting = _load_meeting(index_dir, meeting_id, config, collection)
+            meeting = _load_meeting(index_dir, meeting_id, config, collection, positions=True)
         except HTTPException as exc:
             # Fixed pages only: never the id, exc.detail or any exception text.
             if exc.status_code == 404:

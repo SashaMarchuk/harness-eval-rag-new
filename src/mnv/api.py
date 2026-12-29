@@ -48,12 +48,16 @@ def parse_k(raw: str | None) -> int:
     return int(raw)
 
 
-def _citation(speaker: str | None, start: int | None) -> dict:
-    """A missing speaker is Unknown. A missing time stays null (ING-002)."""
+def _validate_citation(speaker: str | None, start: int | None) -> None:
     if speaker is not None and not isinstance(speaker, str):
         raise SearchError("invalid speaker")
     if start is not None and (type(start) is not int or start < 0):
         raise SearchError("invalid start time")
+
+
+def _citation(speaker: str | None, start: int | None) -> dict:
+    """A missing speaker is Unknown. A missing time stays null (ING-002)."""
+    _validate_citation(speaker, start)
     return {
         "speaker": display_speaker(speaker),
         "start_seconds": start,
@@ -72,24 +76,31 @@ def _search_results(
             raise SearchError("invalid window speakers")
         if not isinstance(hit.title, str) or not isinstance(hit.text, str):
             raise SearchError("invalid window text")
+        _validate_citation(hit.speakers[0], hit.start_seconds)
+        citation = hit.citation
+        if citation is None or type(citation.position) is not int:
+            raise SearchError("invalid window citation")
         result = {
             "meeting_id": hit.meeting_id,
             "title": hit.title or hit.meeting_id,
-            **_citation(hit.speakers[0], hit.start_seconds),
-            "snippet": make_snippet(hit.text),
+            "position": citation.position,
+            **_citation(citation.speaker, citation.start_seconds),
+            "snippet": make_snippet(citation.text),
         }
         if len(config.collections) > 1:
             result["collection"] = hit.collection
-        if hit.language or question.status != "multilingual":
+        if citation.language or question.status != "multilingual":
             result.update(
-                text=hit.source_text or hit.text, text_original=hit.text_original, language=hit.language,
+                text=citation.text, text_original=citation.text_original, language=citation.language,
                 **question.payload(),
             )
         results.append(result)
     return results, question
 
 
-def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection: str | None) -> dict:
+def _store_meeting(
+    index_dir: Path, config: Config, meeting_id: str, collection: str | None, *, positions: bool
+) -> dict:
     """Read the same source rows as the store search, without loading a model."""
     with ExitStack() as stack:
         stores = [
@@ -108,14 +119,18 @@ def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection:
             translated = check_mode(conn, None) == "english"
             evidence = "text_original, language" if translated else "NULL, NULL"
             utterances = conn.execute(
-                f"SELECT speaker, start_seconds, text, {evidence} "
+                f"SELECT position, speaker, start_seconds, text, {evidence} "
                 "FROM utterances WHERE meeting_id = ? ORDER BY position", [meeting_id],
             ).fetchall()
             rows = []
-            for speaker, start, text, original, language in utterances:
+            for position, speaker, start, text, original, language in utterances:
                 if not isinstance(text, str):
                     raise SearchError("invalid utterance text")
                 item = {**_citation(speaker, start), "text": text}
+                if positions:
+                    if type(position) is not int:
+                        raise SearchError("invalid utterance position")
+                    item["position"] = position
                 if translated:
                     item.update(text_original=original, language=language)
                 rows.append(item)
@@ -124,7 +139,8 @@ def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection:
 
 
 def _load_meeting(
-    index_dir: Path, meeting_id: str, config: Config, collection: str | None = None
+    index_dir: Path, meeting_id: str, config: Config, collection: str | None = None,
+    *, positions: bool = False,
 ) -> dict:
     """Return the API-002 meeting or raise the 404 or 503 HTTPException; JSON route and page share it."""
     # FastAPI has already decoded the URL segment.
@@ -133,7 +149,7 @@ def _load_meeting(
     except ValueError:
         raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND) from None
     try:
-        return _store_meeting(index_dir, config, meeting_id, collection)
+        return _store_meeting(index_dir, config, meeting_id, collection, positions=positions)
     except _INDEX_ERRORS:
         raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
 

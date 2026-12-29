@@ -70,7 +70,7 @@ def test_cli_search_shows_unknown_and_dashes(null_index, monkeypatch, capsys):
     assert main(["search", "zebra"]) == 0
     captured = capsys.readouterr()
 
-    assert captured.out == "1. m, Unknown, --:--:--\n   zebra crossing notes\n"
+    assert captured.out == "1. m, Unknown, --:--:--, position 1\n   zebra crossing notes\n"
     assert "00:00:00" not in captured.out
     assert captured.err == ""
 
@@ -86,6 +86,7 @@ def test_api_search_keeps_null_start_and_shows_display_text(null_index):
         {
             "meeting_id": "m",
             "title": "M",
+            "position": 1,
             "speaker": "Unknown",
             "start_seconds": None,
             "time": "--:--:--",
@@ -96,7 +97,7 @@ def test_api_search_keeps_null_start_and_shows_display_text(null_index):
     assert "00:00:00" not in response.text
 
 
-def test_search_page_links_an_untimed_hit_without_fragment(null_index):
+def test_search_page_links_an_untimed_hit_by_position(null_index):
     """ING-002: the search page shows Unknown and --:--:-- and links without a #t- fragment."""
     client = TestClient(create_app(null_index / "index"))
 
@@ -106,7 +107,7 @@ def test_search_page_links_an_untimed_hit_without_fragment(null_index):
     body = response.text
     assert '<span class="speaker">Unknown</span>' in body
     assert '<span class="time">--:--:--</span>' in body
-    assert 'href="/meetings/m"' in body
+    assert 'href="/meetings/m#u-1"' in body
     assert "#t-" not in body
     assert "00:00:00" not in body
 
@@ -118,12 +119,12 @@ def test_first_named_speaker_is_cited_even_with_a_null_after_it(tmp_path, monkey
     client = TestClient(create_app(tmp_path / "index"))
 
     assert main(["search", "zebra"]) == 0
-    assert capsys.readouterr().out.splitlines()[0] == "1. m, Anna, 00:00:07"
+    assert capsys.readouterr().out.splitlines()[0] == "1. m, Anna, 00:00:07, position 1"
     result = client.get("/api/search", params={"q": "zebra"}).json()[0]
     assert (result["speaker"], result["start_seconds"], result["time"]) == ("Anna", 7, "00:00:07")
     page = client.get("/", params={"q": "zebra"}).text
     assert '<span class="speaker">Anna</span>' in page
-    assert 'href="/meetings/m#t-7"' in page
+    assert 'href="/meetings/m#u-1"' in page
 
 
 def null_hit(null_index):
@@ -140,7 +141,7 @@ def test_format_hit_shows_unknown_and_dashes_for_a_null_hit(null_index):
     """ING-002: format_hit shows a null speaker as Unknown and a null time as --:--:--."""
     hit = null_hit(null_index)
 
-    assert search_module.format_hit(1, hit) == "1. m, Unknown, --:--:--\n   zebra crossing notes"
+    assert search_module.format_hit(1, hit) == "1. m, Unknown, --:--:--, position 1\n   zebra crossing notes"
 
 
 def test_format_hit_still_replaces_control_characters_in_a_speaker():

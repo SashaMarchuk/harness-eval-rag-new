@@ -253,6 +253,16 @@ def test_vector_payload_fields_and_defaults(retrieval_store, tmp_path):
                     for value, weight in zip(vector, query_vector, strict=True)
                 )
                 speaker_key = "speaker" if layer == "utterance" else "speakers"
+                if layer == "segment":
+                    citation = hit.pop("citation")
+                    position, speaker, start = conn.execute(
+                        "SELECT position, speaker, start_seconds FROM utterances "
+                        "WHERE segment_id = ? AND position = ?",
+                        [hit["id"], citation["position"]],
+                    ).fetchone()
+                    assert citation["position"] == position
+                    assert citation["speaker"] == speaker
+                    assert citation["start_seconds"] == start
                 assert hit == {
                     "id": hit["id"],
                     "layer": layer,
