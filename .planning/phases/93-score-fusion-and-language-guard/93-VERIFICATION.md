@@ -1,13 +1,19 @@
 ---
 phase: 93-score-fusion-and-language-guard
-verified: 2026-12-29T02:19:44Z
+verified: 2026-12-29T05:24:10Z
 status: passed
 score: 3/3 must-haves verified
 covered_files: [".planning/phases/93-score-fusion-and-language-guard/93-01-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-01-SUMMARY.md",".planning/phases/93-score-fusion-and-language-guard/93-02-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-02-SUMMARY.md",".planning/phases/93-score-fusion-and-language-guard/93-03-PLAN.md",".planning/phases/93-score-fusion-and-language-guard/93-03-SUMMARY.md","README.md","bench/candidates/embeddings/current.py","bench/compare.py","bench/results/embeddings/current.json","bench/test_compare.py","bench/test_tune_fusion.py","bench/tune_fusion.py","docs/audit/baseline.json","docs/audit/fusion-tuning.json","docs/audit/language-modes.json","docs/audit/language-modes.md","docs/audit/ranking.md","openspec/changes/ranking-for-every-language/design.md","openspec/changes/ranking-for-every-language/specs/benchmark/spec.md","openspec/changes/ranking-for-every-language/specs/semantic-search/spec.md","src/mnv/answer.py","src/mnv/config.py","src/mnv/find.py","tests/test_cli_find.py","tests/test_config.py","tests/test_config_docs.py","tests/test_cross_language.py","tests/test_find.py","tests/test_http_access.py","tests/test_language_modes.py","tests/test_mcp_retrieval.py","tests/test_mcp_search_payload.py","tests/test_question_mcp.py"]
-covered_digest: "v4:sha256:3a143bc442d934a3ac129ff21a198bb6edb8787cbe2e613b1afe30b1c71ff15e"
+covered_digest: "v4:sha256:9fbb6b3f8c868a70daf43103016b30780d693fbc2b919940b258449e19f44b8b"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification: []
+re_verification:
+  previous_status: passed
+  previous_score: 3/3
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 93 verification
@@ -44,7 +50,7 @@ The tuning command writes fusion-tuning.json. Both grids contain 11 weights. The
 | --- | --- |
 | SEM-003 | test_convex_across_stores, test_missing_score_after_scaling, test_language_guard, test_convex_ties_and_constant_range, test_fusion_arithmetic and test_ranking_defaults. The CLI default test checked 1.0. The RRF example gave 1/61 + 1/63 above 2/62. |
 | RNK-001 | test_smaller_gain_wins, test_paired_folds, test_connected_groups, test_default_weight_tie, test_hash_repeatable and test_other_meeting_competes_for_top_five. The tuning code checks the pinned digests and uses one store for all validation and test questions. |
-| RNK-002 | test_gate_pairs, test_gate_boundary and test_modes_measured_again. The training evaluation uses only the selected weight. Both model and hash reports have ten groups with both modes. |
+| RNK-002 | test_gate_pairs, test_gate_boundary, test_independent_training_check and test_modes_measured_again. The training evaluation uses only the selected weight. Both model and hash reports have ten groups with both modes. |
 | BEN-002 | test_headroom, test_ci_floors, test_floor_equality and test_independent_regressions. The recorded model recall was 0.5875. The live hash run over 240 questions returned recall@5 0.4875 and mrr@10 0.4085896164021164. Both floors passed. |
 
 No orphaned phase requirements. The weekly QLT-003 runner was unchanged. Phase 94 owns RNK-003.
@@ -66,7 +72,7 @@ Each row below ran separately with `nice -n 10 .venv/bin/python -m pytest -q`.
 | tests/test_language_modes.py::test_modes_measured_again | Passed. The unchanged decision preserved the previous file. |
 | tests/test_http_access.py::test_default_scores_use_only_readable_stores | Passed. All three users matched their restricted servers with and without explicit collections. The board held both highest raw scores. The comparison covered ordered hits, scores, answers and provider inputs. |
 
-The coordinator ran 24 focused tests covering the benchmark, access and cross-language paths. All passed. Ruff passed. Strict OpenSpec validation passed all 27 checks.
+The earlier integration run passed 24 focused tests, Ruff and 27 strict OpenSpec checks.
 
 A separate search probe over 43 synthetic meetings crossed question confidence 0.399, 0.400 and 0.401 with item confidence 0.899, 0.900 and 0.901. All nine scores matched. Both thresholds met gave 1.0. Other pairs gave 0.5. The configuration accepted 0 and 1 and rejected −0.1 and 1.1.
 
@@ -95,6 +101,10 @@ No CONTEXT.md - nothing to check.
 
 No phase scripts were declared. The named tests and direct probes above exercised the code. The three-dot diff passed whitespace checks. No unresolved debt markers or placeholder implementations surfaced.
 
+## Advisory
+
+None.
+
 ## Human verification and gaps
 
 No manual checks or gaps identified for the phase.
@@ -107,10 +117,61 @@ The `find` probe used 43 synthetic meetings and a detector stub. Across all nine
 
 Six synthetic transcripts each supplied 600 turns. Speaker lines, paragraphs, WebVTT, SRT, Whisper JSON and DOCX all returned the target passage in the first five hits. The probe used local hash indexing and the default search settings.
 
-## Full runs
+## Prior full runs and integration evidence
 
 The pinned QMSum validation, test and train files matched all three digests in bench/qmsum.py. Two runs of `MNV_EMBEDDER=hash uv run --offline --locked python bench/tune_fusion.py --qmsum DIR --output FILE` produced identical bytes by `cmp`. The hash-only weight was 1.0. The cached-model audit supplied the configured weight.
 
 `nice -n 10 uv run --offline --locked pytest -q` passed 4,180 tests with two dependency warnings. The default marker excluded five real-model tests. The README table check and both language-mode floor checks passed.
 
 `nice -n 10 env HF_HUB_OFFLINE=1 uv run --offline --locked python bench/compare.py --ranking --qmsum DIR` passed. The output matched docs/audit/ranking.md byte for byte. The lower bounds were +0.012474 on QMSum validation and test, +0.026941 on training, −0.008333 on BEN-001 overall and 0 on both speaker and time. All five folds selected 0.5.
+
+## Earlier verification after integration
+
+The full offline suite passed 4,200 tests with five model tests deselected and two dependency warnings. I ran `nice -n 10 env HF_HUB_OFFLINE=1 uv run --offline --locked pytest -q`. Ruff passed with `uv run --offline --locked ruff check .`. All 27 checks passed with `nice -n 10 openspec validate --all --strict`.
+
+At 2026-12-29T04:18:03Z, I checked the latest weight selection, the three plans and the current source. The prior full runs above are historical evidence. The machine rule excludes real meeting data, so I checked the recorded QMSum results without ingesting the corpus again. No raw split files were present in this worktree.
+
+- RNK-001. The new `test_equal_gains_choose_larger_weight` passed. I independently calculated both objectives for five questions per set with ten spans each. The two candidates tied at exactly 1/10 and 1/5. All five folds chose 1.0. The `test_smaller_gain_wins` fixture still chose 0.5. The two hash fixture outputs matched. The other-meeting competition test passed.
+- SEM-003. I reran the ranked detection limit, pooled score, missing score, tie, language guard and reciprocal arithmetic tests. All passed. The CLI checked the question threshold at 0.399, 0.400 and 0.401. The loading and configuration table tests passed, including the 0 and 1 endpoints and the −0.1 and 1.1 rejection cases. The former expected failure passed normally.
+- RNK-002. The gate, paired questions, mode refresh and hash replay checks passed. I checked all eight recorded gains against the recall columns and the five gate bounds against the decision. The two 11-point grids agree with the reported 0.5 recall values. All five audit folds chose 0.5. Both mode reports include ten groups. The lead accepted this result.
+- BEN-002. A fresh hash evaluation of the 240 synthetic questions returned recall@5 0.4875 and mrr@10 0.4085896164021164. Both matched the baseline exactly. The floor checks passed. For each metric separately, the live floor function accepted a drop of 0.02 and rejected 0.0201.
+- Access checks. The default test passed for all three users. The board led both raw lists. Full and restricted configurations returned identical ordered search hits, scores, answers and provider inputs with and without explicit collection selection.
+
+I ran each named test with `nice -n 10 env HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q FILE::TEST`. The hash replay took 14.65 seconds as a separate benchmark check. The three-dot diff passed `git diff --check`.
+
+A fresh direct probe gave 50 keyword and 50 vector entries at each input size of 50, 51, 100, 101 and 1,000. The union and detector counts were 50, 51, 100, 100 and 100. A second probe used 43 synthetic meetings and a vector-only hit. Its score was 0.3152543048151872 for the four pairs meeting both confidence thresholds and 0.1576271524075936 for the other five. Each of six independent 600-turn transcripts yielded 600 utterances and the target at rank 1. The readers were speaker lines, paragraphs, WebVTT, SRT, Whisper JSON and DOCX.
+
+## Current verification
+
+At 2026-12-29T05:24:10Z, I reviewed the three-dot diff and checked the new regression against RNK-002. The lead specified “The training split is never used to choose.” The call in `ranking_report` finishes tuning before `finish_ranking` checks the audit weight and invokes `independent_check`. The training loader checks its own digest and passes only the selected weight to `evaluate`. No training rows enter the five folds.
+
+I ran each named case separately with `nice -n 10 env HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q FILE::TEST`. All passed.
+
+| Test | Observed |
+| --- | --- |
+| bench/test_tune_fusion.py::test_independent_training_check | 1 passed. Three synthetic meetings entered one index. Three queries each ran once. The six ranking calls split evenly between 0.7 and RRF. The fixture intercepted the model2vec request and indexed with hash. Both recalls were 1.0. The zero lower bound retained RRF. |
+| bench/test_compare.py::test_gate_boundary | 5 passed. Each equality failed and each increment of 0.000001 passed. |
+| bench/test_tune_fusion.py::test_equal_gains_choose_larger_weight | 1 passed. Both objective pairs were exactly (1/10, 1/5). All five folds selected 1.0. |
+| tests/test_find.py::test_ranked_detection_limit | 3 passed. The detector saw only the union. |
+| tests/test_http_access.py::test_default_scores_use_only_readable_stores | 1 passed. Both request variants matched for each role. Board led both score lists and was forbidden to two users. |
+| tests/test_cli_find.py::test_cli_convex | 3 passed. Item detection started at question confidence 0.400. |
+| tests/test_config.py::test_search_settings and test_invalid_search | 9 passed. The loader accepted 0 and 1 and rejected −0.1 and 1.1. |
+| tests/test_benchmark.py::test_floor_equality and test_independent_regressions | 3 passed. Both metrics were checked separately. |
+
+I also reran the other named scenario tests in the table above, the README configuration table test and the metadata order check. The two temporary hash reports matched. The mode fixture published both modes. The cross-language regression passed normally.
+
+A direct Python probe called `hits_for_store` with opposing score orders and counted both membership flags, detector calls and the length of `combine(..., 5)`.
+
+| Candidates | Keyword | Vector | Union | Detections | Returned |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 5 | 5 | 5 | 5 | 5 |
+| 6 | 6 | 6 | 6 | 6 | 5 |
+| 50 | 50 | 50 | 50 | 50 | 5 |
+| 51 | 50 | 50 | 51 | 51 | 5 |
+| 100 | 50 | 50 | 100 | 100 | 5 |
+| 101 | 50 | 50 | 100 | 100 | 5 |
+| 1,000 | 50 | 50 | 100 | 100 | 5 |
+
+Direct calls to `tune` with five and six meetings per set returned five folds and 11 grid entries in each run. Each question appeared once in the held-out rows. The audit contained five 0.5 winners. I recalculated all eight gains to within 0.0000015 of the rounded differences. Each gain lay inside its interval. All five gate bounds cleared their thresholds. Both published mode runs contained ten groups with both mode columns. The lead accepted the measured result. I used the earlier recorded corpus runs under the machine rule excluding real meeting data.
+
+GSD verified all five declared artifacts. The path matcher missed all three Python imports. I verified the imports and calls in the source and exercised each link through the named tests. The three-dot whitespace check passed. The debt marker scan found no matches. No new gaps or human checks surfaced.
