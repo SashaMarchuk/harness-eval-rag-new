@@ -55,3 +55,12 @@ Native form submission and fragment links support keyboard use (web.py lines 78�
 - `src/mnv/web.py` and `src/mnv/api.py`
 - `openspec/specs/web/spec.md`
 - Phase 99 context, four plans and four execution summaries
+
+## Browser recheck after store selection changed
+
+The unattended phase review reused the six scores above. A separate Playwright check used the three sample meetings and a custom index directory. Both search and meeting pages opened the configured store.
+
+- The billing search matched [the committed screenshot](../../../docs/ui-230-search.png) byte for byte at 1440 × 900. Clicking Weekly sync highlighted Anna’s opening at 00:00:05.
+- The status search showed the incident retrospective, product review and weekly sync in the same order as the API and command line. The citation times matched.
+- The search page fit at 375 and 768 pixels. The button wrapped below the field on mobile.
+- A 4,000-character search returned results. The longer Unicode query cleared the field and displayed the limit message. No results appeared.
