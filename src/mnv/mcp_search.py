@@ -19,7 +19,7 @@ from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef
 from mnv.find import search as search_stores
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
-from mnv.search import format_time
+from mnv.search import MAX_QUERY_CHARS, format_time
 from mnv.semantic import semantic_result
 from mnv.store import ModeMismatch, StoreError
 
@@ -165,8 +165,8 @@ def register_search(
         if callable(stores):
             # The SDK also accepts a JSON-encoded list on the wire.
             ctx.request_context.request.state.requested_collections = collections
-        if len(query) > 4000:
-            raise ToolError("invalid: query must contain at most 4,000 characters")
+        if len(query) > MAX_QUERY_CHARS:
+            raise ToolError(f"invalid: query must contain at most {MAX_QUERY_CHARS:,} characters")
         if not query.strip():
             raise ToolError("invalid: supply a nonblank query")
         if limit < 1:

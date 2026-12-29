@@ -38,13 +38,21 @@ def isolated(tmp_path, monkeypatch):
 CITATION = "Launch review | Maya | 01:15"
 EVIDENCE = "The launch date is June 18. We will publish the release notes that morning."
 NEXT = [
-    "mnv index data",
-    'mnv search "billing"',
+    "mnv ingest data",
+    'mnv find "billing"',
     "mnv serve",
 ]
 
 
-def test_fresh_machine(isolated, capsys):
+def test_fresh_machine(isolated, capsys, monkeypatch):
+    score = demo.search
+
+    def check_workspace(index, query, limit):
+        workspace, = isolated.iterdir()
+        assert [p.name for p in workspace.iterdir()] == ["meetings"]
+        return score(index, query, limit)
+
+    monkeypatch.setattr(demo, "search", check_workspace)
     assert cli.main(["demo"]) == 0
     output = capsys.readouterr()
     assert output.err == ""

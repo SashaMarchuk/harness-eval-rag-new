@@ -205,7 +205,7 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
 
 
 @contextmanager
-def build_lock(index_dir: Path, *, standalone: bool = False) -> Iterator[None]:
+def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = False) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
     with ExitStack() as locks:
         try:
@@ -222,7 +222,8 @@ def build_lock(index_dir: Path, *, standalone: bool = False) -> Iterator[None]:
                 # of writers lock the directory before the persistent build lock.
                 fd = os.open(index_dir, os.O_RDONLY)
                 locks.callback(os.close, fd)
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                mode = fcntl.LOCK_SH if creating else fcntl.LOCK_EX
+                fcntl.flock(fd, mode | fcntl.LOCK_NB)
                 if not standalone:
                     fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
                     locks.callback(os.close, fd)

@@ -3,18 +3,22 @@
 The requirement text lives in openspec/specs/api/spec.md.
 """
 
-import json
 import re
 import shutil
+from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 from fastapi.testclient import TestClient
+from test_api import damage_store, write_damaged_index
+from test_ingest_docx import _docx
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
-from mnv.chunking import chunk_utterances
-from mnv.index import IndexBuildError, build_index, index_folder, save_index
-from mnv.ingest import Utterance, read_transcript
+from mnv.cli import main
+from mnv.config import load_config
+from mnv.ingest import read_transcript
+from mnv.store import STORE_FILE, StoreError, ingest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -24,13 +28,13 @@ def write(path: Path, lines: list[str]) -> None:
 
 
 def client_for(folder: Path, tmp_path: Path) -> TestClient:
-    index_folder(folder, tmp_path / "index")
+    ingest(folder, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
 @pytest.fixture
 def client(tmp_path):
-    index_folder(DATA_DIR, tmp_path / "index")
+    ingest(DATA_DIR, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
@@ -65,28 +69,68 @@ def test_no_such_meeting_returns_404(client, meeting_id):
     assert response.json() == {"detail": "meeting not found"}
 
 
-def test_meeting_without_utterances_returns_empty_list(tmp_path):
-    """SRC-009: mnv index refuses a title-only file, so the API still serves an index row
-    without utterances, but that row is now built directly with build_index."""
+def title_only_client(tmp_path: Path) -> TestClient:
+    """SRC-009 rejects title-only files. Exercise a stored meeting with no utterances directly."""
     folder = tmp_path / "t"
     folder.mkdir()
     write(folder / "a.txt", ["# A", "[00:00:01] Ann: Hello"])
     write(folder / "e.txt", ["# Only title"])
-    with pytest.raises(IndexBuildError, match=re.escape("cannot read e.txt: no utterances")):
-        index_folder(folder, tmp_path / "refused")
+    with pytest.raises(StoreError, match=re.escape("cannot read e.txt: no utterances")):
+        ingest(folder, tmp_path / "refused", "hash")
 
-    hello = [Utterance("Ann", 1, "Hello")]
-    index = build_index(
-        [("a.txt", chunk_utterances(hello, "a")), ("e.txt", [])],
-        {"a.txt": "A", "e.txt": "Only title"},
-        {"a.txt": hello},
-    )
-    save_index(index, tmp_path / "index")
+    client = client_for(folder / "a.txt", tmp_path)
+    with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE))) as conn:
+        conn.execute("""
+            INSERT INTO meetings SELECT 'e', 'Only title', NULL, [], NULL, '', [], [],
+                'e.txt', 'title-only', NULL, embedding FROM meetings WHERE meeting_id='a'
+        """)
+    return client
 
-    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/e")
+
+def test_meeting_without_utterances_returns_empty_list(tmp_path):
+    response = title_only_client(tmp_path).get("/api/meetings/e")
 
     assert response.status_code == 200
     assert response.json() == {"meeting_id": "e", "title": "Only title", "utterances": []}
+
+
+def test_docx_and_markdown_searches_open_ordered_utterances(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\n"
+        "language: {mode: multilingual}\n"
+        "sources: {team: {type: folder, path: t, suffixes: [.docx, .md]}}\n"
+        "collections: {team: {}}\n"
+        "routing: {rules: [{source: team, collection: team}]}\n"
+    )
+    folder = tmp_path / "t"
+    folder.mkdir()
+    (folder / "budget.docx").write_bytes(_docx(
+        "Budget", "[00:00:15] Ann: Review the budget forecast", "[00:00:30] Bo: Approved"
+    ))
+    write(folder / "launch.md", [
+        "# Launch", "[00:00:05] Cam: Confirm the release calendar", "[00:00:10] Dee: Friday"
+    ])
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    client = TestClient(create_app(config=load_config()))
+    legacy = tmp_path / "index" / "index.json"
+    legacy.write_bytes(b"invalid")
+    for query, name in (("budget forecast", "budget.docx"), ("release calendar", "launch.md")):
+        transcript = read_transcript(folder / name)
+        response = client.get("/api/search", params={"q": query})
+        assert response.status_code == 200
+        result, = [hit for hit in response.json() if hit["meeting_id"] == Path(name).stem]
+        assert query in result["snippet"]
+        opened = client.get("/api/meetings/" + result["meeting_id"])
+        assert opened.status_code == 200
+        assert opened.json()["title"] == transcript.title
+        rows = opened.json()["utterances"]
+        assert len(rows) == 2
+        assert [(row["speaker"], row["start_seconds"], row["text"]) for row in rows] == [
+            (u.speaker, u.start_seconds, u.text) for u in transcript.utterances
+        ]
+    assert legacy.read_bytes() == b"invalid"
 
 
 @pytest.mark.parametrize("meeting_id", ["2026-11-17-incident-retro", "n", "b"])
@@ -132,21 +176,11 @@ def test_utterances_keep_transcript_order_not_time_order(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "contents",
-    [
-        None,  # no index folder at all
-        "{not json",
-        '{"version": 1, "meetings": [{"meeting_id": "x"}]}',
-        '{"version": 2, "meetings": [{"meeting_id": "x", "title": null}]}',
-        "[]",
-    ],
-    ids=["missing", "not-json", "version-1", "row-without-utterances", "wrong-shape"],
+    "damage", ["missing_file", "not_database", "missing_version", "missing_meetings", "json_list"]
 )
-def test_index_unavailable_returns_503(tmp_path, contents):
+def test_index_unavailable_returns_503(tmp_path, damage):
     index_dir = tmp_path / "index"
-    if contents is not None:
-        index_dir.mkdir()
-        (index_dir / "index.json").write_text(contents, encoding="utf-8")
+    write_damaged_index(index_dir, damage)
 
     response = TestClient(create_app(index_dir)).get("/api/meetings/x")
 
@@ -157,49 +191,34 @@ def test_index_unavailable_returns_503(tmp_path, contents):
 
 
 @pytest.mark.parametrize(
-    "meetings",
+    "sql",
     [
-        {},
-        [{"meeting_id": 1, "title": "Meeting", "utterances": []}],
-        [{"meeting_id": "x", "title": 7, "utterances": []}],
-        [{"meeting_id": "x", "title": "Meeting", "utterances": {}}],
-        [
-            {
-                "meeting_id": "x",
-                "title": "Meeting",
-                "utterances": [{"speaker": "Ann", "start_seconds": "1", "text": "Hello"}],
-            }
-        ],
+        "DROP TABLE meetings",
+        "CREATE OR REPLACE TABLE meetings AS SELECT * EXCLUDE (meeting_id) FROM meetings",
+        "ALTER TABLE meetings ALTER title TYPE INTEGER USING 7",
+        "DROP TABLE utterances",
+        "ALTER TABLE utterances ALTER start_seconds TYPE VARCHAR USING '1'",
     ],
     ids=["meeting-object", "invalid-id", "invalid-title", "utterance-object", "string-seconds"],
 )
-def test_index_with_invalid_field_types_returns_503(tmp_path, meetings):
-    (tmp_path / "index.json").write_text(
-        json.dumps({"version": 2, "meetings": meetings}), encoding="utf-8"
-    )
-
+def test_index_with_invalid_field_types_returns_503(tmp_path, sql):
+    damage_store(tmp_path, sql)
     response = TestClient(create_app(tmp_path)).get("/api/meetings/x")
 
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
 
 
-MIXED_UTTERANCES = [
-    Utterance("Anna", 5, "first"),
-    Utterance(None, None, "second"),
-    Utterance("Omar", None, "third"),
-]
-
-
-def save_mixed_meeting(index_dir: Path) -> dict:
-    """Save meeting `mixed` with a timed, a speakerless untimed and a named untimed utterance."""
-    index = build_index(
-        [("mixed.txt", chunk_utterances(MIXED_UTTERANCES, "mixed"))],
-        {"mixed.txt": "Mixed"},
-        {"mixed.txt": MIXED_UTTERANCES},
-    )
-    save_index(index, index_dir)
-    return index
+def save_mixed_meeting(index_dir: Path, *, fourth=False) -> None:
+    """Build a store with timed and untimed rows, including a missing speaker."""
+    source = index_dir.parent / "mixed.txt"
+    lines = ["# Mixed", "[00:00:05] Anna: first", "Ben: second", "Omar: third"]
+    if fourth:
+        lines.append("[00:00:05] Bo: fourth")
+    write(source, lines)
+    ingest(source, index_dir, "hash")
+    with closing(duckdb.connect(str(index_dir / STORE_FILE))) as conn:
+        conn.execute("UPDATE utterances SET speaker=NULL WHERE text='second'")
 
 
 def test_null_speaker_and_time_are_shown_as_unknown_and_dashes(tmp_path):
@@ -222,20 +241,18 @@ def test_null_speaker_and_time_are_shown_as_unknown_and_dashes(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [("speaker", 5), ("start_seconds", "5"), ("start_seconds", -1), ("start_seconds", True)],
+    "sql",
+    [
+        "ALTER TABLE utterances ALTER speaker TYPE INTEGER USING 5",
+        "ALTER TABLE utterances ALTER start_seconds TYPE VARCHAR USING '5'",
+        "UPDATE utterances SET start_seconds=-1",
+        "ALTER TABLE utterances ALTER start_seconds TYPE BOOLEAN USING true",
+    ],
     ids=["number-speaker", "string-start", "negative-start", "bool-start"],
 )
-def test_utterance_with_wrong_speaker_or_start_type_returns_503(tmp_path, field, value):
-    """ING-002 allows only null as a missing speaker or start; other wrong values give 503."""
-    utterances = [Utterance("Anna", 5, "first")]
-    index = build_index(
-        [("timed.txt", chunk_utterances(utterances, "timed"))], {}, {"timed.txt": utterances}
-    )
-    index["meetings"][0]["utterances"][0][field] = value
-    save_index(index, tmp_path / "index")
-
-    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/timed")
+def test_utterance_with_wrong_speaker_or_start_type_returns_503(tmp_path, sql):
+    damage_store(tmp_path / "index", sql)
+    response = TestClient(create_app(tmp_path / "index")).get("/api/meetings/x")
 
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
@@ -257,12 +274,13 @@ def write_speakerless_folder(folder: Path) -> Path:
 def test_real_reader_nulls_show_unknown_and_dashes(tmp_path):
     """ING-002: real reader output with no speaker or time reaches the API as Unknown,
     start_seconds null and --:--:--; a cue keeps its time."""
-    index_folder(write_speakerless_folder(tmp_path / "t"), tmp_path / "index")
+    ingest(write_speakerless_folder(tmp_path / "t"), tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
 
     cue = client.get("/api/search", params={"q": "just text"})
     assert cue.status_code == 200
-    assert cue.json() == [
+    assert len(cue.json()) == 2
+    assert cue.json()[:1] == [
         {
             "meeting_id": "retro",
             "title": "retro",
@@ -273,7 +291,7 @@ def test_real_reader_nulls_show_unknown_and_dashes(tmp_path):
         }
     ]
 
-    (paragraph,) = client.get("/api/search", params={"q": "budget"}).json()
+    paragraph = client.get("/api/search", params={"q": "budget"}).json()[0]
     assert paragraph["meeting_id"] == "notes"
     assert (paragraph["speaker"], paragraph["start_seconds"], paragraph["time"]) == (
         "Unknown",

@@ -4,17 +4,19 @@ The requirement text lives in openspec/specs/web/spec.md.
 """
 
 from collections import Counter
+from contextlib import closing
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
+import duckdb
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from test_api import empty_client, find_citations, write_damaged_index
 
 from mnv.api import INDEX_UNAVAILABLE, create_app
-from mnv.chunking import Chunk
-from mnv.index import INDEX_FILE, build_index, index_folder, save_index
+from mnv.store import STORE_FILE, ingest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FIELDS = ("title", "speaker", "time", "snippet")
@@ -81,7 +83,7 @@ def parse_page(body: str) -> PageParser:
 
 @pytest.fixture
 def client(tmp_path):
-    index_folder(DATA_DIR, tmp_path / "index")
+    ingest(DATA_DIR, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
@@ -104,7 +106,8 @@ def test_root_shows_search_form(client):
     assert page.messages == []
 
 
-def test_scenario_status_page_lists_incident_retro(client):
+def test_scenario_status_page_lists_incident_retro(client, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
     response = client.get("/", params={"q": "status page"})
 
     assert response.status_code == 200
@@ -114,8 +117,11 @@ def test_scenario_status_page_lists_incident_retro(client):
     assert results[0]["time"] == "00:00:04"
     assert results[0]["snippet"] != ""
     api_items = client.get("/api/search", params={"q": "status page"}).json()
-    assert len(results) == 2
+    assert len(results) == 3
     assert results == [{field: item[field] for field in FIELDS} for item in api_items]
+    assert [(item["meeting_id"], item["time"]) for item in api_items] == find_citations(
+        "status page", capsys
+    )
 
 
 def test_form_submission_end_to_end(client):
@@ -138,8 +144,13 @@ def test_form_submission_end_to_end(client):
 
 @pytest.fixture
 def many_client(tmp_path):
-    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(25)]
-    save_index(build_index([("m.txt", chunks)], {"m.txt": "Many"}), tmp_path / "index")
+    source = tmp_path / "in"
+    source.mkdir()
+    for i in range(25):
+        (source / f"m{i:02}.txt").write_text(
+            f"# Many\n[00:{i // 6:02}:{i % 6 * 10:02}] Ann: alpha\n"
+        )
+    ingest(source, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
@@ -152,17 +163,22 @@ def test_each_result_shows_title_speaker_time_snippet(client):
             "title": "Weekly sync \u2014 2026-11-03",
             "speaker": "Anna",
             "time": "00:00:05",
-            "snippet": "Morning everyone. Three items today: the onboarding flow, the billing bug"
-            " and the Q4 hiring plan. On onboarding, the new welcome email went out on"
-            " Friday....",
+            "snippet": "Anna: Morning everyone. Three items today: the onboarding flow, the billing bug"
+            " and the Q4 hiring plan. Marco: On onboarding, the new welcome email went out...",
         },
         {
-            "title": "Product review \u2014 2026-11-10",
+            "title": "Product review — 2026-11-10",
             "speaker": "Lena",
             "time": "00:00:03",
-            "snippet": "Let's review the search feature demo. Tom, go ahead. Search now covers"
-            " tickets and docs. Median latency is 180 milliseconds. What about meeting"
-            " notes? Sales...",
+            "snippet": "Lena: Let's review the search feature demo. Tom, go ahead. Tom: Search now covers"
+            " tickets and docs. Median latency is 180 milliseconds. Lena: What about...",
+        },
+        {
+            "title": "2026-11-17-incident-retro",
+            "speaker": "Priya",
+            "time": "00:00:04",
+            "snippet": "Priya: This is the retro for the outage on November 15th. The API was down for"
+            " 47 minutes. Omar: The database ran out of connections. A new batch job opened...",
         },
     ]
 
@@ -182,7 +198,8 @@ def test_at_most_five_results(many_client):
 
 
 @pytest.mark.parametrize("q", ["zzzznomatch", "!!!"], ids=["unknown_word", "punctuation_only"])
-def test_no_match_shows_message(client, q):
+def test_no_match_shows_message(tmp_path, q):
+    client = empty_client(tmp_path / "index")
     response = client.get("/", params={"q": q})
 
     assert response.status_code == 200
@@ -208,7 +225,7 @@ def test_transcript_text_is_escaped(tmp_path):
         "&amp; more\n",
         encoding="utf-8",
     )
-    index_folder(source, tmp_path / "index")
+    ingest(source, tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/", params={"q": "zebra"})
@@ -230,13 +247,13 @@ def test_transcript_text_is_escaped(tmp_path):
             "title": '<script>alert(1)</script> & "T"',
             "speaker": "Ann",
             "time": "00:00:01",
-            "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
+            "snippet": 'Ann: zebra <img src=x onerror=alert(1)> "quoted" & more',
         },
         {
             "title": "v",
             "speaker": "<b>Ann</b> & Co",
             "time": "00:00:01",
-            "snippet": 'zebra <img src=x onerror=alert(1)> "quoted" & more',
+            "snippet": '<b>Ann</b> & Co: zebra <img src=x onerror=alert(1)> "quoted" & more',
         },
     ]
 
@@ -262,26 +279,29 @@ def test_query_is_echoed_into_input(client, q, raw_value):
     assert page.tags["script"] == 0
 
 
-def test_root_and_no_match_pages_have_no_links_and_each_result_has_one(client):
+def test_root_and_no_match_pages_have_no_links_and_each_result_has_one(client, tmp_path):
+    empty = empty_client(tmp_path / "empty")
     for params in ({}, {"q": "zzzznomatch"}):
-        response = client.get("/", params=params)
+        response = empty.get("/", params=params)
         assert parse_page(response.text).tags["a"] == 0
         assert "<a " not in response.text
 
     found = client.get("/", params={"q": "status page"})
     page = parse_page(found.text)
 
-    assert [owner for owner, _ in page.links] == [0, 1]
+    assert [owner for owner, _ in page.links] == [0, 1, 2]
     assert [attributes["href"] for _, attributes in page.links] == [
         "/meetings/2026-11-17-incident-retro#t-4",
         "/meetings/2026-11-10-product-review#t-3",
+        "/meetings/2026-11-03-weekly-sync#t-5",
     ]
     api_items = client.get("/api/search", params={"q": "status page"}).json()
     assert [(item["meeting_id"], item["start_seconds"]) for item in api_items] == [
         ("2026-11-17-incident-retro", 4),
         ("2026-11-10-product-review", 3),
+        ("2026-11-03-weekly-sync", 5),
     ]
-    assert found.text.count("<a ") == 2
+    assert found.text.count("<a ") == 3
 
 
 def test_result_link_opens_the_cited_line_of_its_meeting(client):
@@ -313,13 +333,13 @@ def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
     folder = tmp_path / "in"
     folder.mkdir()
     (folder / "2026-11-03-weekly-sync.txt").write_text(
-        source.replace(sentence, sentence + " filler" * 70), encoding="utf-8"
+        source.replace(sentence, sentence + " filler" * 140), encoding="utf-8"
     )
-    index_folder(folder, tmp_path / "index")
+    ingest(folder, tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
 
     results = client.get("/api/search", params={"q": "expired"}).json()
-    assert len(results) == 1
+    assert len(results) == 2
     assert results[0]["meeting_id"] == "2026-11-03-weekly-sync"
     assert results[0]["start_seconds"] == 62
     assert results[0]["time"] == "00:01:02"
@@ -327,7 +347,8 @@ def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
 
     page = parse_page(client.get("/", params={"q": "expired"}).text)
     assert [attributes["href"] for _, attributes in page.links] == [
-        "/meetings/2026-11-03-weekly-sync#t-62"
+        "/meetings/2026-11-03-weekly-sync#t-62",
+        "/meetings/2026-11-03-weekly-sync#t-5",
     ]
     path = page.links[0][1]["href"].split("#", 1)[0]
     response = client.get(path)
@@ -343,7 +364,14 @@ def test_scenario_result_opens_weekly_sync_at_00_01_02(tmp_path):
     assert body.count('id="t-62"') == 1
 
 
-def test_two_results_of_one_meeting_land_on_their_own_lines(client):
+def test_two_results_of_one_meeting_land_on_their_own_lines(tmp_path):
+    source = tmp_path / "2026-11-03-weekly-sync.txt"
+    source.write_text(
+        "[00:00:05] Anna: verification link " + "review " * 150 + "\n"
+        "[00:03:01] Anna: verification link " + "review " * 150
+    )
+    ingest(source, tmp_path / "index", "hash")
+    client = TestClient(create_app(tmp_path / "index"))
     results = client.get("/api/search", params={"q": "verification link"}).json()
     assert [item["meeting_id"] for item in results] == ["2026-11-03-weekly-sync"] * 2
     assert [item["start_seconds"] for item in results] == [5, 181]
@@ -376,7 +404,7 @@ def test_two_results_of_one_meeting_land_on_their_own_lines(client):
 @pytest.mark.anyio
 async def test_result_link_preserves_literal_percent_escape(tmp_path):
     (tmp_path / "demo%2e.txt").write_text("[00:00:01] Ann: zebra here\n", encoding="utf-8")
-    index_folder(tmp_path, tmp_path / "index")
+    ingest(tmp_path, tmp_path / "index", "hash")
     # Starlette's TestClient unquotes the already decoded URL path.
     transport = httpx.ASGITransport(app=create_app(tmp_path / "index"))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -395,7 +423,7 @@ def test_result_link_quotes_and_escapes_the_meeting_id(tmp_path):
     source = tmp_path / "in"
     source.mkdir()
     (source / 'a b#c%d?e<i>&"y.txt').write_text("[00:00:01] Ann: zebra here\n", encoding="utf-8")
-    index_folder(source, tmp_path / "index")
+    ingest(source, tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
     expected = "/meetings/a%20b%23c%25d%3Fe%3Ci%3E%26%22y#t-1"
 
@@ -412,24 +440,6 @@ def test_result_link_quotes_and_escapes_the_meeting_id(tmp_path):
     meeting = client.get(href.split("#", 1)[0])
     assert meeting.status_code == 200
     assert 'id="t-1"' in meeting.text
-
-
-RAW_DAMAGE = {
-    "not_json": b"{not json",
-    "invalid_utf8": b"\xff\xfe\x00",
-    "json_null": b"null",
-    "transcript_marker": b'{"version": 2, "meetings": [], "chunks": [{"text": "SECRET"}]}',
-}
-
-
-def write_damaged_index(index_dir: Path, damage: str) -> None:
-    """Leave index_dir / INDEX_FILE in the named damaged state."""
-    if damage == "index_path_is_a_folder":
-        (index_dir / INDEX_FILE).mkdir(parents=True)
-        return
-    index_dir.mkdir(parents=True)
-    if damage != "missing_file":
-        (index_dir / INDEX_FILE).write_bytes(RAW_DAMAGE[damage])
 
 
 @pytest.mark.parametrize(
@@ -456,7 +466,7 @@ def test_blank_query_shows_empty_page(tmp_path, params):
     [
         "missing_file",
         "index_path_is_a_folder",
-        "not_json",
+        "not_database",
         "invalid_utf8",
         "json_null",
         "transcript_marker",
@@ -483,8 +493,11 @@ def test_unavailable_index_returns_503(tmp_path, damage):
 
 def test_untimed_hit_with_markup_speaker_is_escaped_and_links_without_fragment(tmp_path):
     """ING-002 with T-35-01: an untimed hit keeps its speaker escaped and has no #t- link."""
-    chunk = Chunk("x y", ["<b>Ann</b> & Co"], None, "zebra")
-    save_index(build_index([("x y.txt", [chunk])]), tmp_path / "index")
+    source = tmp_path / "x y.txt"
+    source.write_text("zebra")
+    ingest(source, tmp_path / "index", "hash")
+    with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE))) as conn:
+        conn.execute("UPDATE windows SET speakers=['<b>Ann</b> & Co']")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/", params={"q": "zebra"})

@@ -1,8 +1,8 @@
 # Requirements: v15.0 One store, one way in (milestone 15)
 
-- [ ] **API-001**: Search endpoint — openspec/changes/one-store/specs/api/spec.md
-- [ ] **IDX-001**: Build and save a BM25 index — openspec/changes/one-store/specs/index/spec.md
-- [ ] **SRCH-001**: Command-line search with citations — openspec/changes/one-store/specs/search/spec.md
+- [x] **API-001**: Search endpoint — openspec/changes/one-store/specs/api/spec.md
+- [x] **IDX-001**: Build and save a BM25 index — openspec/changes/one-store/specs/index/spec.md
+- [x] **SRCH-001**: Command-line search with citations — openspec/changes/one-store/specs/search/spec.md
 - [ ] **STO-001**: Layer store and mnv ingest — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-003**: Default store location — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-004**: Remove a meeting for good — openspec/changes/one-store/specs/store/spec.md
@@ -15,9 +15,9 @@
 
 | Requirement | Phase | Status |
 | --- | --- | --- |
-| API-001 | Phase 99 | Pending |
-| IDX-001 | Phase 99 | Pending |
-| SRCH-001 | Phase 99 | Pending |
+| API-001 | Phase 99 | Complete |
+| IDX-001 | Phase 99 | Complete |
+| SRCH-001 | Phase 99 | Complete |
 | STO-001 | Phase 100 | Pending |
 | STO-003 | Phase 100 | Pending |
 | STO-004 | Phase 101 | Pending |

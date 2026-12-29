@@ -9,10 +9,11 @@ from tempfile import TemporaryDirectory
 import duckdb
 import numpy as np
 
+from mnv.chunking import chunk_utterances
 from mnv.embeddings import ModelLoadError, get_embedder
 from mnv.find import Filters, bm25_scores, hits_for_store, load_candidates, merge_hits
-from mnv.index import collect_transcripts, index_folder
-from mnv.ingest import parse_transcript_bytes, read_bytes
+from mnv.index import build_index, collect_transcripts
+from mnv.ingest import parse_transcript_bytes, read_bytes, read_transcript
 from mnv.layers import DEFAULT_SETTINGS
 from mnv.limits import DEFAULT_LIMITS
 from mnv.search import display_speaker, format_time, make_snippet, search
@@ -25,8 +26,13 @@ SAMPLES = ("Launch review.txt", "Support sync.vtt", "Design review.txt")
 
 
 def _keyword_hits(folder: Path):
-    index = index_folder(folder, folder.parent / "index", suffixes=DEMO_SUFFIXES)
-    titles = {row["meeting_id"]: row["title"] for row in index["meetings"]}
+    meetings = []
+    titles = {}
+    for path in collect_transcripts(folder, DEMO_SUFFIXES):
+        transcript = read_transcript(path, meeting_id=path.stem)
+        meetings.append((path.name, chunk_utterances(transcript.utterances, path.stem)))
+        titles[path.stem] = transcript.title
+    index = build_index(meetings)
     for hit in search(index, QUESTION, limit=3):
         yield titles[hit.meeting_id], hit.speaker, hit.start_seconds, hit.snippet
 
@@ -76,5 +82,5 @@ def run_demo(*, download: bool) -> int:
             print(f"{title} | {display_speaker(speaker)} | {timestamp}")
             print(snippet)
 
-    print('Try next:\nmnv index data\nmnv search "billing"\nmnv serve')
+    print('Try next:\nmnv ingest data\nmnv find "billing"\nmnv serve')
     return 0

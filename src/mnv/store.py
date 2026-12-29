@@ -39,7 +39,7 @@ from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 from mnv.removal_ids import blocked_sources, id_key, path_key, remember, source_key
-from mnv.sources import accepted, cache_roots, check_input, format_line, in_cache
+from mnv.sources import LEGACY_INDEX_NAME, accepted, cache_roots, check_input, format_line, in_cache
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
@@ -543,14 +543,19 @@ def insert_meeting(
     )
 
 
+def _links_to_legacy_index(path: Path) -> bool:
+    return path.is_symlink() and path.resolve().name == LEGACY_INDEX_NAME
+
+
 def _find_sources(path: Path, *, skipped: list[str] | None = None, caches: Collection[Path] = ()) -> list[Path]:
     # STO-001 with SRC-002: accepted types only, no leading dot, exact suffix case.
-    # mnv index keeps its own suffix list (mnv.index.TRANSCRIPT_SUFFIXES).
     try:
         if path.is_dir():
             sources = discover_files(
                 path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
             )
+            # Check link targets after discovery has verified containment.
+            sources = [source for source in sources if not _links_to_legacy_index(source)]
             blocked = {source for source in sources if in_cache(source, caches)}
             if skipped is not None:
                 skipped.extend(source.name for source in sorted(blocked))
@@ -575,7 +580,7 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None, caches: Colle
             return sources
         if path.is_file():
             check_input(path, caches)
-            if not accepted(path.name, DEFAULT_SUFFIXES):
+            if not accepted(path.name, DEFAULT_SUFFIXES) or _links_to_legacy_index(path):
                 raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
     except OSError as exc:
@@ -742,7 +747,10 @@ def ingest(
     destination = store_file(store_dir)
     try:
         lock = writer_lock(config.data_dir, locked_dir=store_dir) if config else nullcontext()
-        with build_lock(store_dir, standalone=True), lock:
+        # Initial imports can stage independently. The hard link selects the
+        # winner while the shared lock keeps removal and updates out.
+        creating = config is None and not destination.exists()
+        with build_lock(store_dir, standalone=True, creating=creating), lock:
             matches = removed_paths(config, sources) if config else {}
             identities = {file: source_key(name, label)
                           for file, name, label in folder_keys(config, sources)} if config else {}
@@ -759,7 +767,7 @@ def ingest(
                 if not sources:
                     return [f"{source.stem}: removed" for source in removed]
             translations = Translations(config, store_dir / ".translations", replay, record) if config else None
-            if destination.exists():
+            if not creating and destination.exists():
                 lines = _write_store(
                     destination, sources, embedder_name, identities=identities, role=role, initialize=False, named=named,
                     settings=layers, translations=translations, limits=limits

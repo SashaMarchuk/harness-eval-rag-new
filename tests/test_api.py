@@ -3,23 +3,69 @@
 The requirement text lives in openspec/specs/api/spec.md.
 """
 
-import json
+from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
 from mnv.api import BAD_K, BAD_QUERY, INDEX_UNAVAILABLE, create_app
-from mnv.chunking import Chunk
-from mnv.index import build_index, index_folder, save_index
+from mnv.cli import main
+from mnv.config import load_config
+from mnv.embeddings import HashEmbedder
+from mnv.store import STORE_FILE, create_store_schema, ingest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 @pytest.fixture
 def client(tmp_path):
-    index_folder(DATA_DIR, tmp_path / "index")
+    ingest(DATA_DIR, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
+
+
+@pytest.mark.parametrize("route", ["/api/search", "/"])
+def test_query_at_limit_reaches_embedder(client, monkeypatch, route):
+    query = ("status page " + "Review the incident timeline and the response plan. " * 80)[:4000]
+    assert len(query) == 4000
+    embedded = []
+    original = HashEmbedder.embed_query
+
+    def record(self, text):
+        embedded.append(text)
+        return original(self, text)
+
+    monkeypatch.setattr(HashEmbedder, "embed_query", record)
+    response = client.get(route, params={"q": query})
+    assert response.status_code == 200
+    assert embedded == [query]
+    if route == "/api/search":
+        assert response.json()[0]["meeting_id"]
+    else:
+        assert 'class="result"' in response.text
+
+
+@pytest.mark.parametrize("route", ["/api/search", "/"])
+@pytest.mark.parametrize("query", ["a" * 4001, "🗓" * 4001, "budget".ljust(4001), " " * 4001])
+def test_query_over_limit_stops_before_search(client, monkeypatch, route, query):
+    assert len(query) == 4001
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Search work started for an oversized query")
+
+    monkeypatch.setattr("mnv.api.search_configured", unexpected)
+    monkeypatch.setattr(HashEmbedder, "embed_query", unexpected)
+    response = client.get(route, params={"q": query})
+    assert response.status_code == 400
+    message = "q must be at most 4000 characters"
+    if route == "/api/search":
+        assert response.json() == {"detail": message}
+    else:
+        assert f'<p class="message">{message}</p>' in response.text
+        assert 'name="q" value=""' in response.text
+        assert 'class="result"' not in response.text
+        assert query not in response.text
 
 
 def test_scenario_charged_twice_finds_weekly_sync_first(client):
@@ -38,37 +84,95 @@ def test_fields_of_each_result(client):
     assert response.json() == [
         {
             "meeting_id": "2026-11-03-weekly-sync",
-            "title": "Weekly sync \u2014 2026-11-03",
+            "title": "Weekly sync — 2026-11-03",
             "speaker": "Anna",
             "start_seconds": 5,
             "time": "00:00:05",
             "snippet": (
-                "Morning everyone. Three items today: the onboarding flow, the billing bug "
-                "and the Q4 hiring plan. On onboarding, the new welcome email went out on "
-                "Friday...."
+                "Anna: Morning everyone. Three items today: the onboarding flow, the billing bug "
+                "and the Q4 hiring plan. Marco: On onboarding, the new welcome email went out..."
             ),
         },
         {
             "meeting_id": "2026-11-10-product-review",
-            "title": "Product review \u2014 2026-11-10",
+            "title": "Product review — 2026-11-10",
             "speaker": "Lena",
             "start_seconds": 3,
             "time": "00:00:03",
             "snippet": (
-                "Let's review the search feature demo. Tom, go ahead. Search now covers "
-                "tickets and docs. Median latency is 180 milliseconds. What about meeting "
-                "notes? Sales..."
+                "Lena: Let's review the search feature demo. Tom, go ahead. Tom: Search now covers "
+                "tickets and docs. Median latency is 180 milliseconds. Lena: What about..."
+            ),
+        },
+        {
+            "meeting_id": "2026-11-17-incident-retro",
+            "title": "2026-11-17-incident-retro",
+            "speaker": "Priya",
+            "start_seconds": 4,
+            "time": "00:00:04",
+            "snippet": (
+                "Priya: This is the retro for the outage on November 15th. The API was down for "
+                "47 minutes. Omar: The database ran out of connections. A new batch job opened..."
             ),
         },
     ]
+
+
+def find_citations(query, capsys, limit=5):
+    assert main(["find", query, "--limit", str(limit)]) == 0
+    rows = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
+    assert all(row[1] == "window" for row in rows)
+    return [(row[2].split("#")[0], row[6]) for row in rows]
+
+
+@pytest.mark.parametrize("limit", [5, 6])
+def test_status_page_matches_find_order_and_times(client, tmp_path, monkeypatch, capsys, limit):
+    monkeypatch.chdir(tmp_path)
+    legacy = tmp_path / "index" / "index.json"
+    legacy.write_bytes(b"invalid legacy data")
+    expected = find_citations("status page", capsys, limit)
+    response = client.get("/api/search", params={"q": "status page", "k": limit})
+    assert response.status_code == 200
+    assert [(hit["meeting_id"], hit["time"]) for hit in response.json()] == expected
+    assert len(expected) == 3
+    assert legacy.read_bytes() == b"invalid legacy data"
+
+
+def test_punctuation_without_terms_matches_find_on_populated_store(client, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    expected = find_citations("!!!", capsys)
+    assert expected
+    response = client.get("/api/search", params={"q": "!!!"})
+    assert response.status_code == 200
+    assert [(hit["meeting_id"], hit["time"]) for hit in response.json()] == expected
+    page = client.get("/", params={"q": "!!!"}).text
+    assert all(f"/meetings/{meeting}" in page for meeting, _ in expected)
+    assert main(["search", "!!!"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 * len(expected)
+    for line, (meeting, time) in zip(lines[::2], expected, strict=True):
+        assert meeting in line and line.endswith(time)
+
+
+def test_explicit_directory_wins_over_configuration(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: other\nmodels: {embed: {type: hash}}\n")
+    ingest(DATA_DIR, Path("chosen"), "hash")
+    config = load_config()
+    for app in (create_app(Path("chosen")), create_app(Path("chosen"), config=config)):
+        client = TestClient(app)
+        assert client.get("/api/search", params={"q": "charged twice"}).status_code == 200
+        assert client.get("/api/meetings/2026-11-03-weekly-sync").status_code == 200
+    assert not Path("other").exists()
 
 
 def test_title_uses_meeting_id_for_vtt(client):
     response = client.get("/api/search", params={"q": "database connections outage"})
 
     results = response.json()
-    assert len(results) == 1
-    assert (results[0]["meeting_id"], results[0]["title"]) == (
+    assert len(results) == 3
+    retro = next(hit for hit in results if hit["meeting_id"] == "2026-11-17-incident-retro")
+    assert (retro["meeting_id"], retro["title"]) == (
         "2026-11-17-incident-retro",
         "2026-11-17-incident-retro",
     )
@@ -83,7 +187,7 @@ def test_title_uses_meeting_id_without_heading(tmp_path, lines):
     folder = tmp_path / "in"
     folder.mkdir()
     (folder / "x.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    index_folder(folder, tmp_path / "index")
+    ingest(folder, tmp_path / "index", "hash")
     client = TestClient(create_app(tmp_path / "index"))
 
     results = client.get("/api/search", params={"q": "zebra"}).json()
@@ -92,25 +196,30 @@ def test_title_uses_meeting_id_without_heading(tmp_path, lines):
     assert (results[0]["meeting_id"], results[0]["title"]) == ("x", "x")
 
 
+def damage_store(index_dir: Path, sql: str) -> None:
+    source = index_dir.parent / "x.txt"
+    source.write_text("# SECRET title\n[00:00:05] Ann: alpha SECRET\n")
+    ingest(source, index_dir, "hash")
+    with closing(duckdb.connect(str(index_dir / STORE_FILE))) as conn:
+        conn.execute(sql)
+
+
 def test_unavailable_old_format_index_returns_503(tmp_path):
-    index = index_folder(DATA_DIR, tmp_path / "index")
-    index["version"] = 1
-    for row in index["meetings"]:
-        del row["title"]
-    save_index(index, tmp_path / "index")
+    damage_store(tmp_path / "index", "UPDATE store_info SET value='1' WHERE key='format_version'")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/api/search", params={"q": "charged twice"})
 
     assert response.status_code == 503
     assert response.json() == {"detail": INDEX_UNAVAILABLE}
-    assert "mnv index" in INDEX_UNAVAILABLE
+    assert "mnv ingest" in INDEX_UNAVAILABLE
 
 
 RAW_DAMAGE = {
-    "not_json": b"{not json",
+    "not_database": b"{not a database",
     "invalid_utf8": b"\xff\xfe\x00",
-    "deeply_nested_json": b"[" * 2000 + b"0" + b"]" * 2000,
+    "truncated_header": b"\0" * 8 + b"DUCK",
+    "empty_file": b"",
     "json_list": b"[]",
     "json_null": b"null",
     "json_string": b'"SECRET"',
@@ -118,79 +227,35 @@ RAW_DAMAGE = {
     "version_only": b'{"version": 2}',
     "transcript_marker": b'{"version": 2, "meetings": [], "chunks": [{"text": "SECRET"}]}',
 }
+SQL_DAMAGE = {
+    "missing_metadata": "DROP TABLE store_info",
+    "missing_version": "DELETE FROM store_info WHERE key='format_version'",
+    "invalid_embedding": "ALTER TABLE windows ALTER embedding TYPE VARCHAR USING 'bad'",
+    "missing_embedder": "DELETE FROM store_info WHERE key='embedder'",
+    "invalid_mode": "UPDATE store_info SET value='bad' WHERE key='language.mode'",
+    "missing_meetings": "DROP TABLE meetings",
+    "missing_title": "ALTER TABLE meetings DROP COLUMN title",
+    "missing_windows": "DROP TABLE windows",
+    "missing_postings": "DROP TABLE terms",
+    "missing_statistics": "DROP TABLE term_docs",
+    "missing_speakers": "ALTER TABLE windows DROP COLUMN speakers",
+    "missing_meeting_id": "ALTER TABLE windows DROP COLUMN meeting_id",
+    "missing_text": "ALTER TABLE windows DROP COLUMN text",
+    "missing_embedding": "ALTER TABLE windows DROP COLUMN embedding",
+}
 
 
 def write_damaged_index(index_dir: Path, damage: str) -> None:
-    """Leave index_dir / index.json in the named damaged state."""
     if damage == "index_path_is_a_folder":
-        (index_dir / "index.json").mkdir(parents=True)
-        return
-    index_dir.mkdir(parents=True)
-    if damage == "missing_file":
-        return
-    if damage in RAW_DAMAGE:
-        (index_dir / "index.json").write_bytes(RAW_DAMAGE[damage])
-        return
-    index = build_index(
-        [("m.txt", [Chunk("m", ["Ann"], 0, "alpha SECRET")])], {"m.txt": "SECRET title"}
-    )
-    if damage == "meeting_row_not_object":
-        index["meetings"] = ["SECRET"]
-    elif damage == "title_not_text":
-        index["meetings"][0]["title"] = ["SECRET"]
-    elif damage == "title_with_lone_surrogate":
-        index["meetings"][0]["title"] = "SECRET\ud800"
-    elif damage == "posting_negative_chunk":
-        index["postings"]["alpha"] = [[-1, 1]]
-    elif damage == "posting_past_chunks":
-        index["postings"]["alpha"] = [[99, 1]]
-    elif damage == "posting_bad_frequency":
-        index["postings"]["alpha"] = [[0, 0]]
-    elif damage == "speakers_empty":
-        index["chunks"][0]["speakers"] = []
-    elif damage == "speaker_not_text":
-        index["chunks"][0]["speakers"] = [42]
-    elif damage == "unknown_meeting":
-        index["chunks"][0]["meeting_id"] = "unknown"
-    elif damage == "non_string_meeting_id":
-        index["chunks"][0]["meeting_id"] = ["SECRET"]
-    elif damage == "non_finite_time":
-        index["chunks"][0]["start_seconds"] = float("inf")
-    elif damage == "bad_statistics":
-        index["total_length"] += 1
-    elif damage == "zero_chunks":
-        index["num_chunks"] = 0
-    else:
-        raise ValueError(damage)
-    (index_dir / "index.json").write_bytes(json.dumps(index).encode("utf-8"))
+        (index_dir / STORE_FILE).mkdir(parents=True)
+    elif damage in SQL_DAMAGE:
+        damage_store(index_dir, SQL_DAMAGE[damage])
+    elif damage != "missing_file":
+        index_dir.mkdir(parents=True)
+        (index_dir / STORE_FILE).write_bytes(RAW_DAMAGE[damage])
 
 
-DAMAGES = [
-    "missing_file",
-    "not_json",
-    "invalid_utf8",
-    "deeply_nested_json",
-    "index_path_is_a_folder",
-    "json_list",
-    "json_null",
-    "json_string",
-    "json_object_empty",
-    "version_only",
-    "meeting_row_not_object",
-    "title_not_text",
-    "title_with_lone_surrogate",
-    "posting_negative_chunk",
-    "posting_past_chunks",
-    "posting_bad_frequency",
-    "speakers_empty",
-    "speaker_not_text",
-    "unknown_meeting",
-    "non_string_meeting_id",
-    "non_finite_time",
-    "bad_statistics",
-    "zero_chunks",
-    "transcript_marker",
-]
+DAMAGES = ["missing_file", "index_path_is_a_folder", *RAW_DAMAGE, *SQL_DAMAGE]
 
 
 @pytest.mark.parametrize("damage", [pytest.param(d, id=d) for d in DAMAGES])
@@ -206,8 +271,8 @@ def test_unavailable_index_returns_503(tmp_path, damage):
         assert forbidden not in response.text
 
 
-def test_invalid_postings_are_detected_also_for_queries_with_no_matches(tmp_path):
-    write_damaged_index(tmp_path / "index", "posting_negative_chunk")
+def test_missing_postings_are_detected_also_for_queries_without_keyword_matches(tmp_path):
+    write_damaged_index(tmp_path / "index", "missing_postings")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/api/search", params={"q": "zebra"})
@@ -232,7 +297,7 @@ def test_lazy_index_built_after_start_is_served(tmp_path):
     client = TestClient(create_app(tmp_path / "index"))
     assert client.get("/api/search", params={"q": "charged twice"}).status_code == 503
 
-    index_folder(DATA_DIR, tmp_path / "index")
+    ingest(DATA_DIR, tmp_path / "index", "hash")
 
     response = client.get("/api/search", params={"q": "charged twice"})
     assert response.status_code == 200
@@ -264,11 +329,19 @@ def test_bad_q_wins_over_missing_index(tmp_path):
     assert response.json() == {"detail": BAD_QUERY}
 
 
+def empty_client(index_dir: Path) -> TestClient:
+    index_dir.mkdir()
+    with closing(duckdb.connect(str(index_dir / STORE_FILE))) as conn:
+        create_store_schema(conn, HashEmbedder(), None)
+    return TestClient(create_app(index_dir))
+
+
 @pytest.mark.parametrize(
     "q",
     [pytest.param("zebra", id="unknown_word"), pytest.param("!!!", id="punctuation_only")],
 )
-def test_no_match_returns_empty_list(client, q):
+def test_no_match_returns_empty_list(tmp_path, q):
+    client = empty_client(tmp_path / "index")
     response = client.get("/api/search", params={"q": q})
 
     assert response.status_code == 200
@@ -277,8 +350,13 @@ def test_no_match_returns_empty_list(client, q):
 
 @pytest.fixture
 def many_client(tmp_path):
-    chunks = [Chunk("m", ["Ann"], 10 * i, f"alpha {i}") for i in range(25)]
-    save_index(build_index([("m.txt", chunks)], {"m.txt": "Many"}), tmp_path / "index")
+    source = tmp_path / "in"
+    source.mkdir()
+    for i in range(25):
+        (source / f"m{i:02}.txt").write_text(
+            f"# Many\n[00:{i // 6:02}:{i % 6 * 10:02}] Ann: alpha\n"
+        )
+    ingest(source, tmp_path / "index", "hash")
     return TestClient(create_app(tmp_path / "index"))
 
 
@@ -293,6 +371,8 @@ def test_k_default_is_5(many_client):
     ("k", "expected"),
     [
         pytest.param("1", 1, id="one"),
+        pytest.param("5", 5, id="five"),
+        pytest.param("6", 6, id="six"),
         pytest.param("7", 7, id="seven"),
         pytest.param("20", 20, id="twenty"),
         pytest.param("05", 5, id="leading_zero"),
@@ -303,6 +383,18 @@ def test_k_limits_results(many_client, k, expected):
 
     assert response.status_code == 200
     assert [item["start_seconds"] for item in response.json()] == [10 * i for i in range(expected)]
+
+
+def test_k_boundary_with_more_than_twenty_windows(many_client, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    expected = find_citations("alpha", capsys, limit=21)
+    assert len(expected) == 21
+    response = many_client.get("/api/search", params={"q": "alpha", "k": 20})
+    assert response.status_code == 200
+    assert [(hit["meeting_id"], hit["time"]) for hit in response.json()] == expected[:20]
+    rejected = many_client.get("/api/search", params={"q": "alpha", "k": 21})
+    assert rejected.status_code == 400
+    assert rejected.json() == {"detail": BAD_K}
 
 
 @pytest.mark.parametrize(
@@ -344,21 +436,19 @@ def test_bad_q_is_checked_before_k(client):
     assert response.json() == {"detail": BAD_QUERY}
 
 
-def save_null_chunks(index_dir: Path) -> dict:
-    """Save one chunk with a null speaker and start, and one with a name then a null speaker."""
-    index = build_index(
-        [
-            ("a.txt", [Chunk("a", [None], None, "alpha")]),
-            ("b.txt", [Chunk("b", ["Bo", None], 3, "alpha beta")]),
-        ]
-    )
-    save_index(index, index_dir)
-    return index
+def save_null_windows(index_dir: Path) -> None:
+    source = index_dir.parent / "in"
+    source.mkdir()
+    (source / "a.txt").write_text("alpha")
+    (source / "b.txt").write_text("[00:00:03] Bo: alpha beta")
+    ingest(source, index_dir, "hash")
+    with closing(duckdb.connect(str(index_dir / STORE_FILE))) as conn:
+        conn.execute("UPDATE windows SET speakers=['Bo', NULL] WHERE meeting_id='b'")
 
 
 def test_index_with_null_speakers_and_starts_is_served(tmp_path):
-    """ING-002: null speakers and null starts in the saved chunks are valid, not a 503."""
-    save_null_chunks(tmp_path / "index")
+    """ING-002: null speakers and null starts in the saved windows are valid, not a 503."""
+    save_null_windows(tmp_path / "index")
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/api/search", params={"q": "alpha"})
@@ -371,21 +461,18 @@ def test_index_with_null_speakers_and_starts_is_served(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    "sql",
     [
-        ("speakers", [5]),
-        ("speakers", []),
-        ("start_seconds", "5"),
-        ("start_seconds", -1),
-        ("start_seconds", True),
+        "ALTER TABLE windows ALTER speakers TYPE INTEGER[] USING [5]",
+        "UPDATE windows SET speakers=[]",
+        "ALTER TABLE windows ALTER start_seconds TYPE VARCHAR USING '5'",
+        "UPDATE windows SET start_seconds=-1",
+        "ALTER TABLE windows ALTER start_seconds TYPE BOOLEAN USING true",
     ],
     ids=["number-speaker", "empty-speakers", "string-start", "negative-start", "bool-start"],
 )
-def test_chunk_with_wrong_speaker_or_start_type_returns_503(tmp_path, field, value):
-    """ING-002 allows only null as a missing speaker or start; other wrong values give 503."""
-    index = save_null_chunks(tmp_path / "index")
-    index["chunks"][0][field] = value
-    (tmp_path / "index" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+def test_window_with_wrong_speaker_or_start_type_returns_503(tmp_path, sql):
+    damage_store(tmp_path / "index", sql)
     client = TestClient(create_app(tmp_path / "index"))
 
     response = client.get("/api/search", params={"q": "alpha"})

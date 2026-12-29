@@ -15,6 +15,7 @@ import duckdb
 from mnv import embeddings, local_translation
 from mnv.config import (
     DATA_DIR_DEFAULT,
+    INDEX_DIR_DEFAULT,
     Config,
     ConfigError,
     RoleConfig,
@@ -22,7 +23,7 @@ from mnv.config import (
     redact_diagnostic,
     redaction_markers,
 )
-from mnv.find import open_find_store, resolve_stores
+from mnv.find import open_find_store, resolve_stores, store_directory
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child
 from mnv.providers import OpenAIProvider, ProviderError, _parse_url
@@ -183,8 +184,7 @@ def _render(checks: list[Check], secrets: set[str], notices: Iterable[str] = ())
                     remedy = endpoint
             # Terminal escaping can create a new match inside a safe path.
             lines.append(("fix: ", _mask_spans(_printable_line(remedy), secrets)))
-    for name in notices:
-        notice = f"{name}: add .md to suffixes to read Markdown files"
+    for notice in notices:
         lines.append(("info: ", diagnostic(_mask_spans(notice, secrets), secrets)))
     _write_lines(lines, secrets)
     return int(any(check.status == "fail" for check in checks))
@@ -207,7 +207,7 @@ def _data_folder(config: Config) -> Check:
 
 
 def _stores(config: Config) -> list[Check]:
-    refs = resolve_stores(config, store=None if config.collections else config.index_dir)
+    refs = resolve_stores(config)
     checks = []
     modes: dict[str, None] = {}
     aliases: dict[str, None] = {}
@@ -282,8 +282,9 @@ def _mcp(config: Config) -> Check:
     try:
         from mnv import mcp_server
 
+        # Validate the store itself, even when discovery would allow an empty scope.
         server = mcp_server.create_server(
-            None if config.collections else config.index_dir, config=config
+            None if config.collections else store_directory(config), config=config
         )
         tools = asyncio.run(server.list_tools())
         if {"describe", "search", "get"} <= {tool.name for tool in tools}:
@@ -334,7 +335,9 @@ def _providers(config: Config) -> list[Check]:
     return checks
 
 
-def _unread_markdown_folders(config: Config) -> Iterator[str]:
+def _notices(config: Config) -> Iterator[str]:
+    if any((folder / "index.json").is_file() for folder in (config.index_dir, Path(INDEX_DIR_DEFAULT))):
+        yield "index.json can be deleted."
     for source in config.sources.values():
         if source.type != "folder" or not source.path or ".md" in source.suffixes:
             continue
@@ -344,7 +347,7 @@ def _unread_markdown_folders(config: Config) -> Iterator[str]:
         except (SourceError, OSError, ValueError):
             continue
         if any(path and accepted(path.name, (".md",)) for _, path in listing.entries):
-            yield source.name
+            yield f"{source.name}: add .md to suffixes to read Markdown files"
 
 
 def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
@@ -358,4 +361,4 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))
-    return _render(checks, secrets, _unread_markdown_folders(config))
+    return _render(checks, secrets, _notices(config))
