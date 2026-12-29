@@ -1,6 +1,6 @@
 ---
 phase: 99-page-api-and-old-commands-on-the-one-store
-verified: 2026-12-29T17:08:51Z
+verified: 2026-12-29T17:26:41Z
 status: human_needed
 score: 13/13 must-haves verified
 covered_files: [".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-01-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-02-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-03-SUMMARY.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-PLAN.md",".planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-SUMMARY.md","README.md","openspec/changes/one-store/specs/api/spec.md","src/mnv/api.py","src/mnv/cli.py","src/mnv/demo.py","src/mnv/doctor.py","src/mnv/find.py","src/mnv/http_server.py","src/mnv/index.py","src/mnv/mcp_search.py","src/mnv/search.py","src/mnv/store.py","src/mnv/web.py","tests/test_api.py","tests/test_api_meeting.py","tests/test_cli_config.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_help.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_search.py","tests/test_cli_serve.py","tests/test_console_script.py","tests/test_demo.py","tests/test_index.py","tests/test_null_display.py","tests/test_path_checks.py","tests/test_path_local.py","tests/test_reader_limits.py","tests/test_search.py","tests/test_web.py","tests/test_web_meeting.py"]
@@ -67,13 +67,25 @@ No orphaned IDs, shell probes or unresolved debt markers surfaced. The sample ha
 
 ## Human verification
 
-PRC-001 awaits the pull request description.
+PRC-001 awaits the pull request description. Ticket 230 comment 13 accepts the verification evidence for this step. The UI check owns the screenshot and shipping owns its inclusion. The operator checks the rendered image before merge.
 
 ## Query length recheck
 
 The prior run found unbounded input. The API at api.py:159 and page at web.py:207 now check decoded length before trimming or calling the shared search handler. The HTTP server and MCP search import the same value from search.py:12. The isolated specification commit changed only the API delta. The parent worker records the independent probes and full suite separately.
 
-## Independent checks
+## Re-verification
+
+The fingerprint matched the report in commit 0e3ecdf. The named scenario and boundary checks ran with `nice -n 10 .venv/bin/pytest -q` and offline model access. The first run passed 13 cases. The second passed 24 and deselected the model case. A separate `-m model` run of `test_search_outage_cites_incident_retro_first` passed with cached weights.
+
+An in-process TestClient probe used the eight one-hour fixtures in test_reader_fuzz.py. Seven returned 900 utterances each after hash ingestion. The default suffix list skipped Markdown. With the configured Markdown source from test_api_meeting.py, sync and build returned 900 utterances and both routes found the meeting.
+
+On both routes the instrumented hash embedder saw 4,000 characters. A 4,001-character emoji query returned 400 without a call. An injected provider timeout returned 503, followed by 200 on retry. Four concurrent requests per route returned 200. A separate English store recorded one fake translation. Both routes returned the translated text twice each, with one call across recording and replay.
+
+The full offline rerun with `nice -n 10 uv run pytest -q` passed 4,245 tests with six model cases deselected. The focused run including both tracked-path checks passed 179 tests with one model case deselected. Ruff passed and strict OpenSpec validation passed all 26 items.
+
+With 21 matching meetings, the API and CLI returned 5, 6 and 20 results at those limits. At 21 the API returned 400 and the CLI exited 2. A separate cached-model run saved three meetings and three windows. Offline doctor returned 0 with both store and MCP server checks green.
+
+## Previous independent checks
 
 - The offline suite passed 4,245 tests with six model cases deselected. The focused suite passed 259 tests, including both tracked-path checks. Ruff and strict OpenSpec validation exited 0.
 - Both routes sent all 4,000 characters to a fake embedding provider. Padded and emoji inputs of 4,001 characters returned 400 with zero provider calls. A simulated read timeout returned 503, then the next request returned 200. Four concurrent requests per route all returned 200.
