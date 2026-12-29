@@ -54,13 +54,15 @@ def matrix(tmp_path, request, monkeypatch):
             "answer": {"context_k": 20},
         })
     )
-    use_default = getattr(request, "param", None) == "default"
-    if use_default:
-        monkeypatch.delenv("MNV_EMBEDDER")
-        monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda self, **kw: None)
-        monkeypatch.setattr(Model2VecEmbedder, "embed", HashEmbedder.embed)
-        monkeypatch.setattr(Model2VecEmbedder, "embed_query", HashEmbedder.embed_query)
-    config = load_config(path, environ={} if use_default else {"MNV_EMBEDDER": "hash"})
+    monkeypatch.delenv("MNV_EMBEDDER")
+    # Keep the production model selection and use deterministic vectors offline.
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda self, **kw: None)
+    monkeypatch.setattr(Model2VecEmbedder, "embed", HashEmbedder.embed)
+    monkeypatch.setattr(Model2VecEmbedder, "embed_query", HashEmbedder.embed_query)
+    index_config = tmp_path / "index.yaml"
+    index_config.write_text("language: {mode: multilingual}\n")
+    indexing = load_config(index_config)
+    config = load_config(path)
     for name, count in COUNTS.items():
         source = tmp_path / name
         source.mkdir()
@@ -72,7 +74,7 @@ def matrix(tmp_path, request, monkeypatch):
                 f"2026-11-03\nTitle{name} {number}\n" + "\n".join(lines)
             )
         store = config.index_dir / name
-        ingest(source, store, None if use_default else "hash",
+        ingest(source, store, role=indexing.models["embed"], config=indexing,
                layers=LayerSettings(window_max_tokens=5, overlap_max_tokens=0))
         if name == "eng":
             with closing(duckdb.connect(str(store / STORE_FILE))) as db:
@@ -161,7 +163,7 @@ def sessions(matrix, monkeypatch):
         yield client, headers, invoke
 
 
-@pytest.mark.parametrize("matrix", [True, "default"], indirect=True)
+@pytest.mark.parametrize("matrix", [True], indirect=True)
 def test_default_scores_use_only_readable_stores(matrix):
     config, path, keys = matrix
     assert "search" not in yaml.safe_load(path.read_text())

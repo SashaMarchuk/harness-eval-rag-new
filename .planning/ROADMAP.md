@@ -52,11 +52,11 @@ Plans:
 **Depends on:** Phase 93
 **Plans:** 5 plans
 
-- [ ] [94-01](phases/94-embedder-decision/94-01-PLAN.md) Decision sources and encoder lifetime
-- [ ] [94-02](phases/94-embedder-decision/94-02-PLAN.md) Replay and audit
-- [ ] [94-03](phases/94-embedder-decision/94-03-PLAN.md) Store identity and write paths
-- [ ] [94-04](phases/94-embedder-decision/94-04-PLAN.md) Queries and mixed stores
-- [ ] [94-05](phases/94-embedder-decision/94-05-PLAN.md) Documentation and regression checks
+- [x] [94-01](phases/94-embedder-decision/94-01-PLAN.md) Decision sources and encoder lifetime
+- [x] [94-02](phases/94-embedder-decision/94-02-PLAN.md) Replay and audit
+- [x] [94-03](phases/94-embedder-decision/94-03-PLAN.md) Store identity and write paths
+- [x] [94-04](phases/94-embedder-decision/94-04-PLAN.md) Queries and mixed stores
+- [x] [94-05](phases/94-embedder-decision/94-05-PLAN.md) Documentation and regression checks
 
 ### Phase 95: Local reranker
 

@@ -349,7 +349,7 @@
     }
   },
   "english": {
-    "winner": "potion_base_32m",
+    "winner": "current",
     "rows": {
       "current": {
         "BEN-001": {
@@ -432,6 +432,12 @@
         },
         "pool": {
           "recall": 0.8771929824561403,
+          "gain": 0.0,
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "train": {
+          "recall": 0.36514459665144594,
           "gain": 0.0,
           "lower": 0.0,
           "upper": 0.0
@@ -607,6 +613,12 @@
           "gain": 0.008771929824561403,
           "lower": 0.0,
           "upper": 0.02631578947368421
+        },
+        "train": {
+          "recall": 0.36423135464231354,
+          "gain": -0.0009132420091324201,
+          "lower": -0.01141552511415525,
+          "upper": 0.009589041095890411
         }
       },
       "potion_multilingual_128m": {

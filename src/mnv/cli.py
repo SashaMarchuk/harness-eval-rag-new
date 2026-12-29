@@ -725,14 +725,12 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
     embedder = args.embedder
     if embedder is None and not config.embedder_env_is_credential:
         embedder = os.environ.get("MNV_EMBEDDER")
-    if embedder is None:
+    if embedder is None and not config.uses_default_embedder:
         embedder = config.models["embed"].provider
         if embedder is None:
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
-        if config.implicit_embed:
-            embedder = None
     warnings = []
     with _report_skips("ingest", secrets) as skipped:
         lines = ingest(

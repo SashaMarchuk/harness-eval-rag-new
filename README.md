@@ -6,7 +6,7 @@ Search uses convex fusion by default. Set `search.fusion: rrf` for reciprocal ra
 
 BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
-The [embedding audit](docs/audit/embeddings.md) selected `potion-base-32M` for English and `potion-multilingual-128M` for multilingual search. The English winner needs 512 dimensions. The current English default uses 256 dimensions. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The English default has about 30 MB.
+The [embedding audit](docs/audit/embeddings.md) selected `potion-base-8M` for English and `potion-multilingual-128M` for multilingual search. Both use 256 dimensions. The larger English candidate failed the QMSum training check. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The English default has about 30 MB.
 
 ## Status
 

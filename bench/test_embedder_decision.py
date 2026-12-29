@@ -41,8 +41,14 @@ def test_largest_passing_gain_and_fallback():
 ])
 def test_strict_bounds(mode, first, real, passes):
     key = "pool" if mode == "multilingual" else "BEN-001"
-    rows = {key: {"lower": first}, "QMSum": {"lower": real}}
+    rows = {key: {"lower": first}, "QMSum": {"lower": real}, "train": {"lower": 0.001}}
     assert qualifies(mode, rows) is passes
+
+
+@pytest.mark.parametrize(("lower", "passes"), [(-0.001, False), (0, False), (0.001, True)])
+def test_larger_english_candidate_needs_positive_training_bound(lower, passes):
+    rows = {"BEN-001": {"lower": 0.008}, "QMSum": {"lower": -0.013}, "train": {"lower": lower}}
+    assert qualifies("english", rows) is passes
 
 
 def test_pool_weights_questions_and_checks_pairs():

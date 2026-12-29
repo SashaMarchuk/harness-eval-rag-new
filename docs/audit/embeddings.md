@@ -2,7 +2,7 @@
 
 ## Milestone 14 under convex fusion
 
-New multilingual stores use potion-multilingual-128M when no selector is set. English still uses potion-base-8M pending resolution of the 256-dimension requirement.
+New multilingual stores use potion-multilingual-128M when no selector is set. English keeps potion-base-8M after the training split check.
 
 We measured all four pinned candidates on 2026-12-29 on a Mac16,8 (arm64, macOS 26.5.2). We used Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The keyword weight was 0.5. English mode used recorded translations for the synthetic questions. Both modes searched all 70 QMSum validation and test meetings in one store for each of the 481 questions.
 
@@ -28,13 +28,17 @@ The weight sizes are decimal MB. The tokenizer and configuration bring the 128M 
 
 ### English mode
 
-**Decision: potion-base-32M.** The lower bound must exceed zero on BEN-001 or QMSum and -0.02 on the other. With no passing candidate the baseline stays. The winning model uses 512 dimensions.
+**Decision: potion-base-8M.** The lower bound must exceed zero on BEN-001 or QMSum and -0.02 on the other. The lead added a training check after potion-base-32M passed those bounds and before measuring the training split. A larger download also needs a positive lower bound on the QMSum training split.
+
+The lead measured recall@5 of 0.3651 for 8M and 0.3642 for 32M on all 1,095 questions from 162 meetings in one store at keyword weight 0.5. The gain was -0.0009 [-0.0114, +0.0096]. The store files were 118 MB and 240 MB. The larger model failed the extra check.
+
+Our independent replay used the pinned training file and one index per model. All 1,095 paired questions gave recall@5 of 0.3651 and 0.3642. The gain was -0.0009 [-0.0114, +0.0096]. Every recall and interval value matched the lead's result to four decimal places. The final DuckDB files occupied 123,482,112 bytes and 238,039,040 bytes respectively.
 
 | Candidate | Weights MB | Build s | Query p95 ms | BEN-001 | Cross-language | Same-language | BEN-007 | Pool | QMSum | Decision gain | QMSum gain | Pass |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | potion-base-8M | 30.2 | 4.214 / 0.722 | 90.57 / 94.38 | 0.725 | 0.796 | 0.704 | 0.950 | 0.877 | 0.352 | +0.000 [+0.000, +0.000] | +0.000 [+0.000, +0.000] | baseline |
 | potion-retrieval-32M | 129.2 | 1.125 / 0.973 | 21.28 / 21.12 | 0.742 | 0.833 | 0.715 | 0.967 | 0.904 | 0.358 | +0.017 [-0.021, +0.054] | +0.006 [-0.015, +0.028] | no |
-| potion-base-32M | 129.2 | 1.110 / 0.986 | 21.85 / 20.34 | 0.754 | 0.815 | 0.737 | 0.950 | 0.886 | 0.356 | +0.029 [+0.008, +0.054] | +0.004 [-0.013, +0.020] | yes |
+| potion-base-32M | 129.2 | 1.110 / 0.986 | 21.85 / 20.34 | 0.754 | 0.815 | 0.737 | 0.950 | 0.886 | 0.356 | +0.029 [+0.008, +0.054] | +0.004 [-0.013, +0.020] | no |
 | potion-multilingual-128M | 512.4 | 5.079 / 3.545 | 23.11 / 20.39 | 0.708 | 0.796 | 0.683 | 0.950 | 0.877 | 0.352 | -0.017 [-0.054, +0.017] | +0.000 [-0.021, +0.022] | no |
 
 - potion-base-8M by tag and language. paraphrase 0.500, speaker 1.000, time 0.263, multi 1.000, de 0.933, es 1.000, fr 0.933, uk 0.933.
@@ -52,6 +56,8 @@ Use the pinned local snapshots and the verified QMSum validation and test files 
 
 ```sh
 uv run --offline --extra translate python bench/embedding_decision.py DIR CANDIDATE MODE
+uv run --offline python bench/embedding_decision.py DIR current train
+uv run --offline python bench/embedding_decision.py DIR potion_base_32m train
 ```
 
 ## Milestone 10 under reciprocal rank fusion

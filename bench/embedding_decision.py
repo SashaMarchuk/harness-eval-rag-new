@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from statistics import mean
 from types import SimpleNamespace
@@ -65,7 +66,10 @@ def qualifies(mode, rows):
     if mode == "multilingual":
         return rows["pool"]["lower"] > 0 and real > -0.03
     synthetic = rows["BEN-001"]["lower"]
-    return max(real, synthetic) > 0 and min(real, synthetic) > -0.02
+    if max(real, synthetic) <= 0 or min(real, synthetic) <= -0.02:
+        return False
+    # All three alternatives have larger downloads than the baseline.
+    return rows["train"]["lower"] > 0
 
 
 def paired(reports):
@@ -94,17 +98,23 @@ def winner(mode, results):
     return eligible[0]
 
 
-def measure(candidate, mode, root, gold, real):
-    import language_modes
-
+@contextmanager
+def using_encoder(candidate):
     encoder = Encoder(*CANDIDATES[candidate])
-    recording = role_chat.Recording(language_modes.REPLIES, False)
     with (
         patch.object(store, "select_embedder", return_value=("model2vec", encoder)),
         patch.object(store, "get_embedder", return_value=encoder),
         patch.dict(semantic._BACKENDS, {encoder.name: "model2vec"}),
         patch.object(semantic, "get_embedder", return_value=encoder),
     ):
+        yield
+
+
+def measure(candidate, mode, root, gold, real):
+    import language_modes
+
+    recording = role_chat.Recording(language_modes.REPLIES, False)
+    with using_encoder(candidate):
         report = language_modes.evaluate(
             language_modes.CORPUS, gold, root, "model2vec", mode, recording
         )
@@ -130,16 +140,36 @@ def measure(candidate, mode, root, gold, real):
         return result
 
 
+def training(directory, candidate):
+    raw = (directory / "train.jsonl").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != qmsum.FILES["train"]:
+        raise ValueError("invalid train digest")
+    with tempfile.TemporaryDirectory(dir=directory) as temp, using_encoder(candidate):
+        root = Path(temp)
+        meetings = qmsum.convert(root, {"train": raw})
+        real = [row for rows in meetings.values() for row in rows]
+        if len(meetings) != 162 or len(real) != 1095:
+            raise ValueError("expected 162 meetings and 1095 questions")
+        rows = tune_fusion.evaluate(root / "data", root / "real", real, "model2vec", (0.5,))
+        scores = {row["qid"]: row["recalls"][0.5] for row in rows}
+        if len(scores) != len(real):
+            raise ValueError("missing or duplicate questions")
+        return {"scores": scores, "bytes": store.store_file(root / "real").stat().st_size}
+
+
 def main():
     import language_modes
 
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("candidate", choices=CANDIDATES)
-    parser.add_argument("mode", choices=language_modes.MODES)
+    parser.add_argument("mode", choices=(*language_modes.MODES, "train"))
     args = parser.parse_args()
     if os.getenv("HF_HUB_OFFLINE") != "1":
         parser.error("use cached models only")
+    if args.mode == "train":
+        print(json.dumps(training(args.directory, args.candidate), allow_nan=False))
+        return
     files = {}
     for split in ("val", "test"):
         raw = (args.directory / f"{split}.jsonl").read_bytes()
