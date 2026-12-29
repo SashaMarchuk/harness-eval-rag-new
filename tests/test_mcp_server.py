@@ -216,6 +216,11 @@ def test_stdio_search(tmp_path: Path, populated_store: Path):
     sample_meetings = {sample.stem for sample in DATA_DIR.iterdir()}
     assert hits
     assert all(hit["meeting_id"] in sample_meetings for hit in hits)
+    for hit in hits:
+        citation = hit["citation"]
+        assert citation["position"] >= 1
+        assert citation["speaker"] in hit["speakers"]
+        assert citation["snippet"]
 
 
 def test_get_sample(populated_store: Path):

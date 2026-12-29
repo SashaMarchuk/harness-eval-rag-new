@@ -81,6 +81,13 @@ def test_find_output(bilingual, capsys):
     assert main(["find", QUESTION, "--store", "index", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert SOURCE in payload["results"][0]["text_original"]
+    citation = payload["results"][0]["citation"]
+    assert (citation["snippet"], citation["text_original"]) == (ENGLISH, SOURCE)
+    assert citation["language"] == "es"
+    assert main(["search", QUESTION]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "1. team, Ada, 00:00:01, position 1", f"   {ENGLISH}", f"   {SOURCE}"
+    ]
 
 
 def test_long_original_output(bilingual, capsys):

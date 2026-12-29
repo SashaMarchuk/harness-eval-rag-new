@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
-current_phase: 101
-current_phase_name: Remove a meeting
-status: executing
-stopped_at: Review phase 101 execution
-last_updated: "2026-12-29T20:16:41.176Z"
+current_phase: 104
+status: verifying
+stopped_at: Phase 104 execution complete
+last_updated: "2026-12-29T20:33:56.464Z"
 last_activity: 2026-12-30
-last_activity_desc: Executed phase 101
-state_head: 0fe1a39336600c2088e93f0d20e63f9054caeb20
+last_activity_desc: Completed phase 104 execution
+state_head: 4f9bbf52f4b478d34243380d1361028260bf00fd
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 7
+  completed_plans: 7
   percent: 100
+current_phase_name: Cite the matching passage
 ---
 
 # Project State
@@ -25,6 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) and [OpenSpec](../openspec/changes/one-store/proposal.md).
 
 ## Current Position
+
+Phase: 104 - Cite the matching passage
+Plan: 3 of 3
+Status: Execution complete
+Last activity: 2026-12-30 — Completed phase 104
+Next: Code review
+
+### Phase 101 — Remove a meeting
 
 Phase: 101 (Remove a meeting) — EXECUTED
 Plan: 4 of 4
@@ -429,6 +437,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
+### Phase 101 session
+
 Last session: 2026-12-29T14:12:21Z
 Stopped at: Review phase 101 execution
 Resume file: .planning/ROADMAP.md
+
+### Phase 104 session
+
+Last session: 2026-12-29T20:21:32.338Z
+Stopped at: Phase 104 planned
+Resume file: .planning/phases/104-cite-the-matching-passage/104-01-PLAN.md

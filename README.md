@@ -21,6 +21,12 @@ uv run mnv ingest data
 uv run mnv find "charged twice"
 ```
 
+The first result cites Priya at 00:02:10, the seventh utterance. The default English store shows the indexed text, the original, the language and the position in the last four columns.
+
+```text
+index	window	2026-11-03-weekly-sync#w0001	1.0000	Weekly sync — 2026-11-03	2026-11-03	00:02:10	Priya	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	en	7
+```
+
 Run `uv run mnv serve` to search the same store in your browser. The API and CLI use the same ranking.
 
 Older scripts can use `mnv index` for `mnv ingest` and `mnv search` for `mnv find`. The `chunks` count from `mnv index` counts search windows across the whole store. The `saved` line shows the path to `layers.duckdb`. You can delete an old `index.json` file.

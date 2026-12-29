@@ -1,6 +1,6 @@
 """Rank stored transcript layers against a query embedding."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -230,6 +230,7 @@ def semantic_search(
 def semantic_result(
     store_dir: Path, query: str, layer: str, limit: int, meeting_id: str | None = None,
     *, guarded: bool = False, role: RoleConfig | None = None, mode=None, config: Config | None = None,
+    on_ranked: Callable[[duckdb.DuckDBPyConnection, np.ndarray, list[SemanticHit]], None] | None = None,
 ) -> tuple[list[SemanticHit], Question]:
     path = store_file(store_dir)
     if not path.exists():
@@ -244,4 +245,6 @@ def semantic_result(
 
             fields = evidence(conn, {hit.item_id: hit.layer for hit in hits})
             hits = [replace(hit, **fields[hit.item_id]) for hit in hits]
+        if on_ranked is not None:
+            on_ranked(conn, query_vector, hits)
         return hits, question

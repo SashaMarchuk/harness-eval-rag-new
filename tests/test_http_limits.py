@@ -121,8 +121,49 @@ def test_character_limit_counts_unicode_once(two_collections, monkeypatch):
         assert len(response.text) <= 2000 < len(response.content)
         result = response.json()["result"]["structuredContent"]
         assert result["results"][0]["untrusted_text"] == "界" * 500
+        preview = json.loads(response.json()["result"]["content"][0]["text"])
+        assert preview["truncated"] and preview["next_cursor"] == result["next_cursor"]
+        assert preview["results"][0]["citation"] == result["results"][0]["citation"]
+        assert preview["results"][0]["untrusted_text"] == "界" * 160
         message["id"] = "界" * 2000
         assert client.post("/mcp", headers=headers, json=message).status_code == 413
+
+
+def test_bilingual_citation_keeps_search_continuation(two_collections, monkeypatch):
+    from mnv import mcp_search
+
+    search = mcp_search.search_stores
+
+    def bilingual(*args, **kwargs):
+        hits, question = search(*args, **kwargs)
+        fields = {"text": "budget " * 28, "text_original": "presupuesto " * 16, "language": "es"}
+        cited = {"text": "budget " * 8, "text_original": "presupuesto " * 4, "language": "es"}
+        return [
+            replace(hit, citation=replace(hit.citation, **cited), source_text=fields["text"], **fields)
+            if hit.citation else hit
+            for hit in hits
+        ], question
+
+    monkeypatch.setattr(mcp_search, "search_stores", bilingual)
+    config = load_config()
+    config = replace(config, limits=replace(config.limits, max_response_chars=2000))
+    key, _ = admin_keys(config)
+    with TestClient(create_app(config), base_url="http://localhost:8765") as client:
+        headers = initialize(client, key)
+        args = {"query": "budget", "limit": 1}
+        response = rpc(client, headers, "tools/call", {"name": "search", "arguments": args})
+        assert len(response.text) <= 2000
+        result = response.json()["result"]
+        payload = json.loads(result["content"][0]["text"])
+        assert payload == result["structuredContent"]
+        assert payload["truncated"] and payload["next_cursor"]
+        hit, = payload["results"]
+        assert hit["text"] == hit["untrusted_text"]
+        assert hit["citation"]["snippet"].startswith("budget")
+        assert hit["citation"]["text"] == "budget " * 8
+        assert hit["citation"]["text_original"] == "presupuesto " * 4
+        second = call(client, headers, "search", cursor=payload["next_cursor"], **args)
+        assert second["results"][0]["id"] != hit["id"]
 
 
 def test_worker_timeout_is_reported_as_timeout(two_collections, monkeypatch):

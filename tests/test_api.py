@@ -10,10 +10,13 @@ import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
+from mnv import local_translation, translation
 from mnv.api import BAD_K, BAD_QUERY, INDEX_UNAVAILABLE, create_app
 from mnv.cli import main
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder
+from mnv.find import Filters, find, store_ref
+from mnv.search import display_speaker, format_time, make_snippet
 from mnv.store import STORE_FILE, create_store_schema, ingest
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -77,45 +80,51 @@ def test_scenario_charged_twice_finds_weekly_sync_first(client):
     assert results[0]["meeting_id"] == "2026-11-03-weekly-sync"
 
 
-def test_fields_of_each_result(client):
+def test_fields_of_each_result(client, tmp_path):
     response = client.get("/api/search", params={"q": "charged twice"})
 
     assert response.status_code == 200
+    hits = find([store_ref(tmp_path / "index")], "charged twice", Filters(), 5, role=None)
+    assert hits[0].citation.position == 7
     assert response.json() == [
         {
-            "meeting_id": "2026-11-03-weekly-sync",
-            "title": "Weekly sync — 2026-11-03",
-            "speaker": "Anna",
-            "start_seconds": 5,
-            "time": "00:00:05",
-            "snippet": (
-                "Anna: Morning everyone. Three items today: the onboarding flow, the billing bug "
-                "and the Q4 hiring plan. Marco: On onboarding, the new welcome email went out..."
-            ),
-        },
-        {
-            "meeting_id": "2026-11-10-product-review",
-            "title": "Product review — 2026-11-10",
-            "speaker": "Lena",
-            "start_seconds": 3,
-            "time": "00:00:03",
-            "snippet": (
-                "Lena: Let's review the search feature demo. Tom, go ahead. Tom: Search now covers "
-                "tickets and docs. Median latency is 180 milliseconds. Lena: What about..."
-            ),
-        },
-        {
-            "meeting_id": "2026-11-17-incident-retro",
-            "title": "2026-11-17-incident-retro",
-            "speaker": "Priya",
-            "start_seconds": 4,
-            "time": "00:00:04",
-            "snippet": (
-                "Priya: This is the retro for the outage on November 15th. The API was down for "
-                "47 minutes. Omar: The database ran out of connections. A new batch job opened..."
-            ),
-        },
+            "meeting_id": hit.meeting_id,
+            "title": hit.title or hit.meeting_id,
+            "position": hit.citation.position,
+            "speaker": display_speaker(hit.citation.speaker),
+            "start_seconds": hit.citation.start_seconds,
+            "time": format_time(hit.citation.start_seconds),
+            "snippet": make_snippet(hit.citation.text),
+        }
+        for hit in hits
     ]
+
+
+def test_english_citation_uses_only_the_selected_utterance(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("language: {mode: english}\nmodels: {embed: {type: hash}}\n")
+    Path("team.txt").write_text(
+        "[00:00:01] Ann: Greetings\n[00:00:02] Bo: La factura del mes está pagada <b>\n"
+    )
+    monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+    monkeypatch.setattr(local_translation, "load_model", lambda: lambda text: "Invoice for the month is paid <b>")
+    monkeypatch.setattr(translation, "meeting_languages", lambda texts: ["en", "es"])
+    assert main(["ingest", "team.txt", "--embedder", "hash"]) == 0
+    config = load_config()
+    client = TestClient(create_app(config=config))
+    params = {"q": "Invoice"}
+    hit, = client.get("/api/search", params=params).json()
+    assert (hit["position"], hit["speaker"], hit["start_seconds"], hit["time"]) == (
+        2, "Bo", 2, "00:00:02"
+    )
+    assert (hit["snippet"], hit["text"], hit["text_original"], hit["language"]) == (
+        "Invoice for the month is paid <b>", "Invoice for the month is paid <b>",
+        "La factura del mes está pagada <b>", "es"
+    )
+    page = client.get("/", params=params).text
+    assert 'href="/meetings/team#u-2"' in page
+    assert "La factura del mes está pagada &lt;b&gt;" in page and "Invoice for the month is paid &lt;b&gt;" in page
+    assert "Greetings" not in page
 
 
 def find_citations(query, capsys, limit=5):
@@ -151,7 +160,7 @@ def test_punctuation_without_terms_matches_find_on_populated_store(client, tmp_p
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 2 * len(expected)
     for line, (meeting, time) in zip(lines[::2], expected, strict=True):
-        assert meeting in line and line.endswith(time)
+        assert meeting in line and line.split(", position ")[0].endswith(time)
 
 
 def test_explicit_directory_wins_over_configuration(tmp_path, monkeypatch):
