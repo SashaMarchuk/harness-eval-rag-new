@@ -3,8 +3,8 @@
 - [x] **API-001**: Search endpoint — openspec/changes/one-store/specs/api/spec.md
 - [x] **IDX-001**: Build and save a BM25 index — openspec/changes/one-store/specs/index/spec.md
 - [x] **SRCH-001**: Command-line search with citations — openspec/changes/one-store/specs/search/spec.md
-- [ ] **STO-001**: Layer store and mnv ingest — openspec/changes/one-store/specs/store/spec.md
-- [ ] **STO-003**: Default store location — openspec/changes/one-store/specs/store/spec.md
+- [x] **STO-001**: Layer store and mnv ingest — openspec/changes/one-store/specs/store/spec.md
+- [x] **STO-003**: Default store location — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-004**: Remove a meeting for good — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-002**: Re-ingest is idempotent — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-005**: Rebuild in place — openspec/changes/one-store/specs/store/spec.md
@@ -18,8 +18,8 @@
 | API-001 | Phase 99 | Complete |
 | IDX-001 | Phase 99 | Complete |
 | SRCH-001 | Phase 99 | Complete |
-| STO-001 | Phase 100 | Pending |
-| STO-003 | Phase 100 | Pending |
+| STO-001 | Phase 100 | Complete |
+| STO-003 | Phase 100 | Complete |
 | STO-004 | Phase 101 | Pending |
 | STO-002 | Phase 102 | Pending |
 | STO-005 | Phase 102 | Pending |

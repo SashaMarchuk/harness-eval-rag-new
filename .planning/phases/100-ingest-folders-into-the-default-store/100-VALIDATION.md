@@ -1,8 +1,8 @@
 ---
 phase: 100
 slug: ingest-folders-into-the-default-store
-status: planned
-nyquist_compliant: false
+status: complete
+nyquist_compliant: true
 wave_0_complete: true
 created: 2026-12-30
 ---
@@ -13,15 +13,15 @@ Use the existing offline pytest harness. Set HF_HUB_OFFLINE=1 and a temporary MN
 
 | Task | Plan | Wave | Reference | Check | Status |
 |---|---|---|---|---|---|
-| 100-01-01 | 01 | 1 | STO-003 (1), STO-001 (3–4) | `nice -n 10 uv run --offline pytest tests/test_store_selection.py tests/test_cli_ingest.py tests/test_config.py` | pending |
-| 100-01-02 | 01 | 1 | STO-001 (6, 8) | `nice -n 10 uv run --offline pytest tests/test_cli_ingest.py tests/test_store.py tests/test_translation_ingest.py` | pending |
-| 100-01-03 | 01 | 1 | STO-003 (2), STO-001 (1, 2, 5, 7) | `nice -n 10 uv run --offline pytest tests/test_store_selection.py tests/test_cli_find.py tests/test_cli_search.py tests/test_build.py tests/test_cli_ingest.py tests/test_store.py` | pending |
+| 100-01-01 | 01 | 1 | STO-003 (1), STO-001 (3–4) | `nice -n 10 uv run --offline pytest tests/test_store_selection.py tests/test_cli_ingest.py tests/test_config.py` | 236 passed in 77.04 s |
+| 100-01-02 | 01 | 1 | STO-001 (6, 8) | `nice -n 10 uv run --offline pytest tests/test_cli_ingest.py tests/test_store.py tests/test_translation_ingest.py` | 213 passed in 92.54 s (including MCP catalogue checks) |
+| 100-01-03 | 01 | 1 | STO-003 (2), STO-001 (1, 2, 5, 7) | `nice -n 10 uv run --offline pytest tests/test_store_selection.py tests/test_cli_find.py tests/test_cli_search.py tests/test_build.py tests/test_cli_ingest.py tests/test_store.py` | 269 passed in 86.14 s |
 
 ## Final checks
 
-- `nice -n 10 uv run --offline pytest`
-- `nice -n 10 uv run --offline ruff check .`
-- `nice -n 10 openspec validate --all --strict`
-- `nice -n 10 uv run --offline pytest tests/test_no_local_paths.py`
+- `nice -n 10 uv run --offline pytest` — 4323 passed, 6 deselected in 574.40 s, exit 0
+- `nice -n 10 uv run --offline ruff check .` — passed, exit 0
+- `nice -n 10 openspec validate --all --strict` — 26 passed, exit 0
+- `nice -n 10 uv run --offline pytest tests/test_no_local_paths.py` — 2 passed, exit 0
 
-Record the README quick start result with the final checks.
+The README quick start imported 13 and 9 utterances with the hash embedder. The search from the second directory returned the weekly sync.

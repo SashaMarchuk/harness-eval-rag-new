@@ -43,7 +43,7 @@
 **Depends on:** Phase 99
 **Plans:** 1 plan
 
-- [ ] 100-01-PLAN.md — Folder ingestion and default store
+- [x] 100-01-PLAN.md — Folder ingestion and default store
 
 ### Phase 101: Remove a meeting
 
