@@ -1,8 +1,8 @@
 ---
 phase: 94-embedder-decision
-verified: 2026-12-29T09:14:42Z
-status: gaps_found
-score: 4/5
+verified: 2026-12-29T09:39:21Z
+status: passed
+score: 5/5
 behavior_unverified: 0
 overrides_applied: 0
 covered_files: [
@@ -43,31 +43,19 @@ covered_files: [
   "tests/test_http_server.py",
   "tests/test_store_embedders.py"
 ]
-covered_digest: "v4:sha256:f776f7d20ced7d4f2390920e247aaee876525380b1ad279e17a0c478bbae925a"
+covered_digest: "v4:sha256:340c6cc52c927550e8f0eb8c81336ef91f9a8ed94a82d80ef3554800589235eb"
 re_verification:
   previous_status: gaps_found
-  previous_score: 3/5
+  previous_score: 4/5
   gaps_closed:
-    - Access tests now use the implicit multilingual model.
-    - Doctor now checks the default for each inferred mode.
-  gaps_remaining:
-    - Doctor ignores the recorded embedder when it differs from the mode default.
+    - Doctor now checks the recorded 8M identity on a multilingual store.
+  gaps_remaining: []
   regressions: []
-gaps:
-  - truth: "94-03 RNK-003 store identity"
-    status: failed
-    reason: "Doctor checked 128M on a multilingual store recording 8M with no selector."
-    artifacts:
-      - path: src/mnv/doctor.py
-        issue: "_stores retains modes alone and _weights selects default_embedder(mode)."
-    missing:
-      - "Check recorded identities for existing stores and distinguish those checks from mode defaults."
-      - "Exercise a legacy multilingual 8M store with only its own weights cached."
 ---
 
 # Phase 94 verification
 
-Goal from the roadmap is embedder decision. Re-verification covered all five plans. No later phase addresses the remaining gap.
+Goal from the roadmap is embedder decision. Re-verification covered all five plans. RNK-003 and EMB-001 are the canonical references.
 
 ## Evidence
 
@@ -75,15 +63,15 @@ Goal from the roadmap is embedder decision. Re-verification covered all five pla
 | --- | --- | --- |
 | 94-01 | Verified | The static adapter caches one encoder for build and query. The lifetime test observed two loads for two adapters and six calls. The strict checks exercised zero, 0.001, -0.03, -0.029, -0.02 and -0.019. |
 | 94-02 | Verified against committed results | The paired audit test checked four candidates per mode. The pooled gain was +0.456 with bounds +0.351 and +0.553. QMSum lower bound was -0.021. The training gain was -0.0009 with lower bound -0.0114. Both timing orders appear in the two tables. The eight multilingual trial recalls agree to three decimals. |
-| 94-03 | Failed | Existing writes retained both identities. Explicit conflicts returned 1 and preserved bytes. At 100 MB the notice was absent. At 101 and 512 MB the uncached notice preceded the loader. The cached 512 MB case was silent. Doctor correctly checks inferred modes but misses the recorded identity in the legacy case below. |
+| 94-03 | Verified | Existing writes retained both identities. Explicit conflicts returned 1 and preserved bytes. At 100 MB the notice was absent. At 101 and 512 MB the uncached notice preceded the loader. The cached 512 MB case was silent. Doctor checked each recorded model in both cache permutations. |
 | 94-04 | Verified | Both find cases returned 0 and called both models. The mixed fixture also covers ask, HTTP and MCP query embedding. Joint scaling yields 0.5, 1/6 and 0 for the controlled scores. |
 | 94-05 | Verified | README records the 0.086 loss and three selector cases. The review lists old-pin tests. The access matrix and shared access fixture use the default. |
 
 ## Doctor probe
 
-I created a synthetic multilingual store with `mnv ingest sample.txt --embedder model2vec` under an offline deterministic encoder, then removed the mode configuration and left the selector unset. DuckDB reported `model2vec:minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23`. I made only the 128M loader raise ModelLoadError. The command `mnv doctor --offline` printed `ok language.mode multilingual (store)` and `warn cached weights minishlab/potion-multilingual-128M`. Both `mnv find budget --store index` and `mnv ingest new.txt` returned 0 and loaded 8M. The four doctor tests cover matching defaults only. The inferred case changes the 8M store mode to English before running doctor.
+I created a synthetic multilingual store with `mnv ingest sample.txt --embedder model2vec` using an offline deterministic encoder. I removed the mode configuration and left the selector unset. The snapshot substitute accepted only 8M. The command `mnv doctor --offline` returned 0 and printed `ok language.mode multilingual (store)` and `ok cached weights minishlab/potion-base-8M`. Both `mnv find budget --store index` and `mnv ingest new.txt` returned 0. The three loader calls all used 8M.
 
-The independent check used the cached 8M model with a synthetic two-speaker transcript. Find returned the budget window. Doctor exited 0 and warned about missing 128M weights. The loader trace contained only `model2vec-multilingual`.
+The mixed-store test independently made each model unavailable. Doctor reported a warning for the missing model and success for the cached one. The alias flows from store metadata through `check_store_embedder` into `_weights`. The loader was quiet and local only.
 
 ## Artifacts and links
 
@@ -97,10 +85,11 @@ All five artifact checks passed. The automated link checker found no literal tar
 
 ## Behavioral checks
 
-Each named test ran separately with `nice -n 10 uv run --offline --no-sync pytest -q`.
+Each named test ran separately with `nice -n 10 env HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run --offline --no-sync pytest -q`.
 
 | Test | Passed cases |
 | --- | --- |
+| tests/test_store_embedders.py::test_doctor_checks_each_stored_model_in_one_mode | 2 |
 | tests/test_store_embedders.py::test_multilingual_doctor | 4 |
 | tests/test_http_answer.py::test_access_applies | 1 |
 | tests/test_http_server.py::test_session_ownership_and_live_revocation | 1 |
@@ -121,8 +110,6 @@ Each named test ran separately with `nice -n 10 uv run --offline --no-sync pytes
 | tests/test_cli_ingest.py::test_disabled_embed_role_preserves_store_state | 2 |
 | bench/test_embedder_decision.py::test_benchmark_cardinalities | 1 |
 | bench/test_embedder_decision.py::test_largest_passing_gain_and_fallback | 1 |
-| tests/test_store_embedders.py::test_mixed_build_shares_download_for_new_store | 1 |
-| tests/test_store_embedders.py::test_existing_multilingual_store_requires_cached_weights | 2 |
 
 The count test accepted 240, 60 and 481 questions. Adding one to each group separately raised a count error. The access fixture clears MNV_EMBEDDER before requesting the shared stores. It checks the 128M identity in both databases. The HTTP answer, audit and server tests use this fixture. The access matrix uses a separate multilingual configuration for indexing.
 
@@ -130,14 +117,24 @@ The count test accepted 240, 60 and 481 questions. Adding one to each group sepa
 
 RNK-003 maps to all five plans. EMB-001 is covered by the pinned identity and store tests. The lead decisions were “English mode: potion-base-8M stays.” and “Multilingual mode: potion-multilingual-128M”. The audit and code agree with both. The disabled role test remains intact. The review lists loader, precedence, compatibility and historical comparison cases. Tests setting the environment to model2vec to verify a stored hash backend use that selector as a conflicting input only.
 
-The parent ran both timing orders. Three candidate snapshots were unavailable. The machine rule against real meeting data prevented QMSum replay. The audit supplies the QMSum figures.
+The lead also specified “The provider rule stays”. The disabled role test still passed both cases. The old-pin review covers exact model identities, historical fixtures, loader and selector behavior. The missing-cache doctor test explicitly selects the English pin to exercise the loader on a hash fixture. The format 1 refusal test uses the public selector to prove the format check precedes model loading.
 
-Both pins accepted 256 dimensions and rejected 257 in a controlled loader probe. A synthetic corpus of 1,200 entries per format produced 103 TXT windows, 103 DOCX windows, 109 JSON windows and 97 windows each for SRT and VTT. Ingest and find exited 0. A second ingest reported all five files unchanged.
+## Boundary and volume probes
 
-The offline baseline matched every synthetic group in both modes across 300 questions per mode. The two timing runs gave build times of 1.222 and 1.203 seconds and query p95 of 253.47 and 104.53 ms. Both runs of each alternative stopped at the missing snapshot. The 66 focused tests passed.
+Both pins accepted 256 dimensions and rejected 257 with controlled snapshots. The notice test observed no line at 100 MB and one line before loading at 101 MB. The paired decision tests checked equality and a 0.001 increment at each lower bound. The training check rejected zero and accepted 0.001.
 
-The full offline suite ran with `nice -n 10 env HF_HUB_OFFLINE=1 UV_OFFLINE=1 uv run pytest -q`. It passed 4,235 tests with five model tests deselected and two deprecation warnings. Ruff passed. Strict OpenSpec validation passed all 27 items.
+A synthetic corpus with 1,200 entries each in TXT, DOCX, JSON, SRT and VTT produced 120 windows and 19 segments per file. The default multilingual identity was recorded. The first search required an explicit store because this standalone fixture had no collections. `mnv find budget --store index` returned results. A second ingest reported all five files unchanged. An explicit 8M write returned 1, named both models and the rebuild command, and preserved every database byte.
+
+## Replay scope
+
+The synthetic baseline matched the audit in both modes. English recall was 0.725 on BEN-001 and 0.950 on BEN-007. Multilingual recall was 0.5875 and 0.2667 respectively. The multilingual pool scored 0.1667. Recomputing the gains from the recorded recalls confirmed both winners. Two multilingual candidates passed. No English alternative passed.
+
+An isolated count probe supplied synthetic rows to the benchmark entry point with conversion and scoring replaced by fixtures. Validation accepted 70 meetings and 481 questions. It rejected 71 meetings and 482 questions separately. Training accepted 162 meetings and 1,095 questions. It rejected 163 meetings and 1,096 questions separately.
+
+The parent ran both timing orders. The baseline build took 0.996 and 0.936 seconds. Query p95 was 115.55 and 101.01 ms. The other three candidates lacked local snapshots in both orders. The synthetic English baseline matched all 300 questions. The machine rule against real meeting data prevented QMSum replay. The decision check used the committed paired results and the audit. The training figures agree with the lead to four decimal places.
+
+The full offline pytest suite passed 4,237 tests with five model tests deselected and two deprecation warnings. Ruff passed. Strict OpenSpec validation passed all 27 items.
 
 ## Advisory
 
-No additional debt markers or deferred items found. No human check is required for the reproducible doctor gap.
+No unresolved debt markers, deferred items or human checks. The audit is the source for the unavailable replay measurements.
