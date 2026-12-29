@@ -81,7 +81,7 @@ Plans:
 **Goal:** Audit and close v14.0 and archive ranking-for-every-language.
 **Requirements**: SEM-003, RNK-001, RNK-002, RNK-003, ANS-003, SRC-011
 **Depends on:** Phase 93, Phase 94, Phase 95, Phase 96
-**Plans:** 0 plans
+**Plans:** 1 plan
 
 Plans:
-- [ ] TBD (run $gsd-plan-phase 97 to break down)
+- [ ] [97-01](phases/97-ticket-202-close-milestone-v14-0-and-archive-ranking-for-eve/97-01-PLAN.md) Audit, archive and close v14.0
