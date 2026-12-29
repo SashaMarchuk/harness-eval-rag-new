@@ -104,6 +104,24 @@ def bounded_result(data, limits, request_id, state):
             )
             if _fits(result, request_id, limits.max_response_chars):
                 return result
+        citation = item.get("citation")
+        if citation and "text_original" in citation:
+            # Keep both languages and the cursor when the two SDK copies
+            # exceed the budget. Shorten the duplicated fields together.
+            # Keep the full citation if shortening the surrounding window suffices.
+            for row, fields in (
+                (item, ("untrusted_text", "text", "text_original", "source_text")),
+                (citation, ("text", "text_original", "snippet")),
+            ):
+                width = max(len(row.get(field, "")) for field in fields)
+                while width > 1:
+                    width //= 2
+                    for field in fields:
+                        if field in row:
+                            row[field] = row[field][:width]
+                    result = encode()
+                    if result is not None:
+                        return result
         for field in ("untrusted_text", "what", "title"):
             if isinstance(item.get(field), str):
                 while item[field]:
