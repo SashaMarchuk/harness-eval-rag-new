@@ -85,10 +85,12 @@ def test_query_by_store(mixed):
             assert mixed[-1] == cls.model_id
 
 
-@pytest.mark.parametrize("cached", [False, True])
-def test_new_store_notice_before_download(mixed, monkeypatch, capsys, cached):
+@pytest.mark.parametrize(("cached", "size"), [(False, 100), (False, 101), (False, 512), (True, 512)])
+def test_new_store_notice_before_download(mixed, monkeypatch, capsys, cached, size):
     import huggingface_hub
 
+    monkeypatch.delenv("HF_HUB_OFFLINE")
+    monkeypatch.setattr(MultilingualEmbedder, "weights_mb", size)
     monkeypatch.setattr(
         huggingface_hub, "try_to_load_from_cache", lambda *args, **kw: "cached" if cached else None
     )
@@ -98,13 +100,52 @@ def test_new_store_notice_before_download(mixed, monkeypatch, capsys, cached):
     def check_notice(**kwargs):
         assert kwargs["local_files_only"] is cached
         lines = capsys.readouterr().err.splitlines()
-        assert lines == ([] if cached else ["Downloading minishlab/potion-multilingual-128M (512 MB of weights)."])
+        notice = f"Downloading minishlab/potion-multilingual-128M ({size} MB of weights)."
+        assert lines == ([] if cached or size <= 100 else [notice])
         return snapshot(**{**kwargs, "local_files_only": True})
 
     monkeypatch.setattr(huggingface_hub, "snapshot_download", check_notice)
     store.ingest(Path("meetings/eng"), Path("new"), "model2vec-multilingual")
     assert set(mixed) == {MultilingualEmbedder.model_id}
     assert capsys.readouterr().err == ""
+
+
+def test_implicit_writes_preserve_existing_models(mixed, capsys):
+    for collection in ("eng", "finance"):
+        assert main(["ingest", f"meetings/{collection}", "--store", f"index/{collection}"]) == 0
+    assert set(mixed) == {Model2VecEmbedder.model_id, MultilingualEmbedder.model_id}
+    mixed.clear()
+    for collection in ("eng", "finance"):
+        source = next(Path("meetings", collection).glob("*.txt"))
+        source.write_text(source.read_text() + "\nAda: New budget detail.\n")
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert set(mixed) == {Model2VecEmbedder.model_id, MultilingualEmbedder.model_id}
+    for collection, cls in (("eng", Model2VecEmbedder), ("finance", MultilingualEmbedder)):
+        with duckdb.connect(str(Path("index") / collection / STORE_FILE), read_only=True) as db:
+            assert db.execute("SELECT value FROM store_info WHERE key='embedder'").fetchone() == (cls.name,)
+    assert capsys.readouterr().err == ""
+
+
+def test_new_multilingual_store_uses_selected_model(mixed, capsys):
+    assert main(["ingest", "meetings/eng", "--store", "new"]) == 0
+    assert set(mixed) == {MultilingualEmbedder.model_id}
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_multilingual_doctor(mixed, monkeypatch, cached, capsys):
+    from mnv import embeddings
+
+    if not cached:
+        def missing(**kwargs):
+            assert kwargs["local_files_only"]
+            raise FileNotFoundError
+
+        monkeypatch.setattr("huggingface_hub.snapshot_download", missing)
+    main(["doctor", "--offline"])
+    status = "ok" if cached else "warn"
+    assert f"{status} cached weights {embeddings.MultilingualEmbedder.model_id}" in capsys.readouterr().out
 
 
 def test_ask_uses_both_stores(mixed, capsys):

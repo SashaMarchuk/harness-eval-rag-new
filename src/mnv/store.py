@@ -11,10 +11,12 @@ import duckdb
 from mnv.config import DEFAULT_SUFFIXES, Config, RoleConfig, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.embeddings import (
+    LOCAL_EMBEDDERS,
     HashEmbedder,
     Model2VecEmbedder,
     ModelLoadError,
     MultilingualEmbedder,
+    default_embedder,
     get_embedder,
     select_embedder,
 )
@@ -534,6 +536,13 @@ def _prepare_group(
     return translations.prepare(meetings, files_left=files_left)
 
 
+def stored_local_alias(metadata: dict[str, str], fallback: str) -> str:
+    for alias in LOCAL_EMBEDDERS:
+        if select_embedder(alias)[1].name == metadata.get("embedder"):
+            return alias
+    return fallback
+
+
 def _write_store(
     database: Path,
     sources: list[Path],
@@ -545,6 +554,9 @@ def _write_store(
     settings: LayerSettings,
     limits: Limits,
 ) -> list[str]:
+    implicit = embedder_name is None and translations is not None and translations.config.uses_default_embedder
+    if implicit:
+        embedder_name = default_embedder(translations.config.language_mode)
     try:
         alias, backend = select_embedder(embedder_name, role=role)
     except ValueError as exc:
@@ -564,6 +576,8 @@ def _write_store(
         if not initialize:
             check_mode(conn, mode)
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            if implicit:
+                alias, backend = select_embedder(stored_local_alias(metadata, alias))
             stored_width = check_store_identity(
                 metadata, database.as_posix(), backend, remote_role
             )

@@ -2,7 +2,7 @@
 
 ## Milestone 14 under convex fusion
 
-These decisions record the benchmark results. The current installation still uses potion-base-8M by default.
+New multilingual stores use potion-multilingual-128M when no selector is set. English still uses potion-base-8M pending resolution of the 256-dimension requirement.
 
 We measured all four pinned candidates on 2026-12-29 on a Mac16,8 (arm64, macOS 26.5.2). We used Python 3.13.18, uv 0.13.8, mini-mnv 0.1.0, model2vec 0.12.1, DuckDB 2.0.1, NumPy 2.5.5, huggingface-hub 2.6.0 and tokenizers 0.23.3. The keyword weight was 0.5. English mode used recorded translations for the synthetic questions. Both modes searched all 70 QMSum validation and test meetings in one store for each of the 481 questions.
 

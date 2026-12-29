@@ -250,6 +250,8 @@ def _weights(config: Config) -> Check:
     role = config.models["embed"]
     if role.provider != "off":
         override = role.provider if config.embedder_env_is_credential else None
+        if config.uses_default_embedder:
+            override = embeddings.default_embedder(config.language_mode)
         try:
             name, backend = embeddings.select_embedder(override, role=role)
             if issubclass(backend, embeddings.Model2VecEmbedder):

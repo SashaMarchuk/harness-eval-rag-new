@@ -731,6 +731,8 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
+        if config.implicit_embed:
+            embedder = None
     warnings = []
     with _report_skips("ingest", secrets) as skipped:
         lines = ingest(

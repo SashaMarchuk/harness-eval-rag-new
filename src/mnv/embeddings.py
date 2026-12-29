@@ -91,6 +91,7 @@ class Model2VecEmbedder:
 
 
 class MultilingualEmbedder(Model2VecEmbedder):
+    weights_mb = 512
     model_id = "minishlab/potion-multilingual-128M"
     revision = "73908c3438cf03b6a01bcb9611d62b23d0726f08"
     name = f"model2vec:{model_id}@{revision}"
@@ -102,13 +103,21 @@ class MultilingualEmbedder(Model2VecEmbedder):
     def for_new_store(cls):
         from huggingface_hub import try_to_load_from_cache
 
+        if os.getenv("HF_HUB_OFFLINE") == "1":
+            return cls(quiet=True)
         if not all(
             isinstance(try_to_load_from_cache(cls.model_id, filename, revision=cls.revision), str)
             for filename in ("config.json", "tokenizer.json", "model.safetensors")
         ):
-            print(f"Downloading {cls.model_id} (512 MB of weights).", file=sys.stderr, flush=True)
+            if cls.weights_mb > 100:
+                print(f"Downloading {cls.model_id} ({cls.weights_mb} MB of weights).",
+                      file=sys.stderr, flush=True)
             return cls(local_files_only=False, quiet=True)
         return cls(quiet=True)
+
+
+def default_embedder(mode: str) -> str:
+    return "model2vec-multilingual" if mode == "multilingual" else "model2vec"
 
 
 def select_embedder(

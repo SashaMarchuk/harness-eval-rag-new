@@ -424,6 +424,13 @@ class Config:
     language_mode: str = "english"
     mode_explicit: bool = False
     search: SearchSettings = field(default_factory=SearchSettings)
+    implicit_embed: bool = False
+
+    @property
+    def uses_default_embedder(self) -> bool:
+        return self.implicit_embed and (
+            self.embedder_env_is_credential or "MNV_EMBEDDER" not in os.environ
+        )
 
     @property
     def requested_mode(self) -> str | None:
@@ -1263,6 +1270,9 @@ def load_config(
         enrich=_build_enrich(settings["enrich"]),
         language_mode=settings["language"].get("mode", "english"),
         mode_explicit="mode" in settings["language"],
+        implicit_embed="models" not in document and not any(
+            name.upper().startswith("MNV_MODELS__EMBED") for name in overrides
+        ),
         search=SearchSettings(**settings["search"]),
         answer=AnswerSettings(**settings["answer"]),
     )
