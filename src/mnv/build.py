@@ -160,18 +160,21 @@ class _Embedders:
     """Load the embedder at most once per build, and only when it is needed."""
 
     def __init__(
-        self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack
+        self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack,
+        *, new_store: bool = False,
     ) -> None:
         self.alias = alias
         self.backend = backend
         self.remote_role = remote_role
         self.resources = resources
+        self.new_store = new_store
         self.embedder: Embedder | None = None
 
     def get(self, stored_width: int | None) -> Embedder:
         if self.embedder is None:
             self.embedder = load_embedder(
-                self.alias, self.backend, self.remote_role, self.resources, stored_width
+                self.alias, self.backend, self.remote_role, self.resources, stored_width,
+                new_store=self.new_store,
             )
         elif stored_width is not None and self.embedder.dimension != stored_width:
             raise StoreError(
@@ -386,7 +389,14 @@ def _build_locked(
     if any(plan.mode == "english" for plan in plans) and translations.has_summary():
         result.lines.append(translations.summary())
     with ExitStack() as resources:
-        by_alias = {alias: _Embedders(alias, backend, remote_role, resources)}
+        # Only new collections use the default alias. Share their loader with any
+        # existing collections using that model, regardless of collection order.
+        by_alias = {
+            alias: _Embedders(
+                alias, backend, remote_role, resources,
+                new_store=any(not plan.exists and plan.inserts for plan in plans),
+            )
+        }
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
             selected = stores[plan.name].alias if plan.name in stores else alias

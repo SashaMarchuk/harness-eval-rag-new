@@ -110,6 +110,59 @@ def test_new_store_notice_before_download(mixed, monkeypatch, capsys, cached, si
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.parametrize("command", ["ingest", "build"])
+def test_existing_multilingual_store_requires_cached_weights(mixed, monkeypatch, capsys, command):
+    monkeypatch.delenv("HF_HUB_OFFLINE")
+    monkeypatch.setattr("huggingface_hub.try_to_load_from_cache", lambda *a, **kw: None)
+    attempts = []
+
+    def missing(**kwargs):
+        attempts.append(kwargs["local_files_only"])
+        raise FileNotFoundError
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", missing)
+    source = next(Path("meetings/finance").glob("*.txt"))
+    source.write_text(source.read_text() + "\nAda: New budget detail.\n")
+    database = Path("index/finance") / STORE_FILE
+    before = database.read_bytes()
+    if command == "build":
+        assert main(["sync"]) == 0
+        args = ["build"]
+    else:
+        args = ["ingest", str(source), "--store", "index/finance"]
+    assert main(args) == 1
+    assert attempts == [True]
+    assert "Downloading" not in capsys.readouterr().err
+    assert database.read_bytes() == before
+
+
+def test_mixed_build_shares_download_for_new_store(mixed, monkeypatch, capsys):
+    monkeypatch.delenv("HF_HUB_OFFLINE")
+    monkeypatch.setattr("huggingface_hub.try_to_load_from_cache", lambda *a, **kw: None)
+    import huggingface_hub
+
+    snapshot = huggingface_hub.snapshot_download
+    attempts = []
+
+    def download(**kwargs):
+        attempts.append(kwargs["local_files_only"])
+        return snapshot(**{**kwargs, "local_files_only": True})
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", download)
+    config = Path("mnv.yaml")
+    config.write_text(config.read_text().replace("  finance: {}", "  finance: {}\n  sales: {}")
+                      + '    - folder: "sales/"\n      collection: sales\n')
+    Path("meetings/sales").mkdir()
+    Path("meetings/sales/2026-01-15 sales.txt").write_text("Ada: Sales grew this quarter.\n")
+    source = next(Path("meetings/finance").glob("*.txt"))
+    source.write_text(source.read_text() + "\nAda: New budget detail.\n")
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    assert attempts == [False]
+    assert capsys.readouterr().err.count("Downloading") == 1
+    assert (Path("index/sales") / STORE_FILE).exists()
+
+
 def test_implicit_writes_preserve_existing_models(mixed, capsys):
     for collection in ("eng", "finance"):
         assert main(["ingest", f"meetings/{collection}", "--store", f"index/{collection}"]) == 0

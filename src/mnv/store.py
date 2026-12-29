@@ -299,11 +299,12 @@ def load_embedder(
     resources: ExitStack,
     stored_width: int | None,
     *,
+    new_store: bool = False,
     local_files_only: bool = False,
 ) -> Embedder:
     """Load the selected embedder; a remote one is closed with `resources`."""
     if remote_role is None:
-        if backend is MultilingualEmbedder and stored_width is None and not local_files_only:
+        if backend is MultilingualEmbedder and new_store and not local_files_only:
             return MultilingualEmbedder.for_new_store()
         return get_embedder(alias, local_files_only=local_files_only)
     embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
@@ -592,7 +593,8 @@ def _write_store(
             meeting_id = source.stem
             if embedder is None:
                 embedder = load_embedder(
-                    alias, backend, remote_role, resources, stored_width, local_files_only=replaying
+                    alias, backend, remote_role, resources, stored_width,
+                    new_store=initialize, local_files_only=replaying,
                 )
                 if initialize:
                     create_store_schema(conn, embedder, remote_role, mode)
