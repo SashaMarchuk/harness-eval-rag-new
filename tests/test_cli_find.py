@@ -701,7 +701,7 @@ def test_openai_model_mismatch(
         return client(**kwargs)
 
     monkeypatch.setattr(httpx, "Client", create_client)
-    assert main(["--config", str(config), "ingest", "synthetic.txt", "--embedder", "openai"]) == 0
+    assert main(["--config", str(config), "ingest", "synthetic.txt", "--embedder", "openai", "--store", "index"]) == 0
     capsys.readouterr()
     assert len(fake.requests) == 4
     config.write_text(

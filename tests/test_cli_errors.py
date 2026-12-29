@@ -216,7 +216,7 @@ def test_index_collision(capsys, monkeypatch, debug, folder, expected):
     if debug:
         assert lines.pop(0) == "Traceback (most recent call last):"
         assert lines.pop() == "StoreError"
-        frames = ["_main", "_dispatch", "_run_index", "_ingest", "ingest", "_find_sources"]
+        frames = ["_main", "_dispatch", "_run_index", "_ingest", "ingest", "_batch_sources", "_find_sources"]
         for line, name in zip(lines, frames, strict=True):
             assert re.fullmatch(rf'  File "[^"]+\.py", line \d+, in {name}', line)
             assert "Check" not in line

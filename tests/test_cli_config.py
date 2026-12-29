@@ -19,7 +19,7 @@ def _check(
     return subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *options, "config", "check"],
         cwd=cwd,
-        env={"MNV_HOME": os.environ["MNV_HOME"], **(env or {})},
+        env=None if env is None else {"MNV_HOME": os.environ["MNV_HOME"], **env},
         capture_output=True,
         text=True,
         check=False,
