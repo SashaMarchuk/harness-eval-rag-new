@@ -108,9 +108,8 @@ finally:
     else:
         assert log == []
         if empty:
-            operation = "ingest" if entry == "index" else entry
             assert output.splitlines() == [
-                f"skipped\t{operation}\tescape.txt",
+                f"skipped\t{entry}\tescape.txt",
                 "mnv: error: cannot read empty.txt: no utterances. Check the input path and file permissions.",
             ]
         elif only_escape:

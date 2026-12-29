@@ -723,14 +723,15 @@ def _report_skips(command: str, secrets: set[str]):
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     lines = _ingest(
-        args.path, args.store, config, secrets, embedder=args.embedder, replay=args.replay, record=args.record,
+        args.path, args.store, config, secrets, command=args.command,
+        embedder=args.embedder, replay=args.replay, record=args.record,
     )
     _print_output(secrets, *lines)
     return 0
 
 
 def _ingest(
-    path: Path, store: Path, config: Config, secrets: set[str], *,
+    path: Path, store: Path, config: Config, secrets: set[str], *, command: str,
     embedder: str | None = None, replay: Path | None = None, record: Path | None = None,
 ) -> list[str]:
     from mnv.embeddings import env_embedder
@@ -748,7 +749,7 @@ def _ingest(
         if embedder == "off":
             raise ConfigError(Diagnostic("ingest requires the embed role, which is off"))
     warnings = []
-    with _report_skips("ingest", secrets) as skipped:
+    with _report_skips(command, secrets) as skipped:
         lines = ingest(
             path, store, embedder, role=config.models["embed"], layers=config.layers,
             config=config, replay=replay, record=record,
@@ -882,7 +883,7 @@ def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 
     if args.folder.is_file():
         raise StoreError(Diagnostic("not a folder: {}", args.folder))
-    _ingest(args.folder, DEFAULT_INDEX_DIR, config, secrets)
+    _ingest(args.folder, DEFAULT_INDEX_DIR, config, secrets, command=args.command)
     with closing(open_store_reader(DEFAULT_INDEX_DIR, guarded=True)) as reader:
         meetings, windows = reader.execute(
             "SELECT (SELECT count(*) FROM meetings), (SELECT count(*) FROM windows)"
