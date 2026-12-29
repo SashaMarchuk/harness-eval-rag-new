@@ -447,6 +447,8 @@ class _Cue(NamedTuple):
     text: str
     # D-14: the line where the cue starts; None for Whisper JSON segments, which have no lines.
     line: int | None = None
+    # SRC-011: Whisper starts can be more precise than the millisecond merge clock.
+    start_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -625,7 +627,8 @@ def _read_captions(
             payload = [line for _, line in block[at + 1 : end]]
             speaker, text = _cue_payload(payload, dialect)
             if text:
-                cues.append(_Cue(speaker, start_ms, end_ms, text, line))
+                start_seconds = None if start_ms is None else start_ms // 1000
+                cues.append(_Cue(speaker, start_ms, end_ms, text, line, start_seconds))
     for index, texts in strays.items():
         cues[index] = cues[index]._replace(text=" ".join([cues[index].text, *texts]))
     return header, _merge_cues(cues), appended
@@ -650,13 +653,7 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
             and cue.start_ms - previous.end_ms < _CUE_MERGE_GAP_MS
         ):
             # The merged cue keeps the first cue's start and line (D-14).
-            merged[-1] = _Cue(
-                previous.speaker,
-                previous.start_ms,
-                cue.end_ms,
-                previous.text,
-                previous.line,
-            )
+            merged[-1] = previous._replace(end_ms=cue.end_ms)
             parts[-1].append(cue.text)
         else:
             merged.append(cue)
@@ -664,7 +661,7 @@ def _merge_cues(cues: list[_Cue]) -> list[Utterance]:
     return [
         Utterance(
             cue.speaker,
-            None if cue.start_ms is None else cue.start_ms // 1000,
+            cue.start_seconds,
             " ".join(texts),
             None if cue.end_ms is None else cue.end_ms / 1000,
             source_line=cue.line,
@@ -746,10 +743,10 @@ _MAX_JSON_SECONDS = 999_999_999 * 3600
 def _json_ms(value: object) -> int | None:
     """35-D03, 35-D06: seconds as integer milliseconds, or None for a bad time.
 
-    A time must be an int or float (never a bool), finite, not negative and at most
+    A time must be a number (never a bool), finite, not negative and at most
     999,999,999 hours. A value whose milliseconds overflow a float is bad too.
     """
-    if type(value) not in (int, float):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
         return None
     try:
         seconds = float(value)
@@ -785,13 +782,18 @@ def _read_segments(segments: list[object]) -> list[Utterance]:
         if problem is not None:
             raise ValueError(Diagnostic("cannot read Whisper JSON: segment {} {}", index, problem))
         text, speaker = segment["text"], segment.get("speaker")
-        start_ms, end_ms = _json_ms(segment.get("start")), _json_ms(segment.get("end"))
+        start = segment.get("start")
+        start_ms = _json_ms(start)
+        end_ms = _json_ms(segment.get("end"))
         if start_ms is None or end_ms is None:
             start_ms = end_ms = None
         text = text.strip()
         if text:
             name = " ".join(speaker.split()) if speaker is not None else ""
-            cues.append(_Cue(name or None, start_ms, end_ms, text))
+            start_seconds = None
+            if start_ms is not None and isinstance(start, (int, float)):
+                start_seconds = math.floor(float(start))
+            cues.append(_Cue(name or None, start_ms, end_ms, text, start_seconds=start_seconds))
     return _merge_cues(cues)
 
 

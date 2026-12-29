@@ -57,9 +57,11 @@ Plans:
 
 - [x] 95-01-PLAN.md — Optional local reranker
 
-### Phase 96: WebVTT sub-second times
+### Phase 96: Whole-second start times
 
-**Goal:** WebVTT sub-second times.
+**Goal:** Complete SRC-011.
 **Requirements**: SRC-011
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 1/1 complete
+
+- [x] 96-01-PLAN.md — Whole-second start times

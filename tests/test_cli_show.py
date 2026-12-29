@@ -13,6 +13,7 @@ import duckdb
 import pytest
 
 from mnv.cli import main
+from mnv.ingest import read_transcript
 from mnv.search import display_speaker, format_time
 from mnv.store import STORE_FILE
 
@@ -34,6 +35,92 @@ def _stored_meeting(
             [meeting_id],
         ).fetchall()
     return title, date, rows
+
+
+def _ingest_one(path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
+    assert main(["ingest", str(path), "--embedder", "hash"]) == 0
+    with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE), read_only=True)) as conn:
+        [(meeting_id,)] = conn.execute("SELECT meeting_id FROM meetings").fetchall()
+    return meeting_id
+
+
+@pytest.mark.parametrize("milliseconds", [250, 251])
+def test_src_011_teams(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    milliseconds: int,
+) -> None:
+    path = ROOT / "tests/fixtures/exports/teams.vtt"
+    if milliseconds == 251:
+        text = path.read_text().replace("00:00:00.250", "00:00:00.251")
+        path = tmp_path / "teams.vtt"
+        path.write_text(text)
+    assert read_transcript(path).utterances[0].start_seconds == 0
+    meeting_id = _ingest_one(path, tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert main(["show", meeting_id, "--store", "index"]) == 0
+    assert capsys.readouterr().out.splitlines()[1].startswith("1 00:00:00 ")
+
+
+@pytest.mark.parametrize("at_boundary", [False, True])
+@pytest.mark.parametrize(
+    ("reader", "filename", "content"),
+    [
+        ("webvtt", "sample.vtt",
+         ("WEBVTT\n\n00:00:00.999 --> 00:00:01.500\n<v Ada>Hello</v>\n\n"
+         "00:00:01.999 --> 00:00:03.000\n<v Ben>Hi</v>\n")),
+        ("srt", "sample.srt",
+         ("1\n00:00:00,999 --> 00:00:01,500\nAda: Hello\n\n"
+         "2\n00:00:01,999 --> 00:00:03,000\nBen: Hi\n")),
+        ("whisper", "sample.json",
+         ('{"segments":[{"start":0.999,"end":1.5,"speaker":"Ada","text":"Hello"},'
+         '{"start":1.999,"end":3,"speaker":"Ben","text":"Hi"}]}')),
+    ],
+)
+def test_src_011_boundaries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str, filename: str, content: str,
+    at_boundary: bool,
+) -> None:
+    path = tmp_path / filename
+    expected = [0, 1]
+    if at_boundary:
+        content = content.replace("1.999", "2.000").replace("0.999", "1.000")
+        content = content.replace("01,999", "02,000").replace("00,999", "01,000")
+        expected = [1, 2]
+    path.write_text(content)
+    transcript = read_transcript(path)
+    assert transcript.report.reader == reader
+    assert [utterance.start_seconds for utterance in transcript.utterances] == expected
+    meeting_id = _ingest_one(path, tmp_path, monkeypatch)
+    _, _, rows = _stored_meeting(tmp_path / "index", meeting_id)
+    assert [row[1] for row in rows] == expected
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ("0.9995", "1.9995", [0, 1]),
+        ("2.9998", "4.99999999999999999", [2, 5]),
+        ("1e999999999999999999999", "7.9995", [None, 7]),
+    ],
+)
+def test_src_011_whisper_sub_millisecond_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    first: str, second: str, expected: list[int | None],
+) -> None:
+    path = tmp_path / "sample.json"
+    path.write_text(
+        '{"segments":[{"start":' + first + ',"end":3.5,"text":"Hello"},'
+        '{"start":' + second + ',"end":8.5,"text":"Hi"}]}'
+    )
+    transcript = read_transcript(path)
+    assert transcript.report.reader == "whisper"
+    assert [cue.text for cue in transcript.utterances] == ["Hello", "Hi"]
+    assert [cue.start_seconds for cue in transcript.utterances] == expected
+    meeting_id = _ingest_one(path, tmp_path, monkeypatch)
+    _, _, rows = _stored_meeting(tmp_path / "index", meeting_id)
+    assert [row[1] for row in rows] == expected
 
 
 def test_sample_meeting_positions(
