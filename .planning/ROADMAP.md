@@ -44,10 +44,10 @@
 **Depends on:** None
 **Plans:** 4 plans
 
-- [ ] 101-01-PLAN.md — Wave 1, single-store removal and return checks
-- [ ] 101-02-PLAN.md — Wave 2, query and regression fixtures
-- [ ] 101-03-PLAN.md — Wave 3, scoped cleanup and readback
-- [ ] 101-04-PLAN.md — Wave 4, generated histories and final checks
+- [x] 101-01-PLAN.md — Wave 1, single-store removal and return checks
+- [x] 101-02-PLAN.md — Wave 2, query and regression fixtures
+- [x] 101-03-PLAN.md — Wave 3, scoped cleanup and readback
+- [x] 101-04-PLAN.md — Wave 4, generated histories and final checks
 
 ### Phase 102: Rebuild in place
 
