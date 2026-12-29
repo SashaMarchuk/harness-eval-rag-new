@@ -83,7 +83,7 @@ from mnv.search import (
 )
 from mnv.show import show_meeting
 from mnv.sources import SourceError, format_line, sync
-from mnv.store import STORE_FILE, StoreError
+from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
@@ -1111,10 +1111,7 @@ def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    if config.requested_mode == "english" or config.collections or (config.index_dir / STORE_FILE).exists():
-        app = create_app(config.index_dir, config=config)
-    else:
-        app = create_app(DEFAULT_INDEX_DIR)
+    app = create_app(config.index_dir, config=config)
     return _run_listener(args, app, secrets)
 
 
