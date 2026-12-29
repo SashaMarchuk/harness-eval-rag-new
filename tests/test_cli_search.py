@@ -62,6 +62,17 @@ def test_search_outage_cites_incident_retro_first(tmp_path, monkeypatch, capsys,
     assert captured.err == ""
 
 
+def test_cli_search_and_find_accept_long_queries(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["ingest", str(DATA_DIR)]) == 0
+    query = "status page " + "outage " * 600
+    assert len(query) > 4000
+    for command in ("find", "search"):
+        capsys.readouterr()
+        assert main([command, query]) == 0
+        assert "2026-11-17-incident-retro" in capsys.readouterr().out
+
+
 def test_search_matches_find_status(tmp_path, monkeypatch, capsys):
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)

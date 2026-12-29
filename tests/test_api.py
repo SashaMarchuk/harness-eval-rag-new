@@ -25,6 +25,49 @@ def client(tmp_path):
     return TestClient(create_app(tmp_path / "index"))
 
 
+@pytest.mark.parametrize("route", ["/api/search", "/"])
+def test_query_at_limit_reaches_embedder(client, monkeypatch, route):
+    query = ("status page " + "Review the incident timeline and the response plan. " * 80)[:4000]
+    assert len(query) == 4000
+    embedded = []
+    original = HashEmbedder.embed_query
+
+    def record(self, text):
+        embedded.append(text)
+        return original(self, text)
+
+    monkeypatch.setattr(HashEmbedder, "embed_query", record)
+    response = client.get(route, params={"q": query})
+    assert response.status_code == 200
+    assert embedded == [query]
+    if route == "/api/search":
+        assert response.json()[0]["meeting_id"]
+    else:
+        assert 'class="result"' in response.text
+
+
+@pytest.mark.parametrize("route", ["/api/search", "/"])
+@pytest.mark.parametrize("query", ["a" * 4001, "🗓" * 4001, "budget".ljust(4001), " " * 4001])
+def test_query_over_limit_stops_before_search(client, monkeypatch, route, query):
+    assert len(query) == 4001
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Search work started for an oversized query")
+
+    monkeypatch.setattr("mnv.api.search_configured", unexpected)
+    monkeypatch.setattr(HashEmbedder, "embed_query", unexpected)
+    response = client.get(route, params={"q": query})
+    assert response.status_code == 400
+    message = "q must be at most 4000 characters"
+    if route == "/api/search":
+        assert response.json() == {"detail": message}
+    else:
+        assert f'<p class="message">{message}</p>' in response.text
+        assert 'name="q" value=""' in response.text
+        assert 'class="result"' not in response.text
+        assert query not in response.text
+
+
 def test_scenario_charged_twice_finds_weekly_sync_first(client):
     response = client.get("/api/search", params={"q": "charged twice"})
 

@@ -18,7 +18,7 @@ from mnv.embeddings import ModelLoadError
 from mnv.find import open_find_store, resolve_stores, search_configured
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
-from mnv.search import SearchError, display_speaker, format_time, make_snippet
+from mnv.search import MAX_QUERY_CHARS, SearchError, display_speaker, format_time, make_snippet
 from mnv.store import StoreError, check_mode
 from mnv.translation import Question
 
@@ -28,6 +28,7 @@ INDEX_UNAVAILABLE = "the search store is missing or unreadable; build it with: m
 DEFAULT_K = 5
 MAX_K = 20
 BAD_QUERY = "q is required and must not be empty"
+QUERY_TOO_LONG = f"q must be at most {MAX_QUERY_CHARS} characters"
 BAD_K = f"k must be a whole number from 1 to {MAX_K}"
 # Only ASCII digits (\d also matches non-ASCII digits), at most 9, so int() never gets a huge string.
 _K_RE = re.compile(r"[0-9]{1,9}")
@@ -155,6 +156,8 @@ def create_app(index_dir: Path | None = None, *, config: Config | None = None) -
 
     @app.get("/api/search")
     def api_search(response: Response, q: str | None = None, k: str | None = None) -> list[dict]:
+        if q is not None and len(q) > MAX_QUERY_CHARS:
+            raise HTTPException(status_code=400, detail=QUERY_TOO_LONG)
         if q is None or not q.strip():
             raise HTTPException(status_code=400, detail=BAD_QUERY)
         limit = parse_k(k)

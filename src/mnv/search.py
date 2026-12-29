@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from mnv.index import tokenize
 
 MAX_RESULTS = 5
+MAX_QUERY_CHARS = 4000
 SNIPPET_CHARS = 160
 NO_MATCH_MESSAGE = "no matches found"
 # ING-002 display text for a missing speaker and a missing time. The data keeps null;
