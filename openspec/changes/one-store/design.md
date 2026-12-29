@@ -7,7 +7,7 @@
 Someone who already has `index/layers.duckdb` keeps using it with no setting. Only a user with neither a configuration nor a project store gets the data folder.
 
 ## D3. Meeting ids from subfolders
-The id stays the file name without its extension, as today. When a different file already holds that id, the id gains a short suffix made from the path relative to the ingested folder, so ids of existing stores do not change.
+The id stays the file name without its extension, as today. When a different file already holds that id, the id gains a short suffix made from the path relative to the ingested folder, or from the full path when that id is taken too, so ids of existing stores do not change.
 
 ## D4. Deleting means the bytes are gone
 Deleting rows leaves old blocks in a DuckDB file. Removal and rebuild therefore write a complete new file next to the old one and swap it in with one atomic rename. A removed meeting is remembered only as a hash of its source and id, so the record itself reveals nothing.
