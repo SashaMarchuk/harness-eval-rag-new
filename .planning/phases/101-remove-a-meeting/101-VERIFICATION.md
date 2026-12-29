@@ -1,8 +1,8 @@
 ---
 phase: 101-remove-a-meeting
-verified: 2026-12-29T21:15:44Z
+verified: 2026-12-29T21:49:15Z
 status: gaps_found
-score: 4/6 must-haves verified
+score: 3/6 must-haves verified
 covered_files: [
     ".planning/phases/101-remove-a-meeting/101-01-PLAN.md",
     ".planning/phases/101-remove-a-meeting/101-01-SUMMARY.md",
@@ -39,119 +39,115 @@ covered_files: [
     "tests/test_remove_stateful.py",
     "tests/test_store.py"
   ]
-covered_digest: "v4:sha256:2caa0ffd02900f038f7c007a50afd7fb2cbd01ea768ca7b380c9d281a60dbd6a"
+covered_digest: "v4:sha256:8dd7d554986a6746d06c738d362dd379b22ef4797787d19ae38335065d5685ab"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
   previous_score: 4/6
-  gaps_closed: []
-  gaps_remaining: [local-to-global alias, managed alias retry, generated write interruptions]
-  regressions: []
+  gaps_closed: [folder-source local-to-global alias, folder-source managed alias retry]
+  gaps_remaining: [upload and named ingest aliases, upload restoration through folder ingest, generated write interruptions]
+  regressions: [upload and named ingest aliases]
 gaps:
-  - truth: "STO-004, ticket 275, global removal after local removal"
+  - truth: "STO-004, ticket 275, upload and named ingest aliases"
     status: failed
-    reason: "The command reports success with a live manifest row and cached transcript under the normalized ID."
+    reason: "Both managed selectors and the store selector report success with a second ID for the same file still in the selected store. Folder ingest can also restore a removed upload."
     artifacts:
-      - path: src/mnv/remove.py
-        issue: "The selector sees the local removal record but does not use its source digest."
+      - path: src/mnv/store.py
+        issue: "Direct ingest uses the path digest for an uploaded file."
+      - path: src/mnv/removal_ids.py
+        issue: "Selection sees a different digest on the upload row."
     missing:
-      - "Check both IDs and source cache bytes after local removal, sync, build and global removal."
-  - truth: "STO-004, ticket 275, repeated removal by a direct ingest ID"
+      - "Test the two IDs for one uploaded file across all three selectors, including retry and build."
+  - truth: "STO-004, ticket 275, generated write interruptions"
     status: failed
-    reason: "Both managed selectors exit 1 on the second call when the stored ID differs from the manifest ID."
-    artifacts:
-      - path: src/mnv/remove.py
-        issue: "The manifest record uses the normalized ID and the store skips the requested ID."
-    missing:
-      - "Exercise a repeated call for a direct ID that differs from its manifest ID."
-  - truth: "STO-004, plan 04, generated interruption coverage"
-    status: partial
-    reason: "The state machine models five fault positions. The separate interruption test covers additional writes."
+    reason: "The generated cases omit the shared summary update and the second manifest checkpoint."
     artifacts:
       - path: tests/test_remove_stateful.py
-        issue: "No generated fault at the staged copy or individual manifest writes."
+        issue: "The summary fault targets unlink. The checkpoint fault always raises at the first call."
     missing:
-      - "Exercise the missing write boundaries within generated histories."
+      - "Exercise the shared summary rewrite and the checkpoint after vacuum."
 ---
 
 # Phase 101 verification
 
-**Status** gaps_found. Re-verification at the reconciliation merge. All three gaps reproduced. The roadmap lists STO-004 with four plans and no separate success criteria. The six plan checks below cover that requirement.
+**Status** gaps_found. The roadmap lists STO-004 and four plans. The six plan checks cover the phase. The prior folder-source failures passed. A separate CLI probe found a retained transcript.
 
 ## Observable truths
 
 | Plan | Check | Result | Evidence |
 | --- | --- | --- | --- |
-| 01 | STO-004 return and single-store scenarios | Verified | test_return_rule passed 72 cases in 16.52 seconds. test_single_store_preview_and_scope passed with the second store, sync, build and final global removal. |
-| 02 | STO-004 enrichment and manifest fixtures | Verified | test_cache_owners and test_manifest_edited_and_restored passed. They checked live cache owners, stale files, removed rows and hashed records. |
-| 03 | STO-004 No bytes left | Failed | test_no_bytes_left and test_standalone_preview_and_duplicate passed. An independent probe found the transcript in the source cache after a successful global removal. |
-| 03 | STO-004 interruption and readback scenarios | Verified | test_interruption_retry[between] passed. test_cached_copy_remains and test_readback_detects_unpublished_rows passed both variants. |
-| 03 | STO-004 cache-folder scenario | Verified | test_original_in_translation_folder passed with the diagnostic, path and retained bytes.
-| 04 | STO-004 generated histories | Failed | test_removal_histories passed in 6.98 seconds. The machine covers only five interruption positions.
+| 01 | STO-004 return and single-store scenarios | Failed | All 84 existing cases passed in 22.97 seconds. The separate upload probe failed on folder restoration and store scope. |
+| 02 | STO-004 enrichment and manifest fixtures | Verified | test_cache_owners passed in 0.52 seconds. test_manifest_edited_and_restored passed in 0.34 seconds. |
+| 03 | STO-004 No bytes left | Failed | test_no_bytes_left passed in 3.42 seconds. The upload probe below found the marker in the published store after successful removal and retry. |
+| 03 | STO-004 interruption and readback | Verified | test_interruption_retry[between] passed in 1.30 seconds. Both test_cached_copy_remains cases passed in 0.52 seconds. |
+| 03 | STO-004 cache-folder scenario | Verified | test_original_in_translation_folder passed in 0.95 seconds. The test checked the diagnostic, file path and retained bytes. |
+| 04 | STO-004 generated histories | Failed | The worker timed test_generated_write_boundaries at 13.45 seconds, test_removal_histories at 8.87 seconds and test_mixed_history at 3.63 seconds. Two writes lack interruption coverage. |
+
+The upload restoration probe also failed the return check. The 84 passing cases cover the existing fixtures.
 
 ## Reproduction
 
-I ran the CLI in a temporary project with hash embeddings, multilingual mode, folder source team at originals and routing from team/ to collection eng. The source originals/team/Agenda.txt contained one synthetic speaker line with the marker distinctiveagenda.
+The third lead decision states “One function maps the requested id to its source digests”. I used a fresh temporary project per selector with the following configuration.
 
-1. `mnv sync` and `mnv build` produced the ID `agenda`.
-2. `mnv ingest originals/team/Agenda.txt --store index/eng` added `Agenda`.
-3. `mnv remove Agenda --yes` returned 0 and listed both store IDs and the manifest row. The manifest file list was empty and the marker scan of both tool trees found no hits.
-4. The identical command returned 1 with `meeting not found: Agenda`. Repeating the experiment with `--collection eng` produced the same 0 then 1.
+```yaml
+models: {embed: {type: hash}}
+language: {mode: multilingual}
+collections: {eng: {}}
+routing: {rules: [{source: upload, collection: eng}]}
+```
 
-The first call removed the data. In remove.py:106 the record takes the manifest ID. The loop at line 64 skips store records for that digest. On repeat, neither the store nor the manifest recognizes the requested ID. All four test_interrupted_alias_removal cases passed. They use a different selection for managed retries.
+I wrote `Anna: distinctiveagenda` to Agenda.txt. I invoked mnv.cli.main with the following arguments. Each command returned 0.
 
-I repeated steps 1 and 2 in a fresh project, then ran `mnv remove Agenda --store index/eng --yes`, `mnv sync`, `mnv build` and `mnv remove Agenda --yes`. All four exited 0. Build correctly reported one blocked meeting. The last command printed `kept .mnv/cache/team/e5bec9c7c8642b10.txt`. The manifest still listed `agenda` and the cached file still contained `distinctiveagenda`.
+1. `mnv add Agenda.txt`
+2. `mnv build`
+3. `mnv ingest Agenda.txt --store index/eng`
+4. `mnv remove Agenda --yes` with the selector shown below
+5. `mnv build`
+6. Repeat step 4.
 
-The first lead decision states “A later removal without an option also clears the source cache and the manifest.” In remove.py:95–106 the selector takes only live IDs. The record at lines 136–140 allows the command to continue with an empty target set. The final checks therefore miss the remaining copy.
+| Selector | First and repeat exits | Remaining utterances | Source cache |
+| --- | --- | --- | --- |
+| All | 0, 0 | agenda, distinctiveagenda | Marker present |
+| --collection eng | 0, 0 | agenda, distinctiveagenda | Marker present |
+| --store index/eng | 0, 0 | agenda, distinctiveagenda | Marker present |
 
-## Independent CLI probes
+In all three projects the repeat printed `Agenda already removed`. I queried `SELECT meeting_id,text FROM utterances` and found the word in the database bytes. The file in .mnv/cache/upload still contained the same word. The original bytes matched. The store-only command omitted the remaining manifest location. A fresh run requesting lowercase agenda left the uppercase Agenda row in the same store under every selector.
 
-Each row started with a fresh project and the same sync, build and named ingest. The worker repeated the selected removal, ran sync and build, then queried the manifest and both collection stores. The cache scan looked for the synthetic word zanzibarquartz. Both stores were empty and the user file was unchanged in every row.
+upload.py uses the resolved path as the upload file ID. build.py:920 records a digest of that ID and the upload source. store.py:755 resolves configured folder sources only. The direct ingest therefore uses a path digest at store.py:715. The two records describe the same input file. select_removals in removal_ids.py sees unrelated digests. The readback in remove.py verifies the resulting subset.
 
-| Requested ID | Prior store removal, sync and build | Selector | First and repeat exits | Manifest ID | Cached word |
-| --- | --- | --- | --- | --- | --- |
-| Agenda | No | All | 0, 1 | None | Absent |
-| Agenda | No | Collection | 0, 1 | None | Absent |
-| Agenda | No | Store | 0, 0 | agenda | Present |
-| Agenda | Yes | All | 0, 0 | agenda | Present |
-| Agenda | Yes | Collection | 0, 0 | agenda | Present |
-| Agenda | Yes | Store | 0, 0 | agenda | Present |
-| agenda | No | All | 0, 0 | None | Absent |
-| agenda | No | Collection | 0, 0 | None | Absent |
-| agenda | No | Store | 0, 0 | agenda | Present |
-| agenda | Yes | All | 0, 0 | None | Absent |
-| agenda | Yes | Collection | 0, 0 | agenda | Present |
-| agenda | Yes | Store | 0, 0 | agenda | Present |
+The worker repeated the six combinations in fresh projects with an empty configured folder for sync. Both removals returned 0. The retry said "already removed". After sync and build, the opposite ID and marker remained in the utterances table and the database bytes in every case. With lowercase removal, both managed selectors cleared the manifest and source cache. With uppercase removal, both retained them. The store selector retained both as expected. All original bytes matched.
 
-The unqualified call after local removal failed to clear the source for Agenda. The collection case after local removal has no live row to resolve. The table records that observation without assigning it a separate verdict.
+In another fresh project the worker ran `mnv add Agenda.txt`, `mnv build`, `mnv remove agenda --yes` and `mnv ingest . --store index/first`. The routing rule sent uploads to first. All four commands returned 0. The last command restored the marker under Agenda. The folder check in store.py:754–766 only resolves configured folder sources. The upload record uses a different digest.
+
+## Previous findings
+
+The 12 parametrized rows in test_remove.py:954–1013 passed. The test compares both digest pairs, manifest IDs, source cache and every store after each call and after sync and build. I also ran test_agenda_removal_table[all-after-local-Agenda] and test_agenda_removal_table[collection-initial-Agenda] separately. Both passed, in 1.20 and 0.88 seconds.
+
+The state machine now includes named_alias. test_generated_write_boundaries permutes 19 fault labels and samples the source. It checks each fresh history before interruption, after retry, after sync and after build. The hooks cover cache removal, staged copy, publication, manifest deletions, record insertion, checkpoint and vacuum. The machine reads DuckDB and SQLite tables and scans actual files. It uses six fixed examples of eight steps with hash embeddings and local doubles.
+
+The generated summary fault intercepts unlink in test_remove_stateful.py:270–275. A shared entry follows a separate write path in remove_cache.py:120–121. The worker created a shared summary with ten owners from two meetings. A fault at write_entry fired once and removal exited 1. Retry exited 0 with five owners left. This confirms a reachable write outside the generated cases. The checkpoint hook at test_remove_stateful.py:312–313 raises on the first call. The second checkpoint in manifest.py follows VACUUM and never reaches that hook.
 
 ## Artifacts, wiring and data flow
 
-The GSD artifact query passed all four plans. The link query missed the Python imports. Direct inspection and the CLI tests verified each call.
+All four GSD artifact checks passed. The key-link query reported four missing string matches. Direct inspection and the CLI tests confirmed the Python imports and calls.
 
 | Artifact | Link | Observed data flow |
 | --- | --- | --- |
-| src/mnv/remove.py | cli.py:671–675 imports and calls remove_meeting | Store rows and manifest rows drive the preview and publication. The CLI prints the returned lines. |
+| src/mnv/remove.py | cli.py:674–676 calls remove_meeting | Store and manifest rows drive the preview and publication. |
 | tests/test_remove_cache.py | test_no_bytes_left patches enrich._summarize and runs enrich | Synthetic summaries reach meeting_notes, items and cache files before the scan. |
-| src/mnv/remove_cache.py | remove.py calls inventory, cleanup and manifest.erase | The inventory reads live records and file names. The command reopens the published database and checks pending files. |
-| tests/test_remove_stateful.py | RemovalHistory.command calls mnv.cli.main | The invariant reads actual files, manifest tables and DuckDB rows. The machine uses two sources and collections, six examples and eight steps. |
-
-The state machine patches Path.unlink, os.replace and manifest.erase at lines 218–275. It retries before the next invariant. It does not interrupt the staged copy, summary deletion or individual manifest writes. The separate test_interruption_retry parametrization lists 19 stages.
+| src/mnv/remove_cache.py | remove.py calls inventory, cleanup and manifest.erase | Live records drive the cache inventory. The command opens the published database and scans pending files. |
+| tests/test_remove_stateful.py | RemovalHistory.command calls mnv.cli.main | The invariant reads actual files, manifest tables and DuckDB rows. |
 
 ## Additional evidence
 
-- The removal modules total 325 lines. The earlier implementation at 726eb62 totaled 328. The fixed state machine took 6.11 seconds in the worker's separate timed run.
-- Direct ingest, sync and build accepted 600 synthetic utterances in each of TXT, VTT, SRT, Whisper JSON and DOCX. All five files retained their bytes. Translation and summary cache probes kept names with 63 and 65 hex characters and deleted names with 64, using the appropriate suffix.
-- The 155 focused tests covered the return cases, tracked paths, concurrent readers and query safety. The query tests exercised repeated input, timeout, concurrency and boundaries of 8 and 9 distinct inputs, 1000 and 1001 characters, 100 and 101 rows, and 20000 and 20001 output characters. The diff adds no provider call or server endpoint.
-
-- The second lead decision states “The translation cache the selected store uses is emptied completely”. test_single_store_preview_and_scope checked the shared and local caches. test_unknown_collection_origin and both test_same_id_in_direct_and_configured_stores variants passed.
-- The documentation commit 522e69a touched only the design and the index and store specifications. I checked D4, STO-004 and IDX-001. The three-dot diff passed git diff --check.
-- I ran each named test using `nice -n 10 env HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q tests/<module>.py::<test>`. The independent probes used mnv.cli.main in separate disposable directories, with SQLite reads and byte scans after the last call. The source retained the original bytes in all three projects.
-- The operator's requested table is absent. tests/test_remove.py:710–723 covers reused IDs across selectors, but omits both exact Agenda sequences. Lines 679–696 start with removal of the normalized ID before direct ingestion. Lines 859–901 check interrupted alias removal and a local retry separately. They omit the final managed call after local removal, sync and build. The earlier report's two failures persist.
-- The generated faults cover translation unlink, before and after store replacement, between replacements, and after manifest.erase. The generator does not interrupt the staged table copy, summary or source cleanup, individual manifest writes, checkpoint or compaction. The separate fault test does not supply generated histories.
-- No shell probes, unresolved debt markers or deferred human checks appeared in the phase files. No later phase covers these gaps. No new advisory findings.
+- I ran individual checks with `nice -n 10 env HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q tests/<module>.py::<test>`. The upload probe used the same offline interpreter and synthetic inputs.
+- The worker ran the stateful and tracked-path tests together. Six passed in 26.62 seconds. Ruff and strict OpenSpec validation passed.
+- The worker ingested 1,200 synthetic utterances in each of TXT, SRT, VTT, JSON and DOCX. A configured Markdown folder passed sync and build. Both cache types deleted 64-digit hexadecimal names and preserved 63 and 65 digits. The summary names included the JSON suffix.
+- The removal modules contain 189 and 121 lines. The previous implementation at 726eb62 had 232 and 96 lines. The combined count fell from 328 to 310.
+- The documentation commit 522e69a touched only design.md and the index and store specifications under openspec/changes/one-store. I checked D4, STO-004 and IDX-001. The three-dot diff passed git diff --check.
+- The diff adds no provider call or server endpoint. No shell probes, unresolved debt markers or deferred human checks appeared in the phase files. No later phase covers the finding.
 
 ## Requirements coverage
 
-STO-004 maps to plans 01–04 and remains open. All three findings have reproducible evidence. No human review is pending.
+STO-004 maps to plans 01–04 and remains open. The upload probe reproduced the gap without external services. No human review is pending.
