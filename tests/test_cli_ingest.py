@@ -474,6 +474,24 @@ def test_existing_stem_survives_nested_ingest(tmp_path):
         ]
 
 
+def test_file_link_and_target_keep_separate_ids(tmp_path):
+    folder = tmp_path / "batch"
+    folder.mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, folder / "target.txt")
+    (folder / "alias.txt").symlink_to("target.txt")
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+
+    first = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert first.returncode == 0, first.stderr
+    before = snapshot(database)
+    assert [row[0] for row in before["meetings"]] == ["alias", "target"]
+
+    second = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert second.returncode == 0, second.stderr
+    assert second.stdout.splitlines()[:2] == ["alias: unchanged", "target: unchanged"]
+    assert snapshot(database) == before
+
+
 def test_nested_links_stay_inside_root(tmp_path):
     folder = tmp_path / "batch/team"
     folder.mkdir(parents=True)
