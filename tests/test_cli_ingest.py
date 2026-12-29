@@ -241,7 +241,7 @@ def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize(
     "case",
-    ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8", "database", "duplicate-id"],
+    ["missing", "empty", "unsupported", "readme", "no-utterances", "mixed", "utf8", "database", "duplicate-id"],
 )
 def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     destination = tmp_path / "store"
@@ -264,10 +264,10 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     elif case == "empty":
         source = batch
         detail = "no transcripts of an accepted type"
-    elif case == "unsupported":
-        source = batch / "README.rst"
+    elif case in ("unsupported", "readme"):
+        source = batch / ("README.md" if case == "readme" else "README.rst")
         shutil.copyfile(PRODUCT_REVIEW, source)
-        detail = "README.rst"
+        detail = source.name
     elif case == "duplicate-id":
         source = batch
         shutil.copyfile(PRODUCT_REVIEW, batch / "sync.txt")
@@ -310,7 +310,7 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
             detail = "z-invalid.txt"
 
     result = run_mnv(
-        tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash", env=env
+        tmp_path, "ingest", str(WEEKLY_SYNC), str(source), "--store", "store", "--embedder", "hash", env=env
     )
 
     assert result.returncode == 1, result.stderr
@@ -328,8 +328,79 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         assert {p.name for p in destination.iterdir()} == {"notes.txt"}
 
 
+def test_nested_same_names(tmp_path):
+    database = tmp_path / "store/layers.duckdb"
+    for folder, word in (("a", "budget"), ("b", "quartz")):
+        source = tmp_path / "batch" / folder / "standup.txt"
+        source.parent.mkdir(parents=True)
+        source.write_text(f"Ada: Review the {word} today.\n")
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / "review.txt")
+    (tmp_path / "other").mkdir()
+    shutil.copyfile(INCIDENT_RETRO, tmp_path / "other/retro.vtt")
+    args = ["batch", "other", "review.txt", "batch/a", "batch/b/standup.txt"]
+
+    def ingest(*paths):
+        result = run_mnv(tmp_path, "ingest", *paths, "--store", "store", "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    first = ingest(*args)
+    before = snapshot(database)
+    suffix = sha256(b"b/standup.txt").hexdigest()[:8]
+    second = f"standup-{suffix}"
+    ids = ["retro", "review", "standup", second]
+    assert [line.split(":")[0] for line in first[:-1]] == ids
+    assert sorted(row[0] for row in before["meetings"]) == ids
+    assert {row[1]: row[9] for row in before["utterances"] if row[1].startswith("standup")} == {
+        "standup": "Review the budget today.", second: "Review the quartz today."
+    }
+    assert ingest(*reversed(args)) == [*(f"{name}: unchanged" for name in ids), first[-1]]
+    assert snapshot(database) == before
+    (tmp_path / "batch/b/standup.txt").write_text("Ada: Review the sapphire today.\n")
+    edited = ingest("batch")
+    assert edited[:2] == ["standup: unchanged", first[-2]]
+    after = snapshot(database)
+    assert sorted(row[0] for row in after["meetings"]) == ids
+    assert after["store_info"] == before["store_info"]
+    assert {row[2] for row in before["terms"]} >= {"budget", "quartz"}
+    assert {row[2] for row in after["terms"]} >= {"budget", "sapphire"}
+    assert "quartz" not in {row[2] for row in after["terms"]}
+    assert [row for row in before["utterances"] if row[1] != second] == [
+        row for row in after["utterances"] if row[1] != second
+    ]
+
+
+def test_existing_stem_survives_nested_ingest(tmp_path):
+    (tmp_path / "standup.txt").write_text("Ada: Previous status report.\n")
+    (tmp_path / "batch/a").mkdir(parents=True)
+    (tmp_path / "batch/a/standup.txt").write_text("Bob: Next project update.\n")
+    for path in ("standup.txt", "batch"):
+        result = run_mnv(tmp_path, "ingest", path, "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    with duckdb.connect(str(database), read_only=True) as conn:
+        assert conn.execute("SELECT meeting_id, text FROM utterances ORDER BY meeting_id").fetchall() == [
+            ("standup", "Previous status report."),
+            ("standup-" + sha256(b"a/standup.txt").hexdigest()[:8], "Next project update."),
+        ]
+
+
+def test_nested_links_stay_inside_root(tmp_path):
+    folder = tmp_path / "batch/team"
+    folder.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, folder / "safe.txt")
+    shutil.copyfile(INCIDENT_RETRO, tmp_path / "outside.txt")
+    (folder / "escape").symlink_to(tmp_path, target_is_directory=True)
+    (folder / "loop").symlink_to(folder.parent, target_is_directory=True)
+    result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert result.returncode == 0, result.stderr
+    assert "skipped" in result.stdout and "escape" in result.stdout and "loop" in result.stdout
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    assert [row[0] for row in snapshot(database)["meetings"]] == ["safe"]
+
+
 def test_ingest_accepted_types_from_folder(tmp_path):
-    """STO-001 with SRC-002: every accepted top-level file, in file-name order."""
+    """STO-001 with SRC-002: every accepted file, in file-name order."""
     batch = tmp_path / "batch"
     batch.mkdir()
     for name in ("numbered.srt", "whisper.json", "document.docx"):
@@ -347,6 +418,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
     assert result.stderr == ""
     assert result.stdout.splitlines() == [
         "document: 2 utterances, 1 windows, 1 segments",
+        "inner: 9 utterances, 1 windows, 1 segments",
         "numbered: 4 utterances, 1 windows, 1 segments",
         "whisper: 3 utterances, 1 windows, 1 segments",
         "saved: store/layers.duckdb",
@@ -356,6 +428,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
             "SELECT meeting_id, source_file FROM meetings ORDER BY meeting_id"
         ).fetchall() == [
             ("document", "document.docx"),
+            ("inner", "inner.txt"),
             ("numbered", "numbered.srt"),
             ("whisper", "whisper.json"),
         ]
@@ -442,6 +515,10 @@ def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     (diagnostic,) = result.stderr.splitlines()
     assert diagnostic.startswith("mnv: error: ")
     if key == "format_version":
+        assert diagnostic == (
+            f"mnv: error: unsupported layer store format {value}: delete {database.as_posix()} "
+            "and rebuild it with mnv ingest"
+        )
         # STO-001 "An old store": the line says to delete and rebuild the store.
         assert f"format {value}" in diagnostic
         assert "delete" in diagnostic

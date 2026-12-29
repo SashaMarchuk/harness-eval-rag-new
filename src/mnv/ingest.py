@@ -120,21 +120,34 @@ def read_txt(path: str | os.PathLike[str], *, limits: Limits = DEFAULT_LIMITS) -
 
 
 def discover_files(
-    folder: Path, accepts: Callable[[Path], bool], *, skipped: list[str] | None = None
+    folder: Path, accepts: Callable[[Path], bool], *, skipped: list[str] | None = None,
+    recursive: bool = False,
 ) -> list[Path]:
-    """Select top-level files without probing an escaping link's target."""
+    """Check containment before probing files or descending into directories."""
     try:
         root = folder.resolve()
     except RuntimeError as exc:
         raise OSError("cannot resolve folder") from exc
     files = []
-    for entry in sorted(root.iterdir()):
+    pending = sorted(root.iterdir(), reverse=True)
+    visited = {root}
+    while pending:
+        entry = pending.pop()
         accepted = accepts(entry)
-        if not accepted and not entry.is_symlink():
+        if not recursive and not accepted and not entry.is_symlink():
             continue
         try:
             check_name(entry.name)
             contained(root, entry)
+            if recursive and entry.is_dir():
+                if entry.name.startswith("."):
+                    continue
+                target = entry.resolve()
+                if target in visited:
+                    raise PathError("directory already visited")
+                visited.add(target)
+                pending.extend(sorted(entry.iterdir(), reverse=True))
+                continue
         except PathError:
             if skipped is not None:
                 skipped.append(entry.name)
