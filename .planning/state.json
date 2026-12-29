@@ -36,14 +36,14 @@
   ],
   "next": {
     "command": "$gsd-plan-phase 99",
-    "label": "Plan phases 99 and 101 in parallel",
+    "label": "Plan phase 99 and execute phase 101 in parallel",
     "reason": "Phases 99 and 101 have no dependencies"
   },
-  "updated_at": "2026-12-29T14:12:21Z",
+  "updated_at": "2026-12-29T19:45:36.401Z",
   "progress": {
     "total_phases": 6,
     "completed_phases": 0,
-    "total_plans": 0,
+    "total_plans": 4,
     "completed_plans": 0,
     "percent": 0
   }
