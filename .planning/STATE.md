@@ -4,7 +4,7 @@ milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
 current_phase: 99
 status: verifying
-stopped_at: Phase 104 context gathered
+stopped_at: Phase 104 planned
 last_updated: "2026-12-29T20:21:32.380Z"
 last_activity: 2026-12-30
 last_activity_desc: Verified phase 99 and captured the sample search page
@@ -430,5 +430,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session
 
 Last session: 2026-12-29T20:21:32.338Z
-Stopped at: Phase 104 context gathered
-Resume file: .planning/phases/104-cite-the-matching-passage/104-CONTEXT.md
+Stopped at: Phase 104 planned
+Resume file: .planning/phases/104-cite-the-matching-passage/104-01-PLAN.md
