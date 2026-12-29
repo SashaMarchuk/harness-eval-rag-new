@@ -1,6 +1,6 @@
 ---
 phase: 99-page-api-and-old-commands-on-the-one-store
-reviewed: 2026-12-29T16:26:01Z
+reviewed: 2026-12-29T16:28:12Z
 depth: standard
 files_reviewed: 30
 files_reviewed_list:
@@ -36,56 +36,34 @@ files_reviewed_list:
   - tests/test_web_meeting.py
 findings:
   critical: 0
-  warning: 2
-  info: 1
-  total: 3
+  warning: 0
+  info: 0
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 99: Code Review Report
 
-**Reviewed:** 2026-12-29T16:26:01Z
+**Reviewed:** 2026-12-29T16:28:12Z
 **Depth:** standard
 **Files Reviewed:** 30
-**Status:** issues_found
+**Status:** clean
 
 ## Summary
 
-Reviewed the command adapters, DuckDB queries, page and API responses, demo, documentation and tests. GSD used the phase range because task commit rows were absent. Its file list matched the execution diff. The counts in the index adapter follow ticket 230 comment 5. Group 2 owns default store placement and group 6 owns passage selection.
+The second review covered the same 30 files. GSD used the phase range because task commit rows were absent. The file list matched the execution diff. I checked the shared ranking and store adapters, the page and API, the demo and the tests against D1, API-001, IDX-001 and SRCH-001. The count logic follows ticket 230 comment 5. Groups 2 and 6 cover store placement and passage selection.
+
+All reviewed files meet quality standards. No issues found.
 
 ## Narrative Findings (AI reviewer)
 
-## Warnings
-
-### WR-01: Blank searches still start the ranking backend
-
-**File:** `src/mnv/cli.py:910-914`
-
-**Issue:** The blank-query check runs after `search_configured`. A configured remote embedding backend probes the provider when it opens, even for a blank query (`src/mnv/find.py:536-554`, `src/mnv/openai_embeddings.py:39-40`). A failed probe turns a known no-match case into an error. The hash backend hides this in `tests/test_cli_search.py:173-185`.
-
-**Fix:** Return the no-match message before invoking the ranker for blank input. Test with a ranker that fails if called. Preserve the ranking path for punctuation.
-
-### WR-02: The index adapter changes the skipped-file source field
-
-**File:** `src/mnv/cli.py:751`
-
-**Issue:** The shared helper labels skipped rows as `ingest` even when the caller ran `index`. The previous adapter passed `index` to `_report_skips`. Scripts filtering the second tab-separated field can miss skipped files. The new expectation in `tests/test_path_local.py:111` masks the change.
-
-**Fix:** Pass the invoked command to the skip reporter and assert each command's own label in the path test. Keep the shared ingestion logic and the three summary fields.
-
-## Info
-
-### IN-01: The removed file writer left an unused exception
-
-**File:** `src/mnv/index.py:25`
-
-**Issue:** No code raises `IndexBuildError`. Its only remaining production references are the import and exception tuple in `src/mnv/cli.py:67` and `src/mnv/cli.py:635`.
-
-**Fix:** Remove the class and both references.
+- WR-01 (blank search) closed. The query check now precedes ranking in `src/mnv/cli.py:912-917`. The test in `tests/test_cli_search.py:174-191` traps unexpected calls on empty and whitespace input.
+- WR-02 (skipped files) closed. Both callers pass the command name to the reporting helper in `src/mnv/cli.py:725-752` and `src/mnv/cli.py:886`. The test checks the actual label in `tests/test_path_local.py:111-114`.
+- IN-01 (unused exception) closed. The removed exception has no references in source or tests.
 
 ---
 
-_Reviewed: 2026-12-29T16:26:01Z_
+_Reviewed: 2026-12-29T16:28:12Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
