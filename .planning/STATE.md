@@ -4,11 +4,11 @@ milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
 current_phase: 99
 status: verifying
-stopped_at: Phase 99 execution complete
-last_updated: "2026-12-29T16:21:54.617Z"
+stopped_at: Phase 99 UI check complete
+last_updated: "2026-12-29T17:41:12.825Z"
 last_activity: 2026-12-30
-last_activity_desc: Executed all four phase 99 plans
-state_head: e989e9752948eb0c8425db75cbe1b56983bc1b14
+last_activity_desc: Verified phase 99 and captured the sample search page
+state_head: d451f67042447516904b43698fd89ee5cce79005
 progress:
   total_phases: 6
   completed_phases: 0
@@ -28,9 +28,9 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) an
 
 Phase: 99 - Page, API and old commands on the one store
 Plan: 4 of 4
-Status: Execution complete, pending review and verification
-Last activity: 2026-12-30 — Executed phase 99
-Next: Code review for phase 99
+Status: Review, verification and UI check complete
+Last activity: 2026-12-30 — Verified phase 99
+Next: Check the screenshot in the published pull request before merge
 
 ## Milestone v14.0
 
@@ -429,6 +429,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T16:21:54.617Z
-Stopped at: Phase 99 execution complete
-Resume file: .planning/phases/99-page-api-and-old-commands-on-the-one-store/99-04-SUMMARY.md
+Last session: 2026-12-29T17:41:12.825Z
+Stopped at: Phase 99 UI check complete
+Resume file: .planning/phases/99-page-api-and-old-commands-on-the-one-store/99-VERIFICATION.md
