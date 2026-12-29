@@ -11,5 +11,5 @@ Built through GSD; see `.planning/`. Needs `quality-and-security` (milestone 13)
 ## 3. Local reranker
 - [ ] ANS-003 (modified)
 
-## 4. WebVTT sub-second times
-- [ ] SRC-011
+## 4. Whole-second start times
+- [x] SRC-011 — Verify whole-second starts rounded down in readers, citations and the store.
