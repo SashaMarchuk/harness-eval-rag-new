@@ -720,12 +720,16 @@ def _report_skips(command: str, secrets: set[str]):
 
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.embeddings import env_embedder
     from mnv.store import ingest
 
     embedder = args.embedder
     if embedder is None and not config.embedder_env_is_credential:
-        embedder = os.environ.get("MNV_EMBEDDER")
-    if embedder is None:
+        try:
+            embedder = env_embedder()
+        except ValueError as exc:
+            raise StoreError(Diagnostic("{}", exc)) from exc
+    if embedder is None and not config.uses_default_embedder:
         embedder = config.models["embed"].provider
         if embedder is None:
             raise ConfigError(Diagnostic("missing required key models.embed.type"))

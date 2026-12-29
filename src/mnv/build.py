@@ -38,7 +38,7 @@ import duckdb
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
-from mnv.embeddings import ModelLoadError, select_embedder
+from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest
@@ -66,6 +66,7 @@ from mnv.store import (
     insert_meeting,
     load_embedder,
     store_file,
+    stored_local_alias,
 )
 from mnv.translation import Translations
 
@@ -108,6 +109,7 @@ class _Store:
     width: int | None
     failed: set[str]
     mode: str
+    alias: str
 
 
 @dataclass
@@ -142,7 +144,9 @@ class _Plan:
 
 def embedder_name(config: Config) -> str:
     """`MNV_EMBEDDER` unless it names a credential, else the configured embed provider."""
-    name = None if config.embedder_env_is_credential else os.environ.get("MNV_EMBEDDER")
+    if config.uses_default_embedder:
+        return default_embedder(config.language_mode)
+    name = None if config.embedder_env_is_credential else env_embedder()
     if name is None:
         name = config.models["embed"].provider
         if name is None:
@@ -156,18 +160,21 @@ class _Embedders:
     """Load the embedder at most once per build, and only when it is needed."""
 
     def __init__(
-        self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack
+        self, alias: str, backend: Backend, remote_role: RoleConfig | None, resources: ExitStack,
+        *, new_store: bool = False,
     ) -> None:
         self.alias = alias
         self.backend = backend
         self.remote_role = remote_role
         self.resources = resources
+        self.new_store = new_store
         self.embedder: Embedder | None = None
 
     def get(self, stored_width: int | None) -> Embedder:
         if self.embedder is None:
             self.embedder = load_embedder(
-                self.alias, self.backend, self.remote_role, self.resources, stored_width
+                self.alias, self.backend, self.remote_role, self.resources, stored_width,
+                new_store=self.new_store,
             )
         elif stored_width is not None and self.embedder.dimension != stored_width:
             raise StoreError(
@@ -211,13 +218,15 @@ def build_lock(index_dir: Path) -> Iterator[None]:
         os.close(fd)
 
 
-def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None, mode) -> _Store:
+def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfig | None, config: Config) -> _Store:
     label = path.as_posix()
     try:
         # Read-only and closed before any later connect in this process (Pitfall 1).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
-            mode = check_mode(conn, mode, "mnv build")
+            mode = check_mode(conn, config.requested_mode, "mnv build")
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            if config.uses_default_embedder:
+                alias, backend = select_embedder(stored_local_alias(metadata, alias))
             # STO-002: a mismatch stops the build before any change or model load.
             width = check_store_identity(
                 metadata, label, backend, remote_role, command="mnv build"
@@ -228,7 +237,7 @@ def _read_store(path: Path, backend: Backend, remote_role: RoleConfig | None, mo
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
     failed = {key.removeprefix(FAILED_PREFIX) for key in metadata if key.startswith(FAILED_PREFIX)}
-    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode)
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode, alias)
 
 
 def _build_locked(
@@ -252,7 +261,7 @@ def _build_locked(
     stores = {}
     for name, path in paths.items():
         if path.exists():
-            stores[name] = _read_store(path, backend, remote_role, config.requested_mode)
+            stores[name] = _read_store(path, alias, backend, remote_role, config)
 
     with closing(open_manifest(config.data_dir)) as conn:
         run = route_manifest(conn, config)
@@ -380,9 +389,20 @@ def _build_locked(
     if any(plan.mode == "english" for plan in plans) and translations.has_summary():
         result.lines.append(translations.summary())
     with ExitStack() as resources:
-        embedders = _Embedders(alias, backend, remote_role, resources)
+        # Only new collections use the default alias. Share their loader with any
+        # existing collections using that model, regardless of collection order.
+        by_alias = {
+            alias: _Embedders(
+                alias, backend, remote_role, resources,
+                new_store=any(not plan.exists and plan.inserts for plan in plans),
+            )
+        }
         manifest = resources.enter_context(closing(open_manifest(config.data_dir)))
         for plan in plans:
+            selected = stores[plan.name].alias if plan.name in stores else alias
+            if selected not in by_alias:
+                by_alias[selected] = _Embedders(selected, select_embedder(selected)[1], None, resources)
+            embedders = by_alias[selected]
             # Retire a reused digest before publication so a retry sees the new reader.
             # An insert replaces a different digest or has no old row in this collection.
             for meeting_id in plan.inserts:

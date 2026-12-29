@@ -12,7 +12,7 @@ from time import monotonic
 import duckdb
 
 from mnv.config import RoleConfig, provider_fields
-from mnv.embeddings import DIMENSION, ModelLoadError
+from mnv.embeddings import DIMENSION, LOCAL_EMBEDDERS, ModelLoadError
 from mnv.mcp_query import embedding_dimension
 from mnv.providers import role_slots
 from mnv.semantic import read_stored_embedder, read_stored_prefixes
@@ -77,7 +77,7 @@ def execute_query(
             timer.start()
             try:
                 with ExitStack() as resources:
-                    if local_only and read_stored_embedder(connection)[1] not in ("hash", "model2vec"):
+                    if local_only and read_stored_embedder(connection)[1] not in LOCAL_EMBEDDERS:
                         raise QueryError("rejected", "SQL requires a local embedder")
                     return _run_query(
                         connection, sql, embed_text, format_cell, check_deadline, deadline, resources,

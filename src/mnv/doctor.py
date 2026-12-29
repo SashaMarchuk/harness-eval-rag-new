@@ -209,7 +209,8 @@ def _data_folder(config: Config) -> Check:
 def _stores(config: Config) -> list[Check]:
     refs = resolve_stores(config, store=None if config.collections else config.index_dir)
     checks = []
-    uses_english = False
+    modes: dict[str, None] = {}
+    aliases: dict[str, None] = {}
     for ref in refs:
         detail = ref.collection if ref.configured else ""
         mode = config.language_mode
@@ -219,7 +220,7 @@ def _stores(config: Config) -> list[Check]:
                 mode = check_mode(reader, config.requested_mode)
                 if config.requested_mode is None and mode != config.language_mode:
                     source = "store"
-                check_store_embedder(reader, role=config.models["embed"])
+                alias = check_store_embedder(reader, role=config.models["embed"])
                 reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
         except (duckdb.Error, StoreError, OSError):
             action = "mnv build" if ref.configured else "mnv ingest"
@@ -227,10 +228,12 @@ def _stores(config: Config) -> list[Check]:
             checks.append(Check("store", "fail", remedy, detail))
         else:
             checks.append(Check("store", detail=detail))
+            aliases[alias] = None
         checks.append(Check("language.mode", detail=f"{detail} {mode} ({source})".strip()))
-        uses_english |= mode == "english"
-    if uses_english:
+        modes[mode] = None
+    if "english" in modes:
         checks.append(_translate_package())
+    checks.extend(_weights(config, aliases))
     return checks
 
 
@@ -246,19 +249,32 @@ def _translate_package() -> Check:
     return Check("translate package", detail="installed")
 
 
-def _weights(config: Config) -> Check:
+def _weights(config: Config, aliases: dict[str, None]) -> list[Check]:
+    # Search follows each store even when writes use another provider or are disabled.
     role = config.models["embed"]
-    if role.provider != "off":
+    checks = []
+    if config.uses_default_embedder:
+        if not aliases:
+            aliases[embeddings.default_embedder(config.language_mode)] = None
+    elif role.provider != "off":
         override = role.provider if config.embedder_env_is_credential else None
         try:
             name, _ = embeddings.select_embedder(override, role=role)
-            if name == "model2vec":
-                embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
-        except embeddings.ModelLoadError:
-            return Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.")
+            aliases[name] = None
         except (ValueError, embeddings.ProviderError):
-            return Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder.")
-    return Check("cached weights")
+            checks.append(Check("cached weights", "fail", "Set MNV_EMBEDDER to a supported embedder."))
+
+    for alias in aliases:
+        if alias in ("hash", "openai"):
+            continue
+        name, backend = embeddings.select_embedder(alias, role=role)
+        try:
+            embeddings.get_embedder(name, role=role, local_files_only=True, quiet=True)
+            checks.append(Check("cached weights", detail=backend.model_id))
+        except embeddings.ModelLoadError:
+            checks.append(Check("cached weights", "warn", "Run mnv ingest online to cache model2vec.",
+                                detail=backend.model_id))
+    return checks or [Check("cached weights")]
 
 
 def _mcp(config: Config) -> Check:
@@ -338,7 +354,7 @@ def run_doctor(config: Config, secrets: set[str], *, offline: bool) -> int:
         return configuration_failure(str(exc), secrets)
     if problems:
         return configuration_failure(", ".join(problems), secrets)
-    checks = [Check("configuration"), _data_folder(config), *_stores(config), _weights(config)]
+    checks = [Check("configuration"), _data_folder(config), *_stores(config)]
     checks.append(_mcp(config))
     if not offline:
         checks.extend(_providers(config))

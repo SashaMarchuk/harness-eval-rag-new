@@ -232,6 +232,32 @@ TWO_COLLECTIONS_MEETINGS = {
 
 
 @pytest.fixture
+def offline_mode_default(offline_embedder, monkeypatch):
+    """Use real model selection with deterministic vectors for access tests."""
+    from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+
+    monkeypatch.delenv("MNV_EMBEDDER")
+    monkeypatch.setattr(Model2VecEmbedder, "__init__", lambda self, **kw: None)
+    monkeypatch.setattr(Model2VecEmbedder, "embed", HashEmbedder.embed)
+    monkeypatch.setattr(Model2VecEmbedder, "embed_query", HashEmbedder.embed_query)
+
+
+@pytest.fixture
+def access_collections(offline_mode_default, request):
+    import duckdb
+
+    from mnv.embeddings import MultilingualEmbedder
+    from mnv.store import STORE_FILE
+
+    root = request.getfixturevalue("two_collections")
+    for collection in TWO_COLLECTIONS_MEETINGS:
+        with duckdb.connect(str(root / "index" / collection / STORE_FILE), read_only=True) as db:
+            row = db.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone()
+            assert row == (MultilingualEmbedder.name,)
+    return root
+
+
+@pytest.fixture
 def two_collections(tmp_path, monkeypatch, capsys):
     """COL-006 stores for the find and show tests: `eng` and `finance`, built by mnv build.
 

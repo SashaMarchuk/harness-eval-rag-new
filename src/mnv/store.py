@@ -11,9 +11,12 @@ import duckdb
 from mnv.config import DEFAULT_SUFFIXES, Config, RoleConfig, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.embeddings import (
+    LOCAL_EMBEDDERS,
     HashEmbedder,
     Model2VecEmbedder,
     ModelLoadError,
+    MultilingualEmbedder,
+    default_embedder,
     get_embedder,
     select_embedder,
 )
@@ -76,7 +79,9 @@ def parse_openai_identity(name: str) -> tuple[str, int] | None:
     return model, dimension
 
 
-def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | None) -> int:
+def openai_store_dimension(
+    name: str, dimension: str | None, role: RoleConfig | None, *, command: str | None = None,
+) -> int:
     """Check stored metadata against the configured role without contacting the provider."""
     if role is None or role.provider != "openai":
         raise StoreError(Diagnostic("store requires an openai embed role"))
@@ -87,6 +92,11 @@ def openai_store_dimension(name: str, dimension: str | None, role: RoleConfig | 
     model = role.options["model"]
     stored = parse_openai_identity(name)
     if stored is None or stored[0] != model:
+        if command is not None:
+            raise StoreError(Diagnostic(
+                "store uses {}, but selected openai:{}. delete the store to rebuild with {}",
+                name, model, Diagnostic(command),
+            ))
         raise StoreError(Diagnostic("store uses {}, but selected openai:{}", name, model))
     stored_width = stored[1]
     if str(stored_width) != dimension:
@@ -266,7 +276,9 @@ def check_store_identity(
     stored_name = metadata.get("embedder", "unknown")
     stored_width = None
     if remote_role is not None:
-        stored_width = openai_store_dimension(stored_name, metadata.get("dimension"), remote_role)
+        stored_width = openai_store_dimension(
+            stored_name, metadata.get("dimension"), remote_role, command=command,
+        )
         # D-04: the prefixes are part of the embedder identity. Checked once, before
         # the unchanged check and before any provider request, so an unchanged
         # source is refused too and no text leaves for a store that is refused.
@@ -279,7 +291,10 @@ def check_store_identity(
                 )
     elif stored_name != backend.name:
         raise StoreError(
-            Diagnostic("store uses {}, but selected {}. delete the store to rebuild", stored_name, backend.name)
+            Diagnostic(
+                "store uses {}, but selected {}. delete the store to rebuild with {}",
+                stored_name, backend.name, Diagnostic(command),
+            )
         )
     if remote_role is None and metadata.get("dimension") != str(backend.dimension):
         raise StoreError(Diagnostic("cannot add layers for {} to this store", backend.name))
@@ -293,10 +308,13 @@ def load_embedder(
     resources: ExitStack,
     stored_width: int | None,
     *,
+    new_store: bool = False,
     local_files_only: bool = False,
 ) -> Embedder:
     """Load the selected embedder; a remote one is closed with `resources`."""
     if remote_role is None:
+        if backend is MultilingualEmbedder and new_store and not local_files_only:
+            return MultilingualEmbedder.for_new_store()
         return get_embedder(alias, local_files_only=local_files_only)
     embedder = resources.enter_context(closing(OpenAIEmbedder(remote_role)))
     if stored_width is not None and embedder.dimension != stored_width:
@@ -528,6 +546,13 @@ def _prepare_group(
     return translations.prepare(meetings, files_left=files_left)
 
 
+def stored_local_alias(metadata: dict[str, str], fallback: str) -> str:
+    for alias in LOCAL_EMBEDDERS:
+        if select_embedder(alias)[1].name == metadata.get("embedder"):
+            return alias
+    return fallback
+
+
 def _write_store(
     database: Path,
     sources: list[Path],
@@ -539,6 +564,9 @@ def _write_store(
     settings: LayerSettings,
     limits: Limits,
 ) -> list[str]:
+    implicit = embedder_name is None and translations is not None and translations.config.uses_default_embedder
+    if implicit:
+        embedder_name = default_embedder(translations.config.language_mode)
     try:
         alias, backend = select_embedder(embedder_name, role=role)
     except ValueError as exc:
@@ -558,6 +586,8 @@ def _write_store(
         if not initialize:
             check_mode(conn, mode)
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
+            if implicit:
+                alias, backend = select_embedder(stored_local_alias(metadata, alias))
             stored_width = check_store_identity(
                 metadata, database.as_posix(), backend, remote_role
             )
@@ -572,7 +602,8 @@ def _write_store(
             meeting_id = source.stem
             if embedder is None:
                 embedder = load_embedder(
-                    alias, backend, remote_role, resources, stored_width, local_files_only=replaying
+                    alias, backend, remote_role, resources, stored_width,
+                    new_store=initialize, local_files_only=replaying,
                 )
                 if initialize:
                     create_store_schema(conn, embedder, remote_role, mode)

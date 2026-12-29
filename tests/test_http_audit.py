@@ -18,7 +18,7 @@ from mnv.http_server import create_app
 
 
 @pytest.fixture
-def key(two_collections, capsys):
+def key(access_collections, capsys):
     assert main(["users", "add", "alex", "--admin"]) == 0
     assert main(["keys", "create", "--user", "alex"]) == 0
     return capsys.readouterr().out.strip()

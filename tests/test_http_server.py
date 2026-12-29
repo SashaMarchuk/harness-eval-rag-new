@@ -45,7 +45,7 @@ def call(client, headers, tool, **arguments):
     return json.loads(result["content"][0]["text"])
 
 
-def test_first_admin_describes_all_stores(two_collections, capsys):
+def test_first_admin_describes_all_stores(access_collections, capsys):
     assert main(["users", "add", "alex", "--admin"]) == 0
     assert main(["keys", "create", "--user", "alex"]) == 0
     key = capsys.readouterr().out.strip()
@@ -71,7 +71,7 @@ def test_first_admin_describes_all_stores(two_collections, capsys):
 
 
 @pytest.fixture
-def service(two_collections, capsys):
+def service(access_collections, capsys):
     assert main(["users", "add", "alex", "--admin"]) == 0
     assert main(["users", "add", "bea"]) == 0
 

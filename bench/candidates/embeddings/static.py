@@ -1,3 +1,4 @@
+from functools import cached_property
 from unittest.mock import patch
 
 from mnv import semantic, store
@@ -23,11 +24,12 @@ class Encoder(Model2VecEmbedder):
 
 
 class StaticAdapter(Current):
-    def _load(self, *args, **kwargs):
+    @cached_property
+    def encoder(self):
         return Encoder(self.model, self.revision)
 
     def build(self, meetings, index):
-        encoder = self._load()
+        encoder = self.encoder
         with (
             patch.object(store, "select_embedder", return_value=("model2vec", encoder)),
             patch.object(store, "get_embedder", return_value=encoder),
@@ -38,6 +40,6 @@ class StaticAdapter(Current):
     def query(self, text):
         with (
             patch.dict(semantic._BACKENDS, {self.name: "model2vec"}),
-            patch.object(semantic, "get_embedder", self._load),
+            patch.object(semantic, "get_embedder", return_value=self.encoder),
         ):
             return super().query(text)

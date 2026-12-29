@@ -6,6 +6,8 @@ Search uses convex fusion by default. Set `search.fusion: rrf` for reciprocal ra
 
 BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
+The [embedding audit](docs/audit/embeddings.md) selected `potion-base-8M` for English and `potion-multilingual-128M` for multilingual search. Both use 256 dimensions. The larger English candidate failed the QMSum training check. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The English default has about 30 MB.
+
 ## Status
 
 Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary index and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
@@ -63,6 +65,8 @@ The [translation benchmark](docs/audit/translation.md) selected `Helsinki-NLP/op
 The table lists the loader defaults. New stores use `english` by default. The `models.translate` setting selects the translator for meetings and questions. See [Questions in English mode](#questions-in-english-mode).
 
 The offline benchmark for questions in other languages overrides the embed default below. Set `MNV_EMBEDDER=hash` and use `--embedder hash` for ingest.
+
+The `model2vec` entry in the configuration table selects the pinned `potion-base-8M` when explicitly configured. The store rules below cover implicit selection.
 
 | Configuration key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
@@ -145,6 +149,16 @@ The offline benchmark for questions in other languages overrides the embed defau
 Readers count file size and total unpacked DOCX size in units of 1,048,576 bytes. JSON depth counts nested objects and arrays. Line length counts decoded characters in each text line. For Whisper JSON, the reader checks each line of segment text. Values at the limit are allowed. Above it, the reader reports the key and `mnv sync` records `refused` and continues.
 
 Google Drive sources need the optional extra `gdrive`. Install it with `uv sync --extra gdrive`. A Drive source asks only for the `drive.readonly` scope. It reads subfolders and shared drives. It exports Google Docs as plain text. Share the folders with the service account, or use an authorized-user file. Without the extra, a Drive source fails with one error line. The other sources still sync.
+
+## Embedder selection
+
+| Configuration | New store | Existing store writes | Search |
+| --- | --- | --- | --- |
+| No `models` section, `--embedder` or `MNV_EMBEDDER` | English uses `potion-base-8M`. Multilingual uses `potion-multilingual-128M`. | Keep the recorded embedder. | Use each store’s embedder. |
+| `models` omits `embed` or sets `embed: off` and no selector overrides it | Ingest and build stop. | Ingest and build stop. | Use each store’s embedder. |
+| Explicit embedder | Use the selected embedder. | A mismatch stops the write. Move the old store and rebuild. | Use each store’s embedder. |
+
+Before a new multilingual store downloads its weights, the command prints the model name and size on standard error. Run `mnv doctor --offline` to see the model and cache status.
 
 ## Translate meetings at ingest
 
