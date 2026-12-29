@@ -97,19 +97,30 @@ def test_src_011_boundaries(
     assert [row[1] for row in rows] == expected
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ("0.9995", "1.9995", [0, 1]),
+        ("2.9998", "4.99999999999999999", [2, 5]),
+        ("1e999999999999999999999", "7.9995", [None, 7]),
+    ],
+)
 def test_src_011_whisper_sub_millisecond_starts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    first: str, second: str, expected: list[int | None],
 ) -> None:
     path = tmp_path / "sample.json"
     path.write_text(
-        '{"segments":[{"start":2.9998,"end":3.5,"text":"Hello"},'
-        '{"start":4.99999999999999999,"end":5.5,"text":"Hi"}]}'
+        '{"segments":[{"start":' + first + ',"end":3.5,"text":"Hello"},'
+        '{"start":' + second + ',"end":8.5,"text":"Hi"}]}'
     )
     transcript = read_transcript(path)
-    assert [cue.start_seconds for cue in transcript.utterances] == [2, 4]
+    assert transcript.report.reader == "whisper"
+    assert [cue.text for cue in transcript.utterances] == ["Hello", "Hi"]
+    assert [cue.start_seconds for cue in transcript.utterances] == expected
     meeting_id = _ingest_one(path, tmp_path, monkeypatch)
     _, _, rows = _stored_meeting(tmp_path / "index", meeting_id)
-    assert [row[1] for row in rows] == [2, 4]
+    assert [row[1] for row in rows] == expected
 
 
 def test_sample_meeting_positions(

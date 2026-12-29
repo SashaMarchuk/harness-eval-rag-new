@@ -15,7 +15,6 @@ import re
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import NamedTuple
 
@@ -705,10 +704,10 @@ def _whisper_segments(text: str, limits: Limits) -> list[object] | None:
     if not text.lstrip().startswith("{"):
         return None
     try:
-        data = json.loads(text, parse_float=Decimal)
+        data = json.loads(text)
     except json.JSONDecodeError:
         return None
-    except (ValueError, RecursionError, InvalidOperation):
+    except (ValueError, RecursionError):
         _check_depth(text, limits)
         return None
     _check_depth(text, limits)
@@ -747,7 +746,7 @@ def _json_ms(value: object) -> int | None:
     A time must be a number (never a bool), finite, not negative and at most
     999,999,999 hours. A value whose milliseconds overflow a float is bad too.
     """
-    if not isinstance(value, (int, float, Decimal)) or isinstance(value, bool):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
         return None
     try:
         seconds = float(value)
@@ -792,8 +791,8 @@ def _read_segments(segments: list[object]) -> list[Utterance]:
         if text:
             name = " ".join(speaker.split()) if speaker is not None else ""
             start_seconds = None
-            if start_ms is not None and isinstance(start, (int, float, Decimal)):
-                start_seconds = int(start)
+            if start_ms is not None and isinstance(start, (int, float)):
+                start_seconds = math.floor(float(start))
             cues.append(_Cue(name or None, start_ms, end_ms, text, start_seconds=start_seconds))
     return _merge_cues(cues)
 
