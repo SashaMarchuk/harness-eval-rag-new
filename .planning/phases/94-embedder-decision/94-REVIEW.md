@@ -56,4 +56,3 @@ The re-review found no open issues. The three fixes preserve the pinned models a
 The disabled-role test remains intact. The access matrix uses a separate indexing configuration with the mode set to multilingual and no selector.
 
 _Reviewer: gsd-code-reviewer_
-
