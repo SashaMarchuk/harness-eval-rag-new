@@ -16,6 +16,48 @@
 
 - ✅ **v12.0 Translate to English** — Phases 80–91 (completed 2026-12-29) — [archive](milestones/v12.0-ROADMAP.md)
 
+- 🚧 **v14.0 Ranking that works in every language (milestone 14)** — Phases 93–96 (active)
+
 ## Setup history
 
 - Phase 79: Ticket 204 - Open milestone v12.0 for parallel lanes — [summary](phases/79-ticket-204-open-milestone-v12-0-for-parallel-lanes/79-01-SUMMARY.md)
+
+### Phase 92: Ticket 197 - Open milestone v14.0 for parallel lanes
+
+**Goal:** Open v14.0 for ranking in every language.
+**Requirements**: SEM-003, RNK-001, RNK-002, RNK-003, ANS-003, SRC-011
+**Depends on:** Phase 91
+**Plans:** 1 plan
+
+Plans:
+- [x] 92-01-PLAN.md — Register the four task groups and verify the milestone records.
+
+## v14.0 Ranking that works in every language (milestone 14)
+
+### Phase 93: Score fusion and language guard
+
+**Goal:** Score fusion and language guard.
+**Requirements**: SEM-003, RNK-001, RNK-002
+**Depends on:** None
+**Plans:** 0 plans
+
+### Phase 94: Embedder decision
+
+**Goal:** Embedder decision.
+**Requirements**: RNK-003
+**Depends on:** Phase 93
+**Plans:** 0 plans
+
+### Phase 95: Local reranker
+
+**Goal:** Local reranker.
+**Requirements**: ANS-003
+**Depends on:** None
+**Plans:** 0 plans
+
+### Phase 96: WebVTT sub-second times
+
+**Goal:** WebVTT sub-second times.
+**Requirements**: SRC-011
+**Depends on:** None
+**Plans:** 0 plans
