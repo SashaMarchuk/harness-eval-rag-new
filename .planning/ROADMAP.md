@@ -30,7 +30,12 @@
 
 **Requirements**: API-001, IDX-001, SRCH-001
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 4 plans
+
+- [ ] 99-01-PLAN.md — Legacy commands and offline diagnostics
+- [ ] 99-02-PLAN.md — API and web routes
+- [ ] 99-03-PLAN.md — File backend cleanup and offline demo
+- [ ] 99-04-PLAN.md — README and integration checks
 
 ### Phase 100: Ingest folders into the default store
 
