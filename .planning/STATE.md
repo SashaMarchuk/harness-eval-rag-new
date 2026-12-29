@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 milestone: v14.0
 milestone_name: Ranking that works in every language (milestone 14)
-status: planning
-stopped_at: Phase 92 complete
+status: executing
+stopped_at: Phase 93 execution complete
 last_updated: "2026-12-28T23:35:54Z"
 last_activity: 2026-12-29
-last_activity_desc: Opened v14.0
+last_activity_desc: Executed phase 93
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 3
+  completed_plans: 3
   percent: 0
 current_phase: 93
 current_phase_name: Score fusion and language guard
@@ -26,10 +26,10 @@ See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and [index](REQUIREMENTS
 ## Current Position
 
 Phase: 93 (Score fusion and language guard)
-Plan: 0 of 0
-Status: v14.0 open (4 pending phases, 0 completed phases, 0 plans)
-Last activity: 2026-12-29 — Opened v14.0
-Next action: Plan phases 93, 95 and 96 in parallel.
+Plan: 3 of 3
+Status: v14.0 open (4 pending phases, 0 completed phases, 3 plans executed)
+Last activity: 2026-12-29 — Executed phase 93
+Next action: Review phase 93.
 
 ## Previous milestone
 

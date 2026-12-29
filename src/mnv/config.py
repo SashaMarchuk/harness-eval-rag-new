@@ -331,6 +331,12 @@ class AnswerSettings:
 
 
 @dataclass(frozen=True)
+class SearchSettings:
+    fusion: str = "rrf"
+    keyword_weight: float = 0.7
+
+
+@dataclass(frozen=True)
 class ServerSettings:
     allowed_hosts: tuple[str, ...] = ("127.0.0.1:*", "localhost:*")
     allowed_origins: tuple[str, ...] = ()
@@ -355,6 +361,10 @@ def _host_pattern(value: str) -> bool:
 
 
 SECTION_FIELDS = {
+    "search": {
+        "fusion": Field(lambda value: value in ("rrf", "convex")),
+        "keyword_weight": Field(_fraction),
+    },
     "language": {"mode": Field(lambda value: value in ("english", "multilingual"))},
     "answer": {
         "retrieve_k": Field(_positive_int),
@@ -413,6 +423,7 @@ class Config:
     audit: AuditSettings = field(default_factory=AuditSettings)
     language_mode: str = "english"
     mode_explicit: bool = False
+    search: SearchSettings = field(default_factory=SearchSettings)
 
     @property
     def requested_mode(self) -> str | None:
@@ -1252,5 +1263,6 @@ def load_config(
         enrich=_build_enrich(settings["enrich"]),
         language_mode=settings["language"].get("mode", "english"),
         mode_explicit="mode" in settings["language"],
+        search=SearchSettings(**settings["search"]),
         answer=AnswerSettings(**settings["answer"]),
     )

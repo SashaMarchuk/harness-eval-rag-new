@@ -12,6 +12,7 @@ PACKAGES = {}
 class Adapter:
     def build(self, meetings, index):
         config = load_config()
+        self.settings = config.search
         self.role = config.models["embed"]
         embedder = os.getenv("MNV_EMBEDDER") or self.role.provider or "hash"
         if embedder not in {"hash", "model2vec"}:
@@ -23,7 +24,7 @@ class Adapter:
             self.positions = _positions(conn, self.filters.types)
 
     def query(self, text):
-        hits = find(self.stores, text, self.filters, 10, role=self.role)
+        hits = find(self.stores, text, self.filters, 10, role=self.role, settings=self.settings)
         return [
             (hit.meeting_id, *self.positions[hit.item_type, hit.item_id])
             for hit in hits

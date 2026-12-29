@@ -853,3 +853,14 @@ def test_openai_prefix_mismatch_in_a_later_store_sends_no_request(
     assert line.startswith("mnv: error:")
     assert "store index/b uses query_prefix 'q: ', but configuration sets query_prefix 'question: '" in line
     assert fake.requests[8:] == []
+
+
+@pytest.mark.parametrize("confidence", [0.399, 0.4, 0.401])
+def test_cli_convex(ukrainian_store, capsys, monkeypatch, confidence):
+    monkeypatch.setenv("MNV_SEARCH__FUSION", "convex")
+    monkeypatch.setenv("MNV_SEARCH__KEYWORD_WEIGHT", "0.3")
+    calls = []
+    monkeypatch.setattr("mnv.translation.detect", lambda text: (calls.append(text) or "uk", confidence))
+    code, rows, _ = run_find(capsys, "план", "--store", str(ukrainian_store))
+    assert code == 0 and rows and calls[0] == "план"
+    assert (len(calls) > 1) == (confidence >= 0.4)

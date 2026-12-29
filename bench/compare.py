@@ -64,11 +64,80 @@ def compare(a, b):
     return "\n".join(lines)
 
 
+def ranking(held):
+    if held.keys() != {"BEN-001", "QMSum"}:
+        raise ValueError("Missing dataset")
+    lines = []
+    passed = True
+    for name, rows in held.items():
+        ids = [row["qid"] for row in rows]
+        if not ids or len(ids) != len(set(ids)):
+            raise ValueError("Empty or duplicate pairs")
+        tags = sorted({tag for row in rows for tag in row.get("tags", [])})
+        if name == "BEN-001" and not {"speaker", "time"}.issubset(tags):
+            raise ValueError("Missing tags")
+        for tag in [None, *tags]:
+            subset = [row for row in rows if tag is None or tag in row.get("tags", [])]
+            differences = [number(row["convex"]) - number(row["rrf"]) for row in subset]
+            gain, low, high = bootstrap(differences)
+            label = f"{name} {tag or 'overall'}"
+            lines.append(f"| {label} | {len(subset)} | {gain:+.6f} | [{low:+.6f}, {high:+.6f}] |")
+            if name == "QMSum" and tag is None:
+                passed &= low > 0
+            if name == "BEN-001" and tag in (None, "speaker", "time"):
+                passed &= low > -0.02
+    return bool(passed), lines
+
+
+def default_fusion(passed):
+    return "convex" if passed else "rrf"
+
+
+def refresh_modes(previous, current, record):
+    if previous != current:
+        record()
+
+
+def ranking_report(directory):
+    from tune_fusion import AUDIT, datasets, tune
+
+    from mnv.embeddings import Model2VecEmbedder
+
+    report, held = tune(datasets(directory, "model2vec"))
+    passed, lines = ranking(held)
+    default = default_fusion(passed)
+    decision = "passed" if passed else "failed"
+    weights = [fold["weight"] for fold in report["folds"]]
+    configured = json.loads(AUDIT.read_text())["default_weight"]
+    return "\n".join([
+        "# Ranking quality gate", "",
+        f"RNK-002 {decision}. Default fusion is `{default}`. Keyword weight is {configured}.",
+        "",
+        f"Cached model `{Model2VecEmbedder.name}`. Five paired meeting folds, seed 0.",
+        f"Training winners by fold were {weights}. Each winner scored its held-out pair.",
+        "Recall@5 gains compare guarded convex fusion with RRF. The paired bootstrap",
+        "used 10,000 question resamples with seed 0. The gate used unrounded bounds.",
+        "",
+        "| Set and tag | Questions | Gain | 95% interval |",
+        "| --- | ---: | ---: | --- |",
+        *lines,
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("a", type=Path)
-    parser.add_argument("b", type=Path)
+    parser.add_argument("a", type=Path, nargs="?")
+    parser.add_argument("b", type=Path, nargs="?")
+    parser.add_argument("--ranking", action="store_true")
+    parser.add_argument("--qmsum", type=Path)
     args = parser.parse_args()
+    if args.ranking:
+        if not args.qmsum or args.a or args.b:
+            parser.error("Use --ranking --qmsum DIR")
+        print(ranking_report(args.qmsum))
+        return
+    if not args.a or not args.b or args.qmsum:
+        parser.error("Supply two reports")
     try:
         print(compare(json.loads(args.a.read_text()), json.loads(args.b.read_text())))
     except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError) as error:

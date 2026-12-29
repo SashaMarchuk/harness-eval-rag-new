@@ -2,6 +2,8 @@
 
 A small local search over meeting transcripts. It reads transcript files, splits them into chunks with the speaker and the time, builds a local index and finds the chunks that answer a question, with a citation to the meeting and the time.
 
+Search uses reciprocal rank fusion (`rrf`) by default. Set `search.fusion: convex` to combine keyword and vector scores across stores. Set `search.keyword_weight` from 0 to 1 to control the keyword share. When the question and indexed text have different known languages, convex fusion uses the full normalised vector score. Existing stores need no rebuild.
+
 BM25 indexing and search work offline. The default embedding backend, model2vec, runs the open-source model `minishlab/potion-base-8M` locally. On first real use it downloads revision `bf8b056651a2c21b8d2565580b8569da283cab23` from Hugging Face and caches it for reuse. It needs no API keys or paid services.
 
 ## Status
@@ -65,6 +67,8 @@ The offline benchmark for questions in other languages overrides the embed defau
 | Configuration key | Roles | Provider | Default or presence |
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
+| `search.fusion` | — | Any | `rrf` |
+| `search.keyword_weight` | — | Any | `0.7` |
 | `language.mode` | — | Any | `english` |
 | `models.translate` | — | Any | `local` |
 | `models.<role>` | Embed | Any | `model2vec` |

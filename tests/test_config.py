@@ -363,3 +363,33 @@ def test_layers_unknown_key_redacts_credential(tmp_path, text, environ):
     with pytest.raises(ConfigError) as error:
         load_config(path, environ={"KEY": "synthetic-layer-secret", **environ})
     assert str(error.value) == "unknown key <redacted>"
+
+
+@pytest.mark.parametrize("weight", ["0", "1", "0.3"])
+def test_search_settings(tmp_path, weight):
+    path = tmp_path / "mnv.yaml"
+    path.write_text(f"search: {{fusion: convex, keyword_weight: {weight}}}")
+    assert load_config(path, environ={}).search.keyword_weight == float(weight)
+    settings = load_config(path, environ={
+        "MNV_SEARCH__FUSION": "rrf", "MNV_SEARCH__KEYWORD_WEIGHT": "0.5",
+    }).search
+    assert (settings.fusion, settings.keyword_weight) == ("rrf", 0.5)
+
+
+@pytest.mark.parametrize("value", ["fusion: bad", "keyword_weight: -0.1", "keyword_weight: 1.1",
+                                   "keyword_weight: .nan", "keyword_weight: .inf", "keyword_weight: true"])
+def test_invalid_search(tmp_path, value):
+    path = tmp_path / "mnv.yaml"
+    path.write_text(f"search: {{{value}}}")
+    with pytest.raises(ConfigError):
+        load_config(path, environ={})
+
+
+def test_ranking_defaults():
+    import json
+    from pathlib import Path
+
+    audit = Path(__file__).resolve().parents[1] / "docs/audit"
+    settings = load_config(environ={}).search
+    assert settings.keyword_weight == json.loads((audit / "fusion-tuning.json").read_text())["default_weight"]
+    assert f"Default fusion is `{settings.fusion}`" in (audit / "ranking.md").read_text()
