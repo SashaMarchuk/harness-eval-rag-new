@@ -48,7 +48,8 @@ def score(question: str, passages: list[str]) -> list[float]:
         scores = session.run(["logits"], inputs)[0].reshape(-1).tolist()
     except ProviderError:
         raise
-    except (OSError, ValueError, RuntimeError, TypeError, ImportError):
+    # Tokenizers and ONNX Runtime can raise direct subclasses of Exception.
+    except Exception:  # noqa: BLE001
         raise RerankError("local reranking failed. Check the model cache and network") from None
     if len(scores) != len(passages) or not all(map(isfinite, scores)):
         raise RerankError("invalid local reranking scores. Check the model cache")

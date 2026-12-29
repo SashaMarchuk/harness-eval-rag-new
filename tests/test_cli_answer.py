@@ -155,6 +155,21 @@ def test_nothing_relevant(recorded_answer, monkeypatch, capsys):
     assert not recorded_answer.exists()
 
 
+def test_rerank_corrupt_cache(recorded_answer, monkeypatch, capsys):
+    from mnv import rerank
+
+    def corrupt_cache():
+        raise Exception("invalid tokenizer JSON")  # noqa: TRY002 — matches Tokenizer.from_file
+
+    monkeypatch.setattr(rerank, "_load", corrupt_cache)
+    monkeypatch.setenv("MNV_ANSWER__RERANK", "local")
+    assert main(["ask", QUESTION, "--store", "index"]) == 1
+    assert capsys.readouterr().err == (
+        "mnv: error: local reranking failed. Check the model cache and network\n"
+    )
+    assert not recorded_answer.exists()
+
+
 def _reply(claims):
     path = Path("mnv.yaml")
     config = yaml.safe_load(path.read_text())
