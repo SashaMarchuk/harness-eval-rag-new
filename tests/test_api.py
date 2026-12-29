@@ -97,11 +97,18 @@ def test_status_page_matches_find_order_and_times(client, tmp_path, monkeypatch,
 
 def test_punctuation_without_terms_matches_find_on_populated_store(client, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    assert find_citations("!!!", capsys) == []
+    expected = find_citations("!!!", capsys)
+    assert expected
     response = client.get("/api/search", params={"q": "!!!"})
     assert response.status_code == 200
-    assert response.json() == []
-    assert "No matches found." in client.get("/", params={"q": "!!!"}).text
+    assert [(hit["meeting_id"], hit["time"]) for hit in response.json()] == expected
+    page = client.get("/", params={"q": "!!!"}).text
+    assert all(f"/meetings/{meeting}" in page for meeting, _ in expected)
+    assert main(["search", "!!!"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 * len(expected)
+    for line, (meeting, time) in zip(lines[::2], expected, strict=True):
+        assert meeting in line and line.endswith(time)
 
 
 def test_explicit_directory_wins_over_configuration(tmp_path, monkeypatch):

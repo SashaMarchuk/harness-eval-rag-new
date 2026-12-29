@@ -506,10 +506,7 @@ def search_configured(
     if store is None and not collections and not config.collections:
         store = config.index_dir if index_dir is None else index_dir
     stores = resolve_stores(config, store=store, collections=collections, index_dir=index_dir)
-    hits, question = search(stores, query, filters, limit, role=config.models["embed"], config=config)
-    # A punctuation-only query has no search terms. A zero vector can still rank
-    # arbitrary windows, so apply the same empty-result rule to every entry point.
-    return (hits if keyword_tokens(question.text) else []), question
+    return search(stores, query, filters, limit, role=config.models["embed"], config=config)
 
 
 def search(

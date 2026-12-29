@@ -174,7 +174,7 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)
     assert main(["index", "data"]) == 0
-    if query == "zzzz":
+    if query:
         with duckdb.connect("index/layers.duckdb") as conn:
             conn.execute("DELETE FROM windows")
     capsys.readouterr()
