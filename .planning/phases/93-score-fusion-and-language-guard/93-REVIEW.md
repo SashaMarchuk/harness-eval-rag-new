@@ -1,6 +1,6 @@
 ---
 phase: 93-score-fusion-and-language-guard
-reviewed: 2026-12-29T05:08:17Z
+reviewed: 2026-12-29T06:44:23Z
 depth: standard
 files_reviewed: 28
 files_reviewed_list:
@@ -50,6 +50,14 @@ Reviewed the current ranking code after integration. The lead stated “the gate
 The default access test compares all three users against restricted server configurations. The board collection leads both raw score lists. The test compares ordered hits, answer responses and provider inputs with and without a collection filter. The explicit RRF test list and reasons in 93-REVIEW-FIX.md match the current fixtures.
 
 ## Narrative Findings (AI reviewer)
+
+### Integration review
+
+Reviewed the 28 files against the merged main branch. The merge left the ranking implementation unchanged. The answer path passes the configured search settings in both language modes. Citation keys are assigned after retrieval and context selection. The citation correction preserves distinct keys when two collections return the same window ID.
+
+The HTTP handlers restrict the stores before ranking. The default access test checks both request forms against restricted configurations. The reciprocal rank fusion controls listed in 93-REVIEW-FIX.md still match the tests.
+
+The lead stated “the gate result (convex, 0.5) is accepted.” The recorded lower bounds pass all five RNK-002 checks. The held-out BEN-001 score matches the default embedder baseline. The hash baseline recall@5 matches the multilingual hash result of 0.4875. The weekly QMSum runner and its floors are unchanged. No open findings.
 
 ### Independent training check
 
