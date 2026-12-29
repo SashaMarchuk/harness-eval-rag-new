@@ -21,3 +21,13 @@
 ## Setup history
 
 - Phase 79: Ticket 204 - Open milestone v12.0 for parallel lanes — [summary](phases/79-ticket-204-open-milestone-v12-0-for-parallel-lanes/79-01-SUMMARY.md)
+
+### Phase 98: Ticket 229 - Open milestone v15.0 for parallel lanes
+
+**Goal:** Open v15.0 for the one-store change.
+**Requirements**: API-001, IDX-001, SRCH-001, STO-001, STO-003, STO-004, STO-002, STO-005, CI-002, SEM-006
+**Depends on:** Phase 97
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 98 to break down)
