@@ -556,9 +556,10 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
         value: key.removeprefix(SOURCE_PREFIX)
         for key, value in metadata.items() if key.startswith(SOURCE_PREFIX)
     }
-    existing = {} if initialize else dict(
-        conn.execute("SELECT meeting_id, source_sha256 FROM meetings").fetchall()
-    )
+    existing = {}
+    if not initialize:
+        rows = conn.execute("SELECT meeting_id, source_file, source_sha256 FROM meetings")
+        existing = {meeting_id: (name, digest) for meeting_id, name, digest in rows.fetchall()}
     reserved = set(existing) | {source.stem for source in sources}
     assigned = {}
     for source, relative in sources.items():
@@ -571,9 +572,12 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
         elif (
             SOURCE_PREFIX + stem not in metadata
             and stem not in assigned
-            and _read_source(source, limits)[1] == existing[stem]
+            and (
+                (relative.parent == Path(".") and source.name == existing[stem][0])
+                or _read_source(source, limits)[1] == existing[stem][1]
+            )
         ):
-            # Legacy rows have no path identity. Only reuse a matching transcript.
+            # Legacy stores identify top-level files by name. Nested files need a digest match.
             meeting_id = stem
         else:
             digest = sha256(relative.as_posix().encode()).hexdigest()

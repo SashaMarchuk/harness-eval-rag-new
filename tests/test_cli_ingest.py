@@ -370,6 +370,23 @@ def test_nested_same_names(tmp_path):
     ]
 
 
+def test_edited_transcript_replaces_legacy_meeting(tmp_path):
+    source = tmp_path / "standup.txt"
+    source.write_text("Ada: Previous status report.\n")
+    args = ("ingest", "standup.txt", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args).returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    with duckdb.connect(str(database)) as conn:
+        conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:standup'")
+    source.write_text("Ada: Updated status report.\n")
+    assert run_mnv(tmp_path, *args).returncode == 0
+    rows = snapshot(database)
+    assert [(row[1], row[9]) for row in rows["utterances"]] == [
+        ("standup", "Updated status report.")
+    ]
+    assert "standup: unchanged" in run_mnv(tmp_path, *args).stdout
+
+
 def test_existing_stem_survives_nested_ingest(tmp_path):
     (tmp_path / "standup.txt").write_text("Ada: Previous status report.\n")
     (tmp_path / "batch/a").mkdir(parents=True)
