@@ -551,6 +551,21 @@ def _source_key(source: Path) -> str:
     return sha256(os.fsencode(source)).hexdigest()
 
 
+def _free_id(stem: str, relative: Path, key: str, reserved: set[str]) -> str:
+    suffix = sha256(relative.as_posix().encode()).hexdigest()[:8]
+    if f"{stem}-{suffix}" not in reserved:
+        return f"{stem}-{suffix}"
+    for width in range(8, len(key) + 1, 8):
+        candidate = f"{stem}-{key[:width]}"
+        if candidate not in reserved:
+            return candidate
+    # A store can also contain filenames that occupy every digest prefix.
+    counter = 1
+    while f"{stem}-{key}{counter:08x}" in reserved:
+        counter += 1
+    return f"{stem}-{key}{counter:08x}"
+
+
 def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bool, limits: Limits):
     known = {
         value: key.removeprefix(SOURCE_PREFIX)
@@ -558,10 +573,12 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
     }
     existing = {}
     if not initialize:
-        rows = conn.execute("SELECT meeting_id, source_file, source_sha256 FROM meetings")
-        existing = {meeting_id: (name, digest) for meeting_id, name, digest in rows.fetchall()}
+        rows = conn.execute("SELECT meeting_id, source_sha256 FROM meetings")
+        existing = dict(rows.fetchall())
     reserved = set(existing) | {source.stem for source in sources}
+    legacy = {stem: digest for stem, digest in existing.items() if SOURCE_PREFIX + stem not in metadata}
     assigned = {}
+    warnings = []
     for source, relative in sources.items():
         key = _source_key(source)
         stem = source.stem
@@ -569,28 +586,20 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
             meeting_id = known[key]
         elif stem not in existing:
             meeting_id = stem
-        elif (
-            SOURCE_PREFIX + stem not in metadata
-            and stem not in assigned
-            and (
-                (relative.parent == Path(".") and source.name == existing[stem][0])
-                or _read_source(source, limits)[1] == existing[stem][1]
-            )
-        ):
-            # Legacy stores identify top-level files by name. Nested files need a digest match.
+        elif stem in legacy and _read_source(source, limits)[1] == legacy[stem]:
             meeting_id = stem
+            del legacy[stem]
         else:
-            digest = sha256(relative.as_posix().encode()).hexdigest()
-            for width in (8, 16, 64):
-                meeting_id = f"{stem}-{digest[:width]}"
-                if meeting_id not in reserved:
-                    break
-            else:
-                raise StoreError(Diagnostic("no free meeting id for {}", stem))
+            meeting_id = _free_id(stem, relative, key, reserved)
+            if stem in legacy:
+                warnings.append(
+                    f"Kept {stem} and stored {meeting_id}. "
+                    f"{stem} can be removed if it was an earlier version."
+                )
         reserved.add(meeting_id)
         existing.setdefault(meeting_id, None)
         assigned[meeting_id] = source
-    return assigned
+    return assigned, warnings
 
 
 def _read_source(source: Path, limits: Limits) -> tuple[bytes, str]:
@@ -631,6 +640,7 @@ def _write_store(
     translations: Translations | None,
     settings: LayerSettings,
     limits: Limits,
+    warnings: list[str] | None,
 ) -> list[str]:
     implicit = embedder_name is None and translations is not None and translations.config.uses_default_embedder
     if implicit:
@@ -663,7 +673,7 @@ def _write_store(
         replaying = bool(translations and translations.recording and not translations.recording.record)
         if replaying and remote_role:
             raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
-        assigned = _meeting_ids(conn, sources, metadata, initialize, limits)
+        assigned, notices = _meeting_ids(conn, sources, metadata, initialize, limits)
         report = {}
 
         def store_meeting(meeting_id: str, source: Path, digest: str, replacing: bool, transcript: Transcript):
@@ -696,7 +706,14 @@ def _write_store(
                 metadata.get(POLICY_PREFIX + meeting_id) != TRANSLATION_POLICY
                 or bool(translations and translations.recording)
             )
+            learn_path = previous is not None and SOURCE_PREFIX + meeting_id not in metadata
+            if learn_path and previous != (digest,):
+                raise StoreError(Diagnostic("transcript changed during ingest: {}", source.name))
             if previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata and not refresh:
+                if learn_path:
+                    conn.execute(
+                        "INSERT INTO store_info VALUES (?, ?)", [SOURCE_PREFIX + meeting_id, _source_key(source)]
+                    )
                 report[meeting_id] = f"{meeting_id}: unchanged"
             elif mode == "english":
                 changes.append((meeting_id, source, digest, previous is not None))
@@ -716,6 +733,8 @@ def _write_store(
         if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
         conn.commit()
+        if warnings is not None:
+            warnings.extend(notices)
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
             lines.append(f"truncated inputs: {cuts}")
@@ -744,13 +763,15 @@ def ingest(
         store_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if destination.exists():
             lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations, limits=limits
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers,
+                translations=translations, limits=limits, warnings=warnings,
             )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations, limits=limits
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers,
+                    translations=translations, limits=limits, warnings=warnings,
                 )
                 # A hard link publishes without overwriting a competing import.
                 try:

@@ -370,21 +370,91 @@ def test_nested_same_names(tmp_path):
     ]
 
 
-def test_edited_transcript_replaces_legacy_meeting(tmp_path):
-    source = tmp_path / "standup.txt"
-    source.write_text("Ada: Previous status report.\n")
-    args = ("ingest", "standup.txt", "--embedder", "hash")
-    assert run_mnv(tmp_path, *args).returncode == 0
+# Each row checks the first import and its repeat.
+@pytest.mark.parametrize(("known", "same", "location", "action"), [
+    (True, True, "same", "unchanged"),
+    (True, True, "other", "new"),
+    (True, True, "nested", "new"),
+    (True, False, "same", "replace"),
+    (True, False, "other", "new"),
+    (True, False, "nested", "new"),
+    (False, True, "same", "unchanged"),
+    (False, True, "other", "unchanged"),
+    (False, True, "nested", "unchanged"),
+    (False, False, "same", "warn"),
+    (False, False, "other", "warn"),
+    (False, False, "nested", "warn"),
+])
+def test_import_identity(tmp_path, known, same, location, action):
+    original = tmp_path / "original/brief.txt"
+    original.parent.mkdir()
+    original.write_text("Ada: Previous status report.\n")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, "original").returncode == 0
     database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
-    with duckdb.connect(str(database)) as conn:
-        conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:standup'")
-    source.write_text("Ada: Updated status report.\n")
-    assert run_mnv(tmp_path, *args).returncode == 0
-    rows = snapshot(database)
-    assert [(row[1], row[9]) for row in rows["utterances"]] == [
-        ("standup", "Updated status report.")
-    ]
-    assert "standup: unchanged" in run_mnv(tmp_path, *args).stdout
+    if not known:
+        with duckdb.connect(str(database)) as conn:
+            conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:brief'")
+    before = snapshot(database)
+    folder = "original" if location == "same" else "incoming"
+    relative = "team/brief.txt" if location == "nested" else "brief.txt"
+    source = tmp_path / folder / relative
+    source.parent.mkdir(parents=True, exist_ok=True)
+    text = "Previous status report." if same else "Updated status report."
+    source.write_text(f"Ada: {text}\n")
+    result = run_mnv(tmp_path, *args, folder)
+    assert result.returncode == 0, result.stderr
+    meeting_id = "brief"
+    if action in ("new", "warn"):
+        meeting_id += "-" + sha256(relative.encode()).hexdigest()[:8]
+    if action == "warn":
+        warning, = result.stderr.splitlines()
+        assert "brief" in warning.replace(meeting_id, "")
+        assert meeting_id in warning and "removed" in warning
+        assert "mnv remove" not in warning
+    else:
+        assert not result.stderr
+    if action == "unchanged":
+        assert "brief: unchanged" in result.stdout.splitlines()
+    after = snapshot(database)
+    expected = {meeting_id: text}
+    if action in ("new", "warn"):
+        expected["brief"] = "Previous status report."
+    assert {row[1]: row[9] for row in after["utterances"]} == expected
+    assert len(after["meetings"]) == len(expected)
+    assert dict(after["store_info"])["ingest_source:" + meeting_id] == sha256(
+        os.fsencode(source.resolve())
+    ).hexdigest()
+    if action == "unchanged":
+        assert all(after[key] == before[key] for key in before if key != "store_info")
+    repeat = run_mnv(tmp_path, *args, folder)
+    assert repeat.returncode == 0 and not repeat.stderr
+    assert repeat.stdout.splitlines()[0] == f"{meeting_id}: unchanged"
+    assert snapshot(database) == after
+
+
+def test_seven_folders_with_identical_relative_paths(tmp_path):
+    folders = [f"project{i}" for i in range(7)]
+    args = ("ingest", "--embedder", "hash")
+    ids = []
+    for folder in folders:
+        source = tmp_path / folder / "notes/standup.txt"
+        source.parent.mkdir(parents=True)
+        source.write_text(f"Ada: Update for {folder}.\n")
+        result = run_mnv(tmp_path, *args, folder)
+        assert result.returncode == 0, result.stderr
+        ids.append(result.stdout.split(":")[0])
+    assert len(set(ids)) == 7
+    assert ids[:2] == ["standup", "standup-" + sha256(b"notes/standup.txt").hexdigest()[:8]]
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    before = snapshot(database)
+    assert len(before["meetings"]) == 7
+    for folder, meeting_id in reversed(list(zip(folders, ids))):
+        repeat = run_mnv(tmp_path, *args, folder)
+        assert repeat.stdout.splitlines()[0] == f"{meeting_id}: unchanged"
+    batch = run_mnv(tmp_path, *args, *reversed(folders))
+    assert sorted(batch.stdout.splitlines()[:-1]) == sorted(f"{key}: unchanged" for key in ids)
+    assert snapshot(database) == before
 
 
 def test_existing_stem_survives_nested_ingest(tmp_path):
