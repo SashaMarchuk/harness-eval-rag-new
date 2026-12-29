@@ -16,7 +16,7 @@ Deleting rows leaves old blocks in a DuckDB file. Removal and rebuild therefore 
 Utterances are the source of every layer, and they are in the store. A rebuild needs no source file, so it also works for uploads and for sources that have since been deleted.
 
 ## D6. Order
-Group 1 removes the second store. Group 2 changes ingest and the default location on top of it. Groups 3 and 4 share the write-new-then-swap helper, so group 4 follows group 3. Group 5 tests the installed result and comes last. Group 6 changes what a result cites and needs the page and the API of group 1.
+Group 1 removes the second store. Group 2 changes ingest and the default location on top of it. Groups 3 and 4 share the write-new-then-swap helper, so group 4 follows group 3. Group 5 tests the installed result after groups 2 and 4; it does not wait for group 6, because its job runs on every pull request. Group 6 changes what a result cites and needs the page and the API of group 1.
 
 ## D7. Cite the place, not the window
 Ranking works on windows, because a single utterance is often too short to match. A window can hold a whole short meeting, so its start time points at the greeting. A trial compared which utterance of the right window to cite; the number is the share that lies in the relevant passage:
