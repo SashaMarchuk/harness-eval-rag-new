@@ -29,3 +29,23 @@ QMSum RRF recall@5 was 0.311157, a difference of +0.000157 from D2 (0.311).
 | BEN-001 time | 19 | 0.210526 | 0.315789 | +0.105263 | [+0.000000, +0.263158] |
 | QMSum overall | 481 | 0.311157 | 0.351698 | +0.040541 | [+0.012474, +0.068607] |
 | QMSum train overall | 1095 | 0.321309 | 0.365145 | +0.043836 | [+0.026941, +0.061644] |
+
+## Citation accuracy
+
+The BEN-001 citation check used one fresh DuckDB store with original texts and
+the default layer settings. Windows held up to 200 tokens with up to 60 tokens
+of overlap. The cached embedder was
+`model2vec:minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23`.
+
+For each question, we took the first stored window containing a complete gold
+passage. Each question counted once. For questions with two passages, either
+complete passage in that window counted. All 240 questions qualified. We
+excluded zero questions and ignored retrieval rank.
+
+| Citation choice | Correct | Accuracy |
+| --- | ---: | ---: |
+| First utterance | 80 of 240 | 33% |
+| Nearest stored utterance vector | 180 of 240 | 75% |
+
+The nearest vector passed the 60% gate. This run used `bench/citations.py`.
+D7 records 68% for an earlier trial.

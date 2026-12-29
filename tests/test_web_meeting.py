@@ -489,8 +489,28 @@ class UtteranceItems(HTMLParser):
             self.items[-1][self._field] += data
 
 
-def test_untimed_utterances_have_no_anchor_and_show_unknown_and_dashes(tmp_path):
-    """ING-002: an untimed item gets no id and no data-seconds; it shows --:--:-- and Unknown.
+@pytest.mark.parametrize("query, position, time, speaker", [
+    ("second", 2, "--:--:--", "Unknown"),
+    ("fourth", 4, "00:00:05", "Bo"),
+])
+def test_position_link_targets_exact_row(tmp_path, query, position, time, speaker):
+    save_mixed_meeting(tmp_path / "index", fourth=True)
+    client = TestClient(create_app(tmp_path / "index"))
+    search = client.get("/", params={"q": query})
+    href = f"/meetings/mixed#u-{position}"
+    assert f'href="{href}"' in search.text
+    body = client.get(href).text
+    assert body.count(f'id="u-{position}"') == 1
+    assert (
+        f'<span class="time" id="u-{position}">{time}</span> '
+        f'<span class="speaker">{speaker}</span> <span class="text">{query}</span>'
+    ) in body
+    assert "li.utterance:has(> .time:target)" in body
+    assert body.count('id="t-5"') == 1
+
+
+def test_untimed_utterances_have_no_time_anchor_and_show_unknown_and_dashes(tmp_path):
+    """ING-002: an untimed item gets no time id or data-seconds; it shows --:--:-- and Unknown.
 
     Timed items keep the WEB-003 rule: only the first utterance of each second has the id.
     """
@@ -515,7 +535,7 @@ def test_untimed_utterances_have_no_anchor_and_show_unknown_and_dashes(tmp_path)
 
 def test_real_reader_nulls_show_unknown_and_dashes_on_the_pages(tmp_path):
     """ING-002: real reader output with no speaker or time shows Unknown and --:--:--, and an
-    untimed line gets no anchor on the meeting page and no #t- fragment in the result link."""
+    untimed line gets no time anchor on the meeting page and no #t- fragment in the result link."""
     folder = tmp_path / "t"
     folder.mkdir()
     (folder / "retro.vtt").write_text(
@@ -554,12 +574,12 @@ def test_real_reader_nulls_show_unknown_and_dashes_on_the_pages(tmp_path):
 
     search = client.get("/", params={"q": "budget"})
     assert search.status_code == 200
-    assert 'href="/meetings/notes"' in search.text
+    assert 'href="/meetings/notes#u-1"' in search.text
     assert 'href="/meetings/notes#t-' not in search.text
     assert "--:--:--" in search.text
     assert "Unknown" in search.text
 
     cue = client.get("/", params={"q": "just text"})
-    assert 'href="/meetings/retro#t-5"' in cue.text
+    assert 'href="/meetings/retro#u-1"' in cue.text
     assert "00:00:05" in cue.text
     assert "Unknown" in cue.text

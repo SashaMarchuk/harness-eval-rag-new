@@ -14,14 +14,23 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import PlainValidator, StrictInt, TypeAdapter
 
+from mnv import find
 from mnv.config import Config, RoleConfig, credential_values, redact_diagnostic
-from mnv.find import FIND_TYPES, LIST_SIZE, Filters, FindHit, StoreRef
+from mnv.find import FIND_TYPES, LIST_SIZE, Citation, Filters, FindHit, StoreRef
 from mnv.find import search as search_stores
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.search import MAX_QUERY_CHARS, format_time
 from mnv.semantic import semantic_result
 from mnv.store import ModeMismatch, StoreError
+
+
+def _citation_payload(citation: Citation, max_chars: int | None) -> dict:
+    payload = citation.payload()
+    if citation.text_original is not None:
+        payload["text"] = citation.text[:max_chars]
+        payload["text_original"] = citation.text_original[:max_chars]
+    return payload
 
 
 def search_payload(
@@ -45,9 +54,20 @@ def search_payload(
     if meeting_id is not None:
         check_name(meeting_id)
     results = []
+    citations = {}
+
+    def cite_segments(conn, query_vector, hits):
+        for hit in hits:
+            if hit.layer == "segment":
+                citation = find.select_citation(
+                    conn, hit.meeting_id, hit.layer, hit.item_id, query_vector
+                )
+                if citation is not None:
+                    citations[hit.item_id] = _citation_payload(citation, 300)
+
     hits, question = semantic_result(
         store_dir, query, layer, limit, meeting_id, guarded=guarded, role=role, config=config,
-        mode=config.requested_mode if config else None,
+        mode=config.requested_mode if config else None, on_ranked=cite_segments,
     )
     for hit in hits:
         item = {
@@ -68,6 +88,8 @@ def search_payload(
             item["speaker"] = hit.speaker
         else:
             item["speakers"] = hit.speakers
+        if hit.item_id in citations:
+            item["citation"] = citations[hit.item_id]
         results.append(item)
     metadata = question.payload() if question.status != "multilingual" else {}
     return {**metadata, "results": results}
@@ -130,6 +152,8 @@ def _result(hit: FindHit, concise: bool) -> dict[str, object]:
         )
         if hit.source_text is not None:
             result["source_text"] = hit.source_text[:200] if concise else hit.source_text
+    if hit.citation is not None:
+        result["citation"] = _citation_payload(hit.citation, 200 if concise else None)
     if hit.item_type == "commitment":
         result["who"] = hit.fields["who"]
         what = hit.fields["what"]
@@ -207,6 +231,7 @@ def register_search(
             hits, question = search_stores(
                 selected, query, filters, end + 1,
                 role=config.models["embed"] if config else None, config=config,
+                page=slice(offset, end),
             )
             metadata = question.payload() if question.status != "multilingual" else {}
         except ProviderError:
