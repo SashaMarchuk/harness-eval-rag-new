@@ -61,3 +61,41 @@ def test_default_weight_tie():
     from tune_fusion import default_weight
 
     assert default_weight([{"weight": w} for w in (0.1, 0.1, 0.3, 0.3, 0.8)]) == 0.3
+
+
+def test_other_meeting_competes_for_top_five(tmp_path):
+    import hashlib
+    from unittest.mock import patch
+
+    from tune_fusion import datasets
+
+    def meeting(words):
+        return {
+            "meeting_transcripts": [
+                {"speaker": f"Speaker {i}", "content": word.strip()} for i, word in enumerate(words)
+            ],
+            "specific_query_list": [{
+                "query": "launch",
+                "relevant_text_span": [["1", "1"]],
+            }],
+        }
+
+    files = {
+        "val": meeting(["launch " + "orchard " * 119]),
+        "test": meeting(["launch " * 150] * 8),
+    }
+    digests = {}
+    for split, item in files.items():
+        raw = json.dumps(item).encode()
+        (tmp_path / f"{split}.jsonl").write_bytes(raw)
+        digests[split] = hashlib.sha256(raw).hexdigest()
+    (tmp_path / "val-1.json").write_text(json.dumps({
+        "segments": [{"speaker": "A", "text": files["val"]["meeting_transcripts"][0]["content"]}]
+    }))
+    with patch("qmsum.FILES", digests), patch("tune_fusion.read_gold", return_value=[]):
+        shared = datasets(tmp_path, "hash")["QMSum"]
+    assert len(shared) == 2
+    single = next(evaluate(tmp_path / "val-1.json", tmp_path / "single", [shared[0]], "hash"))
+    assert single["recalls"][1] == 1
+    assert shared[0]["recalls"][1] == 0
+    assert shared[1]["recalls"][1] == 1

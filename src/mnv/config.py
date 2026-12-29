@@ -333,7 +333,7 @@ class AnswerSettings:
 @dataclass(frozen=True)
 class SearchSettings:
     fusion: str = "rrf"
-    keyword_weight: float = 0.7
+    keyword_weight: float = 1.0
 
 
 @dataclass(frozen=True)

@@ -81,7 +81,12 @@ def ranking(held):
             differences = [number(row["convex"]) - number(row["rrf"]) for row in subset]
             gain, low, high = bootstrap(differences)
             label = f"{name} {tag or 'overall'}"
-            lines.append(f"| {label} | {len(subset)} | {gain:+.6f} | [{low:+.6f}, {high:+.6f}] |")
+            before = np.mean([row["rrf"] for row in subset])
+            after = np.mean([row["convex"] for row in subset])
+            lines.append(
+                f"| {label} | {len(subset)} | {before:.6f} | {after:.6f} | "
+                f"{gain:+.6f} | [{low:+.6f}, {high:+.6f}] |"
+            )
             if name == "QMSum" and tag is None:
                 passed &= low > 0
             if name == "BEN-001" and tag in (None, "speaker", "time"):
@@ -109,6 +114,7 @@ def ranking_report(directory):
     decision = "passed" if passed else "failed"
     weights = [fold["weight"] for fold in report["folds"]]
     configured = json.loads(AUDIT.read_text())["default_weight"]
+    reference = np.mean([row["rrf"] for row in held["QMSum"]])
     return "\n".join([
         "# Ranking quality gate", "",
         f"RNK-002 {decision}. Default fusion is `{default}`. Keyword weight is {configured}.",
@@ -118,8 +124,12 @@ def ranking_report(directory):
         "Recall@5 gains compare guarded convex fusion with RRF. The paired bootstrap",
         "used 10,000 question resamples with seed 0. The gate used unrounded bounds.",
         "",
-        "| Set and tag | Questions | Gain | 95% interval |",
-        "| --- | ---: | ---: | --- |",
+        "All 70 QMSum validation and test meetings shared one store in every fold.",
+        "Only the questions were split. Every query searched the full corpus.",
+        f"QMSum RRF recall@5 was {reference:.6f}, a difference of {reference - 0.311:+.6f} from D2 (0.311).",
+        "",
+        "| Set and tag | Questions | RRF recall@5 | Convex recall@5 | Gain | 95% interval |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
         *lines,
     ])
 

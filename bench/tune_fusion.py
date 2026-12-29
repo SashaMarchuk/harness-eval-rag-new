@@ -65,9 +65,8 @@ def datasets(directory, embedder):
         synthetic = list(evaluate(
             BENCH / "meetings", root / "synthetic", read_gold(BENCH / "retrieval-gold.jsonl"), embedder
         ))
-        real = []
-        for source, rows in meetings.items():
-            real.extend(evaluate(source, root / source.stem, rows, embedder))
+        queries = [row for rows in meetings.values() for row in rows]
+        real = list(evaluate(root / "data", root / "qmsum", queries, embedder))
         return {"BEN-001": synthetic, "QMSum": real}
 
 

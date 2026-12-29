@@ -68,7 +68,7 @@ The offline benchmark for questions in other languages overrides the embed defau
 | --- | --- | --- | --- |
 | `models` | — | Any | Built-in roles |
 | `search.fusion` | — | Any | `rrf` |
-| `search.keyword_weight` | — | Any | `0.7` |
+| `search.keyword_weight` | — | Any | `1.0` |
 | `language.mode` | — | Any | `english` |
 | `models.translate` | — | Any | `local` |
 | `models.<role>` | Embed | Any | `model2vec` |

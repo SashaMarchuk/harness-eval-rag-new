@@ -3,6 +3,8 @@
 ### Requirement: RNK-001 Fusion weight tuning
 `uv run python bench/tune_fusion.py --qmsum DIR` SHALL tune `search.keyword_weight` on BEN-001 and QMSum as design D2 states and write `docs/audit/fusion-tuning.json` with each fold's weight, the held-out recall@5 of each fold and set, the mean recall@5 of every weight on each set, and `default_weight`.
 
+Tuning and the RNK-002 gate SHALL search all QMSum validation and test meetings in one store for every question, with folds splitting only the questions by meeting.
+
 #### Scenario: Reproducible
 - **WHEN** the tuning runs twice with the `hash` embedder
 - **THEN** both JSON files are identical
