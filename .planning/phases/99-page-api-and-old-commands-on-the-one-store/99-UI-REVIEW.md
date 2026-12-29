@@ -64,3 +64,17 @@ The unattended phase review reused the six scores above. A separate Playwright c
 - The status search showed the incident retrospective, product review and weekly sync in the same order as the API and command line. The citation times matched.
 - The search page fit at 375 and 768 pixels. The button wrapped below the field on mobile.
 - A 4,000-character search returned results. The longer Unicode query cleared the field and displayed the limit message. No results appeared.
+
+## Browser recheck after legacy index exclusion
+
+The unattended review reused the existing scores. I ran `mnv index data` with the hash embedder, a configured `notes` directory and a legacy `index.json` among the sample files. The command reported three meetings and three windows in `notes/layers.duckdb`.
+
+Playwright submitted searches through the form on the local `mnv serve` page. The billing search matched [the committed screenshot](../../../docs/ui-230-search.png) byte for byte at 1440 × 900. The status search matched the API and `mnv find`. Each link highlighted the cited utterance.
+
+| Meeting | Speaker | Time |
+|---|---|---|
+| Incident retrospective | Priya | 00:00:04 |
+| Product review | Lena | 00:00:03 |
+| Weekly sync | Anna | 00:00:05 |
+
+The results fit at 375 and 768 pixels without horizontal scrolling. The 4,000-character query returned results. At 4,001 Unicode characters the page returned HTTP 400, cleared the input and showed the limit message without results.
