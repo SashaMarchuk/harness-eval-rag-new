@@ -3,6 +3,7 @@
 The requirement text lives in openspec/specs/index/spec.md.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -24,6 +25,44 @@ def copy_data(root: Path) -> Path:
 
 
 NOTICE = "mnv: use mnv ingest instead (each chunk is a search window).\n"
+
+
+@pytest.mark.parametrize("command", ["index", "ingest", "sync"])
+@pytest.mark.parametrize("directory", ["index", "archive"])
+def test_reserved_index_in_source(tmp_path, monkeypatch, command, directory):
+    monkeypatch.chdir(tmp_path)
+    config = "index_dir: archive\n" if directory == "archive" else ""
+    if command == "sync":
+        config += f"sources:\n  team:\n    type: folder\n    path: {directory}\n"
+    if config:
+        Path("mnv.yaml").write_text(config)
+    root = Path(directory)
+    root.mkdir()
+    nested = root / "notes"
+    nested.mkdir()
+    for folder in (root, nested):
+        (folder / "index.json").write_text('{"meetings": [], "chunks": []}')
+    segments = [
+        {"start": i * 5, "end": i * 5 + 5, "text": f"Review delivery milestone {i} with the team."}
+        for i in range(720)
+    ]
+    transcript = root / "review.json"
+    transcript.write_text(json.dumps({"segments": segments}))
+    original = Path.open
+
+    def guard(path, *args, **kwargs):
+        assert path.name != "index.json"
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guard)
+    if command == "sync":
+        assert main(["sync"]) == 0
+        assert [p.read_bytes() for p in Path(".mnv/cache/team").iterdir()] == [transcript.read_bytes()]
+    else:
+        assert main([command, directory]) == 0
+        with duckdb.connect(str(root / "layers.duckdb"), read_only=True) as conn:
+            assert conn.execute("SELECT source_file FROM meetings").fetchall() == [("review.json",)]
+            assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (720,)
 
 
 def rows(root):

@@ -56,7 +56,8 @@ class SyncResult:
 
 def accepted(name: str, suffixes: Collection[str]) -> bool:
     """SRC-002: no leading dot, and an exact (case-sensitive) suffix match."""
-    return not name.startswith(".") and name_suffix(name) in suffixes
+    # IDX-001 reserves the legacy keyword index even in JSON transcript folders.
+    return name != "index.json" and not name.startswith(".") and name_suffix(name) in suffixes
 
 
 def format_line(status: str, source: str, label: str, detail: str | None = None) -> str:
