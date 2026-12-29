@@ -1,29 +1,41 @@
 ---
 gsd_state_version: "1.0"
-milestone: v14.0
-milestone_name: Ranking that works in every language
-status: complete
-stopped_at: Milestone v14.0 completed and archived
-last_updated: "2026-12-29T12:03:02Z"
+milestone: v15.0
+milestone_name: One store, one way in (milestone 15)
+status: planning
+stopped_at: Plan phases 99 and 101 in parallel
+last_updated: "2026-12-29T14:12:21Z"
 last_activity: 2026-12-29
-last_activity_desc: Completed milestone v14.0
+last_activity_desc: Opened milestone v15.0
 progress:
   total_phases: 6
-  completed_phases: 6
-  total_plans: 12
-  completed_plans: 12
-  percent: 100
-current_phase: 97
-current_phase_name: Milestone closeout
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+current_phase: 99
+current_phase_name: Page, API and old commands on the one store
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
+See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) and [OpenSpec](../openspec/changes/one-store/proposal.md).
 
 ## Current Position
+
+Phase: 99 - Page, API and old commands on the one store
+Plan: 0 of 0
+Status: Planning (6 pending phases, 0 completed phases, 0 plans)
+Last activity: 2026-12-29 — Opened milestone v15.0
+Next: Plan phases 99 and 101 in parallel
+
+## Milestone v14.0
+
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
+
+### Final position
 
 Phase: Milestone v14.0 complete
 Plan: 1 of 1
@@ -416,6 +428,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T12:03:02Z
-Stopped at: Milestone v14.0 completed and archived
+Last session: 2026-12-29T14:12:21Z
+Stopped at: Plan phases 99 and 101 in parallel
 Resume file: .planning/ROADMAP.md
