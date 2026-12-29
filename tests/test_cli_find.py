@@ -60,10 +60,10 @@ def ukrainian_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def data_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> Path:
-    """`mnv ingest data --embedder hash` run in a fresh working folder; returns `index`."""
+    """`mnv ingest data --embedder hash --store index` run in a fresh working folder; returns `index`."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
-    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(DATA), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     return tmp_path / "index"
 
@@ -163,7 +163,7 @@ def test_untimed_window_line(
     (folder / "notes.txt").write_text(
         "Quarterly zebra budget planning.\n\nHiring roadmap for zebra teams.\n", encoding="utf-8"
     )
-    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(folder), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
 
     code, lines, err = run_find(capsys, "zebra", "--store", "index")
@@ -267,7 +267,7 @@ def test_find_output_redacts_credentials(
     (folder / "secret.txt").write_text(
         f"[00:00:01] Ada: the token is {secret}\n", encoding="utf-8"
     )
-    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(folder), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
 
     assert main(["find", "token", "--store", "index"]) == 0
@@ -383,7 +383,7 @@ def test_speaker_filter_before_top_50(
     lines = [f"[00:{n // 60:02d}:{n % 60:02d}] Ada: budget budget plan {n}" for n in range(60)]
     lines += [f"[00:01:{n:02d}] Zed: lunch menu {n}" for n in range(3)]
     (folder / "crowded.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(folder), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
 
     args = ("budget", "--type", "utterance", "--limit", "50", "--store", "index")
@@ -501,7 +501,7 @@ def _old_finance_store(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[s
         (_unknown_collection, ["unknown collection nope"]),
         (_remove_finance_store, ["collection finance", "run mnv build"]),
         (_remove_named_finance_store, ["collection finance", "run mnv build"]),
-        (_no_configuration, ["layer store missing at index/layers.duckdb", "mnv ingest"]),
+        (_no_configuration, ["layer store missing at {home}/layers.duckdb", "mnv ingest"]),
         (_old_finance_store, ["unsupported layer store format 1", "mnv build"]),
     ],
     ids=[
@@ -525,7 +525,7 @@ def test_collection_errors(
     (line,) = err
     assert line.startswith("mnv: error:")
     for text in expected:
-        assert text in line
+        assert text.format(home=two_collections / "mnv-home") in line
 
 
 def test_empty_collection_store(

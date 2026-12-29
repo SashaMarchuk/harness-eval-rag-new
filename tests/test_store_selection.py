@@ -2,7 +2,11 @@
 
 import asyncio
 import json
+import os
 import shlex
+import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +19,29 @@ from mnv.store import ingest
 ROOT = Path(__file__).resolve().parents[1]
 MEETING = "2026-11-03-weekly-sync"
 GOLD = {"qid": "one", "query": "billing", "relevant": [{"meeting_id": MEETING, "first": 4, "last": 4}]}
+
+
+def test_cross_directory_store(tmp_path):
+    source, query = tmp_path / "source", tmp_path / "query"
+    source.mkdir()
+    query.mkdir()
+    home = Path(os.environ["MNV_HOME"])
+    assert not home.exists()
+    mnv = Path(sys.executable).with_name("mnv")
+    result = subprocess.run(
+        [mnv, "ingest", ROOT / "data"], cwd=source, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == f"saved: {(home / 'layers.duckdb').as_posix()}"
+    if os.name == "posix":
+        assert stat.S_IMODE(home.stat().st_mode) == 0o700
+    result = subprocess.run(
+        [mnv, "find", "charged twice"], cwd=query, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert MEETING in result.stdout
+    assert not (source / "index").exists()
+    assert not (query / "index").exists()
 
 # Command, arguments, supported directory options. Each combination is a separate test.
 COMMANDS = [
@@ -40,7 +67,7 @@ ROWS = [
     (command, args, setting, option, expected)
     for command, args, options in COMMANDS
     for setting, option, expected in [
-        (None, None, "index"),
+        (None, None, "mnv-home"),
         ("project", None, "project"),
         *(("project", flag, "override") for flag in options),
     ]

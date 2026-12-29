@@ -37,7 +37,7 @@ def _sync(capsys, *args: str) -> tuple[int, list[str], list[str]]:
 
 def _clear_mnv_environment(monkeypatch) -> None:
     for name in list(os.environ):
-        if name.startswith("MNV_"):
+        if name.startswith("MNV_") and name != "MNV_HOME":
             monkeypatch.delenv(name)
 
 
@@ -302,7 +302,7 @@ def test_drive_credential_value_is_redacted(tmp_path):
     result = subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), "config", "check"],
         cwd=tmp_path,
-        env={"MNV_DRIVE_KEY": secret},
+        env={"MNV_HOME": os.environ["MNV_HOME"], "MNV_DRIVE_KEY": secret},
         capture_output=True,
         text=True,
         check=False,

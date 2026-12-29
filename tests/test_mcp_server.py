@@ -138,7 +138,7 @@ def test_stdio_initializes(tmp_path: Path, populated_store: Path):
         command=str(MNV),
         cwd=tmp_path,
         args=["mcp", "--store", str(populated_store)],
-        env=OFFLINE_ENV,
+        env={**OFFLINE_ENV, "MNV_HOME": os.environ["MNV_HOME"]},
     )
     payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
     assert payload["collections"][0]["name"] == "custom-store"
@@ -150,7 +150,7 @@ def test_stdio_default_store(tmp_path: Path):
     (tmp_path / "index").mkdir()
     _ingest(tmp_path / "index" / "eng")
     params = mcp.StdioServerParameters(
-        command=str(MNV), cwd=tmp_path, args=["mcp"], env=OFFLINE_ENV
+        command=str(MNV), cwd=tmp_path, args=["mcp"], env={**OFFLINE_ENV, "MNV_HOME": os.environ["MNV_HOME"]}
     )
     payload = _read_object(asyncio.run(_call_tool(params, "describe", {})))
     assert "schema" not in payload
@@ -198,7 +198,7 @@ def test_stdio_search(tmp_path: Path, populated_store: Path):
         command=str(MNV),
         cwd=tmp_path,
         args=["mcp", "--store", str(populated_store)],
-        env=OFFLINE_ENV,
+        env={**OFFLINE_ENV, "MNV_HOME": os.environ["MNV_HOME"]},
     )
     async def check():
         async with mcp.Client(params) as client:

@@ -31,7 +31,7 @@ def bilingual(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
     monkeypatch.setattr(local_translation, "load_model", lambda: {SOURCE: ENGLISH}.__getitem__)
     monkeypatch.setattr(translation, "meeting_languages", lambda texts: ["es", "en"])
-    assert main(["ingest", "team.srt", "--embedder", "hash"]) == 0
+    assert main(["ingest", "team.srt", "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     monkeypatch.setattr(translation, "translate", lambda config, text, lang: {QUESTION: QUERY}[text])
     return Path("index")

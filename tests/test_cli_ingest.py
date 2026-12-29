@@ -26,21 +26,24 @@ WHISPER_JSON = Path(__file__).resolve().parent / "fixtures" / "formats" / "whisp
 def run_mnv(
     cwd: Path, *args: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
+    if env is not None:
+        env = {"MNV_HOME": os.environ["MNV_HOME"], **env}
     return subprocess.run(
         [str(MNV), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
     )
 
 
 def test_console_script_ingests_product_review(tmp_path):
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == (
         "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {database.as_posix()}\n"
     )
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(database), read_only=True) as conn:
         assert conn.execute("SELECT meeting_id FROM meetings").fetchall() == [
             ("2026-11-10-product-review",)
         ]
@@ -60,6 +63,7 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
     Each sample meeting is one window: its window texts count 187, 112 and 102 tokens,
     under the 200-token budget (LAY-004), so each is one segment (LAY-006).
     """
+    (tmp_path / "mnv.yaml").write_text("index_dir: index\n")
     result = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
@@ -69,6 +73,8 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "format_version": "2",
             "language.mode": "english",
+            **{f"ingest_source:{source.stem}": sha256(bytes(source)).hexdigest()
+               for source in (WEEKLY_SYNC, PRODUCT_REVIEW, INCIDENT_RETRO)},
             **{f"translation_policy:{name}": TRANSLATION_POLICY for name in
                (WEEKLY_SYNC.stem, PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem)},
             "embedder": "hash-256-v1",
@@ -127,7 +133,7 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     data = tmp_path / "data"
     shutil.copytree(DATA_DIR, data)
     (data / "nested").mkdir()
-    shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.txt")
+    shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.rst")
     (data / "README.rst").write_text("unrelated\n", encoding="utf-8")
     (data / "ignored.TXT").write_text("not a transcript\n", encoding="utf-8")
     (data / "folder.vtt").mkdir()
@@ -140,7 +146,7 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     index_before = b"legacy index bytes"
     index.write_bytes(index_before)
 
-    result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash")
+    result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash", "--store", "index")
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
@@ -199,7 +205,7 @@ def snapshot(db_path: Path) -> dict:
 def test_ingest_sample_twice_preserves_all_rows(tmp_path):
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
 
     repeated = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
@@ -210,7 +216,7 @@ def test_ingest_sample_twice_preserves_all_rows(tmp_path):
         "2026-11-03-weekly-sync: unchanged",
         "2026-11-10-product-review: unchanged",
         "2026-11-17-incident-retro: unchanged",
-        "saved: index/layers.duckdb",
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}",
     ]
     assert snapshot(database) == before
 
@@ -218,7 +224,7 @@ def test_ingest_sample_twice_preserves_all_rows(tmp_path):
 def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
 
     conflict = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "model2vec")
@@ -379,9 +385,9 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     assert added.stderr == ""
     assert added.stdout == (
         "2026-11-17-incident-retro: 6 utterances, 1 windows, 1 segments\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}\n"
     )
-    rows = snapshot(tmp_path / "index" / "layers.duckdb")
+    rows = snapshot(tmp_path / "mnv-home" / "layers.duckdb")
     assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
     assert len(rows["utterances"]) == 15
 
@@ -397,9 +403,9 @@ def test_ingest_reads_utf16_with_bom(tmp_path):
     assert result.stdout == (
         "sync: 1 utterances, 1 windows, 1 segments\n"
         "translations failed: 0, unsupported: 0, too short: 1\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}\n"
     )
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT speaker, start_seconds, text FROM utterances").fetchall() == [
             ("Ada", 4, "budget review")
         ]
@@ -415,7 +421,7 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: cannot read blank.txt: no utterances. Check the input path and file permissions."]
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 @pytest.mark.parametrize(
@@ -424,7 +430,7 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
 def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     with duckdb.connect(str(database)) as conn:
         conn.execute("UPDATE store_info SET value = ? WHERE key = ?", [value, key])
     before = snapshot(database)
@@ -471,7 +477,7 @@ def test_installed_ingest_selects_embedder_offline(tmp_path, environment, option
 
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), *options, env=env)
 
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     assert result.returncode == exit_code, result.stderr
     if exit_code == 0:
         assert result.stderr == ""
@@ -508,7 +514,7 @@ def test_configured_ingest_selection(tmp_path, monkeypatch, configured, environm
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     with duckdb.connect(str(database), read_only=True) as conn:
         assert conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone() == (
             HashEmbedder.name,
@@ -577,6 +583,7 @@ def test_ingest_configured_openai_store(
     with duckdb.connect(str(store_dir / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "translation_policy:sample": TRANSLATION_POLICY,
+            "ingest_source:sample": sha256(bytes(source.resolve())).hexdigest(),
             "embedder": expected_name,
             "dimension": str(expected_width),
             "format_version": "2",
@@ -673,7 +680,7 @@ def test_disabled_embed_role_preserves_store_state(tmp_path, monkeypatch, models
     initial = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
     source.write_text("[00:00:01] Ada: different synthetic billing text\n", encoding="utf-8")
-    store = tmp_path / "index"
+    store = tmp_path / "mnv-home"
     before = {file.name: file.read_bytes() for file in store.iterdir()}
 
     for directory in (store, tmp_path / "fresh"):
@@ -692,7 +699,7 @@ def test_ingest_keeps_invalid_environment_name_diagnostic(tmp_path, monkeypatch)
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: Unknown embedder: 'bert'. Set MNV_EMBEDDER to a supported embedder."]
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 @pytest.mark.parametrize("disable_role", [False, True], ids=["active", "overridden"])
@@ -780,7 +787,7 @@ def test_ingest_redacts_credential_in_invalid_embedder(tmp_path, secret, selecto
     assert len(diagnostics) == 1
     assert "<redacted>" in diagnostics[0]
     assert "synthetic" not in result.stderr
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 def test_ingest_redacts_credential_in_store_error(tmp_path):
@@ -915,12 +922,12 @@ def test_ingest_uses_layers_settings(tmp_path, monkeypatch):
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     meeting_line, saved = result.stdout.splitlines()
-    assert saved == "saved: index/layers.duckdb"
+    assert saved == f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}"
     prefix = f"{WEEKLY_SYNC.stem}: 13 utterances, "
     assert meeting_line.startswith(prefix)
     windows = int(meeting_line.removeprefix(prefix).split(" windows, ")[0])
     assert windows > 1
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         texts = [text for (text,) in conn.execute("SELECT text FROM windows").fetchall()]
     assert len(texts) == windows
     assert max(token_count(text) for text in texts) <= 100
@@ -936,14 +943,14 @@ def test_ingest_refuses_unknown_layers_key(tmp_path, monkeypatch):
     assert result.stdout == ""
     assert len(result.stderr.splitlines()) == 1
     assert "unknown key layers.x" in result.stderr
-    assert not (tmp_path / "index").exists()
+    assert not (tmp_path / "mnv-home").exists()
 
 
 def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
     """D-16: a changed `layers.*` value alone does not mark an unchanged file as changed."""
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
     monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
 
@@ -955,7 +962,7 @@ def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
         "2026-11-03-weekly-sync: unchanged",
         "2026-11-10-product-review: unchanged",
         "2026-11-17-incident-retro: unchanged",
-        "saved: index/layers.duckdb",
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}",
     ]
     assert snapshot(database) == before
 
@@ -964,7 +971,7 @@ def test_ingest_stores_source_lines(tmp_path):
     """D-02: `utterances.source_line` is the reader's starting line; NULL for Whisper JSON."""
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert result.returncode == 0, result.stderr
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         lines = conn.execute("SELECT source_line FROM utterances ORDER BY position").fetchall()
     # Line 1 is the title; the nine speaker lines are lines 2 to 10 of the file.
     assert [line for (line,) in lines] == [2, 3, 4, 5, 6, 7, 8, 9, 10]

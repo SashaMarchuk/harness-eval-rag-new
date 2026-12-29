@@ -19,7 +19,7 @@ WINDOW = "2026-11-17-incident-retro#w0001"
 @pytest.fixture
 def recorded_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
-    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(DATA), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     script = tmp_path / "reply.py"
     script.write_text(

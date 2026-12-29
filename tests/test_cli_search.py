@@ -76,7 +76,7 @@ def test_cli_search_and_find_accept_long_queries(tmp_path, monkeypatch, capsys):
 def test_search_matches_find_status(tmp_path, monkeypatch, capsys):
     copy_data(tmp_path)
     monkeypatch.chdir(tmp_path)
-    assert main(["ingest", "data"]) == 0
+    assert main(["ingest", "data", "--store", "index"]) == 0
     legacy = Path("index/index.json")
     legacy.write_bytes(b"invalid")
     capsys.readouterr()
@@ -118,10 +118,11 @@ def test_search_missing_index_is_a_clear_error(tmp_path, monkeypatch, capsys):
     assert captured.err.startswith("mnv: error:")
     assert captured.err.count("\n") == 1
     assert captured.err.endswith("\n")
-    assert "index/layers.duckdb" in captured.err
+    assert str(tmp_path / "mnv-home/layers.duckdb") in captured.err
     assert "mnv ingest" in captured.err
     assert captured.out == ""
     assert not (work / "index").exists()
+    assert not (tmp_path / "mnv-home").exists()
 
 
 @pytest.mark.parametrize(
@@ -132,8 +133,8 @@ def test_search_missing_index_is_a_clear_error(tmp_path, monkeypatch, capsys):
     ],
 )
 def test_search_invalid_index_file_is_a_clear_error(tmp_path, monkeypatch, capsys, kind):
-    work = enter_work(tmp_path, monkeypatch)
-    target = work / "index" / "layers.duckdb"
+    enter_work(tmp_path, monkeypatch)
+    target = tmp_path / "mnv-home" / "layers.duckdb"
     if kind == "invalid_database":
         target.parent.mkdir()
         target.write_bytes(b"not a database")
@@ -146,7 +147,7 @@ def test_search_invalid_index_file_is_a_clear_error(tmp_path, monkeypatch, capsy
     assert captured.err.startswith("mnv: error:")
     assert captured.err.count("\n") == 1
     assert captured.err.endswith("\n")
-    assert "index/layers.duckdb" in captured.err
+    assert str(tmp_path / "mnv-home/layers.duckdb") in captured.err
     assert captured.out == ""
 
 
@@ -187,7 +188,7 @@ def test_search_no_match_prints_message(tmp_path, monkeypatch, capsys, query):
     monkeypatch.chdir(tmp_path)
     assert main(["index", "data"]) == 0
     if query.strip():
-        with duckdb.connect("index/layers.duckdb") as conn:
+        with duckdb.connect(str(tmp_path / "mnv-home/layers.duckdb")) as conn:
             conn.execute("DELETE FROM windows")
     else:
         def unexpected_search(*args, **kwargs):
@@ -357,9 +358,9 @@ def test_cue_without_a_speaker_is_indexed_as_null_and_searched_as_unknown(
 
     assert main(["index", "data"]) == 0
     captured = capsys.readouterr()
-    assert captured.out == "meetings: 2\nchunks: 2\nsaved: index/layers.duckdb\n"
+    assert captured.out == f"meetings: 2\nchunks: 2\nsaved: {tmp_path / 'mnv-home/layers.duckdb'}\n"
     assert "mnv ingest" in captured.err
-    with duckdb.connect("index/layers.duckdb", read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home/layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT meeting_id, speaker, start_seconds, text FROM utterances ORDER BY meeting_id, position").fetchall() == [
             ("notes", None, None, "The budget review moved to Friday."),
             ("notes", None, None, "We agreed to ship the dashboard next sprint."),

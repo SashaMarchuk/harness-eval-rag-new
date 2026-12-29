@@ -1,4 +1,5 @@
 import base64
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ def _check(
     return subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *options, "config", "check"],
         cwd=cwd,
-        env=env,
+        env={"MNV_HOME": os.environ["MNV_HOME"], **(env or {})},
         capture_output=True,
         text=True,
         check=False,
@@ -543,7 +544,7 @@ def test_cli_rejects_credential_in_usage_errors_across_commands(tmp_path, argume
 
     result = subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *options, *arguments],
-        cwd=tmp_path, env={"TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
+        cwd=tmp_path, env={"MNV_HOME": os.environ["MNV_HOME"], "TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
     )
 
     assert result.returncode == 2
@@ -571,7 +572,7 @@ def test_cli_redacts_credential_in_command_errors(tmp_path, arguments):
         (store / "layers.duckdb").write_bytes(b"not a DuckDB store")
     result = subprocess.run(
         [str(Path(sys.executable).with_name("mnv")), *arguments],
-        cwd=tmp_path, env={"TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
+        cwd=tmp_path, env={"MNV_HOME": os.environ["MNV_HOME"], "TEST_KEY": SECRET}, capture_output=True, text=True, check=False,
     )
 
     assert result.returncode == 1
