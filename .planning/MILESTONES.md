@@ -1,5 +1,13 @@
 # Milestones
 
+## v14.0 Ranking that works in every language (Completed: 2026-12-29)
+
+**Phases completed:** 6 phases (92–97), 12 plans and four OpenSpec groups
+
+Ticket 202 verified six IDs and preserved 52 original phase files. See the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
+
+---
+
 ## v12.0 Translate to English (Completed: 2026-12-29)
 
 **Phases completed:** 11 phases, 30 plans and eleven OpenSpec groups

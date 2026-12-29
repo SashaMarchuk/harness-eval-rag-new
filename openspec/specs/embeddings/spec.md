@@ -26,7 +26,14 @@ The system SHALL provide three embedders: `model2vec` (the default), `hash` and 
 #### Scenario: The model2vec embedder is pinned
 - **GIVEN** the `model2vec` embedder
 - **WHEN** it loads
-- **THEN** its name is `model2vec:minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23`, and it loads the files of exactly that revision with `huggingface_hub.snapshot_download`, then calls `model2vec.StaticModel.from_pretrained(<local path>, force_download=False)`
+- **THEN** the backend accepts exactly two pinned models, `model2vec:minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23` (default of english mode) and `model2vec:minishlab/potion-multilingual-128M@73908c3438cf03b6a01bcb9611d62b23d0726f08` (default of multilingual mode), both with 256 dimensions
+- **AND** it loads the files of exactly that revision with `huggingface_hub.snapshot_download`, then calls `model2vec.StaticModel.from_pretrained(<local path>, force_download=False)`
+- **AND** a store records the full identity and is searched only with that model
+
+#### Scenario: Existing multilingual store
+- **GIVEN** a multilingual store recording `model2vec:minishlab/potion-base-8M@bf8b056651a2c21b8d2565580b8569da283cab23`
+- **WHEN** the default changes
+- **THEN** its identity stays valid, it keeps its model and nothing is rebuilt
 
 #### Scenario: The hash embedder rule
 - **GIVEN** the `hash` embedder, named `hash-256-v1`
