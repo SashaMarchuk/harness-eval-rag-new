@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v14.0 Ranking that works in every language** completed 2026-12-29. See the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
+
 **v12.0 Translate to English** completed 2026-12-29. See the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
 
 **v11.0 First useful answer within minutes** completed 2026-12-28. See the [roadmap](milestones/v11.0-ROADMAP.md), [index](milestones/v11.0-REQUIREMENTS.md) and [audit](milestones/v11.0-MILESTONE-AUDIT.md).

@@ -1,35 +1,34 @@
 ---
 gsd_state_version: "1.0"
 milestone: v14.0
-milestone_name: Ranking that works in every language (milestone 14)
-status: executing
-stopped_at: Phase 94 execution complete
-last_updated: "2026-12-29T08:31:57Z"
+milestone_name: Ranking that works in every language
+status: complete
+stopped_at: Milestone v14.0 completed and archived
+last_updated: "2026-12-29T12:03:02Z"
 last_activity: 2026-12-29
-last_activity_desc: Completed phase 94 execution
+last_activity_desc: Completed milestone v14.0
 progress:
-  total_phases: 5
-  completed_phases: 4
-  total_plans: 10
-  completed_plans: 10
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 12
+  completed_plans: 12
   percent: 100
-current_phase: 94
-current_phase_name: Embedder decision
+current_phase: 97
+current_phase_name: Milestone closeout
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), the [roadmap](ROADMAP.md) and [index](REQUIREMENTS.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
 
 ## Current Position
 
-Phase: 94 (Embedder decision)
-Plan: 5 of 5
-Status: v14.0 open (4 completed phases, 10 plans executed)
-Last activity: 2026-12-29 — Completed phase 94 execution
-Next action: Review phase 94.
+Phase: Milestone v14.0 complete
+Plan: 1 of 1
+Status: Complete (6 phases, 12 plans)
+Last activity: 2026-12-29 — Milestone v14.0 completed and archived
 
 ## Previous milestone
 
@@ -416,10 +415,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-Last session: 2026-12-29T08:31:57Z
-Stopped at: Phase 94 execution complete
+Last session: 2026-12-29T12:03:02Z
+Stopped at: Milestone v14.0 completed and archived
 Resume file: .planning/ROADMAP.md
-
-## Operator Next Steps
-
-- Plan phase 94.
