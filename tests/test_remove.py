@@ -856,6 +856,50 @@ def test_unknown_collection_origin(managed, capsys):
     assert "zanzibarquartz" not in repr(snapshot(second))
 
 
+@pytest.mark.parametrize("case", ["global", "local", "local-alias", "overlap"])
+def test_interrupted_alias_removal(managed, monkeypatch, capsys, case):
+    import os
+    import shutil
+
+    first, second = managed
+    other = Path("originals/team/sub/one.txt")
+    other.parent.mkdir()
+    other.write_text("Anna: amberpeak\n")
+    assert main(["sync"]) == 0
+    assert main(["build"]) == 0
+    alias = next(row[0] for row in snapshot(first)["meetings"] if row[0].startswith("one-"))
+    if case == "overlap":
+        shutil.copyfile(first / "layers.duckdb", second / "layers.duckdb")
+        assert main(["ingest", str(other), "--store", str(first)]) == 0
+        alias = "one"
+    elif case in ("local", "local-alias"):
+        assert main(["ingest", str(other), "--store", str(first)]) == 0
+        capsys.readouterr()
+        command = ["remove", alias if case == "local-alias" else "one", "--store", str(first), "--yes"]
+        assert main(command) == 0
+        assert "amberpeak" not in repr(snapshot(first))
+        assert f"{alias} stays in .mnv/manifest.sqlite" in capsys.readouterr().out
+        assert main(command) == 0
+        return
+    else:
+        assert main(["ingest", str(other), "--store", str(second)]) == 0
+    replace = os.replace
+
+    def interrupt(src, dst):
+        if Path(dst).resolve() == (second / "layers.duckdb").resolve():
+            raise OSError("interrupted")
+        replace(src, dst)
+
+    command = ["remove", alias, "--yes"]
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", interrupt)
+        assert main(command) == 1
+    assert main(command) == 0
+    for root in managed:
+        assert "amberpeak" not in repr(snapshot(root))
+        assert b"amberpeak" not in (root / "layers.duckdb").read_bytes()
+
+
 @pytest.mark.parametrize("location", ["store", "manifest"])
 def test_readback_detects_unpublished_rows(managed, monkeypatch, capsys, location):
     import os
@@ -882,3 +926,22 @@ def test_readback_detects_unpublished_rows(managed, monkeypatch, capsys, locatio
     for directory in managed:
         assert "zanzibarquartz" not in repr(snapshot(directory))
     assert b"zanzibarquartz" not in Path(".mnv/manifest.sqlite").read_bytes()
+
+
+
+def test_readback_detects_orphan_utterances(standalone, monkeypatch, capsys):
+    from mnv import remove
+
+    copy = remove._copy
+
+    def keep_utterances(conn, *args):
+        checks = copy(conn, *args)
+        conn.execute("INSERT INTO utterances SELECT * FROM old.utterances WHERE meeting_id = 'one'")
+        return checks
+
+    monkeypatch.setattr(remove, "_copy", keep_utterances)
+    assert main(["remove", "one", "--yes"]) == 1
+    assert "utterances" in capsys.readouterr().err
+    monkeypatch.setattr(remove, "_copy", copy)
+    assert main(["remove", "one", "--yes"]) == 0
+    assert "zanzibarquartz" not in repr(snapshot())

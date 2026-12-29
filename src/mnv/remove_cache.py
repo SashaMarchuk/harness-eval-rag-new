@@ -104,7 +104,9 @@ def inventory(config, roots, removals, files, *, before=None, indexes=None):
             kept.add(directory)
             continue
         for path in _entries(directory):
-            temporary = path.name.startswith(".") and directory / path.name[1:].rpartition(".")[0] in generated
+            base, _, suffix = path.name[1:].rpartition(".")
+            temporary = (path.name.startswith(".") and directory / base in generated
+                         and re.fullmatch(r"tmp|[a-z0-9_]{8}", suffix))
             reserved = path in generated or temporary
             (deleted if path.is_file() and reserved and path not in references else kept).add(path)
     return deleted, kept, updates

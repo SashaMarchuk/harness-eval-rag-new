@@ -20,22 +20,27 @@ _OWNED = {
 _OTHER = {"store_info", "terms", "segment_notes", "removed_meetings"}
 
 
-def _filter(table: str, meeting_id: str) -> tuple[str, list]:
+def _filter(conn, table, ids):
     if table in _OWNED:
-        return "meeting_id <> ?", [meeting_id]
+        return "meeting_id IN (SELECT unnest(?))", [ids]
     if table == "store_info":
-        return "key NOT IN (?, ?, ?)", [
-            prefix + meeting_id for prefix in (DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)
+        return "key IN (SELECT unnest(?))", [
+            [prefix + name for name in ids for prefix in (DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)]
         ]
     if table == "terms":
-        return ("(item_type, item_id) NOT IN (SELECT item_type, item_id FROM old.term_docs "
-                "WHERE meeting_id = ?)"), [meeting_id]
+        keys = conn.execute("SELECT item_type, item_id FROM old.term_docs WHERE meeting_id IN (SELECT unnest(?))",
+                            [ids]).fetchall()
+        if keys:
+            return "(item_type, item_id) IN (SELECT unnest(?), unnest(?))", list(zip(*keys))
     if table == "segment_notes":
-        return "segment_id NOT IN (SELECT segment_id FROM old.segments WHERE meeting_id = ?)", [meeting_id]
-    return "TRUE", []
+        rows = conn.execute("SELECT segment_id FROM old.segments WHERE meeting_id IN (SELECT unnest(?))",
+                            [ids]).fetchall()
+        return "segment_id IN (SELECT unnest(?))", [[row[0] for row in rows]]
+    return "FALSE", []
 
 
-def _copy(conn, path: Path, targets: dict[str, bytes | None], records: dict[bytes, str]) -> None:
+def _copy(conn, path, targets, records):
+    checks = {}
     filename = str(path.resolve()).replace("'", "''")
     conn.execute(f"ATTACH '{filename}' AS old (READ_ONLY)")
     catalog = conn.execute(
@@ -47,21 +52,24 @@ def _copy(conn, path: Path, targets: dict[str, bytes | None], records: dict[byte
         conn.execute(ddl)
         columns = conn.execute(f"DESCRIBE old.{table}").fetchall()
         names = ", ".join('"' + col[0].replace('"', '""') + '"' for col in columns)
-        filters = [_filter(table, name) for name in targets]
-        condition = " AND ".join(expr for expr, _ in filters) or "TRUE"
-        args = [value for _, values in filters for value in values]
-        conn.execute(f"INSERT INTO {table} ({names}) SELECT {names} FROM old.{table} WHERE {condition}", args)
-    for name in targets:
-        conn.execute("UPDATE meetings SET duplicate_of = NULL WHERE duplicate_of = ?", [name])
-    if not targets:
-        return
-    conn.execute("CREATE TABLE IF NOT EXISTS removed_meetings (source_digest BLOB NOT NULL, id_digest BLOB NOT NULL)")
+        condition, args = checks[table] = _filter(conn, table, list(targets))
+        conn.execute(f"INSERT INTO {table} ({names}) SELECT {names} FROM old.{table} WHERE NOT ({condition})", args)
+    if targets:
+        conn.execute("UPDATE meetings SET duplicate_of = NULL WHERE duplicate_of IN (SELECT unnest(?))", [list(targets)])
+        conn.execute("CREATE TABLE IF NOT EXISTS removed_meetings (source_digest BLOB NOT NULL, id_digest BLOB NOT NULL)")
     for name, digest in targets.items():
         if digest in records:
             continue
         key = digest or id_key(name)
         conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", [key])
         conn.execute("INSERT INTO removed_meetings VALUES (?, ?)", [key, id_key(name)])
+    return checks
+
+
+def _verify(conn, root, meeting_id, checks):
+    for table, (condition, args) in checks.items():
+        if conn.execute(f"SELECT 1 FROM {table} WHERE {condition} LIMIT 1", args).fetchone():
+            raise StoreError(Diagnostic("{} remains in {} ({})", meeting_id, root, table))
 
 
 def _inspect(root):
@@ -87,24 +95,20 @@ def _inspect(root):
         return {name: sources.get(name) for name in rows}, rows, removed, synced
 
 
-def _select(stores, files, name, selected, local):
+def _select(stores, files, name, selected):
     sources = {key: source_key(row["source"], row["source_file_id"]) for key, row in files.items()}
-    if selected:
-        keys = {stores[selected][0].get(name)} - {None}
-    else:
-        keys = {rows.get(name) for rows, _, _, _ in stores.values()} | {sources.get(name)}
-        keys.discard(None)
-    targets = {}
-    for root, (rows, _, _, _) in stores.items():
-        targets[root] = {key: digest for key, digest in rows.items()
-                         if (key == name and (not selected or root == selected))
-                         or (not local and digest in keys)}
+    keys = ({stores[selected][0].get(name)} if selected else
+            {rows.get(name) for rows, _, _, _ in stores.values()} | {sources.get(name)})
+    keys.discard(None)
+    targets = {root: {key: digest for key, digest in rows.items()
+                      if digest in keys or (key == name and selected in (None, root))}
+               for root, (rows, _, _, _) in stores.items()}
     records = {digest: key for key, digest in sources.items() if digest in keys}
     for root, names in targets.items():
         for key, digest in names.items():
             if digest in stores[root][3]:
                 records.setdefault(digest, key)
-    return targets, records
+    return targets, records, keys
 
 
 def remove_meeting(config: Config, meeting_id: str, store: Path | None, collection: str | None,
@@ -130,7 +134,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             locks.enter_context(manifest.writer_lock(config.data_dir, locked_dir=config.index_dir))
         stores = {root: _inspect(root) for root in known | roots}
         files = manifest.files(config)
-        targets, records = _select({root: stores[root] for root in roots}, files, meeting_id, selected, bool(store))
+        targets, records, keys = _select({root: stores[root] for root in roots}, files, meeting_id, selected)
         managed = not store and (not selected or bool(stores[selected][0].get(meeting_id)))
         if not managed:
             records.clear()
@@ -140,9 +144,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             raise StoreError(Diagnostic("meeting not found: {}", meeting_id))
         survivors = {key: row for key, row in files.items()
                      if source_key(row["source"], row["source_file_id"]) not in records}
-        caches = roots | shared
-        if collection and not managed:
-            caches = {selected, config.index_dir}
+        caches = {selected, config.index_dir} if collection and not managed else roots | shared
         indexes = roots if managed else {selected}
         deleted, kept, updates = remove_cache.inventory(
             config, caches, targets, survivors if managed else None, before=files, indexes=indexes)
@@ -155,21 +157,21 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
                 lines.append(f"compact {store_file(root)}")
             lines.extend(f"{name} stays and holds the same text" for name, link in links.items()
                          if name not in names and link in names)
-            if meeting_id in rows and meeting_id not in names:
-                lines.append(f"{meeting_id} stays in {store_file(root)}")
+            for name, digest in rows.items():
+                if name not in names and (name == meeting_id or digest in keys):
+                    lines.append(f"{name} stays in {store_file(root)}")
             if None in names.values():
                 lines.append("Source provenance missing. Files with this meeting ID stay out "
                              "until you ingest one by name.")
         db = config.data_dir / manifest.MANIFEST_FILE
         for name in files.keys() - survivors.keys():
             lines.append(f"{verb} {name} from {db}")
-        if meeting_id in survivors:
-            row = survivors[meeting_id]
-            lines.append(f"{meeting_id} stays in {db}")
-            if row["cache_path"]:
-                kept.add(config.data_dir / row["cache_path"])
-        if selected and (not managed or meeting_id in survivors or any(
-                meeting_id in rows and meeting_id not in targets.get(root, {}) for root, (rows, _, _, _) in stores.items())):
+        for name, row in survivors.items():
+            if name == meeting_id or source_key(row["source"], row["source_file_id"]) in keys:
+                lines.append(f"{name} stays in {db}")
+                if row["cache_path"]:
+                    kept.add(config.data_dir / row["cache_path"])
+        if selected:
             lines.append(f"mnv remove {meeting_id} without an option removes all copies.")
         lines.extend(f"{verb} {path}" for path in sorted(deleted))
         lines.extend(f"update {path}" for path in sorted(updates))
@@ -177,16 +179,20 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         if not confirmed:
             return [*lines, "Use --yes to confirm."]
         remove_cache.cleanup(deleted, updates)
-        if managed and (records or db.exists()):
-            manifest.erase(config, records)
-        for root in sorted(roots, key=lambda path: (path == selected, path)):
-            if targets[root] or (not selected and store_file(root).exists()):
-                with staged_store(store_file(root), fresh=True) as conn:
-                    _copy(conn, store_file(root), targets[root], records)
-        for root, names in targets.items():
-            current_rows = _inspect(root)[0]
-            for name in names.keys() & current_rows.keys():
-                raise StoreError(Diagnostic("{} remains in {}", name, root))
+        # Preserve every requested ID until aliases in all stores are gone.
+        for aliases in (True, False):
+            if not aliases and managed and (records or db.exists()):
+                manifest.erase(config, records)
+            for root in sorted(roots, key=lambda path: (path == selected, path)):
+                # Write the requested ID last when aliases share a local removal record.
+                names = {key: targets[root][key] for key in sorted(targets[root], key=lambda key: key == meeting_id)
+                         if (key != meeting_id and not store) == aliases}
+                if names or (not aliases and not targets[root] and not selected and store_file(root).exists()):
+                    with staged_store(store_file(root), fresh=True) as conn:
+                        checks = _copy(conn, store_file(root), names, records)
+                        _verify(conn, root, meeting_id, checks)
+                    with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
+                        _verify(published, root, meeting_id, checks)
         current = manifest.files(config)
         if records.keys() & {source_key(row["source"], row["source_file_id"]) for row in current.values()}:
             raise StoreError(Diagnostic("{} remains in {}", meeting_id, db))

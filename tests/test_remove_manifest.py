@@ -34,6 +34,8 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     cache = config.data_dir / "cache" / "team"
     abandoned = cache / ("." + sources.cache_name("sub/zanzibarquartz.txt", ".vtt") + ".tmp")
     abandoned.write_bytes(file.read_bytes())
+    notes = abandoned.with_suffix(".notes")
+    notes.write_text("personal notes")
     with closing(manifest.open_manifest(config.data_dir)) as conn:
         digest = conn.execute("SELECT sha256 FROM files LIMIT 1").fetchone()[0]
         conn.execute("INSERT INTO classify_scores VALUES (?, 'question', 0.5)", (digest,))
@@ -41,10 +43,14 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
         conn.execute("INSERT INTO person_decisions VALUES ('zanzibarquartz', 'team', 'now')")
         conn.execute("INSERT INTO routing VALUES ('zanzibarquartz', 'hold', NULL, 'none', NULL, 'reason', NULL, NULL, 'now')")
         conn.execute("INSERT INTO drive_file_provenance VALUES ('team', 'sub/zanzibarquartz.txt', 0, NULL, NULL)")
-    remove(config, "zanzibarquartz")
+    from mnv.remove import remove_meeting
+
+    output = remove_meeting(config, "zanzibarquartz", None, None, True)
+    assert f"kept {notes}" in output
+    assert notes.read_text() == "personal notes"
     assert manifest.lookup(config, "zanzibarquartz") == key
     remove(config, "zanzibarquartz")
-    assert len(list(cache.iterdir())) == 1
+    assert len(list(cache.iterdir())) == 2
     with closing(manifest.open_manifest(config.data_dir)) as conn:
         assert manifest.removed_ids(conn) == {id_key("zanzibarquartz")}
         assert conn.execute("SELECT meeting_id FROM files").fetchone()[0] == "other"

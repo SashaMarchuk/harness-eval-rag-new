@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule, run_state_machine_as_test
 from test_remove_cache import _files, _manifest_tables, _store_tables
 
-from mnv import enrich, local_translation, translation
+from mnv import enrich, local_translation, manifest, translation
 from mnv.cli import main
 
 COLLECTIONS = ("red", "blue")
@@ -190,9 +190,13 @@ class RemovalHistory(RuleBasedStateMachine):
             args.extend(["--store", str(INDEX / name)])
         elif selector == "collection":
             args.extend(["--collection", name])
+        if fault == "between":
+            other = next(key for key in COLLECTIONS if key != name)
+            self.command("ingest", str(self.paths[name]), "--store", str(INDEX / other))
+            self.stored[other][meeting] = self.markers[name]
         before = {key: self.tables(key) for key in COLLECTIONS}
         if fault:
-            self._interrupt(args, name, fault, before[name])
+            self._interrupt(args, name, fault, before)
         self.command(*args)
         if selector != "store":
             self.excluded.add(meeting)
@@ -225,19 +229,33 @@ class RemovalHistory(RuleBasedStateMachine):
 
         def replace(source, destination):
             if Path(destination).name == "layers.duckdb":
+                if fault == "between" and Path(destination).parent.name == "blue":
+                    return original_replace(source, destination)
                 if fault == "after":
                     original_replace(source, destination)
                 raise OSError("interrupted publication")
             return original_replace(source, destination)
 
+        erase = manifest.erase
+
+        def interrupt_manifest(*args):
+            erase(*args)
+            raise OSError("interrupted manifest")
+
         with pytest.MonkeyPatch.context() as patch:
-            if fault == "cache":
+            if fault == "manifest":
+                patch.setattr(manifest, "erase", interrupt_manifest)
+            elif fault == "cache":
                 patch.setattr(Path, "unlink", unlink)
             else:
                 patch.setattr(os, "replace", replace)
             self.command(*args, status=1)
+        if fault == "between":
+            assert self.tables("red") == before["red"]
+            name = "blue"
         current = self.tables(name)
-        if fault == "after":
+        before = before[name]
+        if fault in ("after", "between"):
             assert _survivors(before, args[1]) == _survivors(current, args[1])
             assert args[1] not in {r["meeting_id"] for r in current["meetings"]}
         else:
@@ -248,9 +266,13 @@ class RemovalHistory(RuleBasedStateMachine):
     def remove(self, name, selector):
         self._remove(name, selector)
 
-    @rule(name=SOURCE, fault=st.sampled_from(("cache", "before", "after")))
+    @rule(name=SOURCE, fault=st.sampled_from(("cache", "before", "after", "manifest", "between")))
     def interrupted_remove(self, name, fault):
-        self._remove(name, "store", fault)
+        if fault in ("manifest", "between"):
+            if self.paths[name].stem in self.stored[name]:
+                self._remove(name, "all", fault)
+        else:
+            self._remove(name, "store", fault)
 
     @invariant()
     def check(self):
@@ -293,7 +315,7 @@ def test_mixed_history(tmp_path, capsys, offline_network):
             (history.sync, ()),
             (history.build, ()),
             (history.ingest, ("red", False)),
-            (history.remove, ("red", "all")),
+            (history.interrupted_remove, ("red", "manifest")),
             (history.sync, ()),
             (history.build, ()),
             (history.ingest, ("red", True)),
@@ -303,6 +325,8 @@ def test_mixed_history(tmp_path, capsys, offline_network):
             (history.interrupted_remove, ("blue", "before")),
             (history.ingest, ("blue", True)),
             (history.interrupted_remove, ("blue", "after")),
+            (history.ingest, ("blue", True)),
+            (history.interrupted_remove, ("blue", "between")),
             (history.rename, ("blue",)),
             (history.sync, ()),
             (history.build, ()),
