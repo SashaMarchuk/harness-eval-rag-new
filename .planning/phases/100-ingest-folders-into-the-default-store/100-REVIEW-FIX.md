@@ -2,13 +2,11 @@
 phase: 100-ingest-folders-into-the-default-store
 iteration: 1
 findings_in_scope: 1
-fixed: 1
-skipped: 0
-status: all_fixed
+fixed: 0
+skipped: 1
+status: partial
 ---
 
-## WR-01 Edited transcripts duplicate legacy meetings
+## WR-01 File links
 
-Commit 4dc6392c uses the stored filename for top-level matches in legacy stores. Nested matches still require the original digest. Legacy stores lack absolute path information, so two top-level files with identical names are indistinguishable until an edit records a fingerprint.
-
-The regression test failed with both the old and updated rows before the fix. It passed after the fix with only the updated row and an unchanged result on repeat import.
+The proposed fix passed the regression for importing a link and then its folder. The full suite failed test_local_discovery_audit for index and ingest. Both expect separate entries for inside.txt and valid.txt. Reverted the attempted fix and its regression test to preserve the existing tests. The earlier legacy replacement fix is superseded by the lead decision on STO-002.
