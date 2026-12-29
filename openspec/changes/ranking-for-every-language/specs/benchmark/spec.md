@@ -31,26 +31,31 @@ The gate SHALL compare guarded convex fusion with rrf on held-out questions usin
 - **THEN** both language modes are measured again and `docs/audit/language-modes.json` is updated (TRN-006)
 
 ### Requirement: RNK-003 Embedder decision under the new ranking
-The milestone 10 candidates SHALL be measured in both modes on BEN-001 by tag, BEN-007 and QMSum with the new ranking. Selection SHALL use D4 paired 95% recall@5 gains over potion-base-8M and design D5. Timings SHALL repeat in alternating order. Existing stores SHALL retain their recorded embedder when models.embed is unset.
+The milestone 10 embedding candidates SHALL be measured again with the default ranking in both language modes, on BEN-001 with its tags, BEN-007 and QMSum, with all QMSum meetings in one store. The default embedder of each mode SHALL change only by the rule of design D5. When no embedder is configured (no `models` section, `--embedder` or `MNV_EMBEDDER`), every command on an existing store SHALL use the embedder the store records.
 
-#### Scenario: Multilingual decision
-- **WHEN** candidates are compared on the 114 pooled questions and all 481 QMSum questions in one store of 70 meetings
-- **THEN** Multilingual mode SHALL select the largest pooled gain among candidates with lower bounds above zero on the combined BEN-001 cross-language and BEN-007 questions and above -0.03 on QMSum. The audit and README SHALL quantify the accepted same-language loss.
+#### Scenario: Larger download
+- **WHEN** a default model of more than 100 MB is downloaded
+- **THEN** before the download, one line on standard error SHALL name the model and its size
 
-#### Scenario: English decision
-- **WHEN** candidates are compared in english mode
-- **THEN** English mode SHALL require a lower bound above zero on either BEN-001 with recorded translations or QMSum and above -0.02 on the other. If no candidate passes, the mode SHALL keep `potion-base-8M`.
+#### Scenario: Multilingual mode
+- **WHEN** the candidates are compared in multilingual mode
+- **THEN** a candidate qualifies when the lower bound of its recall@5 gain is above 0 on the cross-language questions of BEN-001 and the questions of BEN-007 together, and above -0.03 on QMSum; the largest gain wins, and the audit and the README name its loss on questions in the language of the meeting
 
-#### Scenario: New defaults
-- **WHEN** a default changes
-- **THEN** Changed defaults SHALL apply only to new stores. Before a new multilingual store downloads the larger default, stderr SHALL show one line naming the model and its 512 MB size. `mnv doctor` SHALL report the mode's model and cache status.
+#### Scenario: English mode
+- **WHEN** the candidates are compared in english mode with recorded translations
+- **THEN** a candidate replaces potion-base-8M only when the lower bound of its recall@5 gain is above 0 on one of BEN-001 and QMSum and above -0.02 on the other
+
+#### Scenario: Two stores with different embedders
+- **GIVEN** two stores built with different embedders and no embedder is configured (no `models` section, `--embedder` or `MNV_EMBEDDER`)
+- **WHEN** one search reads both
+- **THEN** each store is searched with its own embedder and the exit code is 0
 
 #### Scenario: Recorded decision
 - **WHEN** `docs/audit/embeddings.md` is read
 - **THEN** it holds one table per mode for every candidate with the cross-language rows, download size and query time, the D4 computation and both decisions
 
 #### Scenario: Old store, embedder not set
-- **GIVEN** a store built with the previous default and no `models.embed` in the configuration
+- **GIVEN** a store built with the previous default and no embedder is configured (no `models` section, `--embedder` or `MNV_EMBEDDER`)
 - **WHEN** `mnv find` runs on it
 - **THEN** it searches with the embedder of the store and the exit code is 0
 

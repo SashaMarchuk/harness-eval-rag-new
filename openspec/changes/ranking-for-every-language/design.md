@@ -31,11 +31,19 @@ The language of an item is known when the detector gives at least 0.9 for its te
 Every quality claim uses the paired bootstrap and the decision rule of `audit-open-alternatives` design D4 (archived in milestone 10). Timings on a shared machine are noisy (the milestone 10 replay reversed a chunking cost win), so cost claims are repeated in alternating order before they count.
 
 ## D5. Embedder per language mode
-Use D4 paired 95% intervals for recall@5 gains over `potion-base-8M`. Repeat build and query timings in forward and reverse candidate order. Cost does not override the quality gates below. QMSum means all 481 questions against one store containing all 70 validation and test meetings.
+The two modes need different things: in english mode all text is English and a small model is enough; in multilingual mode questions and meetings differ in language. RNK-003 therefore decides the default embedder for each mode on its own. A changed default must not break a store: when no embedder is configured (no `models` section, `--embedder` or `MNV_EMBEDDER`), a command follows the embedder that the store records, as the language mode does.
 
-- In multilingual mode pool the 54 BEN-001 cross-language questions with the 60 BEN-007 questions before bootstrapping. Require a lower bound above zero on the pool and above -0.03 on QMSum. Choose the largest passing pooled gain. Accept and report the loss on the other 186 BEN-001 questions.
-- In english mode use all BEN-001 questions with recorded translations and QMSum. Require a lower bound above zero on one set and above -0.02 on the other.
+In multilingual mode a candidate qualifies when the lower bound of its recall@5 gain is above 0 on the cross-language questions of BEN-001 and the questions of BEN-007 together, and above -0.03 on QMSum; the largest gain wins, and the audit and the README name its loss on questions in the language of the meeting.
 
-Keep `potion-base-8M` if no candidate passes. Apply a changed default only to new stores.
+In english mode with recorded translations a candidate replaces potion-base-8M only when the lower bound of its recall@5 gain is above 0 on one of BEN-001 and QMSum and above -0.02 on the other.
 
-The two modes need different things: in english mode all text is English and a small model is enough; in multilingual mode questions and meetings differ in language. RNK-003 therefore decides the default embedder for each mode on its own. A changed default must not break a store: when `models.embed` is not set, a command follows the embedder that the store records, as the language mode does.
+Recall@5 with convex fusion at 0.5 in multilingual mode, trial by the lead before the work.
+
+| Questions | 8M | 128M | Gain |
+| --- | ---: | ---: | --- |
+| BEN-001 cross-language (54) | 0.056 | 0.537 | +0.481 [+0.333, +0.630] |
+| BEN-007, questions in de, es, fr, uk (60) | 0.267 | 0.700 | +0.433 [+0.283, +0.583] |
+| QMSum validation and test, 70 meetings in one store (481) | 0.352 | 0.352 | +0.000 [-0.022, +0.023] |
+| BEN-001 without cross-language (186) | 0.742 | 0.656 | -0.086 [-0.134, -0.043] |
+
+One rule over all questions keeps the small model in multilingual mode, because most questions of BEN-001 are in the language of the meeting; the mode exists for the others.
