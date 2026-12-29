@@ -15,6 +15,7 @@ import duckdb
 from mnv import embeddings, local_translation
 from mnv.config import (
     DATA_DIR_DEFAULT,
+    INDEX_DIR_DEFAULT,
     Config,
     ConfigError,
     RoleConfig,
@@ -206,7 +207,7 @@ def _data_folder(config: Config) -> Check:
 
 
 def _stores(config: Config) -> list[Check]:
-    refs = resolve_stores(config, store=None if config.collections else config.index_dir)
+    refs = resolve_stores(config)
     checks = []
     modes: dict[str, None] = {}
     aliases: dict[str, None] = {}
@@ -281,9 +282,7 @@ def _mcp(config: Config) -> Check:
     try:
         from mnv import mcp_server
 
-        server = mcp_server.create_server(
-            None if config.collections else config.index_dir, config=config
-        )
+        server = mcp_server.create_server(config=config)
         tools = asyncio.run(server.list_tools())
         if {"describe", "search", "get"} <= {tool.name for tool in tools}:
             return Check("MCP server")
@@ -334,7 +333,7 @@ def _providers(config: Config) -> list[Check]:
 
 
 def _notices(config: Config) -> Iterator[str]:
-    if (config.index_dir / "index.json").is_file():
+    if any((folder / "index.json").is_file() for folder in (config.index_dir, Path(INDEX_DIR_DEFAULT))):
         yield "index.json can be deleted."
     for source in config.sources.values():
         if source.type != "folder" or not source.path or ".md" in source.suffixes:

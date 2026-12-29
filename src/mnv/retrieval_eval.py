@@ -161,10 +161,7 @@ def _positions(conn, types):
 
 
 def _prepare(config, args, filters):
-    store = args.store
-    if not config.collections and not args.collection and store is None:
-        store = config.index_dir
-    stores = resolve_stores(config, store=store, collections=args.collection)
+    stores = resolve_stores(config, store=args.store, collections=args.collection)
     positions = {}
     probes = 0
     for ref in stores:

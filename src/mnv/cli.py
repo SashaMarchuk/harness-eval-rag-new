@@ -62,9 +62,9 @@ from mnv.find import (
     FindHit,
     resolve_stores,
     search_configured,
+    store_directory,
 )
 from mnv.help_cli import add_commands, register_help, show_all
-from mnv.index import DEFAULT_INDEX_DIR
 from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.path_checks import PathError, child
@@ -330,7 +330,7 @@ def _parser() -> _ArgumentParser:
     index_parser.add_argument("folder", type=Path)
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path)
-    ingest_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    ingest_parser.add_argument("--store", type=Path)
     recordings = ingest_parser.add_mutually_exclusive_group()
     recordings.add_argument("--replay", type=Path, metavar="DIR")
     recordings.add_argument("--record", type=Path, metavar="DIR")
@@ -349,7 +349,7 @@ def _parser() -> _ArgumentParser:
     semantic_parser.add_argument(
         "--layer", choices=("utterance", "segment", "meeting", "all"), default="all"
     )
-    semantic_parser.add_argument("--store", type=Path, default=DEFAULT_INDEX_DIR)
+    semantic_parser.add_argument("--store", type=Path)
     semantic_parser.add_argument("--limit", type=_parse_limit, default=MAX_RESULTS)
     ask_parser = subparsers.add_parser("ask", help="answer a question with meeting citations")
     ask_parser.add_argument("question")
@@ -723,7 +723,7 @@ def _report_skips(command: str, secrets: set[str]):
 
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     lines = _ingest(
-        args.path, args.store, config, secrets, command=args.command,
+        args.path, store_directory(config, args.store), config, secrets, command=args.command,
         embedder=args.embedder, replay=args.replay, record=args.record,
     )
     _print_output(secrets, *lines)
@@ -757,6 +757,9 @@ def _ingest(
         )
     for warning in warnings:
         print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+    if config.collections and store == config.index_dir:
+        message = f"mnv build fills collections. Read this store with mnv find --store {store}."
+        print(f"mnv: {_diagnostic(message, secrets)}", file=sys.stderr)
     return lines
 
 
@@ -883,8 +886,9 @@ def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
 
     if args.folder.is_file():
         raise StoreError(Diagnostic("not a folder: {}", args.folder))
-    _ingest(args.folder, DEFAULT_INDEX_DIR, config, secrets, command=args.command)
-    with closing(open_store_reader(DEFAULT_INDEX_DIR, guarded=True)) as reader:
+    store = store_directory(config)
+    _ingest(args.folder, store, config, secrets, command=args.command)
+    with closing(open_store_reader(store, guarded=True)) as reader:
         meetings, windows = reader.execute(
             "SELECT (SELECT count(*) FROM meetings), (SELECT count(*) FROM windows)"
         ).fetchone()
@@ -893,7 +897,7 @@ def _run_index(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         secrets,
         f"meetings: {meetings}",
         f"chunks: {windows}",
-        f"saved: {store_file(DEFAULT_INDEX_DIR).as_posix()}",
+        f"saved: {store_file(store).as_posix()}",
     )
     return 0
 
@@ -929,7 +933,7 @@ def _run_semantic(args: argparse.Namespace, config: Config, secrets: set[str]) -
     from mnv.semantic import semantic_result
 
     hits, question = semantic_result(
-        args.store, args.query, args.layer, args.limit, role=config.models["embed"],
+        store_directory(config, args.store), args.query, args.layer, args.limit, role=config.models["embed"],
         mode=config.requested_mode, config=config,
     )
 
@@ -1073,7 +1077,9 @@ def _run_eval(args: argparse.Namespace, config: Config | None, secrets: set[str]
         print(run(args, config, secrets))
         return 0
     assert config is not None
-    rates = evaluate(args.file, args.store or DEFAULT_INDEX_DIR, role=config.models["embed"], mode=config.requested_mode)
+    rates = evaluate(
+        args.file, store_directory(config, args.store), role=config.models["embed"], mode=config.requested_mode
+    )
 
     _print_output(
         secrets,
@@ -1112,7 +1118,7 @@ def _run_serve(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
         if not loopback:
             return _command_error("mnv serve is local only. Use mnv server for shared access.", secrets)
 
-    app = create_app(config.index_dir, config=config)
+    app = create_app(config=config)
     return _run_listener(args, app, secrets)
 
 

@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Response
 
 from mnv.config import Config, ConfigError, load_config
 from mnv.embeddings import ModelLoadError
-from mnv.find import open_find_store, resolve_stores, search_configured
+from mnv.find import open_find_store, resolve_stores, search_configured, store_directory
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.search import MAX_QUERY_CHARS, SearchError, display_speaker, format_time, make_snippet
@@ -61,12 +61,6 @@ def _citation(speaker: str | None, start: int | None) -> dict:
     }
 
 
-def _store_refs(index_dir: Path, config: Config):
-    if config.collections:
-        return resolve_stores(config, index_dir=index_dir)
-    return resolve_stores(config, store=index_dir)
-
-
 def _search_results(
     index_dir: Path, q: str, limit: int, config: Config
 ) -> tuple[list[dict], Question]:
@@ -100,7 +94,7 @@ def _store_meeting(index_dir: Path, config: Config, meeting_id: str, collection:
     with ExitStack() as stack:
         stores = [
             stack.enter_context(closing(open_find_store(ref)))
-            for ref in _store_refs(index_dir, config)
+            for ref in resolve_stores(config, index_dir=index_dir)
             if collection is None or ref.collection == collection
         ]
         for conn in stores:
@@ -149,8 +143,7 @@ def create_app(index_dir: Path | None = None, *, config: Config | None = None) -
     app = FastAPI(title="mnv API")
     if config is None:
         config = load_config()
-    if index_dir is None:
-        index_dir = config.index_dir
+    index_dir = store_directory(config, index_dir)
     # Lazy: mnv.web imports this module for the lookups, so a top-level import would be a cycle.
     from mnv.web import register_meeting_page, register_search_page
 

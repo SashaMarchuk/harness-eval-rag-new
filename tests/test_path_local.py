@@ -184,10 +184,10 @@ def test_local_authority(tmp_path, monkeypatch, capsys, form):
         assert db.execute("SELECT source_file_id FROM files WHERE origin='add'").fetchone() == (
             str(transcript.resolve()),
         )
-    (root / "index").mkdir()
-    (work / "index").symlink_to(root / "index", target_is_directory=True)
+    (root / "stores").mkdir()
     assert "meetings: 1" in run("index", str(prefix / "notes"))
-    assert (root / "index/layers.duckdb").is_file()
+    assert (root / "stores/layers.duckdb").is_file()
+    assert not (work / "index").exists()
     store = str(prefix / "stores/team")
     assert "sample" in run("ingest", str(prefix / "notes/sample.txt"), "--store", store)
     assert (root / "stores/team/layers.duckdb").is_file()

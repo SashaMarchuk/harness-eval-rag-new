@@ -12,7 +12,6 @@ K1 = 1.5
 B = 0.75
 TOKENIZER = "lower-unicode-alnum-v1"
 FORMAT_VERSION = 2
-DEFAULT_INDEX_DIR = Path("index")
 
 # Tokens are runs of Unicode letters and digits; underscore and every other character
 # separates tokens. This differs on purpose from the [0-9] timestamp rule in ingest.py:
