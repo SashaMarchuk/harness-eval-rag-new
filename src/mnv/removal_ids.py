@@ -58,8 +58,6 @@ def remember(conn, meeting_id: str, digest: bytes, *, synced: bool, unchanged: b
 def select_removals(config, stores, files, name, selected):
     """Follow the requested ID through live and removed source pairs in its scope."""
     from mnv import manifest
-    from mnv.diagnostics import Diagnostic
-    from mnv.store import StoreError
 
     requested = id_key(name)
     sources = {key: source_key(row["source"], row["source_file_id"]) for key, row in files.items()}
@@ -76,7 +74,7 @@ def select_removals(config, stores, files, name, selected):
     keys.discard(None)
     keys.discard(requested)
     if not keys and not unknown and not any(name in stores[root][0] for root in scope):
-        raise StoreError(Diagnostic("meeting not found: {}", name))
+        return None
 
     targets = {}
     aliases = {key: {requested} for key in keys}

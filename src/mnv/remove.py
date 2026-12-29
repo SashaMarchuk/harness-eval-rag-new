@@ -121,8 +121,11 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             locks.enter_context(manifest.writer_lock(config.data_dir, locked_dir=config.index_dir))
         stores = {root: _inspect(root) for root in known | roots}
         files = manifest.files(config)
-        targets, records, keys, pairs = select_removals(
+        selection = select_removals(
             config, {root: stores[root] for root in roots}, files, meeting_id, selected)
+        if selection is None:
+            raise StoreError(Diagnostic("meeting not found: {}", meeting_id))
+        targets, records, keys, pairs = selection
         managed = not store and (not selected or bool(keys))
         if not managed:
             records.clear()
