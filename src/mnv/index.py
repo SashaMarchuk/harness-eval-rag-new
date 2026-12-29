@@ -22,10 +22,6 @@ TOKEN_RE = re.compile(r"[^\W_]+")
 TRANSCRIPT_SUFFIXES = {".txt", ".vtt"}
 
 
-class IndexBuildError(Exception):
-    """A user-facing failure while building an index."""
-
-
 def tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text.lower())
 

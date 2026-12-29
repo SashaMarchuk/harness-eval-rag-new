@@ -64,7 +64,7 @@ from mnv.find import (
     search_configured,
 )
 from mnv.help_cli import add_commands, register_help, show_all
-from mnv.index import DEFAULT_INDEX_DIR, IndexBuildError
+from mnv.index import DEFAULT_INDEX_DIR
 from mnv.ingest import READERS, ReaderRefusal
 from mnv.manifest import MANIFEST_FILE, ManifestError, manifest_snapshot, open_manifest
 from mnv.path_checks import PathError, child
@@ -632,7 +632,7 @@ def _main(arguments: list[str]) -> int:
             raise
         return _dispatch(args, config, secrets)
     except (
-        CatalogError, ConfigError, IndexBuildError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
+        CatalogError, ConfigError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
         PathError,
     ) as exc:
