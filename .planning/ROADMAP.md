@@ -53,7 +53,9 @@ Plans:
 **Goal:** Local reranker.
 **Requirements**: ANS-003
 **Depends on:** None
-**Plans:** 0 plans
+**Plans:** 1/1 complete
+
+- [x] 95-01-PLAN.md — Optional local reranker
 
 ### Phase 96: WebVTT sub-second times
 

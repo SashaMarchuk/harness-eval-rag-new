@@ -41,6 +41,7 @@ def test_entry_point_declared():
     ]
     assert data["project"]["optional-dependencies"] == {
         "gdrive": ["google-api-python-client==2.204.1", "google-auth==2.63.5"],
+        "rerank": ["onnxruntime==1.32.0", "tokenizers==0.23.3", "huggingface-hub==2.6.0"],
         "translate": ["transformers==5.27.0", "torch==2.14.1", "sentencepiece==0.2.1"],
     }
 
