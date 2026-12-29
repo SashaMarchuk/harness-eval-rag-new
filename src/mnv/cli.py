@@ -21,6 +21,7 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import sqlite3
 import sys
 from contextlib import closing, contextmanager
@@ -758,7 +759,7 @@ def _ingest(
     for warning in warnings:
         print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
     if config.collections and store == config.index_dir:
-        message = f"mnv build fills collections. Read this store with mnv find --store {store}."
+        message = f"mnv build fills collections. Read this store with mnv find --store {shlex.quote(str(store))}"
         print(f"mnv: {_diagnostic(message, secrets)}", file=sys.stderr)
     return lines
 

@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import shlex
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from test_http_server import call, initialize
 
 from mnv import cli, mcp_server
 from mnv.store import ingest
@@ -25,6 +27,10 @@ COMMANDS = [
     ("ask billing", ("--json",), ("--store",)),
     ("eval", ("--file", str(ROOT / "tests/eval/retrieval.json")), ("--store",)),
     ("eval retrieval", ("--gold", "gold.jsonl"), ("--store",)),
+    *[
+        (f"eval {stage}", ("--gold", str(ROOT / f"tests/eval/{stage}-gold.jsonl"), "--dry-run"), ("--store",))
+        for stage in ("answer", "summary", "extraction")
+    ],
     ("mcp", (), ("--store", "--index-dir")),
     ("doctor --offline", (), ()),
     ("serve", (), ()),
@@ -49,7 +55,10 @@ def test_store_selection(tmp_path, monkeypatch, capsys, command, args, setting, 
     argv = [*command.split(), *args]
     if option:
         argv.extend([option, "override"])
-    if command in ("index data", "ingest data"):
+    if command == "eval summary":
+        Path("launch.txt").write_text("Ada: Review the budget.\n")
+        ingest(Path("launch.txt"), Path(expected), "hash")
+    elif command in ("index data", "ingest data"):
         Path("data").symlink_to(ROOT / "data", target_is_directory=True)
     else:
         ingest(ROOT / "data", Path(expected), "hash")
@@ -81,14 +90,17 @@ def test_store_selection(tmp_path, monkeypatch, capsys, command, args, setting, 
 
 
 @pytest.mark.parametrize("command", ["index", "ingest"])
-def test_collection_writer_guidance(tmp_path, monkeypatch, capsys, command):
+@pytest.mark.parametrize("directory", ["archive", "team notes"])
+def test_collection_writer_guidance(tmp_path, monkeypatch, capsys, command, directory):
     monkeypatch.chdir(tmp_path)
-    Path("mnv.yaml").write_text("index_dir: archive\ncollections: {sales: {}}\n")
+    Path("mnv.yaml").write_text(f"index_dir: {directory}\ncollections: {{sales: {{}}}}\n")
     assert cli.main([command, str(ROOT / "data")]) == 0
     out, err = capsys.readouterr()
-    assert "archive/layers.duckdb" in out
-    assert sum("mnv build" in line and "mnv find --store archive" in line for line in err.splitlines()) == 1
-    assert not Path("archive/sales").exists()
+    assert f"{directory}/layers.duckdb" in out
+    notices = [line for line in err.splitlines() if "mnv build" in line]
+    assert len(notices) == 1
+    assert shlex.split(notices[0].split(" with ")[-1]) == ["mnv", "find", "--store", directory]
+    assert not Path(directory, "sales").exists()
 
 
 @pytest.mark.parametrize("locations", [("index",), ("archive",), ("archive", "index")])
@@ -103,7 +115,7 @@ def test_legacy_notice_once(tmp_path, monkeypatch, capsys, locations):
     assert capsys.readouterr().out.count("index.json can be deleted") == 1
 
 
-@pytest.mark.parametrize("command", ["build", "enrich"])
+@pytest.mark.parametrize("command", ["build", "enrich", "server"])
 @pytest.mark.parametrize("setting,expected", [(None, "index"), ("project", "project")])
 def test_collection_root(tmp_path, monkeypatch, capsys, command, setting, expected):
     monkeypatch.chdir(tmp_path)
@@ -118,6 +130,21 @@ def test_collection_root(tmp_path, monkeypatch, capsys, command, setting, expect
     assert cli.main(["sync"]) == 0
     assert cli.main(["build"]) == 0
     assert Path(expected, "team/layers.duckdb").is_file()
+    if command == "server":
+        assert cli.main(["users", "add", "alex", "--admin"]) == 0
+        capsys.readouterr()
+        assert cli.main(["keys", "create", "--user", "alex"]) == 0
+        key = capsys.readouterr().out.strip()
+
+        def check_server(args, app, secrets, **options):
+            with TestClient(app, base_url="http://localhost:8765") as client:
+                headers = initialize(client, key)
+                result = call(client, headers, "describe")
+                assert result["collections"][0]["meeting_count"] == 1
+            return 0
+
+        monkeypatch.setattr(cli, "_run_listener", check_server)
+        assert cli.main(["server"]) == 0
     if command == "enrich":
         capsys.readouterr()
         assert cli.main(["enrich", "--dry-run"]) == 0
