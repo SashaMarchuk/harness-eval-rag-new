@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from mcp.server.mcpserver import MCPServer
 
+from mnv import local_translation, translation
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder
 from mnv.find import Filters, StoreRef, find, store_ref
@@ -64,8 +65,12 @@ def test_search_payload_metadata(retrieval_store, layer):
     query_vector = HashEmbedder().embed(["status page"])[0]
     payload = search_payload(retrieval_store, "status page", layer, 3)
     assert len(payload["results"]) == 3
+    ranked = find([store_ref(retrieval_store)], "status page", Filters((layer,)), 50, role=None)
+    by_id = {result.item_id: result for result in ranked}
     for hit, item, row in zip(hits, payload["results"], source, strict=True):
         meeting_id, parent_id, speakers, start, text, vector = row
+        if layer == "segment":
+            assert item.pop("citation") == by_id[hit.item_id].citation.payload()
         assert speakers and text
         seconds, minutes = start % 60, start // 60
         expected_score = float(np.dot(vector, query_vector))
@@ -232,6 +237,89 @@ def test_search_paging_and_cli(windows, tmp_path):
     for change in ({"query": "other"}, {"speaker": "Bob"}, {"types": ["meeting"]}):
         with pytest.raises(ValueError, match="cursor"):
             _search([windows], **(args | change), cursor=first["next_cursor"])
+
+
+def test_search_only_cites_visible_page(windows, monkeypatch):
+    import mnv.find as ranking
+
+    first = _search([windows], query="status page")
+    selected = []
+    select = ranking.select_citation
+
+    def record(conn, meeting_id, item_type, item_id, query_vector):
+        selected.append(item_id)
+        return select(conn, meeting_id, item_type, item_id, query_vector)
+
+    monkeypatch.setattr(ranking, "select_citation", record)
+    second = _search([windows], query="status page", cursor=first["next_cursor"])
+    assert second["next_cursor"]
+    assert len(selected) == 10
+    assert selected == [hit["id"] for hit in second["results"]]
+    assert all(hit["citation"]["position"] == 1 for hit in second["results"])
+
+
+def _passage_store(tmp_path, monkeypatch, original, translated, english):
+    source = tmp_path / "team.txt"
+    text = original if english else translated
+    source.write_text(f"[00:02:09] Ada: Hello\n[00:02:10] Ben: {text}\n")
+    store = tmp_path / "index"
+    config = None
+    if english:
+        path = tmp_path / "mnv.yaml"
+        path.write_text("language: {mode: english}\nmodels: {embed: {type: hash}}\n")
+        config = load_config(path, environ={})
+        monkeypatch.setattr(local_translation, "check_runtime", lambda: None)
+        monkeypatch.setattr(local_translation, "load_model", lambda: {original: translated}.__getitem__)
+        monkeypatch.setattr(translation, "meeting_languages", lambda texts: ["en", "es"])
+    ingest(source, store, "hash", config=config)
+    return store, config
+
+
+@pytest.mark.parametrize("response_format", ["concise", "detailed"])
+@pytest.mark.parametrize("english", [False, True])
+def test_search_passage_matches_find(tmp_path, monkeypatch, response_format, english):
+    original = "La factura se cobró dos veces"
+    translated = "Billing bug charged twice"
+    store, config = _passage_store(tmp_path, monkeypatch, original, translated, english)
+    refs = [store_ref(store)]
+    types = ["window", "segment", "utterance"]
+    hits = _search(refs, config, query=translated, types=types, response_format=response_format)["results"]
+    expected = find(refs, translated, Filters(tuple(types)), 10, role=None)
+    assert [hit["id"] for hit in hits] == [hit.item_id for hit in expected]
+    assert {hit["type"] for hit in hits} == set(types)
+    for hit, match in zip(hits, expected, strict=True):
+        assert hit["start_seconds"] == match.start_seconds
+        assert hit["speakers"] == list(match.speakers)
+        if hit["type"] == "utterance":
+            assert "citation" not in hit
+            continue
+        assert hit["citation"] == match.citation.payload()
+        assert hit["citation"]["speaker"] == "Ben"
+        assert hit["citation"]["start_seconds"] == 130
+        assert hit["citation"]["start_time"] == "00:02:10"
+        assert hit["citation"]["position"] == 2
+        assert hit["citation"]["snippet"] == translated
+        assert hit["citation"]["text"] == translated
+        if english:
+            assert hit["citation"]["text_original"] == original
+            assert hit["citation"]["language"] == "es"
+
+
+@pytest.mark.parametrize("length", [200, 201, 300, 301])
+def test_bilingual_citation_lengths(tmp_path, monkeypatch, length):
+    original = "La factura está".ljust(length, "á")
+    translated = "Invoice payment is".ljust(length, "x")
+    store, config = _passage_store(tmp_path, monkeypatch, original, translated, True)
+    refs = [store_ref(store)]
+    concise = _search(refs, config, query="invoice")["results"][0]["citation"]
+    detailed = _search(
+        refs, config, query="invoice", response_format="detailed"
+    )["results"][0]["citation"]
+    legacy = search_payload(store, "invoice", layer="segment", config=config)["results"][0]["citation"]
+    for field, value in (("text", translated), ("text_original", original)):
+        assert concise[field] == value[:200]
+        assert detailed[field] == value
+        assert legacy[field] == value[:300]
 
 
 def test_search_scope_filters_and_cap(windows, tmp_path):
