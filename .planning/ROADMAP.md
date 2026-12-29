@@ -50,7 +50,13 @@ Plans:
 **Goal:** Embedder decision.
 **Requirements**: RNK-003
 **Depends on:** Phase 93
-**Plans:** 0 plans
+**Plans:** 5 plans
+
+- [x] [94-01](phases/94-embedder-decision/94-01-PLAN.md) Decision sources and encoder lifetime
+- [x] [94-02](phases/94-embedder-decision/94-02-PLAN.md) Replay and audit
+- [x] [94-03](phases/94-embedder-decision/94-03-PLAN.md) Store identity and write paths
+- [x] [94-04](phases/94-embedder-decision/94-04-PLAN.md) Queries and mixed stores
+- [x] [94-05](phases/94-embedder-decision/94-05-PLAN.md) Documentation and regression checks
 
 ### Phase 95: Local reranker
 

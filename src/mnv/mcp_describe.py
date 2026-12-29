@@ -10,12 +10,11 @@ from mcp.types import ToolAnnotations
 
 from mnv import mcp_query_safety as safety
 from mnv.config import Config
+from mnv.embeddings import LOCAL_EMBEDDERS
 from mnv.find import FIND_TYPES, StoreRef
 from mnv.mcp_query import schema_catalogue
 from mnv.semantic import read_stored_embedder
 from mnv.store import StoreError, open_store_reader
-
-LOCAL_EMBEDDERS = ("hash", "model2vec")
 
 
 def register_describe(

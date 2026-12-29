@@ -32,7 +32,7 @@ VISIBLE = {
 
 
 @pytest.fixture
-def matrix(tmp_path, request):
+def matrix(tmp_path, request, offline_mode_default):
     path = tmp_path / "mnv.yaml"
     # Record the exact input at the provider boundary, including the window IDs.
     script = tmp_path / "record_answer.py"
@@ -53,7 +53,10 @@ def matrix(tmp_path, request):
             "answer": {"context_k": 20},
         })
     )
-    config = load_config(path, environ={"MNV_EMBEDDER": "hash"})
+    index_config = tmp_path / "index.yaml"
+    index_config.write_text("language: {mode: multilingual}\n")
+    indexing = load_config(index_config)
+    config = load_config(path)
     for name, count in COUNTS.items():
         source = tmp_path / name
         source.mkdir()
@@ -65,7 +68,8 @@ def matrix(tmp_path, request):
                 f"2026-11-03\nTitle{name} {number}\n" + "\n".join(lines)
             )
         store = config.index_dir / name
-        ingest(source, store, "hash", layers=LayerSettings(window_max_tokens=5, overlap_max_tokens=0))
+        ingest(source, store, role=indexing.models["embed"], config=indexing,
+               layers=LayerSettings(window_max_tokens=5, overlap_max_tokens=0))
         if name == "eng":
             with closing(duckdb.connect(str(store / STORE_FILE))) as db:
                 db.execute("UPDATE meetings SET duplicate_of='finance-0' WHERE meeting_id='eng-1'")
