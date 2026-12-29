@@ -1,5 +1,7 @@
 # Phase 96 citation review
 
+I repeated the browser check after the final verification. Both links selected the expected text and time in the indexed transcripts.
+
 The search and meeting pages use the same timestamp for each citation. I searched for two synthetic Whisper transcripts and followed each result in headless Chromium at 390 × 844 pixels.
 
 | Search | Result time | Highlighted line |

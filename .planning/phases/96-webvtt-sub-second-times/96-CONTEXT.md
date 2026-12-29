@@ -17,8 +17,8 @@ Ticket 201, task group 4. See SRC-011 for scope.
 
 <decisions>
 Ticket 201 comment 5 supersedes D-01 through D-03 below and the discussion log.
-Use task 1 of 96-01-PLAN.md to reconcile SRC-011 with that decision before
-implementing the tests. The roadmap and requirements index use the old title.
+The approved OpenSpec correction is a prerequisite for task 1 of 96-01-PLAN.md.
+Use the corrected SRC-011 as the source for the tests.
 
 ## Historical decisions
 
