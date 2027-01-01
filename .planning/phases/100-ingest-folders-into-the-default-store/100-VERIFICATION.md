@@ -1,27 +1,18 @@
 ---
 phase: 100-ingest-folders-into-the-default-store
-verified: 2026-12-29T22:15:25Z
-status: gaps_found
+verified: 2027-01-01T16:10:27Z
+status: passed
 score: 5/5 must-haves verified
-covered_files: [".planning/phases/100-ingest-folders-into-the-default-store/100-01-PLAN.md",".planning/phases/100-ingest-folders-into-the-default-store/100-01-SUMMARY.md","README.md","openspec/changes/one-store/design.md","openspec/changes/one-store/specs/store/spec.md","src/mnv/cli.py","src/mnv/config.py","src/mnv/find.py","src/mnv/ingest.py","src/mnv/store.py","tests/conftest.py","tests/test_bilingual_results.py","tests/test_cli_answer.py","tests/test_cli_config.py","tests/test_cli_doctor.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_search.py","tests/test_cli_semantic.py","tests/test_cli_serve.py","tests/test_cli_show.py","tests/test_console_script.py","tests/test_eval.py","tests/test_eval_replay.py","tests/test_mcp_query.py","tests/test_mcp_server.py","tests/test_question_translation.py","tests/test_retrieval_eval.py","tests/test_sources_config.py","tests/test_store.py","tests/test_store_selection.py","tests/test_translation_ingest.py"]
-covered_digest: "v4:sha256:c3199b1c8884483c2ed14a818c03931a96ce6cc3071e5188dc3560e12fa38609"
+covered_files: [".planning/phases/100-ingest-folders-into-the-default-store/100-01-PLAN.md",".planning/phases/100-ingest-folders-into-the-default-store/100-01-SUMMARY.md","README.md","bench/scale.py","openspec/changes/one-store/design.md","openspec/changes/one-store/specs/store/spec.md","src/mnv/cli.py","src/mnv/config.py","src/mnv/find.py","src/mnv/ingest.py","src/mnv/path_checks.py","src/mnv/store.py","tests/conftest.py","tests/test_bilingual_results.py","tests/test_cli_answer.py","tests/test_cli_config.py","tests/test_cli_doctor.py","tests/test_cli_errors.py","tests/test_cli_find.py","tests/test_cli_index.py","tests/test_cli_ingest.py","tests/test_cli_search.py","tests/test_cli_semantic.py","tests/test_cli_serve.py","tests/test_cli_show.py","tests/test_console_script.py","tests/test_eval.py","tests/test_eval_replay.py","tests/test_mcp_query.py","tests/test_mcp_server.py","tests/test_path_checks.py","tests/test_question_translation.py","tests/test_retrieval_eval.py","tests/test_sources_config.py","tests/test_store.py","tests/test_store_selection.py","tests/test_translation_ingest.py"]
+covered_digest: "v4:sha256:7481a7eb598e8f2b6d193d2efba180d9d77cf56e131c31aaa953ca40a0f60d7b"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: passed
+  previous_status: gaps_found
   previous_score: 5/5
-  gaps_closed: []
-  gaps_remaining: ["Stored paths with matching stems"]
+  gaps_closed: ["Stored paths with matching stems"]
+  gaps_remaining: []
   regressions: []
-gaps:
-  - truth: "STO-001 and D3, explicit paths"
-    status: failed
-    reason: "The duplicate check runs before the stored path lookup."
-    artifacts:
-      - path: src/mnv/store.py
-        issue: "_batch_sources rejects a repeated stem even for two individually named files."
-    missing:
-      - "See ticket 231, comment 22, for the missing test matrix."
 ---
 
 # Phase 100 verification
@@ -45,7 +36,7 @@ The artifact query passed 4/4. The link query returned 0/3 because the plan uses
 | Artifact | Status | Wiring and data |
 | --- | --- | --- |
 | src/mnv/find.py | Verified | cli.py:64–66 imports both selectors. Lines 727 and 980 call them. find.py:136–171 reads configuration, filesystem and environment. |
-| src/mnv/store.py | Verified | cli.py:725–754 passes the batch to ingest once. store.py:503 and 359 call the imported discovery and parser functions. Lines 548–603 read prior IDs and assign path-derived suffixes. Lines 648–739 cover rollback and commit. |
+| src/mnv/store.py | Verified | cli.py:725–754 passes the batch to ingest once. store.py:503 and 359 call the imported discovery and parser functions. _meeting_ids reads prior IDs and assigns path-derived suffixes. _write_store covers rollback and commit. |
 | tests/test_store_selection.py | Verified | The CLI subprocesses read the database produced by ingestion. Lines 61–87 exercise precedence and platform paths. |
 | README.md | Verified | The quick start uses the installed executable, nested sample and separate search directory. The commands match the CLI tests. |
 
@@ -66,7 +57,7 @@ Each command used a temporary MNV_HOME, offline Hugging Face and UV settings, an
 
 The twelve cases in test_cli_ingest.py:374–435 check known and missing path records, matching and different bytes, and the original folder, another folder and a nested path. Each case repeats the import and compares table snapshots. The six missing-record cases check the saved hash and either unchanged meeting rows or one warning with both IDs. The two specification commits cover the old-row scenario, D3 and the path exception.
 
-The seven separate imports at lines 437–459 produced seven IDs and repeated in reverse order with seven unchanged lines. A separate probe reserved the stem, relative suffix and successive full-path prefixes. It observed suffix lengths of 8, 16, 24 and 72 characters. Each repeat kept its ID. Lines 477–507 check the link and target, outside links and a directory cycle. The file link and target both reported unchanged on repeat. A separate folder link probe reported two rows for the file and its alias. The folder link produced no extra rows and the outside link was skipped.
+The seven separate imports at lines 437–459 produced seven IDs and repeated in reverse order with seven unchanged lines. A separate probe reserved the stem, relative suffix and successive full-path prefixes. It observed suffix lengths of 8, 16, 24 and 72 characters. Each repeat kept its ID. Lines 517–547 check the link and target, outside links and a directory cycle. The file link and target both reported unchanged on repeat. A separate folder link probe reported two rows for the file and its alias. The folder link produced no extra rows and the outside link was skipped.
 
 The README example used the installed CLI, the hash embedder and an isolated home. The nested weekly sync and direct product review produced 13 and 9 utterances. The separate search directory returned the weekly sync for "charged twice".
 
@@ -80,23 +71,41 @@ Plan 100-01 covers both roadmap entries and all ten scenarios. No orphaned entri
 
 ## Offline checks
 
-Each command ran with `nice -n 10`, a temporary MNV_HOME, offline Hugging Face settings and the local cache. The per-test fixture sets MNV_HOME and the hash embedder. The six model tests were outside the default selection.
+Each command ran with `nice -n 10`, a temporary MNV_HOME, offline Hugging Face settings and the local cache. The per-test fixture sets MNV_HOME and the hash embedder. The model tests were outside the default selection.
 
 | Command | Result |
 | --- | --- |
-| `uv run --offline pytest -q` | 4337 passed, 6 deselected in 527.52 seconds |
+| The four CI shards, `uv run --offline pytest tests bench -q -k '<shard>'` | 1692, 246, 460 and 2112 passed, 4510 in total, 8 model tests deselected |
 | `uv run --offline ruff check .` | Passed |
 | `openspec validate --all --strict` | 26 passed |
-| `uv run --offline pytest -q tests/test_no_local_paths.py` | 2 passed |
+| tests/test_no_local_paths.py | Part of the fourth shard |
 
 ## Test quality audit
 
 No disabled scenario tests, circular verdicts or missing assertions found. The checks use literal counts, independent schema definitions, saved bytes and query results. No unresolved debt markers or stubs found in the phase implementation.
 
+## Same name with another type
+
+_check_same_names (store.py:548) now runs after the stored paths are read. A stored file is never part of the conflict. test_cli_ingest.py:468 covers both new, either one stored and both stored in either order. Each state runs as a named pair in both orders and as a folder, fifteen cases in total.
+
+| State | Result of the pair or the folder |
+| --- | --- |
+| Both new | Exit 1, "duplicate meeting id: team", no store |
+| One stored | Exit 1, the error names the new file, store unchanged |
+| Both stored | Exit 0, two unchanged lines, store unchanged |
+
+In the one-stored state, importing the new file alone gave it a suffix and the next run printed unchanged for both.
+
+## Final CLI probe
+
+A script ran the installed command with a temporary MNV_HOME per case. It covered the scenarios of STO-001 and STO-003 and the five lead decisions. Every check passed. The checks include formats 1 and 3, the table columns, four bad inputs with an empty and a filled store, the store order, the folder mode 0700, the six missing-path cases, seven folders in a mixed order, links and the table above.
+
+## Benchmark regression found by the shards
+
+The first shard run failed in bench/test_scale.py::test_smoke. The benchmark read `index/` but relied on the old default of `mnv ingest`. bench/scale.py now names the store. The earlier runs of this phase did not select the bench folder. All four shards passed after the fix.
+
 ## Gaps
 
-The five plan checks passed. Ticket 231, comment 22, clarified the mixed-extension case after the initial review. The folder validation test at test_cli_ingest.py:271–275 covers two new files.
+None.
 
-The follow-up probe used `mnv ingest team.txt team.vtt`, the reverse order and `mnv ingest .` with the hash embedder. All nine calls returned 1 with "duplicate meeting id: team" and no stdout. With neither file stored, all three refusals passed. After importing team.txt alone, all three errors omitted team.vtt. After importing team.vtt alone, the store held team and team-0bc09ca2. All three repeats failed with zero unchanged lines. The duplicate check in store.py:541–546 precedes the known-path lookup in _meeting_ids. No human checks remain.
-
-_Verified 2026-12-29T22:15:25Z by gsd-verifier._
+_Verified 2027-01-01T16:10:27Z._

@@ -39,9 +39,18 @@ All checks used offline settings and temporary data folders. See [validation](10
 - `nice -n 10 openspec validate --all --strict` exit 0, 26 passed.
 - `nice -n 10 uv run --offline pytest tests/test_no_local_paths.py` exit 0, 2 passed.
 
+These counts predate the follow-up below. See [verification](100-VERIFICATION.md) for the final run.
+
+## Follow-up
+
+The lead decisions added the missing-path rules, the full-path suffix, separate IDs for links and the lookup of stored paths before the same-name check. `source_path` in src/mnv/path_checks.py holds the path identity for reuse. The scale benchmark now names its store because the default location changed.
+
 ## Commits
 
 - f355b1b default store selection
 - a08ea6e CLI fixture updates
 - adb0322 recursive batch ingestion
 - a6c31dd quick start and precedence tests
+- 9a6972b7 missing paths and stable path IDs
+- 863c8652 stored paths before the same-name check
+- f5a716d6 scale benchmark store

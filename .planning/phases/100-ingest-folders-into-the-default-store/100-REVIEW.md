@@ -49,3 +49,7 @@ Reviewed the phase changes and follow-up commits against STO-001, STO-002, STO-0
 ## Withdrawn finding WR-01
 
 The lead decided that a link and its target keep separate IDs. The parent directory resolves before the file name is appended. This preserves the discovery audits. The new test checks two meetings and two unchanged lines on repeat import. See the [disposition](100-REVIEW-FIX.md).
+
+## Later changes
+
+Commits 863c8652 and f5a716d6 came after this review. They were checked by the author with the tests and the CLI probe in [verification](100-VERIFICATION.md), not by a separate reviewer.

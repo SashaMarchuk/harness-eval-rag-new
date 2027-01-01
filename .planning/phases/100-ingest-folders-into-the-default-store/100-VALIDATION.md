@@ -25,3 +25,5 @@ Use the existing offline pytest harness. Set HF_HUB_OFFLINE=1 and a temporary MN
 - `nice -n 10 uv run --offline pytest tests/test_no_local_paths.py` — 2 passed, exit 0
 
 The README quick start imported 13 and 9 utterances with the hash embedder. The search from the second directory returned the weekly sync.
+
+After the follow-up commits the four CI shards passed 4510 tests, with 8 model tests deselected. Ruff and the strict OpenSpec validation passed.
