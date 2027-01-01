@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from mnv import build
 from mnv.cli import main
 
 TIMEOUT = 60
@@ -250,3 +253,12 @@ def test_build_lock_without_fcntl(tmp_path):
         capture_output=True, text=True, timeout=TIMEOUT, check=False,
     )
     assert (result.returncode, result.stdout) == (0, "a build is running\n"), result.stderr
+
+
+def test_refused_lock_on_unix_is_not_a_running_build(tmp_path, monkeypatch):
+    def refuse(fd, operation):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(build.fcntl, "flock", refuse)
+    with pytest.raises(PermissionError), build.build_lock(tmp_path):
+        pass
