@@ -19,7 +19,7 @@ from mnv.config import ConfigError, load_config
 from mnv.docx_text import docx_lines
 from mnv.find import open_find_store, resolve_stores
 from mnv.manifest import MANIFEST_FILE, ManifestError, open_manifest
-from mnv.path_checks import PathError
+from mnv.path_checks import PathError, source_path
 from mnv.role_chat import replay
 from mnv.routing import route_manifest
 from mnv.sources import cache_name, record_entry, sync
@@ -379,3 +379,16 @@ def test_derived_paths(tmp_path, case):
 
 if __name__ == "__main__":
     globals()[sys.argv[1] + "_case"](Path(sys.argv[2]))
+
+
+def test_source_path_resolves_the_folder_and_keeps_the_name(tmp_path, monkeypatch):
+    folder = tmp_path.resolve() / "real"
+    folder.mkdir()
+    (folder / "target.txt").write_text("Ada: Hello.\n")
+    (folder / "alias.txt").symlink_to("target.txt")
+    (tmp_path / "linked").symlink_to(folder, target_is_directory=True)
+    monkeypatch.chdir(folder)
+
+    assert source_path(Path("target.txt")) == folder / "target.txt"
+    assert source_path(tmp_path / "linked/target.txt") == folder / "target.txt"
+    assert source_path(tmp_path / "linked/alias.txt") == folder / "alias.txt"

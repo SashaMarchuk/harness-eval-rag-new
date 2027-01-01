@@ -459,6 +459,46 @@ def test_seven_folders_with_identical_relative_paths(tmp_path):
     assert snapshot(database) == before
 
 
+@pytest.mark.parametrize("paths", [
+    ("batch/team.txt", "batch/team.vtt"), ("batch/team.vtt", "batch/team.txt"), ("batch",),
+], ids=["txt-vtt", "vtt-txt", "folder"])
+@pytest.mark.parametrize("stored", [
+    (), ("team.txt",), ("team.vtt",), ("team.txt", "team.vtt"), ("team.vtt", "team.txt"),
+], ids=["both-new", "txt-stored", "vtt-stored", "both-stored", "both-stored-vtt-first"])
+def test_same_name_with_another_type(tmp_path, stored, paths):
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, batch / "team.txt")
+    shutil.copyfile(INCIDENT_RETRO, batch / "team.vtt")
+    args = ("ingest", "--embedder", "hash")
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    ids = {}
+    for name in stored:
+        alone = run_mnv(tmp_path, *args, f"batch/{name}")
+        assert alone.returncode == 0 and not alone.stderr
+        ids[name] = alone.stdout.split(":")[0]
+    if stored:
+        before = snapshot(database)
+        suffixes = ["", *("-" + sha256(name.encode()).hexdigest()[:8] for name in stored[1:])]
+        assert list(ids.values()) == ["team" + suffix for suffix in suffixes]
+
+    result = run_mnv(tmp_path, *args, *paths)
+
+    if len(stored) == 2:
+        assert result.returncode == 0 and not result.stderr
+        assert result.stdout.splitlines()[:-1] == [f"{ids[name]}: unchanged" for name in ("team.txt", "team.vtt")]
+    else:
+        assert result.returncode == 1 and not result.stdout
+        (diagnostic,) = result.stderr.splitlines()
+        new = {"team.txt", "team.vtt"} - set(stored)
+        detail = f" (new: {new.pop()})" if stored else ""
+        assert diagnostic.startswith(f"mnv: error: duplicate meeting id: team{detail}. ")
+    if stored:
+        assert snapshot(database) == before
+    else:
+        assert not database.exists()
+
+
 def test_existing_stem_survives_nested_ingest(tmp_path):
     (tmp_path / "standup.txt").write_text("Ada: Previous status report.\n")
     (tmp_path / "batch/a").mkdir(parents=True)

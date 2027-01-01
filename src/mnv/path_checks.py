@@ -25,6 +25,11 @@ def check_name(value: str) -> str:
     return value
 
 
+def source_path(path: Path) -> Path:
+    """Identify a source by its real folder and its own name, so a file link stays a second source."""
+    return path.parent.resolve() / path.name
+
+
 def contained(root: Path, path: Path) -> Path:
     """Check the target but keep the original name for labels and atomic replacement."""
     try:

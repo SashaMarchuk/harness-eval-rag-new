@@ -32,7 +32,7 @@ from mnv.ingest import (
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import PathError, database_path
+from mnv.path_checks import PathError, database_path, source_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 from mnv.sources import LEGACY_INDEX_NAME, accepted, format_line
@@ -532,23 +532,32 @@ def _batch_sources(paths: list[Path], skipped: list[str]) -> dict[Path, Path]:
     sources = {}
     for path in paths:
         for source in _find_sources(path, skipped=skipped):
-            source = source.parent.resolve() / source.name
+            source = source_path(source)
             root = path.resolve() if path.is_dir() else source.parent
             relative = source.relative_to(root)
             if source not in sources or len(relative.parts) > len(sources[source].parts):
                 sources[source] = relative
-    seen = set()
-    for source in sources:
-        identity = (source.parent, source.stem)
-        if identity in seen:
-            raise StoreError(Diagnostic("duplicate meeting id: {}", source.stem))
-        seen.add(identity)
     return dict(sorted(sources.items(), key=lambda item: (item[0].name, item[1], item[0])))
 
 
 def _source_key(source: Path) -> str:
     # Remember the file across direct and folder imports without storing local paths.
     return sha256(os.fsencode(source)).hexdigest()
+
+
+def _check_same_names(sources: dict[Path, Path], known: dict[str, str]) -> None:
+    """Refuse new files that differ from another file of the batch only in their type."""
+    groups = {}
+    for source in sources:
+        groups.setdefault((source.parent, source.stem), []).append(source)
+    for (_, stem), group in groups.items():
+        # A stored path already has its id, so only the new files are in conflict.
+        new = [source.name for source in group if _source_key(source) not in known]
+        if not new or len(group) == 1:
+            continue
+        if len(new) == len(group):
+            raise StoreError(Diagnostic("duplicate meeting id: {}", stem))
+        raise StoreError(Diagnostic("duplicate meeting id: {} (new: {})", stem, ", ".join(new)))
 
 
 def _free_id(stem: str, relative: Path, key: str, reserved: set[str]) -> str:
@@ -571,6 +580,7 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
         value: key.removeprefix(SOURCE_PREFIX)
         for key, value in metadata.items() if key.startswith(SOURCE_PREFIX)
     }
+    _check_same_names(sources, known)
     existing = {}
     if not initialize:
         rows = conn.execute("SELECT meeting_id, source_sha256 FROM meetings")
