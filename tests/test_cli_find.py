@@ -10,6 +10,7 @@ list ranks every candidate, so "the expected item is first" proves nothing about
 (40-RESEARCH Pitfall 3).
 """
 
+import json
 import re
 import shutil
 from contextlib import closing, contextmanager
@@ -22,8 +23,17 @@ import pytest
 from mnv import store
 from mnv.cli import main
 from mnv.config import load_config
-from mnv.embeddings import Model2VecEmbedder
-from mnv.find import DEFAULT_FIND_LIMIT, Filters, find, resolve_stores, store_ref
+from mnv.embeddings import HashEmbedder, Model2VecEmbedder
+from mnv.enrich_items import Item
+from mnv.enrich_store import publish_items
+from mnv.find import (
+    DEFAULT_FIND_LIMIT,
+    Filters,
+    find,
+    resolve_stores,
+    search_configured,
+    store_ref,
+)
 from mnv.semantic import open_store_embedder
 from mnv.store import STORE_FILE, StoreError
 
@@ -354,6 +364,80 @@ def test_types_not_built(data_store: Path, capsys: pytest.CaptureFixture[str]) -
     code, lines, err = run_find(capsys, "x", "--type", "decision", "--store", "missing")
     assert code == 1 and lines == []
     assert len(err) == 1 and err[0].startswith("mnv: error:")
+
+
+ITEM_TEXTS = {
+    "decision": "Move billing to March",
+    "commitment": "Send the billing plan",
+    "quote": "Billing comes first",
+}
+
+
+def item_store(folder: Path, *kinds: str) -> Path:
+    """A hash store of one meeting with one extracted item of each given type."""
+    source = folder / "sync.txt"
+    source.write_text("[00:00:04] Ada: billing\n[00:00:12] Bob: release\n")
+    directory = folder / "items"
+    store.ingest(source, directory, "hash")
+    if kinds:
+        items = [
+            Item(kind, "sync#s01", kind, 2, 2, "Bob", {"text": ITEM_TEXTS[kind]}, ITEM_TEXTS[kind])
+            for kind in kinds
+        ]
+        with duckdb.connect(str(directory / STORE_FILE)) as conn:
+            publish_items(conn, "sync", items, HashEmbedder())
+    return directory
+
+
+@pytest.mark.parametrize("kind", ITEM_TEXTS)
+def test_extracted_items(tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str) -> None:
+    directory = item_store(tmp_path, *ITEM_TEXTS)
+    args = ("billing", "--type", kind, "--store", str(directory))
+
+    code, lines, err = run_find(capsys, *args)
+    assert (code, err) == (0, [])
+    (fields,) = lines
+    assert (fields[TYPE], fields[ID], fields[TIME], fields[SPEAKERS], fields[TEXT]) == (
+        kind, kind, "00:00:12", "Bob", ITEM_TEXTS[kind],
+    )
+
+    assert main(["find", *args, "--json"]) == 0
+    out, err = capsys.readouterr()
+    (result,) = json.loads(out)["results"]
+    assert (result["item_type"], result["text"], err) == (kind, ITEM_TEXTS[kind], "")
+
+    hits, _ = search_configured(load_config(), "billing", 10, filters=Filters((kind,)), store=directory)
+    assert [(hit.item_type, hit.text) for hit in hits] == [(kind, ITEM_TEXTS[kind])]
+
+
+def test_only_absent_types_are_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    directory = str(item_store(tmp_path, "decision"))
+    types = ("--type", "quote", "--type", "decision", "--type", "window")
+    code, lines, err = run_find(capsys, "billing", *types, "--store", directory)
+    assert (code, err) == (0, ["mnv: the store has no items of type quote"])
+    assert {fields[TYPE] for fields in lines} == {"decision", "window"}
+
+    # A filter that hides every item does not make the type absent.
+    hidden = ("--type", "decision", "--speaker", "Nobody", "--store", directory)
+    assert run_find(capsys, "billing", *hidden) == (0, [], [])
+
+
+def test_items_in_one_of_two_collections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("collections: {eng: {}, finance: {}}\n")
+    index = tmp_path / "index"
+    index.mkdir()
+    for name, kinds in (("eng", ()), ("finance", ("decision",))):
+        folder = tmp_path / name
+        folder.mkdir()
+        item_store(folder, *kinds).rename(index / name)
+    code, lines, err = run_find(
+        capsys, "billing", "--type", "decision", "--type", "quote", "--index-dir", "index"
+    )
+    assert (code, err) == (0, ["mnv: the store has no items of type quote"])
+    assert [(fields[COLLECTION], fields[TYPE]) for fields in lines] == [("finance", "decision")]
 
 
 def test_speaker_filter(
