@@ -755,12 +755,14 @@ The generator writes speaker text, WebVTT and SRT in English, Ukrainian and Span
 
 The [audit](docs/audit/scale.json) records both sizes from GitHub Actions run 52209414820 on commit `a08429bb73d88fb631c3068cd371fd4bf8e1fc9e`. Run the Scale workflow manually to collect both reports. Check the commit, run ID, runner and workload before updating the audit.
 
-Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time and 95th percentile latency against 1.5 times the baseline. It checks peak memory and store size against 1.2 times the baseline. Equality passes. Median latency and the manual 10,000-meeting run are informational.
+Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time against 1.5 times the baseline, and peak memory and store size against 1.2 times. Equality passes. The manual 10,000-meeting run is informational.
+
+Hosted runners use different processors, and the same `mnv find` takes up to 40 % longer on one than on another. The benchmark therefore times a fixed set of standard library imports between the finds and divides the find latency by it. CI checks the median ratio against 1.1 times and the 95th percentile ratio against 1.5 times the median of the ten runs in [scale-find.json](docs/audit/scale-find.json). These ten jobs of run 53186690130 measured one commit on four processor models. Replace them with ten new runs of one commit when `find` becomes slower on purpose, or when the reference or the Python minor version changes. The check stops with an error on another Python minor version. A cost that slows the start of every Python program raises both times, so the ratio can hide it.
 
 Compare a report from the matching runner with the audit.
 
 ```bash
-uv run python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+uv run python bench/scale.py check --baseline docs/audit/scale.json --find-baseline docs/audit/scale-find.json --current scale-1000.json
 ```
 
 See the [scale scenarios](openspec/specs/scale/spec.md) and [measurement design](openspec/changes/archive/2026-12-29-quality-and-security/design.md#d3-floors-come-from-measurements).

@@ -17,7 +17,7 @@ The repository SHALL record, in `docs/audit/scale.json`, ingest time, `mnv find`
 
 #### Scenario: CI floor
 - **WHEN** the CI scale job runs at 1,000 meetings
-- **THEN** it fails when ingest time or find p95 exceeds 1.5 times, or memory or store size exceeds 1.2 times, the recorded values for the same runner
+- **THEN** it fails when ingest time exceeds 1.5 times, or memory or store size exceeds 1.2 times, the recorded values for the same runner; find times are divided by the time of a fixed reference work in the same job, and it fails when the median ratio exceeds 1.1 times or the p95 ratio 1.5 times the recorded ratio
 
 #### Scenario: Incremental re-ingest
 - **GIVEN** an ingested set of 1,000 meetings where 10 files changed
