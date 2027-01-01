@@ -1,7 +1,7 @@
 """Build linked utterance, window, segment and meeting layers for one transcript.
 
 LAY-001 and LAY-003 to LAY-006 (store format 2); the requirement text is in
-openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
+openspec/specs/layers/spec.md.
 """
 
 import re

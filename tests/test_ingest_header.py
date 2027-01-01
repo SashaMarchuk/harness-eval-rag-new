@@ -1,6 +1,6 @@
 """Tests for SRC-008: header, title and date of the text readers.
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md
+The requirement text lives in openspec/specs/sources/spec.md
 (SRC-008). Which header lines are "a date or duration" is closed by ticket #76 comment 78
 (numbers and units only, English only). Plan 35-02 decision 35-D11 records the locked
 outcomes: A1, the ISO 8601 `T` and `Z` inside one date-time token are separators, so

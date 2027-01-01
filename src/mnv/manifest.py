@@ -1,8 +1,8 @@
 """The SQLite manifest of synced files and the meeting id rule (SRC-003, SRC-004).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 Schema version 2 (phase 39, D-14) adds the routing tables of COL-001 to COL-005:
-openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+openspec/specs/collections/spec.md
 
 One row per (source, source file id). A missing file keeps its row. Permanent
 removal reserves the id by digest instead.

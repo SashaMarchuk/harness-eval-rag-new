@@ -1,7 +1,7 @@
 """Show one meeting with its utterance positions (SEM-005).
 
 Requirement text:
-openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+openspec/specs/semantic-search/spec.md.
 
 The printed positions are the stored 1-based `utterances.position` values (LAY-001), the numbers
 EVAL-003 gold files cite. Stores are opened read-only on a guarded connection, and no embedder is

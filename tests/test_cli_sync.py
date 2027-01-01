@@ -1,6 +1,6 @@
 """`mnv sync` over folder sources (SRC-001, SRC-002, SRC-003).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 """
 
 import errno

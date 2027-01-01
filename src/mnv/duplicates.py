@@ -1,7 +1,7 @@
 """Link duplicate recordings inside one collection and choose their primary (COL-004, COL-005).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D4.
+Requirement text: openspec/specs/collections/spec.md
+Design: openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search/design.md, decision D4.
 
 Two meetings are linked when their normalized texts hash equally (D-10), or when their dates
 are known and equal, their known durations differ by at most 10 percent and the Jaccard

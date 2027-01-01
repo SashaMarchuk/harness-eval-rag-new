@@ -1,6 +1,6 @@
 """LAY-006 topic segments over windows on meetings with many windows, and D-11.
 
-The requirement text is in openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
+The requirement text is in openspec/specs/layers/spec.md.
 The expected values are written by hand from the LAY-006 rule. Checks already in
 tests/test_layers.py (the one-segment sample meetings, `_gap_scores` and `_boundaries` unit
 cases) are not repeated here.

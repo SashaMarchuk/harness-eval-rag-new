@@ -1,6 +1,6 @@
 """`mnv find` keyword side and hybrid ranking (SEM-002, SEM-003).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+Requirement text: openspec/specs/semantic-search/spec.md.
 
 Stores are read only inside `closing(...)` and closed before each `main` call: DuckDB refuses a
 second connection to the same file with a different configuration (40-RESEARCH Pitfall 1).

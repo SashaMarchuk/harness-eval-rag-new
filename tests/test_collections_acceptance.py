@@ -3,7 +3,7 @@
 Ticket checks 2 and 3: `mnv review` shows both unsure scores, and the text of a held or
 excluded file never reaches a fake `embed` server or a fake `summarize` command.
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 
 Stores are read inside `closing(...)` and closed before the next `main` call: DuckDB keeps
 one instance per path in a process (39-RESEARCH Pitfall 1).

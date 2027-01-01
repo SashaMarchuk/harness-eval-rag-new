@@ -1,6 +1,6 @@
 """`mnv route` and `mnv review` (COL-001, COL-003, COL-006, D-01 to D-03).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 
 Stores are read only inside `closing(...)` and closed before the next `main` call: DuckDB
 keeps one instance per path in a process, so an open connection would hide the swapped

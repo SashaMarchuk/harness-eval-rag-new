@@ -1,6 +1,6 @@
 """LAY-001, LAY-004 to LAY-006 layer items (store format 2).
 
-The requirement text is in openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
+The requirement text is in openspec/specs/layers/spec.md.
 """
 
 from pathlib import Path

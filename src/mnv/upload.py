@@ -1,6 +1,6 @@
 """`mnv add`: register one transcript file as a folder source would (SRC-004, SRC-005, SRC-009).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 
 The file goes through the same accepted rule (SRC-002), cache, manifest and meeting id
 rule as a synced file. Its source file id is its own name in its resolved folder; its

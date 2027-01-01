@@ -2,7 +2,7 @@
 
 Phase 39 adds `index_dir`, `collections`, `routing` and `duplicates` (D-04 to D-06,
 COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar keys (CFG-001):
-openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+openspec/specs/collections/spec.md
 """
 
 import ipaddress

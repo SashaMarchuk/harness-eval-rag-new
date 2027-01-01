@@ -1,6 +1,6 @@
 """Route each manifest file to a collection, an exclusion or a hold (COL-001, COL-003).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 
 The order is fixed: a person decision first, then the first rule whose conditions all
 match (D-05). `keywords` rules and the classify pre-score read the first 5,000 characters
