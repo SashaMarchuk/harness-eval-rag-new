@@ -1,5 +1,41 @@
 # Project Retrospective
 
+## Milestone v15.0 — One store, one way in
+
+Completed 2027-01-02 across eight phases and 16 plans. The closeout had 5,089 default tests.
+
+### What worked
+
+- Each phase tested its scenarios through the command line, with a temporary data folder.
+- Generated histories for removal and generated stores for rebuild checked orders of commands that nobody had written down.
+- The jobs on hosted Linux, macOS and Windows showed that no command started on Windows.
+
+### What the reviews found and the tests had not
+
+- Text of a removed meeting stayed in temporary files after an interrupted write.
+- A removed meeting came back when the import ran from another folder.
+- A removal hung on its own lock when the data folder was also a store folder.
+- A build beside a torn DuckDB log left a store that nothing could open.
+
+Each of these became a test. Most needed two commands, two folders or a stop at a bad moment.
+
+### What took longer
+
+- Removal needed four further rounds after its four plans. The scope of one removal (which stores, which records, which folder) was settled during the reviews, not before the first plan.
+- A real-model test went stale when the default store moved. The default run and CI do not select these tests, so only the closeout audit showed it.
+
+### Still open
+
+- Ticket 281: replacing an open store on Windows. Removal and rebuild have not run on real Windows yet.
+- Ticket 282: instructions for an installed tool.
+- Ticket 285: `find` is slower since the score fusion of v14.0.
+- Ticket 286: `run_query` can return local paths.
+- Tickets 289 and 290, the findings of the [audit](milestones/v15.0-MILESTONE-AUDIT.md): `mnv find` shows no extracted items, one real-model test is stale, and three comments name the old OpenSpec path.
+
+### Lesson
+
+Compare each modified requirement with the current spec before the archive, because the spec can gain lines after the change was written. For a command that deletes or replaces data, write the table of stores, records, folders and interruptions before the first plan. Run the real-model tests before each merge that changes a default.
+
 ## Milestone v7.0 — Collections, turn windows and hybrid search
 
 Shipped 2026-12-15 across five phases and 29 plans.

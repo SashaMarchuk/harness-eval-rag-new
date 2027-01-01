@@ -1,5 +1,13 @@
 # Milestones
 
+## v15.0 One store, one way in (Completed: 2027-01-02)
+
+**Phases completed:** 8 phases (98–105), 16 plans and six OpenSpec groups
+
+Ticket 235 verified ten IDs and preserved 72 original phase files. See the [roadmap](milestones/v15.0-ROADMAP.md), [index](milestones/v15.0-REQUIREMENTS.md), [audit](milestones/v15.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2027-01-02-one-store/proposal.md).
+
+---
+
 ## v14.0 Ranking that works in every language (Completed: 2026-12-29)
 
 **Phases completed:** 6 phases (92–97), 12 plans and four OpenSpec groups

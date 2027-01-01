@@ -1,53 +1,34 @@
 ---
 gsd_state_version: "1.0"
 milestone: v15.0
-milestone_name: One store, one way in (milestone 15)
-current_phase: 104
-status: verifying
-stopped_at: Phase 104 execution complete
-last_updated: "2026-12-29T20:33:56.464Z"
-last_activity: 2026-12-30
-last_activity_desc: Completed phase 104 execution
-state_head: 4f9bbf52f4b478d34243380d1361028260bf00fd
+milestone_name: One store, one way in
+current_phase: 105
+status: complete
+stopped_at: Milestone v15.0 completed and archived
+last_updated: "2027-01-01T22:36:57Z"
+last_activity: 2027-01-02
+last_activity_desc: Completed milestone v15.0
 progress:
-  total_phases: 6
-  completed_phases: 0
-  total_plans: 8
-  completed_plans: 8
+  total_phases: 8
+  completed_phases: 8
+  total_plans: 16
+  completed_plans: 16
   percent: 100
-current_phase_name: Cite the matching passage
+current_phase_name: Milestone closeout
 ---
 
 # Project State
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) and [OpenSpec](../openspec/changes/one-store/proposal.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v15.0-ROADMAP.md), [index](milestones/v15.0-REQUIREMENTS.md), [audit](milestones/v15.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2027-01-02-one-store/proposal.md).
 
 ## Current Position
 
-Phase: 104 - Cite the matching passage
-Plan: 3 of 3
-Status: Execution complete
-Last activity: 2026-12-30 — Completed phase 104
-Also completed phase 100 — Ingest folders into the default store.
-Next: Code review
-
-### Phase 101 — Remove a meeting
-
-Phase: 101 (Remove a meeting) — VERIFIED
-Plan: 4 of 4
-Status: Corrective round complete. Verification passed.
-Last activity: 2027-01-02 — Verified phase 101
-Next: Pull request
-
-### Phase 102 — Rebuild in place
-
-Phase: 102 (Rebuild in place) — VERIFIED
+Phase: Milestone v15.0 complete
 Plan: 1 of 1
-Status: Reviewed and verified on main with ticket 275.
-Last activity: 2027-01-02 — Verified phase 102
-Next: Pull request
+Status: Complete (8 phases, 16 plans)
+Last activity: 2027-01-02 — Milestone v15.0 completed and archived
 
 ## Milestone v14.0
 
@@ -446,14 +427,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-### Phase 101 session
-
-Last session: 2026-12-29T14:12:21Z
-Stopped at: Review phase 101 execution
+Last session: 2027-01-01T22:36:57Z
+Stopped at: Milestone v15.0 completed and archived
 Resume file: .planning/ROADMAP.md
-
-### Phase 104 session
-
-Last session: 2026-12-29T20:21:32.338Z
-Stopped at: Phase 104 execution complete
-Resume file: .planning/phases/104-cite-the-matching-passage/104-03-SUMMARY.md
