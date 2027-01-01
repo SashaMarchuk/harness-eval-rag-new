@@ -44,6 +44,10 @@ KEPT_VARIABLES = (
     "PROGRAMDATA", "PROGRAMFILES", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
 )
 MEETINGS = {
+    "2026-11-10-design-review.txt": (
+        "[00:00:06] Lena: The pricing page needs a shorter banner.\n"
+        "[00:01:15] Marco: I will send a new draft.\n"
+    ),
     "customers/2026-11-03-weekly-sync.txt": (
         "[00:00:05] Anna: Good morning, everyone.\n"
         "[00:02:10] Priya: Customers on annual plans were charged twice in October.\n"
@@ -60,8 +64,21 @@ QUESTIONS = (
     ("рахунок клієнта подвоївся", "Нарада про рахунки", "00:01:30", "Тарас",
      "Рахунок клієнта подвоївся через помилку."),
 )
+# An edit of one file after the first import: file, new text, and its question as above.
+CHANGED = "customers/2026-11-03-weekly-sync.txt"
+CHANGED_TEXT = MEETINGS[CHANGED] + "[00:03:20] Marco: The refund goes out on Thursday.\n"
+# The Ukrainian meeting is written again too: without the translate extra its translation is retried.
+SECOND_LINES = (
+    "2026-11-10-design-review: unchanged", "2026-11-03-weekly-sync: 3 utterances",
+    "Нарада про рахунки: 2 utterances",
+)
+CHANGED_QUESTION = (
+    "refund Thursday", "2026-11-03-weekly-sync", "00:03:20", "Marco", "The refund goes out on Thursday.",
+)
 DEMO_LINES = ("Launch review | Maya | 01:15", "The launch date is June 18.")
-_RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])", re.IGNORECASE)
+_RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[0-9¹²³])", re.IGNORECASE)
+# Windows allows 260 characters by default, and the checkout folder needs its share.
+MAX_PATH_LENGTH = 200
 _FORBIDDEN = re.compile(r'[<>:"|?*\\\x00-\x1f]')
 
 
@@ -74,6 +91,8 @@ def windows_faults(names: list[str]) -> list[str]:
     faults = []
     seen: dict[str, str] = {}
     for name in names:
+        if len(name) > MAX_PATH_LENGTH:
+            faults.append(f"{name!r}: longer than {MAX_PATH_LENGTH} characters")
         parts = name.rstrip("/").split("/")
         for index, part in enumerate(parts):
             if _FORBIDDEN.search(part):
@@ -224,6 +243,15 @@ def check_lock(python: Path, *, env: dict[str, str], cwd: Path) -> None:
     expect(lines == ["a build is running", "free again"], f"the build lock does not hold: {lines}")
 
 
+def check_find(mnv: list, question: tuple[str, ...], *, env: dict[str, str], cwd: Path) -> None:
+    phrase, *expected = question
+    output = run([*mnv, "find", phrase], env=env, cwd=cwd)
+    rows = [line.split("\t") for line in output.splitlines() if "\t" in line]
+    expect(bool(rows), f"no hit for {phrase!r}")
+    found = [rows[0][2].split("#")[0], *rows[0][6:9]]
+    expect(found == expected, f"wrong first hit for {phrase!r}: {found}")
+
+
 def first_hit(mnv: list, root: Path, env: dict[str, str]) -> None:
     """Demo, folder import and search, each from another folder, with their outputs checked."""
     demo_folder, notes, elsewhere = (root / name for name in ("demo", "my notes", "elsewhere"))
@@ -247,12 +275,19 @@ def first_hit(mnv: list, root: Path, env: dict[str, str]) -> None:
     expect(f"saved: {store.as_posix()}" in lines, f"the import does not name {store}")
     expect(store.is_file(), f"the import wrote no store at {store}")
 
-    for phrase, meeting, moment, speaker, text in QUESTIONS:
-        output = run([*mnv, "find", phrase], env=env, cwd=elsewhere)
-        rows = [line.split("\t") for line in output.splitlines() if "\t" in line]
-        expect(bool(rows), f"no hit for {phrase!r}")
-        found = (rows[0][2].split("#")[0], *rows[0][6:9])
-        expect(found == (meeting, moment, speaker, text), f"wrong first hit for {phrase!r}: {found}")
+    for question in QUESTIONS:
+        check_find(mnv, question, env=env, cwd=elsewhere)
+
+
+def second_import(mnv: list, root: Path, env: dict[str, str]) -> None:
+    """Change one file and import the folder again, so an existing store is written."""
+    notes = root / "my notes"
+    (notes / CHANGED).write_text(CHANGED_TEXT, encoding="utf-8")
+    lines = run([*mnv, "ingest", notes, "--embedder", "hash"], env=env, cwd=root).splitlines()
+    for start in SECOND_LINES:
+        expect(any(line.startswith(start) for line in lines), f"the second import does not show {start!r}")
+    for question in (CHANGED_QUESTION, *QUESTIONS):
+        check_find(mnv, question, env=env, cwd=root / "elsewhere")
 
 
 def check_time(seconds: float) -> None:
@@ -284,6 +319,7 @@ def clean_install(wheel: Path, root: Path) -> float:
         check_block(python, prefix, address, env=env, cwd=root)
         first_hit([*prefix, mnv], root, env)
         seconds = time.monotonic() - start
+        second_import([*prefix, mnv], root, env)
     check_lock(python, env=env, cwd=root)
     return seconds
 

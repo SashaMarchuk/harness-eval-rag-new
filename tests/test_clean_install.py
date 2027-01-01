@@ -26,7 +26,7 @@ MNV = Path(sys.executable).parent / "mnv"
 
 @pytest.mark.parametrize("name", [
     "docs/a:b.md", "docs/what?.md", "a\\b.txt", "notes /x.txt", "notes./x.txt", "x.txt ",
-    "src/aux.py", "con", "docs/NUL.tar.gz", "lpt1.txt", "a\tb.txt", "com¹.txt",
+    "src/aux.py", "con", "docs/NUL.tar.gz", "lpt1.txt", "LPT0", "docs/lpt0.txt", "d/" + "x" * 199, "a\tb.txt", "com¹.txt",
 ])
 def test_name_that_windows_refuses(name):
     faults = m.windows_faults(["README.md", name])
@@ -41,7 +41,7 @@ def test_names_that_only_letter_case_or_unicode_form_separates():
 
 
 def test_names_that_windows_accepts():
-    names = [".github/x.yml", "a/b.c/d", "a/b.c/e", "Київ/нарада 1.txt", "console.py", "com10.txt", "x/"]
+    names = [".github/x.yml", "a/b.c/d", "a/b.c/e", "Київ/нарада 1.txt", "console.py", "com10.txt", "com0.txt", "x/", "d/" + "x" * 198]
     assert m.windows_faults(names) == []
 
 
@@ -71,7 +71,18 @@ def test_commands_get_no_setting_of_the_caller(tmp_path, monkeypatch):
 
 def test_steps_pass_with_the_real_command(tmp_path):
     root = tmp_path.resolve()
-    m.first_hit([MNV], root, m.clean_environment(root))
+    env = m.clean_environment(root)
+    m.first_hit([MNV], root, env)
+    m.second_import([MNV], root, env)
+
+
+def test_second_import_that_keeps_the_old_text_fails(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    env = m.clean_environment(root)
+    m.first_hit([MNV], root, env)
+    monkeypatch.setattr(m, "CHANGED_TEXT", m.MEETINGS[m.CHANGED])
+    with pytest.raises(m.InstallError, match="3 utterances"):
+        m.second_import([MNV], root, env)
 
 
 @pytest.mark.parametrize("command", ["demo", "ingest", "find"])
@@ -134,9 +145,10 @@ def test_every_user_command_runs_inside_the_block(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "check_block", lambda python, prefix, *args, **options: calls.append(["probe", *prefix]))
     monkeypatch.setattr(m, "check_lock", lambda python, **options: None)
     monkeypatch.setattr(m, "first_hit", lambda mnv, root, env: calls.append(mnv))
+    monkeypatch.setattr(m, "second_import", lambda mnv, root, env: calls.append(["again", *mnv]))
     assert m.clean_install(wheel, tmp_path) >= 0
     assert calls[0][1:3] == ["tool", "install"]
-    assert calls[-4:] == [["open"], ["start"], ["probe", "block"], ["block", "mnv"]]
+    assert calls[-5:] == [["open"], ["start"], ["probe", "block"], ["block", "mnv"], ["again", "block", "mnv"]]
 
 
 def test_build_lock_of_this_system(tmp_path):
