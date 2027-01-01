@@ -15,6 +15,11 @@ The repository SHALL run `ruff check` and `pytest` in GitHub Actions on every pu
 ### Requirement: CI-002 Clean install on three systems
 CI SHALL build the wheel and, on GitHub-hosted Linux, macOS and Windows, install it as a tool into an empty environment, then run the demo, ingest a folder and find a phrase from another folder with the `hash` embedder and no network after the install. The job SHALL fail when a command fails or when the time from the start of the install to the first hit is over 180 seconds.
 
+#### Scenario: A second import beside an open reader
+- **GIVEN** the store of the first import, held open by another process
+- **WHEN** the job imports a changed folder
+- **THEN** the import succeeds on all three systems, the open process still reads the old rows and a new search finds the new text
+
 #### Scenario: A path that works on one system only
 - **WHEN** a change writes a file name that Windows does not accept
 - **THEN** the Windows job fails
