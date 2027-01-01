@@ -15,3 +15,10 @@ completed: 2027-01-02
 - `mnv doctor` names the command too. README has a section about it.
 
 Tests that held the old advice (delete or move the store) now expect `mnv rebuild`. No other expectation changed.
+
+## After the merge of tickets 231 and 234
+
+- The `ingest_source:` keys stay, so the next folder ingest prints `unchanged`.
+- The default store follows STO-003, with `MNV_HOME`.
+- With no embedder configured, a change of the mode replaces the default embedder of the old mode (STO-005 No embedder configured).
+- The new code has no Unix-only call. Both stores are closed at the swap. On Windows the advice quotes the folder for the Windows command line.
