@@ -22,6 +22,7 @@ from pathlib import Path
 
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
+from mnv.file_lock import fcntl, try_lock
 from mnv.path_checks import PathError, database_path, source_path
 from mnv.removal_ids import canonical_key, file_keys, id_key, path_key
 
@@ -148,22 +149,17 @@ def writer_lock(data_dir: Path, *, locked: Collection[Path] = ()) -> Iterator[No
     # byte, or use a whole-file advisory lock on Unix. Never create a lock file.
     path = _manifest_file(data_dir)
     if not path.exists() or (
-        os.name != "nt" and data_dir.resolve() in {folder.resolve() for folder in locked}
+        fcntl is not None and data_dir.resolve() in {folder.resolve() for folder in locked}
     ):
         yield
         return
     # Keep the Unix lock on a directory, away from SQLite's own file locks.
-    fd = os.open(path if os.name == "nt" else data_dir, os.O_RDONLY)
+    fd = os.open(path if fcntl is None else data_dir, os.O_RDONLY)
     try:
-        if os.name == "nt":
-            import msvcrt
-
+        if fcntl is None:
             os.lseek(fd, 2**31, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(fd, fcntl.LOCK_EX)
+        while not try_lock(fd):
+            time.sleep(0.05)
         yield
     finally:
         os.close(fd)

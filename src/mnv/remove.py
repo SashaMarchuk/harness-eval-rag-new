@@ -1,5 +1,6 @@
 """Permanently remove a meeting by publishing a fresh, filtered store."""
 
+import shlex
 from contextlib import closing, nullcontext
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from mnv.build import staged_store, store_locks
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
 from mnv.removal_ids import file_keys, select_removals, stored_sources
-from mnv.sources import escaped, known_stores, stored_folders
+from mnv.sources import escaped, known_stores, user_store
 from mnv.store import (
     DOC_DATE_PREFIX,
     FAILED_PREFIX,
@@ -46,7 +47,7 @@ def _filter(conn, table, ids):
     return "FALSE", []
 
 
-def _copy(conn, path, targets, pairs, managed):
+def _copy(conn, path, targets, pairs):
     checks = {}
     filename = str(path.resolve()).replace("'", "''")
     conn.execute(f"ATTACH '{filename}' AS old (READ_ONLY)")
@@ -64,15 +65,8 @@ def _copy(conn, path, targets, pairs, managed):
     if targets:
         conn.execute("UPDATE meetings SET duplicate_of = NULL WHERE duplicate_of IN (SELECT unnest(?))", [list(targets)])
         conn.execute("CREATE TABLE IF NOT EXISTS removed_meetings (source_digest BLOB NOT NULL, id_digest BLOB NOT NULL)")
-        if "managed" not in {row[0] for row in conn.execute("DESCRIBE removed_meetings").fetchall()}:
-            conn.execute("ALTER TABLE removed_meetings ADD COLUMN managed BOOLEAN DEFAULT FALSE")
-        # A previously managed source can be restored in another store and rebuilt here.
-        local = set(targets.values()) - managed.keys() - {None}
-        if local:
-            conn.execute("UPDATE removed_meetings SET managed = FALSE WHERE source_digest IN (SELECT unnest(?))",
-                         [sorted(local)])
-    for source, identifier in sorted(pairs):
-        conn.execute("INSERT INTO removed_meetings VALUES (?, ?, ?)", [source, identifier, source in managed])
+    for pair in sorted(pairs):
+        conn.execute("INSERT INTO removed_meetings (source_digest, id_digest) VALUES (?, ?)", pair)
     return checks
 
 
@@ -86,18 +80,30 @@ def _inspect(root):
     path = store_file(root)
     if not path.exists():
         return {}, {}, set()
-    if path.is_symlink() or path.with_suffix(".duckdb.wal").exists():
-        raise StoreError(Diagnostic("unsafe or uncheckpointed store {}", path))
+    if path.is_symlink():
+        raise StoreError(Diagnostic("linked store {}", path))
+    if path.with_suffix(".duckdb.wal").exists():
+        hint = f"Run mnv ingest with one of your files and --store {shlex.quote(str(root))}, then repeat the removal"
+        raise StoreError(Diagnostic("store {} has unsaved changes. {}", path, hint))
     with closing(duckdb.connect(str(path), read_only=True)) as conn:
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         if tables - _OWNED - _OTHER or "meetings" not in tables:
             raise StoreError(Diagnostic("unexpected store schema in {}", path))
         sources = stored_sources(conn)
         rows = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
-        removed = set()
-        if "removed_meetings" in tables:
-            removed = set(conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall())
+        records = "SELECT source_digest, id_digest FROM removed_meetings"
+        removed = set(conn.execute(records).fetchall() if "removed_meetings" in tables else ())
         return {name: sources.get(name) for name in rows}, rows, removed
+
+
+def _outside(home, keys):
+    """Name the copies in the store of the user's data folder, which is not one of this project's."""
+    try:
+        rows = _inspect(home)[0]
+    except (StoreError, duckdb.Error, OSError):
+        return [f"cannot read {store_file(home)}. It can still hold a copy."]
+    return [f"{name} stays in {store_file(home)}. Run mnv remove {shlex.quote(name)} --store "
+            f"{shlex.quote(str(home))} to remove it there." for name, digest in rows.items() if digest in keys]
 
 
 def remove_meeting(config: Config, meeting_id: str, store: Path | None, collection: str | None,
@@ -109,7 +115,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
     # A store folder can be a link. Work on its target, and on each folder once.
     option = store or (config.index_dir / collection if collection else None)
     folders = {root.resolve(): root.resolve() if root.is_symlink() else root
-               for root in [*stored_folders(config), *known_stores(config), *([option] if option else [])]}
+               for root in [*known_stores(config), *([option] if option else [])]}
     known = {folders[root.resolve()] for root in known_stores(config)}
     index = folders[config.index_dir.resolve()]
     selected = folders[option.resolve()] if option else None
@@ -117,12 +123,17 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
     shared = {index} if selected in known else set()
     with store_locks(roots | shared, config.data_dir) if confirmed else nullcontext():
         stores = {root: _inspect(root) for root in folders.values()}
+        verb = "removed" if confirmed else "would remove"
         files = manifest.files(config)
         sources = file_keys(config, files.values())
         selection = select_removals(
             config, {root: stores[root] for root in roots}, sources, meeting_id, selected)
         if selection is None:
-            raise StoreError(Diagnostic("meeting not found: {}", meeting_id))
+            leftovers = {path for root in roots for path in remove_cache.staging(root) if not path.is_symlink()}
+            if confirmed:
+                remove_cache.cleanup(leftovers, {})
+            found = [f"{verb} {escaped(str(path))}" for path in sorted(leftovers)]
+            raise StoreError(Diagnostic("meeting not found: {}", "; ".join([meeting_id, *found])))
         targets, records, keys, pairs = selection
         managed = not store and (not selected or bool(keys))
         if not managed:
@@ -132,7 +143,6 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         indexes = roots if managed else {selected}
         deleted, kept, updates = remove_cache.inventory(
             config, caches, targets, survivors if managed else None, before=files, indexes=indexes)
-        verb = "removed" if confirmed else "would remove"
         lines = ["Original source files and --record files are untouched."]
         for root, (rows, links, _) in stores.items():
             names = targets.get(root, {})
@@ -147,6 +157,8 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             if None in names.values():
                 lines.append("Source provenance missing. Files with this meeting ID stay out "
                              "until you ingest one by name.")
+        if (home := user_store(config)).resolve() not in folders:
+            lines.extend(_outside(home, keys))
         db = config.data_dir / manifest.MANIFEST_FILE
         for name in files.keys() - survivors.keys():
             lines.append(f"{verb} {name} from {db}")
@@ -156,7 +168,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
                 if row["cache_path"]:
                     kept.add(config.data_dir / row["cache_path"])
         if selected:
-            lines.append(f"mnv remove {meeting_id} without an option removes all copies.")
+            lines.append(f"mnv remove {meeting_id} without an option removes it from every store of this project.")
         lines.extend(f"{verb} {path}" for path in sorted(deleted))
         lines.extend(f"update {path}" for path in sorted(updates))
         lines.extend(f"kept {path}" for path in sorted(kept))
@@ -171,7 +183,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             names = targets[root]
             if names or (not selected and store_file(root).exists()):
                 with staged_store(store_file(root), fresh=True) as conn:
-                    checks = _copy(conn, store_file(root), names, pairs[root], records)
+                    checks = _copy(conn, store_file(root), names, pairs[root])
                     _verify(conn, root, meeting_id, checks)
                 with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
                     _verify(published, root, meeting_id, checks)

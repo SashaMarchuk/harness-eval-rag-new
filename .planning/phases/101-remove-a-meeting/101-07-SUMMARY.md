@@ -16,3 +16,7 @@ Merge c49e9171 takes origin/main at dda12d24, which holds ticket 231.
 - The note about a kept old meeting names `mnv remove <id> --store DIR`. With the store, the command removes the old row alone, also when the manifest knows the file under that ID.
 - A record by ID alone does not keep out a file that the store knows by its path.
 - Tests for another file with the same name follow ticket 231: it is a second meeting, and its removal leaves the first one.
+
+Merge b0a7df6e takes origin/main at a54dd8a3, which holds ticket 234. Its lock is now `try_lock` in src/mnv/file_lock.py. `build_lock`, `store_locks` and `writer_lock` all use it, and no other module imports fcntl or msvcrt. A test runs sync, build, ingest, add and a removal with a stand-in for the Windows lock. The removal did not run on Windows in this phase.
+
+For a stored copy of a removed meeting, `mnv build` prints "<id> was removed, but a copy stays in <store>. Run mnv remove <id> to remove every copy." The line is also true after a removal for one collection.

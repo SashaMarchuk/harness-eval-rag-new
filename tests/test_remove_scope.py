@@ -226,15 +226,15 @@ def test_summaries_of_a_dropped_collection(project, monkeypatch, capsys):
     assert len(before) == 4
     settings = Path("mnv.yaml")
     settings.write_text(settings.read_text().replace("first: {}, ", "").replace("collection: first", "collection: second"))
-    capsys.readouterr()
-    run("remove", "one", "--yes")
-    # The store on disk still holds both meetings, so their summaries stay, as with --prune.
-    assert {path: path.read_text() for path in cache.iterdir()} == before
+    # The store on disk still holds both meetings, so their summaries stay, also after a removal elsewhere.
+    run("ingest", project / "one.txt", "--store", "ext")
+    for command in (("enrich", "--prune"), ("remove", "one", "--store", "ext", "--yes")):
+        capsys.readouterr()
+        run(*command)
+        assert {path: path.read_text() for path in cache.iterdir()} == before
     assert "one stays in index/first/layers.duckdb" in capsys.readouterr().out
-    run("enrich", "--prune")
-    assert {path: path.read_text() for path in cache.iterdir()} == before
-    run("remove", "one", "--store", "index/first", "--yes")
     run("remove", "one", "--yes")
+    assert ids("index/first") == {"two"}
     left = {path: path.read_text() for path in cache.iterdir()}
     assert len(left) == 2
     assert WORD not in repr(left)
@@ -288,7 +288,9 @@ def test_build_after_an_interrupted_removal(project, monkeypatch, capsys):
     run("build")
     output = capsys.readouterr().out
     assert "one: unchanged" not in output
-    assert "mnv remove one" in output
+    assert (
+        "one was removed, but a copy stays in index/first/layers.duckdb. Run mnv remove one to remove every copy.\n"
+    ) in output
     assert "two: unchanged" in output
     run("remove", "one", "--yes")
     capsys.readouterr()
@@ -363,20 +365,207 @@ def test_stored_path_goes_too(project):
     assert paths() == {"ingest_source:two"}
 
 
-@pytest.mark.parametrize("selector", [[], ["--store", "index"]], ids=["all", "store"])
-def test_default_store_is_known(project, capsys, selector):
-    """The store in the user's data folder is in scope without an option."""
+@pytest.mark.parametrize("selector", [[], ["--store", "index/first"], ["--collection", "first"]],
+                         ids=["all", "store", "collection"])
+@pytest.mark.parametrize("same", [True, False], ids=["same-file", "same-id"])
+def test_store_of_the_data_folder_is_not_in_a_project(project, capsys, same, selector):
+    """A project removal leaves that store alone. It names a copy of the same file, not a row with the same ID."""
     home = Path(os.environ["MNV_HOME"])
-    run("ingest", project, "--store", home)
-    run("ingest", project, "--store", "index")
+    file = project / "one.txt"
+    if not same:
+        file = Path("other/one.txt")
+        file.parent.mkdir()
+        file.write_text("Anna: amberpeak\n")
+    run("ingest", file, "--store", home)
+    run("sync")
+    run("build")
+    before = (home / "layers.duckdb").read_bytes()
     capsys.readouterr()
+    run("remove", "one", *selector, status=1)
+    preview = capsys.readouterr().out
     run("remove", "one", *selector, "--yes")
+    output = capsys.readouterr().out
+    assert (home / "layers.duckdb").read_bytes() == before
+    assert ids("index/first") == {"two"}
+    line = f"one stays in {home / 'layers.duckdb'}. Run mnv remove one --store {home} to remove it there."
+    for text in (preview, output):
+        assert (line in text.splitlines()) == same
+        assert same or str(home) not in text
+
+
+def test_folder_without_a_project_store(project, capsys):
+    Path("mnv.yaml").write_text(HASH)
+    home = Path(os.environ["MNV_HOME"])
+    run("ingest", project)
+    assert ids(home) == {"one", "two"}
+    run("remove", "one", "--yes")
+    assert ids(home) == {"two"}
+    assert not holding(WORD, home)
+
+
+def test_store_of_a_dropped_collection_is_in_scope(project):
+    run("ingest", project, "--store", "index/old")
+    run("remove", "one", "--yes")
+    assert ids("index/old") == {"two"}
+
+
+def test_unreadable_store_outside_the_scope(project, capsys):
+    home = Path(os.environ["MNV_HOME"])
+    home.mkdir()
+    (home / "layers.duckdb").write_text("garbage")
+    run("ingest", project, "--store", "index/first")
+    capsys.readouterr()
+    run("remove", "one", "--yes")
+    assert f"cannot read {home / 'layers.duckdb'}. It can still hold a copy." in capsys.readouterr().out
+    assert ids("index/first") == {"two"}
+
+
+@pytest.fixture
+def desks(project, monkeypatch):
+    """Two working folders that share the store of the user's data folder."""
+    source = project.resolve()
+    folders = {}
+    for name in "AB":
+        folder = Path("desks", name)
+        folder.mkdir(parents=True)
+        (folder / "mnv.yaml").write_text(HASH)
+        folders[name] = folder.resolve()
+    return source, lambda name: monkeypatch.chdir(folders[name])
+
+
+def test_record_of_one_folder_holds_in_another(desks, capsys):
+    source, work_in = desks
+    home = Path(os.environ["MNV_HOME"])
+    work_in("A")
+    run("ingest", source)
+    run("remove", "one", "--yes")
+    for name in "BA":
+        work_in(name)
+        capsys.readouterr()
+        run("ingest", source)
+        assert "one: removed" in capsys.readouterr().out
+        assert ids(home) == {"two"}
+    work_in("B")
+    run("ingest", source / "one.txt")
+    for name in "ABA":
+        work_in(name)
+        (source / "one.txt").write_text(f"Anna: {WORD} {name}\n")
+        capsys.readouterr()
+        run("ingest", source)
+        assert "removed" not in capsys.readouterr().out
+        assert ids(home) == {"one", "two"}
+        assert holding(f"{WORD} {name}", home)
+
+
+def test_record_keeps_a_build_of_another_project_out(project, monkeypatch, capsys):
+    """Two projects share an index folder. Each has its own manifest."""
+    index = Path("shared").absolute()
+    config = CONFIG.replace("path: originals", f"path: {project.parent.resolve()}") + f"index_dir: {index}\n"
+    for name in "AB":
+        Path(name).mkdir()
+        Path(name, "mnv.yaml").write_text(config)
+    base = Path.cwd()
+    for name in "AB":
+        monkeypatch.chdir(base / name)
+        run("sync")
+        run("build")
+    monkeypatch.chdir(base / "A")
+    run("remove", "one", "--yes")
+    monkeypatch.chdir(base / "B")
+    capsys.readouterr()
+    run("sync")
+    run("build")
+    assert "removed" in capsys.readouterr().out
+    assert ids(index / "first") == {"two"}
+
+
+@pytest.mark.parametrize("command", ["ingest", "add"])
+@pytest.mark.parametrize("place", ["index/second", "home"])
+def test_unreadable_store_does_not_stop_a_named_file(project, capsys, command, place):
+    folder = Path(os.environ["MNV_HOME"]) if place == "home" else Path(place)
+    folder.mkdir(parents=True)
+    (folder / "layers.duckdb").write_text("garbage")
+    capsys.readouterr()
+    run(command, project / "one.txt", *(["--store", "ext"] if command == "ingest" else []))
+    warning, = [line for line in capsys.readouterr().err.splitlines() if "layers.duckdb" in line]
+    assert warning == f"mnv: warning: cannot read {folder / 'layers.duckdb'}. It can still hold a removal record of this file."
+    if command == "ingest":
+        assert ids("ext") == {"one"}
+    assert (folder / "layers.duckdb").read_text() == "garbage"
+
+
+def test_unreadable_target_stops_before_any_write(project, capsys):
+    Path("mnv.yaml").write_text(CONFIG.replace("rules: [", "rules: [{source: upload, collection: first}, "))
+    run("add", project / "one.txt")
+    run("remove", "one", "--yes")
+    Path("ext").mkdir()
+    Path("ext/layers.duckdb").write_text("garbage")
+    before = Path(".mnv/manifest.sqlite").read_bytes()
+    capsys.readouterr()
+    run("ingest", project / "one.txt", "--store", "ext", status=1)
+    assert len(capsys.readouterr().err.splitlines()) == 1
+    assert Path("ext/layers.duckdb").read_text() == "garbage"
+    assert Path(".mnv/manifest.sqlite").read_bytes() == before
+
+
+@pytest.mark.parametrize("selector", [[], ["--store", "index"]], ids=["all", "store"])
+def test_only_leftovers(project, capsys, selector):
+    killed("link", "ingest", project, "--store", "index")
+    Path("index/index.json").write_text('{"version":1,"params":{},"meetings":[],"chunks":[],"postings":{}}')
+    [leftover] = Path("index").glob(".layers-*")
+    run("remove", "one", *selector, status=1)
+    error = capsys.readouterr().err
+    assert "meeting not found: one" in error and f"would remove {leftover}" in error
+    assert leftover.exists()
+    run("remove", "one", *selector, "--yes", status=1)
+    error = capsys.readouterr().err
+    assert "meeting not found: one" in error and f"; removed {leftover}" in error
+    assert not holding(WORD, "index")
+    assert Path("index/index.json").exists()
+    run("remove", "one", *selector, "--yes", status=1)
+    assert "removed" not in capsys.readouterr().err
+
+
+def uncheckpointed(store):
+    """Stop a writer after its commit, before DuckDB moves the change into the store file."""
+    code = (
+        "import duckdb, os, sys\n"
+        "conn = duckdb.connect(sys.argv[1])\n"
+        "conn.execute(\"SET checkpoint_threshold = '1GB'\")\n"
+        "conn.execute(\"INSERT INTO store_info VALUES ('probe', 'x')\")\n"
+        "os._exit(0)\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(Path(store, "layers.duckdb"))], check=True, timeout=60)
+    assert Path(store, "layers.duckdb.wal").exists()
+
+
+def probe(store):
+    with closing(duckdb.connect(str(Path(store, "layers.duckdb")), read_only=True)) as conn:
+        return conn.execute("SELECT value FROM store_info WHERE key = 'probe'").fetchall()
+
+
+def test_uncheckpointed_store(project, capsys):
+    run("ingest", project, "--store", "index")
+    uncheckpointed("index")
+    capsys.readouterr()
+    run("remove", "one", "--yes", status=1)
+    assert ("store index/layers.duckdb has unsaved changes. Run mnv ingest with one of your files and "
+            "--store index, then repeat the removal") in capsys.readouterr().err
+    run("ingest", project / "two.txt", "--store", "index")
+    run("remove", "one", "--yes")
     assert ids("index") == {"two"}
-    assert ids(home) == ({"one", "two"} if selector else {"two"})
-    if selector:
-        assert f"one stays in {home / 'layers.duckdb'}" in capsys.readouterr().out
-    else:
-        assert not holding(WORD, home)
+    assert probe("index")
+
+
+def test_build_keeps_changes_that_are_not_in_the_store_file(project):
+    run("sync")
+    run("build")
+    uncheckpointed("index/first")
+    (project / "one.txt").write_text("Anna: amberpeak\n")
+    run("sync")
+    run("build")
+    assert probe("index/first")
+    assert ids("index/first") == {"one", "two"}
 
 
 def test_command_of_the_note_keeps_the_new_meeting(project, capsys):
@@ -413,3 +602,96 @@ def test_folder_and_named_file_in_one_call(project, capsys):
     run("ingest", project, project / "one.txt", "--store", "index")
     assert "two: removed" in capsys.readouterr().out
     assert ids("index") == {"one"}
+
+
+def test_build_names_a_copy_outside_the_selected_source(project, capsys):
+    """The line of the build is also true for a copy that the removal left on purpose."""
+    run("sync")
+    run("build")
+    run("ingest", project / "one.txt", "--store", "index/second")
+    with closing(duckdb.connect("index/second/layers.duckdb")) as conn:
+        conn.execute("DROP TABLE active_sources")
+        conn.execute("DELETE FROM store_info WHERE starts_with(key, 'ingest_source:')")
+    run("remove", "one", "--collection", "first", "--yes")
+    capsys.readouterr()
+    run("build")
+    assert (
+        "one was removed, but a copy stays in index/second/layers.duckdb. Run mnv remove one to remove every copy.\n"
+    ) in capsys.readouterr().out
+    run("remove", "one", "--yes")
+    assert not holding()
+
+
+# A system without fcntl. Its msvcrt locks one byte range of a file until the file is closed.
+WINDOWS_LOCKS = """
+import asyncio  # The standard library picks its own system calls before the swap.
+import os
+import sys
+import types
+
+held = {}
+
+def locking(fd, mode, size):
+    assert (mode, size) == (2, 1)
+    place = os.fstat(fd).st_ino, os.lseek(fd, 0, os.SEEK_CUR)
+    if place in held.values():
+        raise PermissionError(13, "Permission denied")
+    held[fd] = place
+
+def close(fd, real=os.close):
+    held.pop(fd, None)
+    real(fd)
+
+os.close = close
+sys.modules["fcntl"] = None
+sys.modules["msvcrt"] = types.SimpleNamespace(LK_NBLCK=2, locking=locking)
+from pathlib import Path
+from mnv.build import BuildError, store_locks
+from mnv.cli import main
+
+data, store = Path(sys.argv[1]), Path(sys.argv[2])
+for command in (["sync"], ["build"], ["ingest", "originals", "--store", str(store)],
+                ["remove", "one", "--yes"], ["add", "originals/team/one.txt"],
+                ["ingest", "originals/team/one.txt", "--store", str(store)],
+                ["remove", "one", "--store", str(store), "--yes"]):
+    assert main(command) == 0, command
+with store_locks([store, store], data):
+    try:
+        with store_locks([store], data):
+            print("locked twice")
+    except BuildError as exc:
+        print(exc)
+"""
+
+
+@pytest.mark.parametrize("data_dir", [".mnv", "index/first"])
+def test_removal_without_fcntl(project, data_dir):
+    with Path("mnv.yaml").open("a") as stream:
+        stream.write(f"data_dir: {data_dir}\n")
+    result = subprocess.run(
+        [sys.executable, "-c", WINDOWS_LOCKS, data_dir, "index/first"],
+        check=False, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "a build is running"
+    assert ids("index/first") == {"two"}
+
+
+def test_manifest_writer_waits_for_another(project):
+    from threading import Event, Thread
+
+    from mnv.manifest import writer_lock
+
+    run("sync")
+    entered = Event()
+
+    def second():
+        with writer_lock(Path(".mnv")):
+            entered.set()
+
+    thread = Thread(target=second)
+    with writer_lock(Path(".mnv")):
+        thread.start()
+        assert not entered.wait(0.3)
+    thread.join(timeout=10)
+    assert entered.is_set()

@@ -46,7 +46,7 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path, source_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.removal_ids import blocked_sources, canonical_key, id_key, remember, stored_sources
+from mnv.removal_ids import canonical_key, id_key, remember, removed_sources, stored_sources
 from mnv.sources import LEGACY_INDEX_NAME, accepted, cache_roots, check_input, format_line, in_cache
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
@@ -887,7 +887,7 @@ def ingest(
     warnings: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
-    from mnv.build import build_lock, clear_removals
+    from mnv.build import build_lock, clear_removals, reachable_stores
     from mnv.manifest import named_digests, removed_paths, restore, writer_lock
 
     discovered_skips = [] if skipped is None else skipped
@@ -905,15 +905,19 @@ def ingest(
             blocked, stored = set(), set()
             if destination.exists() and sources.keys() - named:
                 with closing(duckdb.connect(str(destination), read_only=True)) as reader:
-                    blocked = blocked_sources(reader)
+                    blocked = removed_sources(reader)
                     stored = set(stored_sources(reader).values())
-            # A record by ID alone says nothing about a file that the store knows by its path.
+            # A record by ID alone says nothing about a file that the store knows by its path. The manifest
+            # of this folder says nothing about a file that another folder restored in this store.
             removed = [source for source in sources if source not in named and (
-                source in matches or (key := canonical_key(source)) in blocked
-                or (key not in stored and id_key(source.stem) in blocked))]
+                (key := canonical_key(source)) in blocked
+                or (key not in stored and (source in matches or id_key(source.stem) in blocked)))]
             sources = {source: relative for source, relative in sources.items() if source not in removed}
             if not sources:
                 return [f"{source.stem}: removed" for source in removed]
+            if config and named:
+                named_sources = named_digests(config, named)
+                reachable, unread = reachable_stores(config, store_dir)
             translations = Translations(config, store_dir / ".translations", replay, record) if config else None
             if not creating and destination.exists():
                 lines = _write_store(
@@ -935,12 +939,13 @@ def ingest(
                             Diagnostic("cannot publish {}: destination already exists", destination)
                         ) from exc
             if config and named:
-                named_sources = named_digests(config, named)
                 restore(config, named_sources)
             lines.extend(f"{source.stem}: removed" for source in removed)
         if config and named:
             # The other stores take their own locks.
-            clear_removals(config, named_sources, store_dir)
+            clear_removals(config, named_sources, reachable)
+            if warnings is not None:
+                warnings.extend(unread)
     except (ModelLoadError, ProviderError) as exc:
         raise StoreError(Diagnostic("{}", exc)) from exc
     except OSError as exc:

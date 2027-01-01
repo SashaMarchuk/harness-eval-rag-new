@@ -38,14 +38,14 @@ from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
+from mnv.file_lock import fcntl, try_lock
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest, writer_lock
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import child, contained
+from mnv.path_checks import PathError, child, contained
 from mnv.providers import ProviderError
 from mnv.removal_ids import (
-    blocked_sources,
     file_key,
     id_key,
     remember,
@@ -59,7 +59,7 @@ from mnv.routing import (
     route_manifest,
     save_decisions,
 )
-from mnv.sources import known_stores
+from mnv.sources import configured_stores, known_stores, user_store
 from mnv.store import (
     DOC_DATE_PREFIX,
     FAILED_PREFIX,
@@ -79,13 +79,8 @@ from mnv.store import (
 )
 from mnv.translation import Translations
 
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl = None
-    import msvcrt
-
 LOCK_FILE = ".build.lock"
+_RECORD_STAYS = "It can still hold a removal record of this file."
 
 
 class BuildError(Exception):
@@ -153,8 +148,8 @@ class _Plan:
     stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
     # The source of every meeting in the manifest.
     identities: dict[str, bytes] = field(default_factory=dict)
-    # Stored meetings of a removal that stopped before it reached this store.
-    unfinished: set[str] = field(default_factory=set)
+    # Stored meetings with a removal record: a removal stopped early or was for another store.
+    removed_copies: set[str] = field(default_factory=set)
     prepared: dict[str, Transcript] = field(default_factory=dict)
     failed: set[str] = field(default_factory=set)
 
@@ -224,21 +219,6 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         return _build_locked(config, collection, alias, backend, remote_role)
 
 
-def _try_lock(fd: int, *, shared: bool = False) -> bool:
-    """Take the lock of an open file without waiting, exclusive unless `shared`. Closing the file releases it."""
-    # Windows reports a held lock as PermissionError. On Unix that is a real fault.
-    held = BlockingIOError if fcntl else PermissionError
-    try:
-        if fcntl:
-            fcntl.flock(fd, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
-        else:
-            # Windows locks a byte range. The range may lie past the end of an empty file.
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-    except held:
-        return False
-    return True
-
-
 @contextmanager
 def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = False) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
@@ -252,7 +232,7 @@ def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = Fa
             fd = os.open(name, os.O_RDONLY if name == index_dir else os.O_RDWR | os.O_CREAT, 0o644)
             # Closing the descriptor releases the lock; the file stays (D-15).
             locks.callback(os.close, fd)
-            if not _try_lock(fd, shared=creating and name == index_dir):
+            if not try_lock(fd, shared=creating and name == index_dir):
                 raise BuildError(Diagnostic("a build is running"))
         yield
 
@@ -268,9 +248,28 @@ def store_locks(folders: Collection[Path], data_dir: Path) -> Iterator[None]:
         yield
 
 
-def clear_removals(config: Config, digests: Collection[bytes], *stores: Path) -> None:
-    """Let a file that the user named into every known store, and `stores`, again (STO-004)."""
-    for root in sorted({*known_stores(config), *stores}):
+def reachable_stores(config: Config, *stores: Path) -> tuple[list[Path], list[str]]:
+    """Return each store whose records a named file clears, and a warning for each that cannot be read."""
+    warnings = []
+    try:
+        known = known_stores(config)
+    except PathError as exc:
+        known = configured_stores(config)
+        warnings.append(f"{exc}. {_RECORD_STAYS}")
+    readable = []
+    for root in {path.resolve(): path for path in sorted({*known, user_store(config), *stores})}.values():
+        try:
+            if store_file(root).exists():
+                duckdb.connect(str(store_file(root)), read_only=True).close()
+            readable.append(root)
+        except (duckdb.Error, OSError):
+            warnings.append(f"cannot read {store_file(root)}. {_RECORD_STAYS}")
+    return readable, warnings
+
+
+def clear_removals(config: Config, digests: Collection[bytes], stores: Collection[Path]) -> None:
+    """Let a file that the user named into `stores` again (STO-004)."""
+    for root in stores:
         store = store_file(root)
         if not store.exists():
             continue
@@ -300,7 +299,7 @@ def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfi
             width = check_store_identity(
                 metadata, label, backend, remote_role, command="mnv build", rebuild=rebuild
             )
-            blocked = blocked_sources(conn)
+            blocked = removed_sources(conn)
             sources = stored_sources(conn)
             rows = conn.execute(
                 "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
@@ -337,8 +336,7 @@ def _build_locked(
     with closing(open_manifest(config.data_dir)) as conn:
         records = conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall()
         removed = {row[0] for row in records}
-        # A removal erases the manifest first, so a store that still holds the meeting was
-        # not reached. Rows of an earlier release have no source, only an ID.
+        # A store can still hold a removed meeting. Rows of an earlier release have no source, only an ID.
         erased = removed | {row[1] for row in records}
         run = route_manifest(conn, config)
         # A meeting that detection reads from the store (COL-005) takes its source and
@@ -451,7 +449,7 @@ def _build_locked(
                     relinks=_relinks(links, stored_links) - inserts,
                     stored=stored,
                     identities=identities,
-                    unfinished={
+                    removed_copies={
                         meeting_id for meeting_id in untracked
                         if live.sources.get(meeting_id, id_key(meeting_id)) in erased
                     },
@@ -595,8 +593,11 @@ def _apply_plan(
 
 
 def _kept_line(plan: _Plan, meeting_id: str) -> str:
-    if meeting_id in plan.unfinished:
-        return f"{meeting_id}: the removal did not finish. Run mnv remove {meeting_id} again."
+    if meeting_id in plan.removed_copies:
+        return (
+            f"{meeting_id} was removed, but a copy stays in {plan.store.as_posix()}. "
+            f"Run mnv remove {meeting_id} to remove every copy."
+        )
     return f"{meeting_id}: unchanged"
 
 
@@ -939,6 +940,9 @@ def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> It
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists and not fresh:
+                if store.with_name(STORE_FILE + ".wal").exists():
+                    # A writer stopped after its commit. Move that change into the file before the copy.
+                    duckdb.connect(str(store)).close()
                 tmp.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(store, tmp)
             with closing(duckdb.connect(str(tmp))) as conn:

@@ -22,13 +22,13 @@ import duckdb
 import numpy as np
 
 from mnv import translation
-from mnv.config import INDEX_DIR_DEFAULT, Config, ConfigError, RoleConfig, SearchSettings
+from mnv.config import Config, ConfigError, RoleConfig, SearchSettings
 from mnv.diagnostics import Diagnostic
 from mnv.index import K1, B
 from mnv.path_checks import PathError, child
 from mnv.search import format_time, make_snippet
 from mnv.semantic import check_store_embedder, open_store_embedder
-from mnv.sources import user_store
+from mnv.sources import default_store
 from mnv.store import (
     FORMAT_VERSION,
     StoreError,
@@ -147,13 +147,7 @@ def store_ref(path: Path, mode=None) -> StoreRef:
 
 def store_directory(config: Config, option: Path | None = None) -> Path:
     """Resolve STO-003 without creating anything. Collections retain their project root."""
-    if option is not None:
-        return option
-    project = config.index_dir
-    if (config.index_dir_explicit or project != Path(INDEX_DIR_DEFAULT)
-            or config.collections or store_file(project).is_file()):
-        return project
-    return user_store(config)
+    return default_store(config) if option is None else option
 
 
 def client_message(error: Exception, refs: Iterable[StoreRef]) -> str:

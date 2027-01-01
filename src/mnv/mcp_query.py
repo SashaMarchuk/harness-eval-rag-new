@@ -91,7 +91,6 @@ _COLUMN_DESCRIPTIONS = {
     "removed_meetings": {
         "source_digest": "Digest of the removed source identity.",
         "id_digest": "Digest of the removed meeting ID.",
-        "managed": "Whether the manifest controls restoration.",
     },
     "segment_notes": {
         "segment_id": "Segment covered by the notes.",

@@ -74,22 +74,28 @@ The three gaps of the previous report are closed in e17a3f53 and the two test co
 | 2, known stores and rows without a source | A store outside the configuration changed only with `--store`. A row without a source left only its own collection. |
 | 3, records for every ID | test_agenda_removal_table, twelve rows. Repeated calls exit 0 with "already removed". |
 | 4, one identity for a local file | test_added_file_removal_table has six rows, each with sync, build and folder ingest after both calls. A later add restored the file. |
-
 | 5, leftovers, locks, restore by name, summaries, links, build message, names | tests/test_remove_scope.py has a test for each rule. Real processes were killed at the first publication of an ingest and of a build. |
+| 6, stores of one project | test_store_of_the_data_folder_is_not_in_a_project, test_folder_without_a_project_store |
+| 7, records, unreadable stores, leftovers, log | test_record_of_one_folder_holds_in_another, test_unreadable_store_does_not_stop_a_named_file, test_only_leftovers, test_uncheckpointed_store |
 
 ## Generated histories
 
-The five tests took 37.8 seconds elapsed, against the limit of 60. Interrupted ingests and builds are faults of the generator now. One longer random run failed without a saved history. I built a history that fails: a build links a restored meeting to one with the same text, which COL-004 asks for. The model allows that now, and test_build_links_a_restored_meeting keeps the history. I cannot prove that the random run found the same one. A second random failure was a history that did not repeat; the model before that correction was in use. With the corrected model, its seed and two others passed, 110 histories with 14 steps each. Before the fifth decision, three deliberate faults each failed the mixed history and the table: the old upload key, no clearing in stores and no clearing in the manifest.
+The six tests took 36.0 seconds elapsed, against the limit of 60. Interrupted ingests and builds are faults of the generator. Two more working folders share the store of the user's data folder.
+
+Two earlier long runs had failed without a known cause. Both were faults of the test model:
+
+- A build can link a stored meeting to one with the same text, which COL-004 asks for. The old model refused that. With the old model, seed 15 failed 17 times, each time in that comparison. test_build_links_a_restored_meeting keeps such a history. The first failing run saved no seed, so this cause is likely for it, not proven.
+- Hypothesis replays a failing history and prints its steps. The model read that text as output of `mnv sync` and failed in another place, so Hypothesis reported a history that does not repeat. Two long runs reproduced this. test_commands_ignore_earlier_output covers the correction.
+
+After both corrections, 263 histories with 7,565 actions passed, with seeds 303 and 404 and a saved example database. Before the fifth decision, three deliberate faults each failed the mixed history and the table: the old upload key, no clearing in stores and no clearing in the manifest.
 
 ## Checks
 
-After the merge with ticket 231, the four CI shards passed 1,741, 246, 465 and 2,386 tests, 4,838 in total. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 312 lines, against 328 in 726eb62. origin/main at dda12d24 is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
+On the final code, the four CI shards passed 1,743, 246, 477 and 2,432 tests, 4,898 in total. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 327 lines, against 328 in 726eb62. origin/main at a54dd8a3 is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
 
 ## Known limits
 
-- Without an option, a removal also covers the store in the user's data folder, also from a project with its own stores. A meeting there with the same ID goes too. The preview lists it.
 - A removal reads each store on disk in the index folder. One that cannot be read stops the removal and is named.
-- After `mnv remove <id> --collection NAME`, another store can keep a row with that ID and no source. `mnv build` then also says that the removal did not finish.
 - A folder source that left the configuration gives its manifest rows no local path. They then match by source name and file ID.
 - A folder source moved to another path gives its files new identities.
 - `mnv add` on a link now records the path of the link. Earlier releases recorded its target, so adding the same link again after an update creates a second row.

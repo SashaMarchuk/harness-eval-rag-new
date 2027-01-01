@@ -14,5 +14,5 @@ This round has no separate plan. It follows the fifth lead decision on ticket 27
 - Restore: a named ingest clears every removal record of its file, in the manifest and in all known stores, as `mnv add` does. `named_digests` in src/mnv/manifest.py gives the digests for both.
 - Summaries: `live_sources` in src/mnv/enrich.py decides for `enrich --prune` and for a removal.
 - A store folder can be a link. A link in place of the database file stays refused.
-- After an interrupted removal, `mnv build` names the meeting and says to run `mnv remove` again.
+- After an interrupted removal, `mnv build` names the copy that stays and the command that removes every copy.
 - File names are escaped in the output. README describes the three scopes. `lookup` and `provenance` are gone.

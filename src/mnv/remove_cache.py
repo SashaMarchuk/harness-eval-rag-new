@@ -47,9 +47,8 @@ def _summary(entry, live):
     reply = entry.get("reply")
     if not isinstance(source, str) or not re.fullmatch(_HEX, source) or not isinstance(reply, dict):
         return None
-    if not isinstance(entry.get("multi_segment", False), bool):
-        return None
-    if not isinstance(owners, list) or not all(isinstance(owner, str) for owner in owners):
+    if (not isinstance(entry.get("multi_segment", False), bool)
+            or not isinstance(owners, list) or not all(isinstance(owner, str) for owner in owners)):
         return None
     schema = SEGMENT_SCHEMA if "items" in reply else MEETING_SCHEMA
     keep = sorted(live.intersection(owners))
@@ -58,6 +57,12 @@ def _summary(entry, live):
     if keep != owners:
         return {**entry, "owners": keep}
     return entry
+
+
+def staging(root):
+    """What an interrupted ingest or build leaves behind: a whole store, also where none was published."""
+    return {path for path in (root.iterdir() if root.is_dir() else ())
+            if path.name.startswith(".layers-") or path.name in _STAGED}
 
 
 def inventory(config, roots, removals, files, *, before=None, indexes=None):
@@ -70,10 +75,8 @@ def inventory(config, roots, removals, files, *, before=None, indexes=None):
         if index.is_file() and not index.is_symlink():
             value = _json(index)
             (deleted if isinstance(value, dict) and _INDEX <= value.keys() else kept).add(index)
-        # An interrupted ingest or build leaves a whole store behind, also where none was published.
-        for path in root.iterdir() if root.is_dir() else ():
-            if path.name.startswith(".layers-") or path.name in _STAGED:
-                (kept if path.is_symlink() else deleted).add(path)
+        for path in staging(root):
+            (kept if path.is_symlink() else deleted).add(path)
     if files is None:
         return deleted, kept, updates
     removed = {root.resolve(): ids for root, ids in removals.items()}

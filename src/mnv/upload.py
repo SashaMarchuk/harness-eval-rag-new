@@ -14,7 +14,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
-from mnv.build import clear_removals
+from mnv.build import clear_removals, reachable_stores
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import read_bytes
@@ -37,7 +37,8 @@ UPLOAD_SOURCE = "upload"
 
 
 def add_file(
-    config: Config, path: Path, *, source: str = UPLOAD_SOURCE, format: str | None = None
+    config: Config, path: Path, *, source: str = UPLOAD_SOURCE, format: str | None = None,
+    warnings: list[str] | None = None,
 ) -> list[str]:
     """Copy one file into the cache, record it and return its status line and `parsed` line.
 
@@ -82,6 +83,7 @@ def add_file(
 
     with closing(open_manifest(config.data_dir)) as conn, writer_lock(config.data_dir):
         named = named_digests(config, [path])
+        stores, unread = reachable_stores(config)
         status, meeting_id = record_entry(
             conn,
             config.data_dir,
@@ -95,6 +97,8 @@ def add_file(
             cache_suffix=PurePosixPath(path.name).suffix,
             restores=named,
         )
-    clear_removals(config, {*named, id_key(meeting_id)})
+    clear_removals(config, {*named, id_key(meeting_id)}, stores)
+    if warnings is not None:
+        warnings.extend(unread)
     # Separate lines: the CLI redacts secrets line by line.
     return [format_line(status, source, key, meeting_id), format_line("parsed", source, key, summary)]
