@@ -8,7 +8,7 @@ completed: 2027-01-02
 
 # Rebuild a store in place
 
-- src/mnv/rebuild.py has `mnv rebuild`: selection, schema check, write, copy and comparison. `_TABLES` holds the table of the plan. It uses `staged_store` and `store_locks` of phase 101 unchanged.
+- src/mnv/rebuild.py has `mnv rebuild`: selection, schema check, write, copy and comparison. `_TABLES` holds the table of the plan. It uses `staged_store` and `store_locks` of phase 101 unchanged. `_check_layers` refuses a store that cannot be kept before the first embedding.
 - `StoredLayers` in src/mnv/layers.py lets a meeting with notes keep its segments and its summary.
 - `Translations.prepare` leaves an utterance that already has a translation.
 - `StoreMismatch` in src/mnv/store.py adds the rebuild command to each error about another embedder, width, prefix or language mode. Configured collections get `--collection NAME`, other stores `--store DIR`. Service and tool errors show no local path.
