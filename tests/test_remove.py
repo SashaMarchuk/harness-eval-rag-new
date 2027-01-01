@@ -1120,3 +1120,26 @@ def test_link_is_a_second_source(tmp_path, monkeypatch, capsys):
     assert "link: removed" in output
     assert "plan: unchanged" in output
     assert [row[0] for row in snapshot(Path("index/eng"))["meetings"]] == ["plan"]
+
+
+def test_add_names_a_busy_store_and_can_be_repeated(tmp_path, monkeypatch, capsys):
+    from mnv.build import build_lock
+
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\nlanguage: {mode: multilingual}\ncollections: {eng: {}}\n"
+        "routing: {rules: [{source: upload, collection: eng}]}\n"
+    )
+    for name in ("plan", "other"):
+        Path(f"{name}.txt").write_text(f"Anna: the {name} text\n")
+    for command in (["add", "plan.txt"], ["build"], ["remove", "plan", "--store", "index/eng", "--yes"]):
+        assert main(command) == 0
+    capsys.readouterr()
+    with build_lock(Path("index"), standalone=True):
+        # Only a file that a store keeps out has to wait for that store.
+        assert main(["add", "other.txt"]) == 0
+        assert main(["add", "plan.txt"]) == 1
+    assert "a build is running" in capsys.readouterr().err
+    assert main(["add", "plan.txt"]) == 0
+    assert main(["build"]) == 0
+    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"plan", "other"}
