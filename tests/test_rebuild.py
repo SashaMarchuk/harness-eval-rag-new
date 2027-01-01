@@ -1,5 +1,6 @@
 """Offline tests for `mnv rebuild` (STO-005) and the errors that name it (STO-002)."""
 
+import asyncio
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 import httpx
+import mcp
 import numpy as np
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -26,6 +28,7 @@ from mnv.embeddings import HashEmbedder, Model2VecEmbedder, MultilingualEmbedder
 from mnv.enrich_items import Item
 from mnv.enrich_store import publish_notes, read_meetings
 from mnv.ingest import Transcript, Utterance
+from mnv.mcp_server import create_server
 from mnv.removal_ids import remember
 from mnv.store import create_store_schema, insert_meeting
 
@@ -629,3 +632,18 @@ def test_multilingual_model_of_the_store_stays(project, monkeypatch):
     before = rows()
     run("rebuild")
     assert rows() == before
+
+
+def test_tool_errors_hide_the_folder(enriched, tmp_path):
+    configure(extra=SOURCES)
+    server = create_server(config=load_config(), index_dir=tmp_path / "index")
+
+    async def call(name, arguments):
+        async with mcp.Client(server) as client:
+            return await client.call_tool(name, arguments)
+
+    for name, arguments in (("get", {"id": "plan"}), ("search", {"query": "plan"})):
+        result = asyncio.run(call(name, arguments))
+        assert result.is_error
+        message = result.content[0].text
+        assert message.endswith("run mnv rebuild --store <store>") and str(tmp_path) not in message
