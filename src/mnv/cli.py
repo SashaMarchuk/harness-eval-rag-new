@@ -17,6 +17,7 @@ openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 """
 
 import argparse
+import io
 import ipaddress
 import json
 import os
@@ -519,7 +520,18 @@ def _parser() -> _ArgumentParser:
     return parser
 
 
+def _use_utf8_output() -> None:
+    """Write redirected output on Windows as UTF-8: its code page cannot hold every transcript."""
+    if sys.platform != "win32" or os.environ.get("PYTHONIOENCODING"):
+        return
+    for stream in (sys.stdout, sys.stderr):
+        # A terminal keeps its own encoding. Replaced streams can lack `reconfigure`.
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 def main(argv: list[str] | None = None) -> int:
+    _use_utf8_output()
     arguments = sys.argv[1:] if argv is None else argv
     # A root option can fail before argparse reaches a later --debug.
     options = arguments[:arguments.index("--")] if "--" in arguments else arguments

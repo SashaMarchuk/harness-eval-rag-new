@@ -4,7 +4,7 @@ Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/colle
 and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md (STO-002).
 Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D2.
 
-One build at a time (D-15): a non-blocking `fcntl.flock` on `<index_dir>/.build.lock` is
+One build at a time (D-15): a non-blocking system lock on `<index_dir>/.build.lock` is
 taken before any manifest or store change and held until the build returns. The lock
 file is never deleted. A live store is only ever opened read-only (D-16): a changed
 collection is copied to `layers.duckdb.tmp`, changed there, and moved over the store
@@ -77,6 +77,12 @@ from mnv.store import (
     stored_local_alias,
 )
 from mnv.translation import Translations
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 LOCK_FILE = ".build.lock"
 
@@ -217,32 +223,36 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         return _build_locked(config, collection, alias, backend, remote_role)
 
 
+def _try_lock(fd: int, *, shared: bool = False) -> bool:
+    """Take the lock of an open file without waiting, exclusive unless `shared`. Closing the file releases it."""
+    # Windows reports a held lock as PermissionError. On Unix that is a real fault.
+    held = BlockingIOError if fcntl else PermissionError
+    try:
+        if fcntl:
+            fcntl.flock(fd, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        else:
+            # Windows locks a byte range. The range may lie past the end of an empty file.
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    except held:
+        return False
+    return True
+
+
 @contextmanager
 def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = False) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
+    # A standalone ingest must leave no lock file behind, so Unix writers of both kinds lock
+    # the directory first. Windows cannot lock a directory.
+    names = [] if fcntl is None else [index_dir]
+    if fcntl is None or not standalone:
+        names.append(child(index_dir, LOCK_FILE))
     with ExitStack() as locks:
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
-                locks.callback(os.close, fd)
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                # A standalone ingest must leave no lock file behind. Both kinds
-                # of writers lock the directory before the persistent build lock.
-                fd = os.open(index_dir, os.O_RDONLY)
-                locks.callback(os.close, fd)
-                mode = fcntl.LOCK_SH if creating else fcntl.LOCK_EX
-                fcntl.flock(fd, mode | fcntl.LOCK_NB)
-                if not standalone:
-                    fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
-                    locks.callback(os.close, fd)
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise BuildError(Diagnostic("a build is running")) from None
+        for name in names:
+            fd = os.open(name, os.O_RDONLY if name == index_dir else os.O_RDWR | os.O_CREAT, 0o644)
+            # Closing the descriptor releases the lock; the file stays (D-15).
+            locks.callback(os.close, fd)
+            if not _try_lock(fd, shared=creating and name == index_dir):
+                raise BuildError(Diagnostic("a build is running"))
         yield
 
 
