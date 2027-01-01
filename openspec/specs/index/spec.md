@@ -6,8 +6,8 @@ Build and save a keyword (BM25) index of transcript chunks for later search.
 ## Requirements
 
 ### Requirement: IDX-001 Build and save a BM25 index
-The system SHALL provide a command `mnv index <folder>` that reads every `.txt` and `.vtt` transcript in the folder, chunks it, builds a BM25 index over the chunks and saves it to a local folder (default `index/`). Building twice from the same files SHALL give the same ranking.
+`mnv index <folder>` SHALL stay as another name for `mnv ingest <folder>` (STO-001) and SHALL print one line on standard error that names `mnv ingest`. No command SHALL write `index.json` or answer from it; when one is present, `mnv doctor` SHALL print one `info` line that says it can be deleted.
 
 #### Scenario: The index is built from the sample data
 - **WHEN** the user runs `mnv index data`
-- **THEN** an index is saved and reports the number of meetings and chunks it holds
+- **THEN** the store holds the 3 sample meetings, no `index.json` is written, and standard error names `mnv ingest`
