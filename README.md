@@ -47,6 +47,8 @@ The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_d
 
 The `.translations`, `data_dir/enrich-cache` and `data_dir/cache` folders belong to mnv.
 
+The first command that needs the language of a text unpacks the language model of py3langid (68 MB) into your cache folder, so later commands start faster: `~/Library/Caches/mnv` on macOS, `%LOCALAPPDATA%\mnv\Cache` on Windows, and `$XDG_CACHE_HOME/mnv` or `~/.cache/mnv` elsewhere. It holds no meeting data and you can delete it at any time.
+
 `mnv remove <meeting id> --yes` deletes a meeting for good: its rows, cached copies, translations and summaries. Without `--yes` it lists what would go and changes nothing. Without another option it removes the meeting from every store of the project and the manifest. A copy in the store of your data folder stays when the project has its own store; the output names it with the command that removes it. With `--collection NAME` it removes the source that this collection holds under the ID, wherever that source is stored. With `--store DIR` it clears only that store and its translation cache. Your own file stays. Sync, build and folder ingest skip a removed file until you name it in `mnv ingest` or `mnv add`.
 
 Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
