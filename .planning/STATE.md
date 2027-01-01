@@ -1,20 +1,19 @@
 ---
 gsd_state_version: "1.0"
 milestone: v15.0
-milestone_name: One store, one way in (milestone 15)
+milestone_name: One store, one way in
 current_phase: 105
-status: executing
-stopped_at: Milestone audit complete
-last_updated: "2027-01-01T22:35:37Z"
+status: complete
+stopped_at: Milestone v15.0 completed and archived
+last_updated: "2027-01-01T22:36:57Z"
 last_activity: 2027-01-02
-last_activity_desc: Audited milestone v15.0
-state_head: 30cb0b44098a4ea2e71a04166dcb9a4573ebd455
+last_activity_desc: Completed milestone v15.0
 progress:
   total_phases: 8
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 16
-  completed_plans: 15
-  percent: 93
+  completed_plans: 16
+  percent: 100
 current_phase_name: Milestone closeout
 ---
 
@@ -22,15 +21,14 @@ current_phase_name: Milestone closeout
 
 ## Project Reference
 
-See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) and [OpenSpec](../openspec/changes/one-store/proposal.md).
+See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v15.0-ROADMAP.md), [index](milestones/v15.0-REQUIREMENTS.md), [audit](milestones/v15.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2027-01-02-one-store/proposal.md).
 
 ## Current Position
 
-Phase: 105 (Close milestone v15.0)
+Phase: Milestone v15.0 complete
 Plan: 1 of 1
-Status: Phases 98 to 104 are merged and verified. See the [audit](milestones/v15.0-MILESTONE-AUDIT.md).
-Last activity: 2027-01-02 — Audited milestone v15.0
-Next: Archive the one-store change
+Status: Complete (8 phases, 16 plans)
+Last activity: 2027-01-02 — Milestone v15.0 completed and archived
 
 ## Milestone v14.0
 
@@ -429,14 +427,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session
 
-### Phase 101 session
-
-Last session: 2026-12-29T14:12:21Z
-Stopped at: Review phase 101 execution
+Last session: 2027-01-01T22:36:57Z
+Stopped at: Milestone v15.0 completed and archived
 Resume file: .planning/ROADMAP.md
-
-### Phase 104 session
-
-Last session: 2026-12-29T20:21:32.338Z
-Stopped at: Phase 104 execution complete
-Resume file: .planning/phases/104-cite-the-matching-passage/104-03-SUMMARY.md

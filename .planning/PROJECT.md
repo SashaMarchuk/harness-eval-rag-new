@@ -12,6 +12,8 @@ Find the exact moment in a meeting where something was said, with a citation.
 
 ## Current State
 
+**v15.0 One store, one way in** completed 2027-01-02. Every command, the page and the API use one DuckDB store. A meeting can be removed for good and a store can be rebuilt in place. See the [roadmap](milestones/v15.0-ROADMAP.md), [index](milestones/v15.0-REQUIREMENTS.md), [audit](milestones/v15.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2027-01-02-one-store/proposal.md).
+
 **v14.0 Ranking that works in every language** completed 2026-12-29. See the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
 
 **v12.0 Translate to English** completed 2026-12-29. See the [roadmap](milestones/v12.0-ROADMAP.md), [index](milestones/v12.0-REQUIREMENTS.md) and [audit](milestones/v12.0-MILESTONE-AUDIT.md).
@@ -54,4 +56,4 @@ The [OpenSpec change](../openspec/changes/archive/2026-12-26-add-answers-and-eva
 Update the roadmap and requirement status at phase transitions. Update the project history at milestone close after the implementation PR merges and the OpenSpec change is archived.
 
 ---
-*Last updated: 2026-12-28 for milestone v11.0*
+*Last updated: 2027-01-02 for milestone v15.0*

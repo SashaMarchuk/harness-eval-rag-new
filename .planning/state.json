@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v15.0 \u2014 One store, one way in (milestone 15)",
+  "milestone": "v15.0 \u2014 One store, one way in",
   "phases": [
     {
       "number": "98",
@@ -41,20 +41,20 @@
     {
       "number": "105",
       "name": "Ticket 235 - Close milestone v15.0 and archive one-store",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "$gsd-complete-milestone v15.0",
-    "label": "Close the milestone",
-    "reason": "Phases 99 to 104 are merged and verified"
+    "command": "$gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete \u2014 start a new milestone"
   },
-  "updated_at": "2027-01-01T22:35:37.000Z",
+  "updated_at": "2027-01-01T22:36:57.000Z",
   "progress": {
     "total_phases": 8,
-    "completed_phases": 7,
+    "completed_phases": 8,
     "total_plans": 16,
-    "completed_plans": 15,
-    "percent": 93
+    "completed_plans": 16,
+    "percent": 100
   }
 }
