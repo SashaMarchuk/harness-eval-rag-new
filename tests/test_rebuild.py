@@ -507,24 +507,31 @@ def test_provider_embedder(project, monkeypatch, openai_transport):
     assert sent and all(text.startswith("passage: ") for text in sent)
 
 
-@pytest.mark.parametrize("change", ["notes", "columns", "date"])
-def test_refused_store_sends_no_request(enriched, monkeypatch, openai_transport, capsys, change):
+@pytest.mark.parametrize(("sql", "message"), [
+    ("", "Lower layers.window_max_tokens"),
+    ("UPDATE meetings SET date = 'soon'", "invalid date"),
+    ("UPDATE meetings SET participants = ['Eve']", "meetings would change"),
+    ("UPDATE utterances SET utterance_id = 'other' WHERE utterance_id = 'plan#u0001'", "utterances would change"),
+    # A row without a meeting, while every meeting is complete.
+    (("INSERT INTO utterances BY NAME (SELECT * REPLACE ('lost' AS meeting_id, 'lost#u0001' AS utterance_id) "
+      "FROM utterances LIMIT 1)"), "utterances would change"),
+    ("UPDATE items SET meeting_id = 'lost'", "items would change"),
+])
+def test_refused_store_sends_no_request(enriched, monkeypatch, openai_transport, capsys, sql, message):
     """Every check comes before the first embedding, the probe of the provider included."""
     fake = openai_transport()
     client = httpx.Client
     monkeypatch.setattr(httpx, "Client", lambda **options: client(**{**options, "transport": fake.transport}))
-    sql = {"columns": "UPDATE meetings SET participants = ['Eve']", "date": "UPDATE meetings SET date = 'soon'"}
-    if change in sql:
+    if sql:
         with closing(duckdb.connect(str(COLLECTION))) as conn:
-            conn.execute(sql[change])
+            conn.execute(sql)
     before = COLLECTION.read_bytes()
     Path("mnv.yaml").write_text(
         "language: {mode: english}\nmodels: {embed: {type: openai, model: m1, "
         "base_url: https://embed.example.test/v1}}\n" + SOURCES
-        + ("layers: {window_max_tokens: 100000}\n" if change == "notes" else "")
+        + ("" if sql else "layers: {window_max_tokens: 100000}\n")
     )
     run("rebuild", "--collection", "team", status=1)
-    message = {"notes": "Lower layers.window_max_tokens", "columns": "would change", "date": "invalid date"}[change]
     assert message in capsys.readouterr().err
     assert fake.requests == []
     assert COLLECTION.read_bytes() == before
