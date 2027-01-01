@@ -1,5 +1,6 @@
 import json
 import math
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -76,26 +77,45 @@ def test_audit(meetings):
             scale.validate(record | invalid)
 
 
-def compare(tmp_path, records, current):
+AUDIT = Path("docs/audit/scale.json")
+FIND_RUNS = json.loads(Path("docs/audit/scale-find.json").read_text())
+
+
+def reference_record():
+    """The audited 1,000-meeting record with the find latency of the recorded runs."""
+    record = next(row for row in json.loads(AUDIT.read_text()) if row["meetings"] == 1000)
+    return record | {"reference_p50_seconds": 1.0} | {
+        f"{name}_seconds": statistics.median(scale.find_ratios(run)[name] for run in FIND_RUNS)
+        for name in ("find_p50", "find_p95")
+    }
+
+
+def compare(tmp_path, records, current, find_runs=FIND_RUNS):
     baseline = tmp_path / "baseline.json"
+    find_baseline = tmp_path / "find.json"
     report = tmp_path / "current.json"
     baseline.write_text(json.dumps(records))
+    find_baseline.write_text(json.dumps(find_runs))
     report.write_text(json.dumps(current))
     return subprocess.run(
-        [sys.executable, "bench/scale.py", "check", "--baseline", baseline, "--current", report],
+        [sys.executable, "bench/scale.py", "check", "--baseline", baseline,
+         "--find-baseline", find_baseline, "--current", report],
         capture_output=True, text=True, check=False,
     )
 
 
-@pytest.mark.parametrize(("field", "factor"), [
-    ("ingest_seconds", 1.5),
-    ("find_p95_seconds", 1.5),
-    ("peak_rss_bytes", 1.2),
-    ("store_bytes", 1.2),
+@pytest.mark.parametrize(("field", "printed", "factor"), [
+    ("ingest_seconds", "ingest_seconds", 1.5),
+    ("find_p50_seconds", "find_p50_ratio", 1.1),
+    ("find_p95_seconds", "find_p95_ratio", 1.5),
+    ("peak_rss_bytes", "peak_rss_bytes", 1.2),
+    ("store_bytes", "store_bytes", 1.2),
 ])
-def test_ci_floor(tmp_path, field, factor):
-    records = json.loads(Path("docs/audit/scale.json").read_text())
-    reference = next(row for row in records if row["meetings"] == 1000)
+def test_ci_floor(tmp_path, field, printed, factor):
+    records = json.loads(AUDIT.read_text())
+    reference = reference_record()
+    if field == "find_p50_seconds":
+        reference["find_p95_seconds"] = reference[field] * 1.2
     limit = reference[field] * factor
     boundary = math.floor(limit) if field.endswith("_bytes") else limit
     current = reference | {field: boundary}
@@ -103,21 +123,66 @@ def test_ci_floor(tmp_path, field, factor):
     current[field] = boundary + 1 if field.endswith("_bytes") else math.nextafter(limit, math.inf)
     result = compare(tmp_path, records, current)
     assert result.returncode == 1
-    assert field in result.stderr
+    assert printed in result.stderr
     assert str(limit) in result.stdout
     assert str(current[field]) in result.stdout
 
 
+def test_recorded_find_runs():
+    assert len(FIND_RUNS) == 10
+    assert len({run["commit"] for run in FIND_RUNS}) == 1
+    assert len({run["cpu"] for run in FIND_RUNS}) > 1
+
+
+@pytest.mark.parametrize("run", FIND_RUNS, ids=lambda run: run["cpu"])
+def test_slower_find_fails_on_every_recorded_machine(tmp_path, monkeypatch, run):
+    """The clock is simulated: the find takes its recorded time, then 20 % more."""
+    clock = 0.0
+    slowdown = 1.0
+
+    def advance(seconds):
+        nonlocal clock
+        clock += seconds
+        return ""
+
+    monkeypatch.setattr(scale.time, "perf_counter", lambda: clock)
+    monkeypatch.setattr(
+        scale, "run", lambda *args: advance(run["find_p50_seconds"] * slowdown)
+    )
+    monkeypatch.setattr(scale, "execute", lambda *args: advance(run["reference_p50_seconds"]))
+
+    def measured():
+        finds, references = scale.latencies(tmp_path)
+        assert (len(finds), len(references)) == (100, 50)
+        return reference_record() | {
+            "find_p50_seconds": statistics.median(finds),
+            "find_p95_seconds": max(finds),
+            "reference_p50_seconds": statistics.median(references),
+        }
+
+    records = json.loads(AUDIT.read_text())
+    assert compare(tmp_path, records, measured()).returncode == 0
+    slowdown = 1.2
+    result = compare(tmp_path, records, measured())
+    assert result.returncode == 1
+    assert "find_p50_ratio" in result.stderr
+
+
+def test_reference_runs(tmp_path):
+    assert scale.execute(tmp_path, sys.executable, "-c", scale.REFERENCE) == ""
+
+
 def test_ci_workload(tmp_path):
-    records = json.loads(Path("docs/audit/scale.json").read_text())
-    reference = next(row for row in records if row["meetings"] == 1000)
+    records = json.loads(AUDIT.read_text())
+    reference = reference_record()
     manual = next(row for row in records if row["meetings"] == 10000)
     manual["ingest_seconds"] = 0.001
-    current = reference | {"find_p50_seconds": reference["find_p95_seconds"]}
-    assert compare(tmp_path, records, current).returncode == 0
-    assert compare(tmp_path, records[::-1], current).returncode == 0
+    assert compare(tmp_path, records, reference).returncode == 0
+    assert compare(tmp_path, records[::-1], reference).returncode == 0
     for change in ({"runner": "local"}, {"architecture": "arm64"}, {"seed": 1},
-                   {"query_count": 99}, {"store_bytes": None}):
+                   {"query_count": 99}, {"store_bytes": None}, {"reference_p50_seconds": 0},
+                   {"reference_p50_seconds": None}):
         assert compare(tmp_path, records, reference | change).returncode == 2
     assert compare(tmp_path, records[:1], reference).returncode == 2
-    assert compare(tmp_path, records, manual).returncode == 2
+    assert compare(tmp_path, records, manual | {"reference_p50_seconds": 1.0}).returncode == 2
+    assert compare(tmp_path, records, reference, find_runs=[]).returncode == 2

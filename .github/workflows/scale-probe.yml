@@ -26,4 +26,5 @@ jobs:
           python-version: "3.11"
           enable-cache: false
       - run: uv sync --locked
-      - run: uv run --offline --locked python bench/scale_probe.py
+      - run: uv run --offline --locked python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
+      - run: uv run --offline --locked python bench/scale.py check --baseline docs/audit/scale.json --find-baseline docs/audit/scale-find.json --current scale-1000.json
