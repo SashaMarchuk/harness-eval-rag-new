@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v15.0
 milestone_name: One store, one way in (milestone 15)
-current_phase: 104
-status: verifying
-stopped_at: Phase 104 execution complete
-last_updated: "2026-12-29T20:33:56.464Z"
-last_activity: 2026-12-30
-last_activity_desc: Completed phase 104 execution
-state_head: 4f9bbf52f4b478d34243380d1361028260bf00fd
+current_phase: 105
+status: executing
+stopped_at: Milestone audit complete
+last_updated: "2027-01-01T22:35:37Z"
+last_activity: 2027-01-02
+last_activity_desc: Audited milestone v15.0
+state_head: 30cb0b44098a4ea2e71a04166dcb9a4573ebd455
 progress:
-  total_phases: 6
-  completed_phases: 0
-  total_plans: 8
-  completed_plans: 8
-  percent: 100
-current_phase_name: Cite the matching passage
+  total_phases: 8
+  completed_phases: 7
+  total_plans: 16
+  completed_plans: 15
+  percent: 93
+current_phase_name: Milestone closeout
 ---
 
 # Project State
@@ -26,28 +26,11 @@ See [PROJECT.md](PROJECT.md), [roadmap](ROADMAP.md), [index](REQUIREMENTS.md) an
 
 ## Current Position
 
-Phase: 104 - Cite the matching passage
-Plan: 3 of 3
-Status: Execution complete
-Last activity: 2026-12-30 — Completed phase 104
-Also completed phase 100 — Ingest folders into the default store.
-Next: Code review
-
-### Phase 101 — Remove a meeting
-
-Phase: 101 (Remove a meeting) — VERIFIED
-Plan: 4 of 4
-Status: Corrective round complete. Verification passed.
-Last activity: 2027-01-02 — Verified phase 101
-Next: Pull request
-
-### Phase 102 — Rebuild in place
-
-Phase: 102 (Rebuild in place) — VERIFIED
+Phase: 105 (Close milestone v15.0)
 Plan: 1 of 1
-Status: Reviewed and verified on main with ticket 275.
-Last activity: 2027-01-02 — Verified phase 102
-Next: Pull request
+Status: Phases 98 to 104 are merged and verified. See the [audit](milestones/v15.0-MILESTONE-AUDIT.md).
+Last activity: 2027-01-02 — Audited milestone v15.0
+Next: Archive the one-store change
 
 ## Milestone v14.0
 

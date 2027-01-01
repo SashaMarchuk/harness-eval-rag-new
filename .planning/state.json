@@ -4,47 +4,57 @@
   "milestone": "v15.0 \u2014 One store, one way in (milestone 15)",
   "phases": [
     {
+      "number": "98",
+      "name": "Ticket 229 - Open milestone v15.0 for parallel lanes",
+      "status": "complete"
+    },
+    {
       "number": "99",
       "name": "Page, API and old commands on the one store",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "100",
       "name": "Ingest folders into the default store",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "101",
       "name": "Remove a meeting",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "102",
       "name": "Rebuild in place",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "103",
       "name": "Clean install on three systems",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "104",
       "name": "Cite the matching passage",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "105",
+      "name": "Ticket 235 - Close milestone v15.0 and archive one-store",
+      "status": "in_progress"
     }
   ],
   "next": {
-    "command": "$gsd-code-review 101",
-    "label": "Review phase 101 execution",
-    "reason": "Four plans executed"
+    "command": "$gsd-complete-milestone v15.0",
+    "label": "Close the milestone",
+    "reason": "Phases 99 to 104 are merged and verified"
   },
-  "updated_at": "2026-12-29T20:16:41.176Z",
+  "updated_at": "2027-01-01T22:35:37.000Z",
   "progress": {
-    "total_phases": 6,
-    "completed_phases": 0,
-    "total_plans": 4,
-    "completed_plans": 4,
-    "percent": 100
+    "total_phases": 8,
+    "completed_phases": 7,
+    "total_plans": 16,
+    "completed_plans": 15,
+    "percent": 93
   }
 }

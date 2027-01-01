@@ -81,3 +81,11 @@
 - [x] 104-01-PLAN.md — Cite the matching passage
 - [x] 104-02-PLAN.md — Connect the API, page and meeting search tool
 - [x] 104-03-PLAN.md — Measure and document citations
+
+### Phase 105: Ticket 235 - Close milestone v15.0 and archive one-store
+
+**Requirements**: API-001, IDX-001, SRCH-001, STO-001, STO-002, STO-003, STO-004, STO-005, CI-002, SEM-006
+**Depends on:** Phases 99 to 104
+**Plans:** 1 plan
+
+- [ ] 105-01-PLAN.md — Audit, archive and close v15.0
