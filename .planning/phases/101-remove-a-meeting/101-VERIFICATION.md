@@ -83,7 +83,7 @@ The five tests took 37.8 seconds elapsed, against the limit of 60. Interrupted i
 
 ## Checks
 
-After the last merge, the four CI shards passed 1,741, 246, 468 and 2,418 tests, 4,873 in total. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 312 lines, against 328 in 726eb62. origin/main at a54dd8a3 is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
+On the final code, the four CI shards passed 1,741, 246, 469 and 2,421 tests, 4,877 in total. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 312 lines, against 328 in 726eb62. origin/main at a54dd8a3 is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
 
 ## Known limits
 
