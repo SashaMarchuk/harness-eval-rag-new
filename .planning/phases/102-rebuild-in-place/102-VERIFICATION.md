@@ -21,6 +21,10 @@ test_generated_stores runs 40 generated stores. With the same settings a rebuild
 
 Checked with test_folder_ingest_after_a_rebuild, test_default_store, test_default_embedder_follows_the_mode and the two tests after it, and with a CLI run under a temporary `MNV_HOME`. The full suite has not run on the merged code. It waits for the last round of ticket 275.
 
+## Checks after the review fixes
+
+A targeted run of the rebuild, store, command, page, MCP, evaluation, translation and enrichment tests gave 2,414 passed and 1 failed. test_retrieval_store_error_text expects the name of the store file in the error, so the error names it again. After that fix the rebuild, MCP, find, HTTP and path tests passed, 435 in total. Ruff and the strict OpenSpec validation passed.
+
 ## Checks before the merge
 
 The four CI shards passed 1,723, 246, 466 and 2,408 tests, 4,843 in total. Shards 1 and 3 ran at d6c57e96, shards 2 and 4 at 6cf6fb38, which changes only two test files. In the first run two cases of test_http_answer.py failed because they expected the old advice. Ruff passed. Strict OpenSpec validation passed all 26 items.
@@ -30,3 +34,4 @@ The four CI shards passed 1,723, 246, 466 and 2,408 tests, 4,843 in total. Shard
 - The rebuild has not run on Windows yet. test_swap_without_open_files checks on Unix that no store file is open at the swap.
 - A switch to multilingual drops the English text from the store. Only the translation cache keeps it.
 - A much larger `layers.window_max_tokens` can leave fewer windows than segments with notes. The rebuild then stops with advice.
+- A rebuild holds the text of all meetings in memory. With a provider embedder it writes the store twice, the first time only to check it.
