@@ -305,7 +305,8 @@ def record_entry(
             check_name(row["meeting_id"])
             if row["cache_path"] is not None:
                 cache_path(data_dir, source, row["cache_path"])
-        conn.executemany("DELETE FROM removed_meetings WHERE source_digest = ?", [(key,) for key in restores])
+        for restored in restores:
+            conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (restored,))
         # A refused return can retain a removed file's digest without a cache copy.
         has_copy = row is not None and row["status"] != "removed" and row["cache_path"] is not None
         if has_copy and row["sha256"] == digest:
