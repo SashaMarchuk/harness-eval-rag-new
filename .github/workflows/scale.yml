@@ -30,7 +30,7 @@ jobs:
       - name: Measure 1,000 meetings
         run: uv run --offline --locked python bench/scale.py measure --meetings 1000 --seed 42 --out scale-1000.json
       - name: Check scale limits
-        run: uv run --offline --locked python bench/scale.py check --baseline docs/audit/scale.json --current scale-1000.json
+        run: uv run --offline --locked python bench/scale.py check --baseline docs/audit/scale.json --find-baseline docs/audit/scale-find.json --current scale-1000.json
 
   audit:
     if: github.event_name == 'workflow_dispatch'
