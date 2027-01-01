@@ -1,5 +1,6 @@
 """Generated CLI histories for STO-004, with an independent model of live copies."""
 
+import json
 import os
 import re
 import sqlite3
@@ -12,17 +13,19 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule, run_state_machine_as_test
 from test_remove_cache import _files, _manifest_tables, _store_tables
 
-from mnv import build, enrich, local_translation, manifest, remove, translation
+from mnv import build, enrich, local_translation, manifest, remove, remove_cache, translation
 from mnv.cli import main
 
 COLLECTIONS = ("red", "blue")
+ROOTS = {"red": Path("originals/north"), "blue": Path("originals/south")}
 SOURCE = st.sampled_from(COLLECTIONS)
+ALIAS = st.integers(0, 3)
 SELECTOR = st.sampled_from(("all", "collection", "store"))
 MANIFEST_WRITES = (
     "files", "drive_file_provenance", "routing", "person_decisions", "duplicate_pairs",
-    "classify_scores", "records", "checkpoint", "vacuum", "compaction",
+    "classify_scores", "records", "checkpoint", "vacuum", "compacted", "compaction",
 )
-FAULTS = ("cache", "summary", "source", "copy", "staged", "before", "after", "between", "manifest", *MANIFEST_WRITES)
+FAULTS = ("cache", "summary", "shared", "source", "copy", "staged", "before", "after", "between", "manifest", *MANIFEST_WRITES)
 DATA = Path(".mnv")
 INDEX = Path("index")
 HISTORIES = settings(derandomize=True, database=None, max_examples=6, stateful_step_count=8, deadline=None)
@@ -98,7 +101,8 @@ class RemovalHistory(RuleBasedStateMachine):
             "models: {embed: {type: hash}, translate: {type: local}, summarize: {type: command, argv: [unused]}}\n"
             "sources: {north: {type: folder, path: originals/north}, south: {type: folder, path: originals/south}}\n"
             "collections: {red: {}, blue: {}}\n"
-            "routing: {rules: [{folder: red/, collection: red}, {folder: blue/, collection: blue}]}\n"
+            "routing: {rules: [{folder: red/, collection: red}, {folder: blue/, collection: blue},"
+            " {source: red-upload, collection: red}, {source: blue-upload, collection: blue}]}\n"
         )
         self.paths = {
             "red": Path("originals/north/red/oak.txt"),
@@ -109,6 +113,8 @@ class RemovalHistory(RuleBasedStateMachine):
         self.markers = {}
         self.cached = {}
         self.tracked = set()
+        self.uploads = set()
+        self.owner = {}
         self.stored = {name: {} for name in COLLECTIONS}
         self.blocked = {name: set() for name in COLLECTIONS}
         self.excluded = set()
@@ -156,17 +162,36 @@ class RemovalHistory(RuleBasedStateMachine):
         self.originals[new] = self.originals.pop(old)
         self.paths[name] = new
 
+    def _record(self, name, path, line):
+        """Learn the assigned ID; the manifest decides which row of a file gets the plain name."""
+        meeting = line.split("\t")[3]
+        self.owner[meeting] = path
+        self.tracked.add(meeting)
+        self.cached[meeting] = (name, self.markers[name])
+        return meeting
+
     @rule()
     def sync(self):
-        output = self.command("sync")
-        self.cached.clear()
+        output = self.command("sync").splitlines()
+        self.cached = {key: value for key, value in self.cached.items() if key in self.uploads}
         for name, path in self.paths.items():
-            stem = path.stem.lower()
-            if stem in self.excluded:
-                assert "removed" in output
+            label = path.relative_to(ROOTS[name]).as_posix()
+            [line] = [line for line in output
+                      if line.split("\t")[2] == label and not line.startswith("parsed")]
+            if path in self.excluded:
+                assert line.startswith("removed")
             else:
-                self.tracked.add(stem)
-                self.cached[stem] = (name, self.markers[name])
+                self._record(name, path, line)
+
+    @rule(name=SOURCE)
+    def add(self, name):
+        path = self.paths[name]
+        line = self.command("add", str(path), "--source", f"{name}-upload").splitlines()[0]
+        self.uploads.add(self._record(name, path, line))
+        # Naming the file restores it in the manifest and in every store.
+        self.excluded.discard(path)
+        for blocked in self.blocked.values():
+            blocked.discard(path)
 
     @rule()
     def build(self):
@@ -176,7 +201,7 @@ class RemovalHistory(RuleBasedStateMachine):
             self.stored[name] = {key: value for key, value in self.stored[name].items() if key not in self.tracked}
             for meeting, (owner, marker) in self.cached.items():
                 if owner == name:
-                    if meeting in self.blocked[name]:
+                    if self.owner[meeting] in self.blocked[name]:
                         assert "removed" in output
                     else:
                         self.stored[name][meeting] = marker
@@ -186,39 +211,50 @@ class RemovalHistory(RuleBasedStateMachine):
         path = self.paths[name]
         output = self.command("ingest", str(path if named else path.parent), "--store", str(INDEX / name))
         if named:
-            self.excluded.discard(path.stem.lower())
-            self.blocked[name].discard(path.stem)
-            self.blocked[name].discard(path.stem.lower())
-        if path.stem.lower() in self.excluded or path.stem in self.blocked[name]:
+            self.excluded.discard(path)
+            self.blocked[name].discard(path)
+        if path in self.excluded or path in self.blocked[name]:
             assert "removed" in output
         else:
+            self.owner[path.stem] = path
             self.stored[name][path.stem] = self.markers[name]
 
-    @rule(name=SOURCE, selector=SELECTOR)
-    def named_alias(self, name, selector):
+    @rule(name=SOURCE, selector=SELECTOR, upload=st.booleans(), alias=ALIAS)
+    def named_alias(self, name, selector, upload, alias):
         path = self.paths[name]
-        alias = path.with_name(f"Plan{self.renames}.txt")
+        renamed = path.with_name(f"Plan{self.renames}.txt")
         self.renames += 1
-        path.rename(alias)
-        self.originals[alias] = self.originals.pop(path)
-        self.paths[name] = alias
-        self.sync()
+        path.rename(renamed)
+        self.originals[renamed] = self.originals.pop(path)
+        self.paths[name] = renamed
+        if upload:
+            self.add(name)
+        else:
+            self.sync()
         self.check()
         self.build()
         self.check()
         self.ingest(name, True)
         self.check()
-        self._remove(name, selector)
+        self._remove(name, selector, alias=alias)
+        self.check()
+        self.ingest(name, False)
         self.check()
         self.sync()
         self.check()
         self.build()
 
-    def _remove(self, name, selector, fault=None):
-        meeting = self.paths[name].stem
-        normalized = meeting.lower()
-        if meeting not in self.stored[name] and (selector != "all" or meeting not in self.cached):
+    def _live(self, name, selector):
+        """The IDs of the current file that the selector can see."""
+        seen = set(self.stored[name]) | (set(self.cached) if selector == "all" else set())
+        return sorted(meeting for meeting in seen if self.owner[meeting] == self.paths[name])
+
+    def _remove(self, name, selector, fault=None, alias=0):
+        path = self.paths[name]
+        live = self._live(name, selector)
+        if not live:
             return
+        meeting = live[alias % len(live)]
         args = ["remove", meeting, "--yes"]
         if selector == "store":
             args.extend(["--store", str(INDEX / name)])
@@ -226,35 +262,34 @@ class RemovalHistory(RuleBasedStateMachine):
             args.extend(["--collection", name])
         if fault == "between":
             other = next(key for key in COLLECTIONS if key != name)
-            self.command("ingest", str(self.paths[name]), "--store", str(INDEX / other))
-            self.stored[other][meeting] = self.markers[name]
+            self.command("ingest", str(path), "--store", str(INDEX / other))
+            self.owner[path.stem] = path
+            self.stored[other][path.stem] = self.markers[name]
             self.check()
         before = {key: self.tables(key) for key in COLLECTIONS}
         if fault:
             self._interrupt(args, name, fault, before)
         self.command(*args)
-        if selector != "store":
-            self.excluded.add(normalized)
-            self.tracked.discard(normalized)
-            if normalized in self.cached:
-                self.erased_data.add(self.cached.pop(normalized)[1])
+        owned = {key for key, owner in self.owner.items() if owner == path}
+        if selector == "store":
+            self.blocked[name].add(path)
+        else:
+            self.excluded.add(path)
+            self.tracked -= owned
+            self.uploads -= owned
+            for key in owned & self.cached.keys():
+                self.erased_data.add(self.cached.pop(key)[1])
         for key in COLLECTIONS:
-            if key != name and selector == "store":
+            removed = owned & self.stored[key].keys()
+            if not removed or (key != name and selector == "store"):
                 assert self.tables(key) == before[key]
-            elif meeting in self.stored[key]:
-                removed = set()
-                for identifier in {meeting, normalized}:
-                    if identifier not in self.stored[key]:
-                        continue
-                    marker = self.stored[key].pop(identifier)
-                    self.blocked[key].add(identifier)
-                    self.erased[key].add(marker)
-                    if selector != "store":
-                        self.erased_data.add(marker)
-                    removed.add(identifier)
-                assert _survivors(before[key], removed) == _survivors(self.tables(key), removed)
-            else:
-                assert self.tables(key) == before[key]
+                continue
+            for identifier in removed:
+                marker = self.stored[key].pop(identifier)
+                self.erased[key].add(marker)
+                if selector != "store":
+                    self.erased_data.add(marker)
+            assert _survivors(before[key], removed) == _survivors(self.tables(key), removed)
 
     def _interrupt(self, args, name, fault, before):
         cache = INDEX / ".translations" / ("a" * 64)
@@ -264,6 +299,8 @@ class RemovalHistory(RuleBasedStateMachine):
         if fault == "summary":
             summary.parent.mkdir(exist_ok=True)
             summary.write_text("{}")
+        if fault == "shared" and not self._share_summary(args, name):
+            return
         original_unlink = Path.unlink
         original_replace = os.replace
 
@@ -305,10 +342,23 @@ class RemovalHistory(RuleBasedStateMachine):
                     raise OSError("interrupted records")
                 return result
 
+        calls = []
+        checkpoint = manifest._checkpoint
+
+        def interrupt_second(conn):
+            checkpoint(conn)
+            calls.append(conn)
+            if len(calls) == 2:
+                raise OSError("interrupted compaction")
+
         connect = sqlite3.connect
         with pytest.MonkeyPatch.context() as patch:
             if fault in ("manifest", "compaction"):
                 interrupt_after(manifest, "erase")
+            elif fault == "compacted":
+                patch.setattr(manifest, "_checkpoint", interrupt_second)
+            elif fault == "shared":
+                interrupt_after(remove_cache, "write_entry")
             elif fault == "checkpoint":
                 interrupt_after(manifest, "_checkpoint")
             elif fault in MANIFEST_WRITES:
@@ -328,20 +378,33 @@ class RemovalHistory(RuleBasedStateMachine):
         current = self.tables(name)
         before = before[name]
         if fault in ("after", "between"):
-            assert _survivors(before, args[1]) == _survivors(current, args[1])
-            assert args[1] not in {r["meeting_id"] for r in current["meetings"]}
+            removed = {key for key, owner in self.owner.items() if owner == self.owner[args[1]]}
+            assert _survivors(before, removed) == _survivors(current, removed)
+            assert removed.isdisjoint(r["meeting_id"] for r in current["meetings"])
         else:
             assert current == before
         assert _files(Path("originals")) == self.originals
 
-    @rule(name=SOURCE, selector=SELECTOR)
-    def remove(self, name, selector):
-        self._remove(name, selector)
+    def _share_summary(self, args, name):
+        """Let the meeting co-own a live summary of the other collection, if one is left."""
+        other = next(key for key in COLLECTIONS if key != name)
+        entries = {path: json.loads(path.read_text()) for path in (DATA / "enrich-cache").glob("*.json")}
+        entries = {path: entry for path, entry in entries.items() if entry}
+        mine = [entry["source"] for entry in entries.values() if self.markers[name] in repr(entry)]
+        for path, entry in entries.items():
+            if mine and self.markers[other] in repr(entry):
+                path.write_text(json.dumps({**entry, "owners": sorted({entry["source"], mine[0]})}))
+        preview = self.command(*(arg for arg in args if arg != "--yes"), status=1)
+        return "\nupdate " in preview
+
+    @rule(name=SOURCE, selector=SELECTOR, alias=ALIAS)
+    def remove(self, name, selector, alias):
+        self._remove(name, selector, alias=alias)
 
     @rule(name=SOURCE, fault=st.sampled_from(FAULTS))
     def interrupted_remove(self, name, fault):
-        if fault in ("manifest", "between", "source", "summary", *MANIFEST_WRITES):
-            if self.paths[name].stem in self.stored[name] and self.paths[name].stem.lower() in self.cached:
+        if fault in ("manifest", "between", "source", "summary", "shared", *MANIFEST_WRITES):
+            if set(self._live(name, "store")) & self.cached.keys():
                 self._remove(name, "all", fault)
         else:
             self._remove(name, "store", fault)
@@ -359,15 +422,20 @@ class RemovalHistory(RuleBasedStateMachine):
             tables = self.tables(name)
             rows = {row["meeting_id"]: row["title"] for row in tables["meetings"]}
             assert rows == self.stored[name]
+            # Naming a removed file with add clears its record and changes nothing else.
+            records = tables.pop("removed_meetings", [])
             if name in self.previous and rows == self.previous[name][0]:
                 assert tables == self.previous[name][1]
             self.previous[name] = rows, tables
             for meeting, marker in self.stored[name].items():
                 assert any(r["meeting_id"] == meeting and marker in r["text"] for r in tables["utterances"])
             live.update(rows.values())
-            _scan(INDEX / name, tables, self.erased[name] - set(rows.values()))
-        _scan(DATA, manifest, self.erased_data - live)
-        _scan(INDEX / ".translations", {}, self.erased_data - live)
+            # A text that another meeting holds is erased only by the removal of that meeting.
+            self.erased[name] -= set(rows.values())
+            _scan(INDEX / name, {**tables, "removed_meetings": records}, self.erased[name])
+        self.erased_data -= live
+        _scan(DATA, manifest, self.erased_data)
+        _scan(INDEX / ".translations", {}, self.erased_data)
 
 
 def test_removal_histories(tmp_path, capsys, offline_network):
@@ -412,7 +480,16 @@ def test_mixed_history(tmp_path, capsys, offline_network):
             (history.sync, ()),
             (history.build, ()),
             (history.ingest, ("red", True)),
-            (history.remove, ("red", "collection")),
+            (history.remove, ("red", "collection", 0)),
+            (history.add, ("red",)),
+            (history.build, ()),
+            (history.ingest, ("red", True)),
+            (history.sync, ()),
+            (history.build, ()),
+            (history.remove, ("red", "store", 1)),
+            (history.add, ("red",)),
+            (history.build, ()),
+            (history.interrupted_remove, ("red", "shared")),
             (history.ingest, ("red", False)),
             (history.ingest, ("red", True)),
             (history.interrupted_remove, ("blue", "before")),
@@ -420,7 +497,8 @@ def test_mixed_history(tmp_path, capsys, offline_network):
             (history.interrupted_remove, ("blue", "after")),
             (history.ingest, ("blue", True)),
             (history.interrupted_remove, ("blue", "between")),
-            (history.named_alias, ("red", "collection")),
+            (history.named_alias, ("red", "collection", False, 0)),
+            (history.named_alias, ("red", "all", True, 1)),
             (history.rename, ("blue",)),
             (history.sync, ()),
             (history.build, ()),
