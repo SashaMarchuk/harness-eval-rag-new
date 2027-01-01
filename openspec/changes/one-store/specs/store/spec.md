@@ -152,6 +152,11 @@ Every command that opens a store SHALL choose it in this order: the command's op
 - **WHEN** the user runs `mnv rebuild` with a recorded translation
 - **THEN** the store is in english mode with the Spanish originals and their English text; a rebuild back to `multilingual` gives the original texts again
 
+#### Scenario: No embedder configured
+- **GIVEN** a store and a configuration that names no embedder
+- **WHEN** the user runs `mnv rebuild`
+- **THEN** the store SHALL keep its embedder, except that a change of the language mode replaces the default embedder of the old mode by the default of the new mode
+
 #### Scenario: Interrupted rebuild
 - **GIVEN** a rebuild stopped before it ends
 - **WHEN** the user runs `mnv find`
