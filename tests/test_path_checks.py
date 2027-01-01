@@ -424,6 +424,30 @@ def test_source_path_takes_the_spelling_of_the_folder_listing(tmp_path, monkeypa
     assert source_path(folder / "missing.txt") == folder / "missing.txt"
 
 
+def test_source_path_ignores_a_vanished_entry_and_looks_a_name_up_once(tmp_path, monkeypatch):
+    folder = tmp_path.resolve()
+    (folder / "Notes.txt").write_text("Ada: Hello.\n")
+    checked = []
+    real_lstat = os.lstat
+
+    def lstat(path, **options):
+        name = Path(path).name
+        checked.append(name)
+        if name == "Gone.txt":
+            raise FileNotFoundError(path)
+        # A second name that only the inode relates to the entry, so every entry is compared.
+        return real_lstat(folder / "Notes.txt" if name == "SHORT.TXT" else path, **options)
+
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: self)
+    monkeypatch.setattr(os, "lstat", lstat)
+    listings = {parent: {part: part} for parent, part in zip(reversed(folder.parents), folder.parts[1:])}
+    listings[folder] = {"Gone.txt": "Gone.txt", "Notes.txt": "Notes.txt"}
+
+    for _ in range(2):
+        assert source_path(folder / "SHORT.TXT", listings) == folder / "Notes.txt"
+    assert checked == ["SHORT.TXT", "Gone.txt", "Notes.txt"]
+
+
 def test_source_path_keeps_a_component_of_an_unlisted_folder(tmp_path, monkeypatch):
     def deny(path):
         raise PermissionError(path)

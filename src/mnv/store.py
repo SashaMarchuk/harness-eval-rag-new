@@ -537,8 +537,9 @@ def _batch_sources(paths: list[Path], skipped: list[str]) -> dict[Path, Path]:
     sources = {}
     listings = {}
     for path in paths:
+        found = _find_sources(path, skipped=skipped)
         root = source_path(path.resolve(), listings) if path.is_dir() else None
-        for source in _find_sources(path, skipped=skipped):
+        for source in found:
             source = source_path(source, listings)
             relative = source.relative_to(root or source.parent)
             if source not in sources or len(relative.parts) > len(sources[source].parts):

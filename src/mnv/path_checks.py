@@ -31,26 +31,38 @@ def _fold(name: str) -> str:
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
 
 
-def _disk_name(folder: Path, name: str, listings: dict[Path, set[str]]) -> str:
+def _same_file(stat: os.stat_result, path: Path) -> bool:
+    try:
+        return os.path.samestat(stat, os.lstat(path))
+    except OSError:
+        # An entry that disappeared says nothing about the others.
+        return False
+
+
+def _disk_name(folder: Path, name: str, listings: dict[Path, dict[str, str]]) -> str:
     """Spell a name as its folder lists it, also when the file system ignores case or Unicode form."""
     try:
         if folder not in listings:
-            listings[folder] = set(os.listdir(folder))
-        if name in listings[folder]:
-            return name
+            listings[folder] = {entry: entry for entry in os.listdir(folder)}
+        names = listings[folder]
+        if name in names:
+            return names[name]
         # Do not follow links here: a link and its target are two entries.
         wanted = os.lstat(folder / name)
-        same = [
-            entry for entry in listings[folder]
-            if os.path.samestat(wanted, os.lstat(folder / entry))
-        ]
     except OSError:
         return name
     # Hard links are also the same file, so prefer the entry that reads like the typed name.
-    return min(same, key=lambda entry: (_fold(entry) != _fold(name), entry), default=name)
+    entries = sorted(set(names.values()))
+    folded = _fold(name)
+    alike = [entry for entry in entries if _fold(entry) == folded]
+    for entry in (*alike, *entries):
+        if _same_file(wanted, folder / entry):
+            names[name] = entry
+            return entry
+    return name
 
 
-def source_path(path: Path, listings: dict[Path, set[str]] | None = None) -> Path:
+def source_path(path: Path, listings: dict[Path, dict[str, str]] | None = None) -> Path:
     """Identify a source by its real folder and its own name, so a file link stays a second source.
 
     Every component has the spelling on disk. Calls of one batch can share `listings`.

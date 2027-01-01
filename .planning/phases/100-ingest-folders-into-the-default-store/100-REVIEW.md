@@ -57,4 +57,8 @@ No blocker. Two faults, both fixed in c8234564:
 - The same folder typed in another letter case gave a second meeting after an edit. `source_path` now uses the spelling on disk.
 - The note about a kept old meeting appeared although a later file of the batch claimed the old row. Files with the stored text now claim old rows first.
 
-The sixth lead decision also settled five smaller points. See [verification](100-VERIFICATION.md). Commit c8234564 has not had a separate review.
+The sixth lead decision also settled five smaller points. See [verification](100-VERIFICATION.md).
+
+## Second independent review at 740e9dd6
+
+Passed with remarks. Three are fixed in the follow-up commit: an entry that disappears during the lookup no longer cancels the match, a name in another spelling is looked up once per batch (500 such names in a folder of 4,000 files: 0.4 s, before 10 s), and a path inside an unreadable folder gives the usual error. One is accepted: an old row that an earlier version stored under a file name typed in another case stays as its own meeting.
