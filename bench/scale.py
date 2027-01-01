@@ -12,11 +12,22 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import distributions
 from pathlib import Path
 
 from generate import generate
+
+# Frozen work that stands for the speed of the machine. The same `mnv find` takes up to 40 % longer
+# on one hosted runner than on another, but its ratio to these imports stays within about 4 %.
+# A change of this list needs a new docs/audit/scale-find.json.
+REFERENCE = (
+    "import asyncio, email.message, http.client, http.server, urllib.request, json, "
+    "logging.config, dataclasses, inspect, typing, sqlite3, ssl, decimal, fractions, "
+    "xml.etree.ElementTree, zipfile, tarfile, unittest.mock, multiprocessing.pool, "
+    "concurrent.futures, argparse, ctypes, datetime, statistics, uuid, pydoc, doctest"
+)
 
 
 def configure(root: Path) -> None:
@@ -25,6 +36,10 @@ def configure(root: Path) -> None:
 
 
 def run(root: Path, *args: str) -> str:
+    return execute(root, Path(sys.executable).with_name("mnv"), *args)
+
+
+def execute(root: Path, *command: str | Path) -> str:
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(root),
@@ -33,7 +48,7 @@ def run(root: Path, *args: str) -> str:
         "PYTHONUTF8": "1",
     }
     result = subprocess.run(
-        [Path(sys.executable).with_name("mnv"), *args],
+        command,
         cwd=root, env=env, capture_output=True, text=True, check=True,
     )
     return result.stdout
@@ -66,6 +81,61 @@ def incremental(root: Path, files: list[Path]) -> dict:
     return {"processed": len(processed), "unchanged": len(files) - len(processed)}
 
 
+def seconds(command: Callable[..., str], *args: str | Path) -> float:
+    start = time.perf_counter()
+    command(*args)
+    return time.perf_counter() - start
+
+
+def latencies(root: Path) -> tuple[list[float], list[float]]:
+    """Time 100 finds, with the reference after every second one so both see the same machine."""
+    finds, references = [], []
+    for number in range(1, 101):
+        finds.append(seconds(run, root, "find", f"Project{number:05d}", "--store", "index"))
+        if number % 2 == 0:
+            references.append(seconds(execute, root, sys.executable, "-c", REFERENCE))
+    return finds, references
+
+
+def require_text(record: dict, *fields: str) -> None:
+    for field in fields:
+        if not isinstance(record.get(field), str) or not record[field].strip():
+            raise ValueError(f"Invalid {field}")
+
+
+def require_seconds(record: dict, *fields: str) -> None:
+    for field in fields:
+        value = record.get(field)
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"Invalid {field}")
+
+
+def find_ratios(record: dict) -> dict[str, float]:
+    """Find latency in units of the reference, which removes the speed of the machine."""
+    require_seconds(record, "find_p50_seconds", "find_p95_seconds", "reference_p50_seconds")
+    reference = record["reference_p50_seconds"]
+    return {name: record[f"{name}_seconds"] / reference for name in ("find_p50", "find_p95")}
+
+
+def find_limits(path: Path, python: str) -> dict[str, float]:
+    runs = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(runs, list) or len(runs) != 10:
+        raise ValueError("Expected ten recorded find runs")
+    for run in runs:
+        require_text(run, "run_id", "commit", "cpu", "python", "image_version")
+        require_seconds(run, "ingest_seconds")
+        if run["python"].split(".")[:2] != python.split(".")[:2]:
+            raise ValueError(
+                f"Python {python} differs from {run['python']} in the find baseline: "
+                "record the baseline again"
+            )
+    ratios = [find_ratios(run) for run in runs]
+    return {
+        name: statistics.median(ratio[name] for ratio in ratios) * multiplier
+        for name, multiplier in (("find_p50", 1.1), ("find_p95", 1.5))
+    }
+
+
 def metadata() -> dict:
     cpu = platform.processor()
     if sys.platform == "linux":
@@ -91,12 +161,10 @@ def metadata() -> dict:
 
 
 def validate(record: dict) -> None:
-    for field in (
-        "date", "commit", "run_id", "runner", "image", "image_version",
+    require_text(
+        record, "date", "commit", "run_id", "runner", "image", "image_version",
         "architecture", "cpu", "python", "uv",
-    ):
-        if not isinstance(record.get(field), str) or not record[field].strip():
-            raise ValueError(f"Invalid {field}")
+    )
     datetime.fromisoformat(record["date"])
     if not re.fullmatch("[0-9a-f]{40}", record["commit"]):
         raise ValueError("Invalid commit")
@@ -105,10 +173,7 @@ def validate(record: dict) -> None:
     for field in ("peak_rss_bytes", "store_bytes", "meetings", "logical_cpus"):
         if type(record.get(field)) is not int or record[field] <= 0:
             raise ValueError(f"Invalid {field}")
-    for field in ("ingest_seconds", "find_p50_seconds", "find_p95_seconds"):
-        value = record.get(field)
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f"Invalid {field}")
+    require_seconds(record, "ingest_seconds", "find_p50_seconds", "find_p95_seconds")
     if record["find_p50_seconds"] > record["find_p95_seconds"]:
         raise ValueError("Invalid latency order")
     if type(record.get("query_count")) is not int or record["query_count"] != 100 or type(record.get("seed")) is not int:
@@ -133,12 +198,7 @@ def measure(meetings: int, seed: int) -> dict:
         if len(processed) != meetings:
             raise ValueError("Incomplete initial ingest")
         store_bytes = sum(p.stat().st_size for p in (root / "index").rglob("*") if p.is_file())
-        timings = []
-        for number in range(1, 101):
-            query = f"Project{number:05d}"
-            start = time.perf_counter()
-            run(root, "find", query, "--store", "index")
-            timings.append(time.perf_counter() - start)
+        timings, references = latencies(root)
         if meetings == 1000:
             record["incremental"] = incremental(root, files)
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
@@ -147,13 +207,14 @@ def measure(meetings: int, seed: int) -> dict:
             query_count=len(timings), ingest_seconds=elapsed, store_bytes=store_bytes,
             find_p50_seconds=statistics.median(timings),
             find_p95_seconds=sorted(timings)[math.ceil(len(timings) * 0.95) - 1],
+            reference_p50_seconds=statistics.median(references),
             peak_rss_bytes=peak * 1024 if sys.platform == "linux" else peak,
         )
     validate(record)
     return record
 
 
-def check(baseline: Path, current: Path) -> None:
+def check(baseline: Path, find_baseline: Path, current: Path) -> None:
     records = json.loads(baseline.read_text(encoding="utf-8"))
     if not isinstance(records, list) or len(records) != 2:
         raise ValueError("Expected two audit records")
@@ -170,16 +231,18 @@ def check(baseline: Path, current: Path) -> None:
         if measured[field] != reference[field]:
             raise ValueError(f"Baseline mismatch: {field}")
 
-    limits = {
-        "ingest_seconds": 1.5,
-        "find_p95_seconds": 1.5,
-        "peak_rss_bytes": 1.2,
-        "store_bytes": 1.2,
-    }
+    find_limit = find_limits(find_baseline, measured["python"])
+    ratios = find_ratios(measured)
+    print(f"cpu: {measured['cpu']}, reference_p50_seconds: {measured['reference_p50_seconds']}")
+    limits = [
+        (field, measured[field], reference[field] * multiplier)
+        for field, multiplier in
+        (("ingest_seconds", 1.5), ("peak_rss_bytes", 1.2), ("store_bytes", 1.2))
+    ] + [
+        (f"{name}_ratio", ratios[name], limit) for name, limit in find_limit.items()
+    ]
     failed = False
-    for field, multiplier in limits.items():
-        limit = reference[field] * multiplier
-        value = measured[field]
+    for field, value, limit in limits:
         print(f"{field}: measured {value}, limit {limit}")
         if value > limit:
             print(f"Exceeded {field} limit", file=sys.stderr)
@@ -197,11 +260,12 @@ if __name__ == "__main__":
     command.add_argument("--out", type=Path, required=True)
     comparison = commands.add_parser("check")
     comparison.add_argument("--baseline", type=Path, required=True)
+    comparison.add_argument("--find-baseline", type=Path, required=True)
     comparison.add_argument("--current", type=Path, required=True)
     args = parser.parse_args()
     if hasattr(args, "current"):
         try:
-            check(args.baseline, args.current)
+            check(args.baseline, args.find_baseline, args.current)
         except (ValueError, OSError, TypeError, KeyError) as error:
             parser.error(str(error))
         sys.exit(0)
