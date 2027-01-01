@@ -89,7 +89,6 @@ After the last merge, the four CI shards passed 1,741, 246, 468 and 2,418 tests,
 
 - Without an option, a removal also covers the store in the user's data folder, also from a project with its own stores. A meeting there with the same ID goes too. The preview lists it.
 - A removal reads each store on disk in the index folder. One that cannot be read stops the removal and is named.
-- After `mnv remove <id> --collection NAME`, another store can keep a row with that ID and no source. `mnv build` then also says that the removal did not finish.
 - A folder source that left the configuration gives its manifest rows no local path. They then match by source name and file ID.
 - A folder source moved to another path gives its files new identities.
 - `mnv add` on a link now records the path of the link. Earlier releases recorded its target, so adding the same link again after an update creates a second row.

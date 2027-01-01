@@ -288,7 +288,9 @@ def test_build_after_an_interrupted_removal(project, monkeypatch, capsys):
     run("build")
     output = capsys.readouterr().out
     assert "one: unchanged" not in output
-    assert "mnv remove one" in output
+    assert (
+        "one was removed, but a copy stays in index/first/layers.duckdb. Run mnv remove one to remove every copy.\n"
+    ) in output
     assert "two: unchanged" in output
     run("remove", "one", "--yes")
     capsys.readouterr()
@@ -413,3 +415,96 @@ def test_folder_and_named_file_in_one_call(project, capsys):
     run("ingest", project, project / "one.txt", "--store", "index")
     assert "two: removed" in capsys.readouterr().out
     assert ids("index") == {"one"}
+
+
+def test_build_names_a_copy_outside_the_selected_source(project, capsys):
+    """The line of the build is also true for a copy that the removal left on purpose."""
+    run("sync")
+    run("build")
+    run("ingest", project / "one.txt", "--store", "index/second")
+    with closing(duckdb.connect("index/second/layers.duckdb")) as conn:
+        conn.execute("DROP TABLE active_sources")
+        conn.execute("DELETE FROM store_info WHERE starts_with(key, 'ingest_source:')")
+    run("remove", "one", "--collection", "first", "--yes")
+    capsys.readouterr()
+    run("build")
+    assert (
+        "one was removed, but a copy stays in index/second/layers.duckdb. Run mnv remove one to remove every copy.\n"
+    ) in capsys.readouterr().out
+    run("remove", "one", "--yes")
+    assert not holding()
+
+
+# A system without fcntl. Its msvcrt locks one byte range of a file until the file is closed.
+WINDOWS_LOCKS = """
+import asyncio  # The standard library picks its own system calls before the swap.
+import os
+import sys
+import types
+
+held = {}
+
+def locking(fd, mode, size):
+    assert (mode, size) == (2, 1)
+    place = os.fstat(fd).st_ino, os.lseek(fd, 0, os.SEEK_CUR)
+    if place in held.values():
+        raise PermissionError(13, "Permission denied")
+    held[fd] = place
+
+def close(fd, real=os.close):
+    held.pop(fd, None)
+    real(fd)
+
+os.close = close
+sys.modules["fcntl"] = None
+sys.modules["msvcrt"] = types.SimpleNamespace(LK_NBLCK=2, locking=locking)
+from pathlib import Path
+from mnv.build import BuildError, store_locks
+from mnv.cli import main
+
+data, store = Path(sys.argv[1]), Path(sys.argv[2])
+for command in (["sync"], ["build"], ["ingest", "originals", "--store", str(store)],
+                ["remove", "one", "--yes"], ["add", "originals/team/one.txt"],
+                ["ingest", "originals/team/one.txt", "--store", str(store)],
+                ["remove", "one", "--store", str(store), "--yes"]):
+    assert main(command) == 0, command
+with store_locks([store, store], data):
+    try:
+        with store_locks([store], data):
+            print("locked twice")
+    except BuildError as exc:
+        print(exc)
+"""
+
+
+@pytest.mark.parametrize("data_dir", [".mnv", "index/first"])
+def test_removal_without_fcntl(project, data_dir):
+    with Path("mnv.yaml").open("a") as stream:
+        stream.write(f"data_dir: {data_dir}\n")
+    result = subprocess.run(
+        [sys.executable, "-c", WINDOWS_LOCKS, data_dir, "index/first"],
+        check=False, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "a build is running"
+    assert ids("index/first") == {"two"}
+
+
+def test_manifest_writer_waits_for_another(project):
+    from threading import Event, Thread
+
+    from mnv.manifest import writer_lock
+
+    run("sync")
+    entered = Event()
+
+    def second():
+        with writer_lock(Path(".mnv")):
+            entered.set()
+
+    thread = Thread(target=second)
+    with writer_lock(Path(".mnv")):
+        thread.start()
+        assert not entered.wait(0.3)
+    thread.join(timeout=10)
+    assert entered.is_set()
