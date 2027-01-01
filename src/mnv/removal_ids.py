@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from mnv.config import Config
+from mnv.path_checks import source_path
 
 
 def source_key(source: str, file_id: str) -> bytes:
@@ -12,15 +13,10 @@ def source_key(source: str, file_id: str) -> bytes:
     return sha256(b"source\0" + len(name).to_bytes(8, "big") + name + file_id.encode()).digest()
 
 
-def local_path(path: Path) -> Path:
-    """Resolve the folder only: a link to a file is a second name, so a second file."""
-    return path.parent.resolve() / path.name
-
-
 def path_key(path: Path) -> bytes:
     """Return the one identity of a local file, for every way it can come in."""
     # Sync records a name that is not UTF-8 with the same replacement text.
-    return sha256(os.fsencode(local_path(path)).decode("utf-8", "backslashreplace").encode()).digest()
+    return sha256(os.fsencode(source_path(path)).decode("utf-8", "backslashreplace").encode()).digest()
 
 
 def file_key(config: Config, source: str, file_id: str) -> bytes:

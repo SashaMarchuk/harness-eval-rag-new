@@ -84,7 +84,7 @@ The four CI shards passed 1,691, 246, 454 and 2,342 tests, 4,733 in total. Eight
 
 ## Known limits
 
-- The identity follows the path as written. On a disk that ignores letter case, `NOTES/Agenda.txt` and `notes/Agenda.txt` are two sources, so folder ingest under the other spelling stores a removed file again.
+- The identity follows the path as written. On a disk that ignores letter case, `NOTES/Agenda.txt` and `notes/Agenda.txt` are two sources, so folder ingest under the other spelling stores a removed file again. Ticket 231 closes this inside `source_path`, and every caller here goes through it.
 - A folder source that left the configuration gives its manifest rows no local path. They then match by source name and file ID.
 - A folder source moved to another path gives its files new identities.
 - `mnv add` on a link now records the path of the link. Earlier releases recorded its target, so adding the same link again after an update creates a second row.

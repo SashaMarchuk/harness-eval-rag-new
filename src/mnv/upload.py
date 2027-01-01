@@ -19,7 +19,8 @@ from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import read_bytes
 from mnv.manifest import open_manifest, writer_lock
-from mnv.removal_ids import id_key, local_path, path_key
+from mnv.path_checks import source_path
+from mnv.removal_ids import id_key, path_key
 from mnv.sources import (
     SourceError,
     accepted,
@@ -47,7 +48,7 @@ def add_file(
     label = safe_name(str(path))
     try:
         # This path is the source file id: it is hashed, stored and printed.
-        key = str(local_path(path))
+        key = str(source_path(path))
         key.encode("utf-8")
         check_input(path, cache_roots(config))
     except UnicodeEncodeError:
