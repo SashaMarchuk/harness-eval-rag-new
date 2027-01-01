@@ -422,6 +422,14 @@ def test_only_absent_types_are_named(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert run_find(capsys, "billing", *hidden) == (0, [], [])
 
 
+def test_empty_items_table_holds_no_type(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    directory = item_store(tmp_path, "decision")
+    with duckdb.connect(str(directory / STORE_FILE)) as conn:
+        conn.execute("DELETE FROM items")
+    code, lines, err = run_find(capsys, "billing", "--type", "decision", "--store", str(directory))
+    assert (code, lines, err) == (0, [], ["mnv: the store has no items of type decision"])
+
+
 def test_items_in_one_of_two_collections(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -797,6 +805,10 @@ def test_openai_model_mismatch(
     monkeypatch.setattr(httpx, "Client", create_client)
     assert main(["--config", str(config), "ingest", "synthetic.txt", "--embedder", "openai", "--store", "index"]) == 0
     capsys.readouterr()
+    assert len(fake.requests) == 4
+    absent = ("--config", str(config), "find", "x", "--type", "decision", "--store", "index")
+    assert main(list(absent)) == 0
+    assert capsys.readouterr().err == "mnv: the store has no items of type decision\n"
     assert len(fake.requests) == 4
     config.write_text(
         config.read_text(encoding="utf-8").replace("remote:small", "remote:large"),
