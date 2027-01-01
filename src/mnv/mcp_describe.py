@@ -44,7 +44,7 @@ def register_describe(
         try:
             for ref in stores(ctx) if callable(stores) else stores:
                 entry = config.collections.get(ref.collection) if config else None
-                with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, command="mnv build")) as connection:
+                with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, rebuild=ref.rebuild)) as connection:
                     embedder, alias = read_stored_embedder(connection)
                     count, start, end = connection.execute(
                         "SELECT count(*), min(date), max(date) FROM meetings"

@@ -175,9 +175,17 @@ Google Drive sources need the optional extra `gdrive`. Install it with `uv sync 
 | --- | --- | --- | --- |
 | No `models` section, `--embedder` or `MNV_EMBEDDER` | English uses `potion-base-8M`. Multilingual uses `potion-multilingual-128M`. | Keep the recorded embedder. | Use each store’s embedder. |
 | `models` omits `embed` or sets `embed: off` and no selector overrides it | Ingest and build stop. | Ingest and build stop. | Use each store’s embedder. |
-| Explicit embedder | Use the selected embedder. | A mismatch stops the write. Move the old store and rebuild. | Use each store’s embedder. |
+| Explicit embedder | Use the selected embedder. | A mismatch stops the write. Run `mnv rebuild`. | Use each store’s embedder. |
 
 Before a new multilingual store downloads its weights, the command prints the model name and size on standard error. Run `mnv doctor --offline` to see the model and cache status.
+
+### Rebuild a store
+
+After you change the embedder, a prefix or `language.mode`, run `mnv rebuild`. Use `--store DIR` or `--collection NAME` to choose the store. Without an option it rebuilds the default store. It reads the stored meetings and needs no source file.
+
+A rebuild keeps the meetings, their text, summaries, extracted items, duplicate links and removal records. English mode keeps the original words, so you can switch back. The English text leaves the store then, but its translation cache stays. Without a configured embedder or mode, the store keeps its own. This also holds for a switch of the mode: set `models.embed` if you want another embedder too.
+
+The old store answers searches until the new one is complete. If a rebuild stops, the old store stays. A store from a release before collections (format 1) cannot be rebuilt. Delete it and ingest the files again.
 
 ## Translate meetings at ingest
 
@@ -204,7 +212,7 @@ With the mode unset and the extra missing, ingest and build keep the original te
 
 An external provider configured for `models.translate` receives transcript text and questions that need translation. A configured command receives that text on standard input.
 
-To switch modes, set `language.mode` to `english` or `multilingual`. Move the old store aside and run `mnv ingest data --store index` again. For collections, move the affected stores aside and run `mnv build`. An explicit setting must match each store you use.
+To switch modes, set `language.mode` to `english` or `multilingual` and run `mnv rebuild` for each store. An explicit setting must match each store you use.
 
 ### Questions in English mode
 

@@ -12,6 +12,7 @@ from time import monotonic
 import duckdb
 
 from mnv.config import RoleConfig, provider_fields
+from mnv.diagnostics import Diagnostic
 from mnv.embeddings import DIMENSION, LOCAL_EMBEDDERS, ModelLoadError
 from mnv.mcp_query import embedding_dimension
 from mnv.providers import role_slots
@@ -65,7 +66,9 @@ def execute_query(
         raise QueryError("timeout", timeout_message)
     try:
         check_deadline()
-        database = open_store_reader(store_dir, guarded=True, mode=mode)
+        # Clients see this error, so it does not show the local path.
+        rebuild = Diagnostic("mnv rebuild --store <store>")
+        database = open_store_reader(store_dir, guarded=True, mode=mode, rebuild=rebuild)
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(reader_cursor(database)) as connection:
             def interrupt():

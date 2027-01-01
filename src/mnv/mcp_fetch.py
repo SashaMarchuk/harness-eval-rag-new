@@ -272,7 +272,7 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
 def _get_payload(stores, item_id, expand, detailed):
     match = None
     for ref in stores:
-        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, command="mnv build")) as conn:
+        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, rebuild=ref.rebuild)) as conn:
             tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
                 if f"{kind}s" not in tables:
@@ -309,6 +309,7 @@ def register_get(
             check_name(id)
         except ValueError:
             raise ToolError("not found: item unavailable") from None
+        current = ()
         try:
             current = stores(ctx) if callable(stores) else stores
             return _get_payload(current, id, expand, response_format == "detailed")
@@ -316,6 +317,8 @@ def register_get(
             if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to read collection") from None
             message = str(exc)
+            for ref in current:
+                message = message.replace(ref.store_dir.as_posix(), "<store>")
             if config is not None:
                 secrets = credential_values(config.diagnostic_credential_names, os.environ)
                 message = redact_diagnostic(message, secrets)

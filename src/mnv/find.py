@@ -27,7 +27,14 @@ from mnv.index import K1, B
 from mnv.path_checks import PathError, child
 from mnv.search import format_time, make_snippet
 from mnv.semantic import check_store_embedder, open_store_embedder
-from mnv.store import FORMAT_VERSION, StoreError, check_mode, open_store_reader, store_file
+from mnv.store import (
+    FORMAT_VERSION,
+    StoreError,
+    check_mode,
+    open_store_reader,
+    rebuild_command,
+    store_file,
+)
 from mnv.terms import fold, keyword_tokens
 from mnv.translation import Question, prepare_question
 
@@ -122,6 +129,8 @@ class StoreRef:
     # A configured collection, not a `--store DIR`: a missing store names the collection.
     configured: bool = False
     mode: str | None = None
+    # The command that makes this store again. None selects it by its folder.
+    rebuild: str | None = None
 
 
 def store_ref(path: Path, mode=None) -> StoreRef:
@@ -168,9 +177,13 @@ def resolve_stores(
         names = sorted(config.collections)
     mode = config.requested_mode
     try:
-        return [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
+        refs = [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
     except PathError as exc:
         raise ConfigError(Diagnostic("invalid collection path: {}", exc)) from exc
+    if index_dir is not None:
+        # `--collection` reads the configured folder only.
+        return refs
+    return [replace(ref, rebuild=rebuild_command(ref.store_dir, ref.collection)) for ref in refs]
 
 
 @dataclass(frozen=True)
@@ -513,10 +526,7 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
         raise StoreError(
             Diagnostic("layer store missing at {}; run mnv ingest or mnv build first", path.as_posix())
         )
-    conn = open_store_reader(
-        ref.store_dir, guarded=True, mode=ref.mode,
-        command="mnv build" if ref.configured else "mnv ingest",
-    )
+    conn = open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, rebuild=ref.rebuild)
     try:
         row = conn.execute(
             "SELECT value FROM store_info WHERE key = 'format_version'"
@@ -607,14 +617,18 @@ def _ranking(stores, query, filters, *, role, config, detect_language):
         for ref, conn in conns:
             if not filters.types:
                 continue
-            check_store_embedder(conn, role=role, label=f"store {ref.store_dir.as_posix()}")
+            check_store_embedder(
+                conn, role=role, label=f"store {ref.store_dir.as_posix()}",
+                rebuild=ref.rebuild or rebuild_command(ref.store_dir),
+            )
         backends = [
             (
                 ref,
                 conn,
                 stack.enter_context(
                     open_store_embedder(
-                        conn, role=role, label=f"store {ref.store_dir.as_posix()}"
+                        conn, role=role, label=f"store {ref.store_dir.as_posix()}",
+                        rebuild=ref.rebuild or rebuild_command(ref.store_dir),
                     )
                 ),
             )

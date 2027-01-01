@@ -255,9 +255,14 @@ class Translations:
         for name, transcript in meetings.items():
             rows = []
             prepared[name] = replace(transcript, utterances=rows)
-            languages = meeting_languages(item.text for item in transcript.utterances)
-            for item, language in zip(transcript.utterances, languages, strict=True):
-                text = item.text
+            # A stored utterance can already have its translation. It stays (STO-005).
+            originals = [item.text if item.text_original is None else item.text_original
+                         for item in transcript.utterances]
+            languages = meeting_languages(originals)
+            for item, text, language in zip(transcript.utterances, originals, languages, strict=True):
+                if item.text != text:
+                    rows.append(item)
+                    continue
                 rows.append(replace(item, text_original=text, language=language))
                 if language == "en":
                     continue

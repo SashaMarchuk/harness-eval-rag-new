@@ -139,7 +139,7 @@ def test_language_mode_documentation():
     section = section.split("\n## ", 1)[0]
     assert "language.mode: english` by default" in section
     assert "language.mode: multilingual" in section
-    assert "Move the old store aside" in section
+    assert "run `mnv rebuild`" in section
     assert "uv sync --extra translate" in section
     assert "634 MB" in section and "Apple silicon" in section
     report = json.loads((ROOT / "bench/results/translation/big.json").read_text())

@@ -13,7 +13,14 @@ from mnv.config import RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.enrich_items import Item
 from mnv.layers import _unit_mean
-from mnv.store import Backend, Embedder, StoreError, check_mode, check_store_identity
+from mnv.store import (
+    Backend,
+    Embedder,
+    StoreError,
+    check_mode,
+    check_store_identity,
+    rebuild_command,
+)
 from mnv.terms import term_rows
 from mnv.windows import window_header
 
@@ -95,10 +102,10 @@ def _read_segments(conn: duckdb.DuckDBPyConnection, meeting_id: str, *, english=
 
 
 def read_meetings(
-    store: Path, meeting: str | None = None, *, include_duplicates: bool = False, mode=None,
+    store: Path, meeting: str | None = None, *, include_duplicates: bool = False, mode=None, rebuild=None,
 ) -> list[Meeting]:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
-        english = check_mode(conn, mode, "mnv build") == "english"
+        english = check_mode(conn, mode, rebuild or rebuild_command(store.parent)) == "english"
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         published = dict(conn.execute("SELECT meeting_id, cache_digest FROM enrichment_state").fetchall()) \
             if "enrichment_state" in tables else {}
@@ -114,10 +121,12 @@ def read_meetings(
     return meetings
 
 
-def store_width(store: Path, backend: Backend, remote_role: RoleConfig | None) -> int | None:
+def store_width(
+    store: Path, backend: Backend, remote_role: RoleConfig | None, rebuild: str | None = None,
+) -> int | None:
     with closing(duckdb.connect(str(store), read_only=True)) as conn:
         metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
-    return check_store_identity(metadata, str(store), backend, remote_role, command="mnv build")
+    return check_store_identity(metadata, str(store), backend, remote_role, command="mnv build", rebuild=rebuild)
 
 
 def refresh_windows(
@@ -184,30 +193,41 @@ def publish_notes(
                      [meeting.meeting_id, cache_digest])
 
 
-def publish_items(
-    conn: duckdb.DuckDBPyConnection, meeting_id: str, items: list[Item], embedder: Embedder,
-) -> None:
+def create_items(conn: duckdb.DuckDBPyConnection, dimension: int) -> None:
     conn.execute(f"""
         CREATE TABLE IF NOT EXISTS items (
             item_id VARCHAR PRIMARY KEY, meeting_id VARCHAR NOT NULL,
             segment_id VARCHAR NOT NULL, type VARCHAR NOT NULL,
             first_utterance INTEGER NOT NULL, last_utterance INTEGER NOT NULL,
             speaker VARCHAR, fields JSON NOT NULL, text VARCHAR NOT NULL,
-            embedding FLOAT[{embedder.dimension}] NOT NULL
+            embedding FLOAT[{dimension}] NOT NULL
         )
     """)
+
+
+def publish_items(
+    conn: duckdb.DuckDBPyConnection, meeting_id: str, items: list[Item], embedder: Embedder,
+) -> None:
+    create_items(conn, embedder.dimension)
     conn.execute("DELETE FROM items WHERE meeting_id = ?", [meeting_id])
     unique = list({item.item_id: item for item in items}.values())
-    if not unique:
+    insert_items(conn, [
+        (item.item_id, meeting_id, item.segment_id, item.type, item.first, item.last,
+         item.speaker, json.dumps(item.fields, ensure_ascii=False), item.text)
+        for item in unique
+    ], embedder)
+
+
+def insert_items(conn: duckdb.DuckDBPyConnection, rows: list[tuple], embedder: Embedder) -> None:
+    """Embed the text, the last value of each row, and store both."""
+    if not rows:
         return
     try:
-        vectors = embedder.embed([item.text for item in unique])
+        vectors = embedder.embed([row[-1] for row in rows])
     except (ValueError, RuntimeError) as exc:
         raise StoreError(Diagnostic("cannot embed enriched items")) from exc
-    if vectors.shape != (len(unique), embedder.dimension):
+    if vectors.shape != (len(rows), embedder.dimension):
         raise StoreError(Diagnostic("invalid enriched item embedding dimensions"))
     conn.executemany("INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-        (item.item_id, meeting_id, item.segment_id, item.type, item.first, item.last,
-         item.speaker, json.dumps(item.fields, ensure_ascii=False), item.text, vector.tolist())
-        for item, vector in zip(unique, vectors, strict=True)
+        (*row, vector.tolist()) for row, vector in zip(rows, vectors, strict=True)
     ])

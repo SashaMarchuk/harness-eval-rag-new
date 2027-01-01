@@ -1,6 +1,7 @@
 """Persist linked transcript layers in a local DuckDB database."""
 
 import os
+import shlex
 from collections.abc import Collection
 from contextlib import ExitStack, closing, nullcontext
 from hashlib import sha256
@@ -32,7 +33,13 @@ from mnv.ingest import (
     read_bytes,
     skipped_names,
 )
-from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
+from mnv.layers import (
+    DEFAULT_SETTINGS,
+    NO_STORED_LAYERS,
+    SegmentCountError,
+    StoredLayers,
+    build_meeting_layers,
+)
 from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path
@@ -56,8 +63,26 @@ class StoreError(Exception):
     """An ingest error safe to report at the command line."""
 
 
-class ModeMismatch(StoreError):
-    """A mode error containing only validated modes and a fixed rebuild command."""
+def rebuild_command(store_dir: Path, collection: str | None = None) -> Diagnostic:
+    """The command that makes this store again with the configured settings (STO-005)."""
+    if collection is not None:
+        return Diagnostic("mnv rebuild --collection {}", collection)
+    return Diagnostic("mnv rebuild --store {}", shlex.quote(str(store_dir)))
+
+
+class StoreMismatch(StoreError):
+    """The configuration asks for another embedder, prefix or language mode than the store has."""
+
+    def __init__(self, message: str, *, rebuild: str | None = None) -> None:
+        super().__init__(Diagnostic(
+            "{}. To rebuild it with the configured settings, run {}",
+            message, Diagnostic("mnv rebuild") if rebuild is None else rebuild,
+        ))
+
+
+class ModeMismatch(StoreMismatch):
+    """A mode error containing only validated modes and the rebuild command."""
+
 
 def store_file(directory: Path) -> Path:
     """Check the database and the sidecar files DuckDB can open implicitly."""
@@ -84,11 +109,11 @@ def parse_openai_identity(name: str) -> tuple[str, int] | None:
 
 
 def openai_store_dimension(
-    name: str, dimension: str | None, role: RoleConfig | None, *, command: str | None = None,
+    name: str, dimension: str | None, role: RoleConfig | None, *, rebuild: str | None = None,
 ) -> int:
     """Check stored metadata against the configured role without contacting the provider."""
     if role is None or role.provider != "openai":
-        raise StoreError(Diagnostic("store requires an openai embed role"))
+        raise StoreMismatch(Diagnostic("store requires an openai embed role"), rebuild=rebuild)
     fields = provider_fields("embed", "openai")
     for field in ("model", "base_url"):
         if not fields[field].accepts(role.options.get(field)):
@@ -96,33 +121,30 @@ def openai_store_dimension(
     model = role.options["model"]
     stored = parse_openai_identity(name)
     if stored is None or stored[0] != model:
-        if command is not None:
-            raise StoreError(Diagnostic(
-                "store uses {}, but selected openai:{}. delete the store to rebuild with {}",
-                name, model, Diagnostic(command),
-            ))
-        raise StoreError(Diagnostic("store uses {}, but selected openai:{}", name, model))
+        raise StoreMismatch(
+            Diagnostic("store uses {}, but selected openai:{}", name, model), rebuild=rebuild
+        )
     stored_width = stored[1]
     if str(stored_width) != dimension:
         raise StoreError(Diagnostic("inconsistent dimension metadata for {}", name))
     requested_width = role.options.get("dimensions")
     if requested_width is not None and requested_width != stored_width:
-        raise StoreError(
-            Diagnostic("store uses dimension {}, but configuration requests dimension {}", stored_width, requested_width)
+        raise StoreMismatch(
+            Diagnostic("store uses dimension {}, but configuration requests dimension {}", stored_width, requested_width),
+            rebuild=rebuild,
         )
     return stored_width
 
 
-def check_mode(conn, mode, command="mnv ingest"):
+def check_mode(conn, mode, rebuild=None):
     row = conn.execute("SELECT value FROM store_info WHERE key = 'language.mode'").fetchone()
     stored = row[0] if row else "multilingual"
     if stored not in ("english", "multilingual"):
-        raise StoreError(Diagnostic("invalid store language mode. Rebuild with {}", Diagnostic(command)))
+        raise StoreError(Diagnostic("invalid store language mode. Delete the store and import its meetings again"))
     if mode is not None and stored != mode:
         raise ModeMismatch(Diagnostic(
-            "store mode {} differs from language.mode {}. Move the old store and rebuild with {}",
-            stored, mode, Diagnostic(command),
-        ))
+            "store mode {} differs from language.mode {}", stored, mode,
+        ), rebuild=rebuild)
     return stored
 
 
@@ -177,7 +199,7 @@ def reader_cursor(reader: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnectio
     return cursor
 
 
-def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, command="mnv ingest") -> duckdb.DuckDBPyConnection:
+def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, rebuild=None) -> duckdb.DuckDBPyConnection:
     """Open compatible read-only connections for overlapping store queries."""
     budget = current_budget.get()
     if budget is not None:
@@ -185,7 +207,7 @@ def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, command="mnv
     reader = _connect_reader(store_file(store_dir), guarded)
     if mode is not None:
         try:
-            check_mode(reader, mode, command)
+            check_mode(reader, mode, rebuild or rebuild_command(store_dir))
         except Exception:
             reader.close()
             raise
@@ -316,6 +338,7 @@ def check_store_identity(
     remote_role: RoleConfig | None,
     *,
     command: str = "mnv ingest",
+    rebuild: str | None = None,
 ) -> int | None:
     """Refuse a store of another format or embedder; return the stored openai width or None."""
     # STO-001 "An old store": refused before any embedder check or model load (D-06).
@@ -328,7 +351,7 @@ def check_store_identity(
     stored_width = None
     if remote_role is not None:
         stored_width = openai_store_dimension(
-            stored_name, metadata.get("dimension"), remote_role, command=command,
+            stored_name, metadata.get("dimension"), remote_role, rebuild=rebuild,
         )
         # D-04: the prefixes are part of the embedder identity. Checked once, before
         # the unchanged check and before any provider request, so an unchanged
@@ -337,15 +360,13 @@ def check_store_identity(
             stored = metadata.get(key)
             configured = remote_role.options.get(key, "")
             if stored != configured:
-                raise StoreError(
-                    Diagnostic("store uses {} {}, but configuration sets {} {}. delete the store to rebuild", Diagnostic(key), repr(stored), Diagnostic(key), repr(configured))
+                raise StoreMismatch(
+                    Diagnostic("store uses {} {}, but configuration sets {} {}", Diagnostic(key), repr(stored), Diagnostic(key), repr(configured)),
+                    rebuild=rebuild,
                 )
     elif stored_name != backend.name:
-        raise StoreError(
-            Diagnostic(
-                "store uses {}, but selected {}. delete the store to rebuild with {}",
-                stored_name, backend.name, Diagnostic(command),
-            )
+        raise StoreMismatch(
+            Diagnostic("store uses {}, but selected {}", stored_name, backend.name), rebuild=rebuild
         )
     if remote_role is None and metadata.get("dimension") != str(backend.dimension):
         raise StoreError(Diagnostic("cannot add layers for {} to this store", backend.name))
@@ -430,10 +451,13 @@ def insert_meeting(
     settings: LayerSettings,
     duplicate_of: str | None = None,
     translation_failed: bool = False,
+    stored: StoredLayers = NO_STORED_LAYERS,
 ) -> str:
     """Build and insert one meeting's layers; return its STO-001 output line."""
     try:
-        layers = build_meeting_layers(meeting_id, transcript, embedder, settings)
+        layers = build_meeting_layers(meeting_id, transcript, embedder, settings, stored)
+    except SegmentCountError as exc:
+        raise StoreError(Diagnostic("{}: {}", meeting_id, exc)) from exc
     except (ValueError, RuntimeError) as exc:
         # The reader refuses a file without a nonblank utterance (SRC-009), so this is a
         # layer build failure.
@@ -636,6 +660,7 @@ def _write_store(
     except ValueError as exc:
         raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
+    rebuild = rebuild_command(database.parent)
     # Closing the connection rolls back any unfinished transaction.
     with ExitStack() as resources:
         embedder = None
@@ -643,7 +668,9 @@ def _write_store(
         mode = translations.config.language_mode if translations else "multilingual"
         if not initialize:
             with closing(duckdb.connect(str(database), read_only=True)) as reader:
-                mode = check_mode(reader, translations.config.requested_mode if translations else mode)
+                mode = check_mode(
+                    reader, translations.config.requested_mode if translations else mode, rebuild
+                )
         conn = resources.enter_context(closing(duckdb.connect(str(database))))
         conn.begin()
         metadata = {}
@@ -653,7 +680,7 @@ def _write_store(
             if implicit:
                 alias, backend = select_embedder(stored_local_alias(metadata, alias))
             stored_width = check_store_identity(
-                metadata, database.as_posix(), backend, remote_role
+                metadata, database.as_posix(), backend, remote_role, rebuild=rebuild
             )
 
         replaying = bool(translations and translations.recording and not translations.recording.record)

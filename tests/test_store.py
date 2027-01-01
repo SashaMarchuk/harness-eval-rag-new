@@ -617,7 +617,7 @@ def test_openai_store_rejects_changed_prefix_before_provider_call(
         store.ingest(source, destination, "openai", role=other)
     assert str(error.value) == (
         f"store uses {key} {stored!r}, but configuration sets {key} {configured!r}. "
-        "delete the store to rebuild"
+        f"To rebuild it with the configured settings, run mnv rebuild --store {destination}"
     )
     assert fake.requests == []
     assert _stored_rows(destination) == before

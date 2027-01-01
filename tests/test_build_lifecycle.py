@@ -406,7 +406,7 @@ def test_embedder_mismatch_changes_nothing_and_loads_no_model(
     (line,) = err
     assert HashEmbedder.name in line
     assert Model2VecEmbedder.name in line
-    assert "delete the store to rebuild" in line
+    assert "run mnv rebuild --collection " in line
     assert _routing_rows(tmp_path) == routing_before
     assert {
         name: _store(tmp_path, name).read_bytes() for name in ("eng", "finance")
@@ -816,7 +816,7 @@ def test_build_mode_preflight(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("unexpected translation"))
     code, _, err = _run(capsys, "build")
     assert code == 1 and len(err) == 1
-    assert all(word in err[0] for word in ("multilingual", "english", "mnv build"))
+    assert all(word in err[0] for word in ("multilingual", "english", "mnv rebuild --collection finance"))
     assert _file_state(_store(tmp_path, "finance")) == before
     assert not _store(tmp_path, "eng").exists()
 

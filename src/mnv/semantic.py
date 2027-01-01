@@ -22,10 +22,12 @@ from mnv.providers import ProviderError
 from mnv.search import display_speaker
 from mnv.store import (
     StoreError,
+    StoreMismatch,
     check_mode,
     open_store_reader,
     openai_store_dimension,
     parse_openai_identity,
+    rebuild_command,
     store_file,
 )
 from mnv.translation import Question, prepare_question
@@ -77,6 +79,7 @@ def read_stored_embedder(conn: duckdb.DuckDBPyConnection) -> tuple[str, str]:
 
 def check_openai_prefixes(
     prefixes: Mapping[str, str | None], role: RoleConfig, label: str = Diagnostic("store"),
+    *, rebuild: str | None = None,
 ) -> None:
     """STO-002: refuse a store whose stored prefixes differ from the configured embed role.
 
@@ -86,21 +89,23 @@ def check_openai_prefixes(
         stored = prefixes.get(key)
         configured = role.options.get(key, "")
         if stored != configured:
-            raise StoreError(
-                Diagnostic("{} uses {} {}, but configuration sets {} {}", label, Diagnostic(key), repr(stored), Diagnostic(key), repr(configured))
+            raise StoreMismatch(
+                Diagnostic("{} uses {} {}, but configuration sets {} {}", label, Diagnostic(key), repr(stored), Diagnostic(key), repr(configured)),
+                rebuild=rebuild,
             )
 
 
 def load_openai_store_embedder(
     name: str, dimension: str | None, role: RoleConfig | None, *, quiet: bool = False,
     prefixes: Mapping[str, str | None] | None = None, label: str = Diagnostic("store"),
+    rebuild: str | None = None,
 ) -> OpenAIEmbedder:
     """Validate stored metadata and probe compatibility before accepting query text."""
-    width = openai_store_dimension(name, dimension, role)
+    width = openai_store_dimension(name, dimension, role, rebuild=rebuild)
     if prefixes is not None:
         assert role is not None  # openai_store_dimension refuses a missing role
         # Checked before get_embedder, whose dimension probe is already a provider request.
-        check_openai_prefixes(prefixes, role, label)
+        check_openai_prefixes(prefixes, role, label, rebuild=rebuild)
     try:
         backend = get_embedder("openai", role=role, quiet=quiet)
     except ProviderError as exc:
@@ -110,10 +115,13 @@ def load_openai_store_embedder(
         return backend
     backend.close()
     if backend.dimension != width:
-        raise StoreError(
-            Diagnostic("store uses dimension {}, but provider returned dimension {}", width, backend.dimension)
+        raise StoreMismatch(
+            Diagnostic("store uses dimension {}, but provider returned dimension {}", width, backend.dimension),
+            rebuild=rebuild,
         )
-    raise StoreError(Diagnostic("store uses {}, but provider returned {}", name, backend.name))
+    raise StoreMismatch(
+        Diagnostic("store uses {}, but provider returned {}", name, backend.name), rebuild=rebuild
+    )
 
 
 def _store_info(conn: duckdb.DuckDBPyConnection) -> dict[str, str]:
@@ -131,6 +139,7 @@ def read_stored_prefixes(
 
 def check_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None, label: str = Diagnostic("store"),
+    rebuild: str | None = None,
 ) -> str:
     """Return the recorded backend alias after checking the configured role offline.
 
@@ -140,15 +149,15 @@ def check_store_embedder(
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
         info = _store_info(conn)
-        openai_store_dimension(name, info.get("dimension"), role)
+        openai_store_dimension(name, info.get("dimension"), role, rebuild=rebuild)
         assert role is not None  # openai_store_dimension refuses a missing role
-        check_openai_prefixes(info, role, label)
+        check_openai_prefixes(info, role, label, rebuild=rebuild)
     return alias
 
 
 def store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
-    label: str = Diagnostic("store"),
+    label: str = Diagnostic("store"), rebuild: str | None = None,
 ) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
@@ -160,6 +169,7 @@ def store_embedder(
             quiet=quiet,
             prefixes=read_stored_prefixes(conn, info=info),
             label=label,
+            rebuild=rebuild,
         )
     try:
         return get_embedder(alias, quiet=quiet)
@@ -170,10 +180,10 @@ def store_embedder(
 @contextmanager
 def open_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
-    label: str = Diagnostic("store"),
+    label: str = Diagnostic("store"), rebuild: str | None = None,
 ) -> Iterator[HashEmbedder | Model2VecEmbedder | OpenAIEmbedder]:
     """Close any owned remote provider and report safe store errors to callers."""
-    backend = store_embedder(conn, quiet=quiet, role=role, label=label)
+    backend = store_embedder(conn, quiet=quiet, role=role, label=label, rebuild=rebuild)
     try:
         yield backend
     except (ModelLoadError, ProviderError) as exc:
@@ -236,7 +246,7 @@ def semantic_result(
     if not path.exists():
         raise StoreError(Diagnostic("semantic store missing; run mnv ingest first"))
     with open_store_reader(store_dir, guarded=guarded, mode=mode) as conn:
-        with open_store_embedder(conn, role=role) as backend:
+        with open_store_embedder(conn, role=role, rebuild=rebuild_command(store_dir)) as backend:
             question = prepare_question(config, query, [conn])
             query_vector = backend.embed_query(question.text)
         hits = rank_vector(conn, query_vector, layer, limit, meeting_id)

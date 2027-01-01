@@ -663,7 +663,7 @@ def test_mode_mismatch(monkeypatch, capsys, mode, other):
         assert main(args) == 1
         err = capsys.readouterr().err
         assert err.startswith("mnv: error:") and len(err.splitlines()) == 1
-        assert mode in err and other in err and "mnv ingest" in err
+        assert mode in err and other in err and "mnv rebuild --store index" in err
         assert DB.read_bytes() == before
 
 
@@ -693,7 +693,7 @@ def test_mixed_stores(monkeypatch, capsys):
     assert main(["find", SOURCE, "--type", "utterance"]) == 1
     error = capsys.readouterr().err
     assert len(error.splitlines()) == 1
-    assert "english" in error and "multilingual" in error and "mnv build" in error
+    assert "english" in error and "multilingual" in error and "mnv rebuild --collection first" in error
     config = Path("mnv.yaml")
     explicit = config.read_text()
     config.write_text(explicit.replace("language: {mode: multilingual}\n", ""))
@@ -710,7 +710,7 @@ def test_mixed_stores(monkeypatch, capsys):
     result = asyncio.run(search_one())
     assert result.is_error
     message = result.content[0].text
-    assert "english" in message and "multilingual" in message and "mnv build" in message
+    assert "english" in message and "multilingual" in message and "mnv rebuild --collection first" in message
 
 
 def test_collection_build(monkeypatch):
@@ -841,7 +841,7 @@ def test_unset_mode_existing_store(legacy, capsys):
     assert main(["find", SOURCE, "--store", "index"]) == 1
     error = capsys.readouterr().err
     assert len(error.splitlines()) == 1
-    assert all(word in error for word in ("english", "multilingual", "mnv ingest"))
+    assert all(word in error for word in ("english", "multilingual", "mnv rebuild --store index"))
 
 
 def missing_extra():
