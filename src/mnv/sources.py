@@ -3,14 +3,15 @@
 SRC-001, SRC-002, SRC-003, SRC-005, SRC-009. Requirement text:
 openspec/changes/add-providers-and-readers/specs/sources/spec.md
 
-A sync never writes inside a source folder: it reads files and writes only under
-`<data_dir>/cache/` and the manifest. Each accepted file is read with the reader that
+A sync reads source files and writes the cache and manifest under the shared
+writer lock. Each accepted file is read with the reader that
 the source `format` names, or else the SRC-005 order, and gets one `parsed` summary line.
 """
 
 import hashlib
 import os
 import sqlite3
+import sys
 from collections.abc import Collection
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
@@ -19,17 +20,104 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
-from mnv.config import Config, SourceConfig
+from mnv.config import INDEX_DIR_DEFAULT, Config, SourceConfig
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import ReaderRefusal, format_parse_report, parse_transcript_bytes, read_bytes
 from mnv.limits import DEFAULT_LIMITS, Limits
-from mnv.manifest import ManifestError, assign_meeting_id, name_suffix, now_utc, open_manifest
+from mnv.manifest import (
+    ManifestError,
+    assign_meeting_id,
+    name_suffix,
+    now_utc,
+    open_manifest,
+    writer_lock,
+)
 from mnv.path_checks import PathError, cache_path, check_name, child, contained
+from mnv.removal_ids import file_key
 from mnv.search import strip_control_chars
 
 
 class SourceError(Exception):
     """A whole source cannot be listed; the sync reports it and goes on."""
+
+
+class CacheInputError(SourceError):
+    """A directly named file is inside a reserved cache."""
+
+
+def user_store(config: Config) -> Path:
+    """The store folder in the user's data folder (STO-003). Nothing is created."""
+    if os.environ.get("MNV_HOME") and "MNV_HOME" not in config.diagnostic_credential_names:
+        return Path(os.environ["MNV_HOME"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "mnv"
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "mnv"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "mnv"
+
+
+def default_store(config: Config) -> Path:
+    """The store that a command without an option opens (STO-003). Nothing is created."""
+    from mnv.store import store_file
+
+    project = config.index_dir
+    if (config.index_dir_explicit or project != Path(INDEX_DIR_DEFAULT)
+            or config.collections or store_file(project).is_file()):
+        return project
+    return user_store(config)
+
+
+def configured_stores(config: Config) -> set[Path]:
+    return {default_store(config), config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
+
+
+def known_stores(config: Config) -> set[Path]:
+    """Every store of the project (STO-004). The user's data folder counts only as the default store."""
+    return {*configured_stores(config), *stored_folders(config)}
+
+
+def stored_folders(config: Config) -> list[Path]:
+    """Every folder that can hold a store, also of a collection that left the configuration."""
+    if not config.index_dir.exists():
+        return []
+    # A name with a leading dot is never a collection. It can hold an interrupted write.
+    names = [entry.name for entry in sorted(config.index_dir.iterdir())
+             if not entry.name.startswith(".") and (entry.is_symlink() or entry.is_dir())]
+    folders = [config.index_dir]
+    for name in names:
+        try:
+            folders.append(child(config.index_dir, name))
+        except PathError as exc:
+            raise PathError(f"{escaped(name)}: {exc}") from None
+    return [folder for folder in folders if folder.is_dir()]
+
+
+def cache_roots(config: Config, store: Path | None = None) -> set[Path]:
+    stores = {*configured_stores(config), user_store(config)}
+    if store is not None:
+        stores.add(store)
+    return {
+        config.data_dir / "cache",
+        config.data_dir / "enrich-cache",
+        *(directory / ".translations" for directory in stores),
+    }
+
+
+def in_cache(path: Path, roots: Collection[Path]) -> bool:
+    resolved = path.resolve()
+    # An explicit store may be outside the configured list.
+    if ".translations" in path.parts or ".translations" in resolved.parts:
+        return True
+    absolute = path.absolute()
+    return any(
+        resolved.is_relative_to(root.resolve()) or absolute.is_relative_to(root.absolute())
+        for root in roots
+    )
+
+
+def check_input(path: Path, roots: Collection[Path]) -> None:
+    if in_cache(path, roots):
+        raise CacheInputError("this folder belongs to mnv; move the file elsewhere")
 
 
 # What one file's cache and manifest write can raise; it fails that file only (SRC-003).
@@ -106,10 +194,25 @@ def safe_name(name: str) -> str:
     return os.fsencode(name).decode("utf-8", "backslashreplace")
 
 
+def escaped(text: str) -> str:
+    """Show each character of a file name that could split or hide an output line as an escape."""
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in safe_name(text))
+
+
+def _cache_prefix(source_file_id: str) -> str:
+    return hashlib.sha256(source_file_id.encode("utf-8")).hexdigest()[:16]
+
+
 def cache_name(source_file_id: str, suffix: str) -> str:
     """Untrusted names never become path parts: the cache file is named by a hash."""
     check_name(suffix)
-    return hashlib.sha256(source_file_id.encode("utf-8")).hexdigest()[:16] + suffix
+    return _cache_prefix(source_file_id) + suffix
+
+
+def _removed(conn: sqlite3.Connection, config: Config, source: str, key: str, listings: dict) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM removed_meetings WHERE source_digest = ?", (file_key(config, source, key, listings),)
+    ).fetchone() is not None
 
 
 def write_cache(path: Path, content: bytes) -> None:
@@ -203,12 +306,14 @@ def record_entry(
     strip_suffix: bool = True,
     source_path: str | None = None,
     is_doc_export: bool | None = None,
+    restores: Collection[bytes] = (),
 ) -> tuple[str, str]:
     """Copy one file into the cache and record it; return (status, meeting id).
 
     `source_path` is the file's path inside its source, read by `folder` rules (D-07).
     Every write sets it, so the path follows a Drive move with unchanged content. An
-    upload passes none and keeps NULL.
+    upload passes none and keeps NULL. `restores` holds the digests of a file that the
+    user named: its removal records go in the same transaction (STO-004).
     """
     check_name(source)
     if is_doc_export is not None:
@@ -228,6 +333,8 @@ def record_entry(
             check_name(row["meeting_id"])
             if row["cache_path"] is not None:
                 cache_path(data_dir, source, row["cache_path"])
+        for restored in restores:
+            conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (restored,))
         # A refused return can retain a removed file's digest without a cache copy.
         has_copy = row is not None and row["status"] != "removed" and row["cache_path"] is not None
         if has_copy and row["sha256"] == digest:
@@ -441,9 +548,10 @@ def _refuse(
 
 
 def _sync_folder(
-    conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult, limits: Limits
+    conn: sqlite3.Connection, config: Config, source: SourceConfig, result: SyncResult, limits: Limits
 ) -> None:
     name = source.name
+    data_dir = config.data_dir
     data = data_dir.resolve()
     try:
         root = Path(source.path).resolve()
@@ -451,29 +559,33 @@ def _sync_folder(
         # Python 3.11 and 3.12 raise RuntimeError for a symlink loop.
         result.errors.append(Diagnostic("source {}: folder {} is not a readable directory", name, source.path))
         return
-    cache = data / "cache"
+    caches = cache_roots(config)
     # Compare folders by identity, not by text: a link or a case-insensitive disk
     # can give one folder two different paths.
-    if same_folder(root, data) or any(same_folder(folder, cache) for folder in (root, *root.parents)):
+    if same_folder(root, data) or in_cache(Path(source.path), caches):
         # The cache would be synced into itself, under new keys on every run.
         # A folder beside the cache (such as <data_dir>/raw) is read as usual.
         result.errors.append(Diagnostic("source {}: folder {} lies inside data_dir", name, source.path))
         return
     child(data, "cache", name)
     try:
-        listing = walk_folder(Path(source.path), exclude=(data, cache))
+        listing = walk_folder(Path(source.path), exclude={data, *caches})
     except SourceError as exc:
         result.errors.append(Diagnostic("source {}: {}", name, exc))
         return
 
     # Accepted keys still in the source, including files that failed to read.
     present: set[str] = set()
+    listings = {}
     for label, path in listing.entries:
         part = label.rstrip("/").rsplit("/", 1)[-1]
         if path is None or not accepted(part, source.suffixes):
             result.lines.append(format_line("skipped", name, label))
             continue
         present.add(label)
+        if _removed(conn, config, name, label, listings):
+            result.lines.append(format_line("removed", name, label))
+            continue
         try:
             check_name(path.name)
             content = read_bytes(contained(root, path), limits)
@@ -528,10 +640,11 @@ def _sync_folder(
 
 
 def _sync_drive(
-    conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult, limits: Limits
+    conn: sqlite3.Connection, config: Config, source: SourceConfig, result: SyncResult, limits: Limits
 ) -> None:
     """Sync a `gdrive` source; the Drive file id is the source file id (SRC-001, SRC-004)."""
     name = source.name
+    data_dir = config.data_dir
     variable = source.credentials_env
     credentials_path = os.environ.get(variable) if variable else None
     if not credentials_path:
@@ -546,6 +659,7 @@ def _sync_drive(
 
     # Accepted Drive ids still listed, including files that failed to download.
     present: set[str] = set()
+    listings = {}
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
         try:
             check_name(item.id)
@@ -570,6 +684,9 @@ def _sync_drive(
             result.lines.append(format_line("skipped", name, item.label))
             continue
         present.add(item.id)
+        if _removed(conn, config, name, item.id, listings):
+            result.lines.append(format_line("removed", name, item.label))
+            continue
         try:
             content = gdrive.fetch(service, item, limits)
         except ReaderRefusal as exc:
@@ -630,14 +747,16 @@ def sync(config: Config, selected: str | None = None) -> SyncResult:
     """Sync one source, or every configured source in name order (SRC-003)."""
     result = SyncResult()
     names = [selected] if selected is not None else sorted(config.sources)
-    with closing(open_manifest(config.data_dir)) as conn:
+    conn = open_manifest(config.data_dir)
+    with writer_lock(config.data_dir), closing(conn):
         for name in names:
             source = config.sources[name]
-            sync_source = _sync_drive if source.type == "gdrive" else _sync_folder
             try:
                 if source.type == "gdrive":
                     child(config.data_dir, "cache", name)
-                sync_source(conn, config.data_dir, source, result, config.limits)
+                    _sync_drive(conn, config, source, result, config.limits)
+                else:
+                    _sync_folder(conn, config, source, result, config.limits)
             except RECORD_ERRORS as exc:
                 # The lines gathered so far are kept, and the other sources still sync.
                 result.errors.append(Diagnostic("source {}: {}", name, _write_reason(exc)))

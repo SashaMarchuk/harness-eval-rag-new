@@ -46,6 +46,12 @@ ERRORS = [
         "store.py",
     ),
     (
+        ["remove", "absent"],
+        1,
+        "meeting not found: absent. Check the meeting and configuration.",
+        "remove.py",
+    ),
+    (
         ["search", "budget"],
         1,
         "collection team has no store at index/team/layers.duckdb; run mnv build first",
@@ -167,6 +173,41 @@ def offline_project(tmp_path, monkeypatch):
 @pytest.fixture(params=[False, True], ids=["default", "debug"])
 def debug(request):
     return request.param
+
+
+@pytest.mark.parametrize("command", ["add", "ingest"])
+@pytest.mark.parametrize("folder", [
+    "index/.translations", "index/team/.translations", "outside/.translations", ".mnv/enrich-cache", ".mnv/cache",
+])
+def test_refuse_cache_file(command, folder, capsys):
+    file = Path(folder) / "nested/notes.txt"
+    file.parent.mkdir(parents=True)
+    file.write_text("Anna: private notes\n")
+    assert cli.main([command, str(file)]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "this folder belongs to mnv; move the file elsewhere\n"
+    assert file.read_text() == "Anna: private notes\n"
+
+
+def test_folder_ingest_skips_cache_files(capsys):
+    cache = Path(".mnv/enrich-cache")
+    cache.mkdir(parents=True)
+    (cache / "notes.txt").write_text("Anna: private notes\n")
+    assert cli.main(["ingest", str(cache)]) == 1
+    assert not Path("index/layers.duckdb").exists()
+    assert "no transcripts" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("folder", ["index/team/.translations", ".mnv/enrich-cache"])
+def test_folder_sync_skips_cache_files(folder, capsys):
+    cache = Path(folder)
+    cache.mkdir(parents=True)
+    (cache / "notes.txt").write_text("Anna: private notes\n")
+    Path("mnv.yaml").write_text(f"sources: {{team: {{type: folder, path: {folder}}}}}\n")
+    assert cli.main(["sync"]) == 1
+    assert "parsed" not in capsys.readouterr().out
+    assert not Path(".mnv/cache/team").exists()
 
 
 def run_error(capsys, args, debug, status):
@@ -732,6 +773,7 @@ _COMMANDS = {
     "find": (["find", "budget"], _STORE),
     "gdrive": (["sync"], _SYNC),
     "manifest": (["sync"], _SYNC),
+    "remove": (["remove", "absent"], _MEETING),
     "mcp_server": (["mcp"], _MEETING),
     "retrieval_eval": (["eval", "--file", "questions"], _EVAL),
     "review": (["review"], _MEETING),

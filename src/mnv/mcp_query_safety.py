@@ -16,7 +16,7 @@ from mnv.embeddings import DIMENSION, LOCAL_EMBEDDERS, ModelLoadError
 from mnv.mcp_query import embedding_dimension
 from mnv.providers import role_slots
 from mnv.semantic import read_stored_embedder, read_stored_prefixes
-from mnv.store import StoreError, open_store_reader, openai_store_dimension
+from mnv.store import StoreError, open_store_reader, openai_store_dimension, reader_cursor
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
@@ -67,7 +67,7 @@ def execute_query(
         check_deadline()
         database = open_store_reader(store_dir, guarded=True, mode=mode)
         # A child connection leaves the Python client progress printer off for stdio.
-        with closing(database), closing(database.cursor()) as connection:
+        with closing(database), closing(reader_cursor(database)) as connection:
             def interrupt():
                 expired.set()
                 connection.interrupt()

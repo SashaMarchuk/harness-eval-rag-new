@@ -26,7 +26,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
@@ -38,12 +38,20 @@ from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
+from mnv.file_lock import fcntl, try_lock
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
-from mnv.manifest import ManifestError, name_suffix, open_manifest
+from mnv.manifest import ManifestError, name_suffix, open_manifest, writer_lock
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import child, contained
+from mnv.path_checks import PathError, child, contained
 from mnv.providers import ProviderError
+from mnv.removal_ids import (
+    file_key,
+    id_key,
+    remember,
+    removed_sources,
+    stored_sources,
+)
 from mnv.routing import (
     ManifestFile,
     RoutingRun,
@@ -51,6 +59,7 @@ from mnv.routing import (
     route_manifest,
     save_decisions,
 )
+from mnv.sources import configured_stores, known_stores, user_store
 from mnv.store import (
     DOC_DATE_PREFIX,
     FAILED_PREFIX,
@@ -66,16 +75,12 @@ from mnv.store import (
     load_embedder,
     store_file,
     stored_local_alias,
+    take_over_log,
 )
 from mnv.translation import Translations
 
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl = None
-    import msvcrt
-
 LOCK_FILE = ".build.lock"
+_RECORD_STAYS = "It can still hold a removal record of this file."
 
 
 class BuildError(Exception):
@@ -115,6 +120,8 @@ class _Store:
     failed: set[str]
     mode: str
     alias: str
+    blocked: set[bytes]
+    sources: dict[str, bytes]
 
 
 @dataclass
@@ -139,6 +146,10 @@ class _Plan:
     # The digest and `duplicate_of` of every stored meeting before this build. Set on full
     # plans only: the failed-write fallback reads the content the store keeps with it.
     stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    # The source of every meeting in the manifest.
+    identities: dict[str, bytes] = field(default_factory=dict)
+    # Stored meetings with a removal record: a removal stopped early or was for another store.
+    removed_copies: set[str] = field(default_factory=set)
     prepared: dict[str, Transcript] = field(default_factory=dict)
     failed: set[str] = field(default_factory=set)
 
@@ -204,36 +215,74 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
 
-    with build_lock(config.index_dir):
+    with build_lock(config.index_dir), writer_lock(config.data_dir, locked=[config.index_dir]):
         return _build_locked(config, collection, alias, backend, remote_role)
 
 
-def _try_lock(fd: int) -> bool:
-    """Take the exclusive lock of an open file without waiting. Closing the file releases it."""
-    # Windows reports a held lock as PermissionError. On Unix that is a real fault.
-    held = BlockingIOError if fcntl else PermissionError
-    try:
-        if fcntl:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        else:
-            # Windows locks a byte range. The range may lie past the end of an empty file.
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-    except held:
-        return False
-    return True
+@contextmanager
+def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = False) -> Iterator[None]:
+    index_dir.mkdir(parents=True, exist_ok=True)
+    # A standalone ingest must leave no lock file behind, so Unix writers of both kinds lock
+    # the directory first. Windows cannot lock a directory.
+    names = [] if fcntl is None else [index_dir]
+    if fcntl is None or not standalone:
+        names.append(child(index_dir, LOCK_FILE))
+    with ExitStack() as locks:
+        for name in names:
+            fd = os.open(name, os.O_RDONLY if name == index_dir else os.O_RDWR | os.O_CREAT, 0o644)
+            # Closing the descriptor releases the lock; the file stays (D-15).
+            locks.callback(os.close, fd)
+            if not try_lock(fd, shared=creating and name == index_dir):
+                raise BuildError(Diagnostic("a build is running"))
+        yield
 
 
 @contextmanager
-def build_lock(index_dir: Path) -> Iterator[None]:
-    index_dir.mkdir(parents=True, exist_ok=True)
-    fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
-    try:
-        if not _try_lock(fd):
-            raise BuildError(Diagnostic("a build is running"))
+def store_locks(folders: Collection[Path], data_dir: Path) -> Iterator[None]:
+    """Lock store folders and the manifest. Each folder is locked once, in a fixed order."""
+    resolved = sorted({folder.resolve() for folder in folders if folder.is_dir()})
+    with ExitStack() as locks:
+        for folder in resolved:
+            locks.enter_context(build_lock(folder, standalone=True))
+        locks.enter_context(writer_lock(data_dir, locked=resolved))
         yield
-    finally:
-        # Closing the descriptor releases the lock; the file stays (D-15).
-        os.close(fd)
+
+
+def reachable_stores(config: Config, *stores: Path) -> tuple[list[Path], list[str]]:
+    """Return each store whose records a named file clears, and a warning for each that cannot be read."""
+    warnings = []
+    try:
+        known = known_stores(config)
+    except PathError as exc:
+        known = configured_stores(config)
+        warnings.append(f"{exc}. {_RECORD_STAYS}")
+    readable = []
+    for root in {path.resolve(): path for path in sorted({*known, user_store(config), *stores})}.values():
+        try:
+            if store_file(root).exists():
+                duckdb.connect(str(store_file(root)), read_only=True).close()
+            readable.append(root)
+        except (duckdb.Error, OSError):
+            warnings.append(f"cannot read {store_file(root)}. {_RECORD_STAYS}")
+    return readable, warnings
+
+
+def clear_removals(config: Config, digests: Collection[bytes], stores: Collection[Path]) -> None:
+    """Let a file that the user named into `stores` again (STO-004)."""
+    for root in stores:
+        store = store_file(root)
+        if not store.exists():
+            continue
+        try:
+            with closing(duckdb.connect(str(store), read_only=True)) as conn:
+                kept_out = not removed_sources(conn).isdisjoint(digests)
+            if not kept_out:
+                continue
+            with store_locks([config.index_dir, root], config.data_dir), staged_store(store) as conn:
+                conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (SELECT unnest(?))",
+                             [list(digests)])
+        except duckdb.Error as exc:
+            raise StoreError(Diagnostic("cannot read layer store {}", store.as_posix())) from exc
 
 
 def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfig | None, config: Config) -> _Store:
@@ -249,13 +298,15 @@ def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfi
             width = check_store_identity(
                 metadata, label, backend, remote_role, command="mnv build"
             )
+            blocked = removed_sources(conn)
+            sources = stored_sources(conn)
             rows = conn.execute(
                 "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
     failed = {key.removeprefix(FAILED_PREFIX) for key in metadata if key.startswith(FAILED_PREFIX)}
-    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode, alias)
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode, alias, blocked, sources)
 
 
 def _build_locked(
@@ -282,6 +333,10 @@ def _build_locked(
             stores[name] = _read_store(path, alias, backend, remote_role, config)
 
     with closing(open_manifest(config.data_dir)) as conn:
+        records = conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall()
+        removed = {row[0] for row in records}
+        # A store can still hold a removed meeting. Rows of an earlier release have no source, only an ID.
+        erased = removed | {row[1] for row in records}
         run = route_manifest(conn, config)
         # A meeting that detection reads from the store (COL-005) takes its source and
         # first sync from its manifest row, which routing keeps also for an unreadable file.
@@ -307,6 +362,11 @@ def _build_locked(
             )
         }
         plans = []
+        listings = {}
+        identities = {
+            meeting_id: file_key(config, file.source, file.source_file_id, listings)
+            for meeting_id, file in run.files.items()
+        }
         for name in names:
             members = {
                 meeting_id
@@ -314,15 +374,24 @@ def _build_locked(
                 if decision.action == "collection" and decision.collection == name
             }
             live = stores.get(name)
+            if live and live.blocked:
+                for meeting_id in members.copy():
+                    identity = identities[meeting_id]
+                    if not live.blocked.isdisjoint({identity, id_key(meeting_id)}):
+                        members.remove(meeting_id)
+                        removed.add(identity)
             stored = live.meetings if live is not None else {}
-            removals = set(stored) - members - _unreadable_kept(run, name)
+            # Named ingest can restore a meeting before its next sync creates a manifest row.
+            # Only a manifest decision can move or remove such a meeting.
+            untracked = set(stored) - file_rows.keys()
+            removals = set(stored) - members - _unreadable_kept(run, name) - untracked
             stored_links = {meeting_id: value[1] for meeting_id, value in stored.items()}
             if collection is not None and name != collection:
                 if live is None or not removals:
                     continue
                 kept = _kept_members(
                     paths[name],
-                    set(stored) - removals,
+                    set(stored) - removals - untracked,
                     file_rows,
                 )
                 # Resolution 1: held, excluded, moved and removed meetings leave every
@@ -352,7 +421,7 @@ def _build_locked(
             kept = (
                 _kept_members(
                     paths[name],
-                    set(stored) - removals - inserts,
+                    set(stored) - removals - inserts - untracked,
                     file_rows,
                 )
                 if live is not None
@@ -378,6 +447,11 @@ def _build_locked(
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
                     stored=stored,
+                    identities=identities,
+                    removed_copies={
+                        meeting_id for meeting_id in untracked
+                        if live.sources.get(meeting_id, id_key(meeting_id)) in erased
+                    },
                 )
             )
         translations = Translations(config, config.index_dir / ".translations")
@@ -402,6 +476,9 @@ def _build_locked(
         )
 
     result = BuildResult(warnings=warnings, errors=list(run.errors))
+    if removed:
+        subject = "1 meeting stays" if len(removed) == 1 else f"{len(removed)} meetings stay"
+        result.lines.append(f"removed: {subject} out. Ingest a file by name to store it again.")
     if translations.missing_extra:
         result.warnings.append(translations.missing_warning())
     if any(plan.mode == "english" for plan in plans) and translations.has_summary():
@@ -505,13 +582,22 @@ def _apply_plan(
             result.lines.append(f"{plan.name}: no meetings")
     elif not plan.changes:
         # D-16: nothing changed, so the store is not copied or rewritten.
-        result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
+        result.lines.extend(_kept_line(plan, meeting_id) for meeting_id in plan.order)
     else:
         lines, cuts = _write_collection(plan, files, embedders, config, remote_role)
         result.lines.extend(lines)
         if remote_role is not None:
             result.lines.append(f"truncated inputs: {cuts}")
         result.lines.append(f"saved: {plan.store.as_posix()}")
+
+
+def _kept_line(plan: _Plan, meeting_id: str) -> str:
+    if meeting_id in plan.removed_copies:
+        return (
+            f"{meeting_id} was removed, but a copy stays in {plan.store.as_posix()}. "
+            f"Run mnv remove {meeting_id} to remove every copy."
+        )
+    return f"{meeting_id}: unchanged"
 
 
 def _removal_plan(
@@ -841,7 +927,7 @@ def _private_staging(store: Path) -> Iterator[Path]:
 
 
 @contextmanager
-def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBPyConnection]:
+def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
     try:
         contained(store.parent, store)
@@ -852,7 +938,8 @@ def staged_store(store: Path, *, exists: bool = True) -> Iterator[duckdb.DuckDBP
             child(store.parent, STORE_FILE + suffix).unlink(missing_ok=True)
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
-            if exists:
+            if exists and not fresh:
+                take_over_log(store)
                 tmp.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(store, tmp)
             with closing(duckdb.connect(str(tmp))) as conn:
@@ -902,6 +989,7 @@ def _write_collection(
                 if meeting_id in plan.changed:
                     delete_meeting(conn, meeting_id)
                 file = files[meeting_id]
+                remember(conn, meeting_id, plan.identities[meeting_id])
                 lines.append(
                     insert_meeting(
                         conn,
@@ -925,7 +1013,7 @@ def _write_collection(
                         )
             else:
                 if not plan.removal_only:
-                    lines.append(f"{meeting_id}: unchanged")
+                    lines.append(_kept_line(plan, meeting_id))
                 if meeting_id in plan.relinks:
                     # D-13: link maintenance; text, ids and embeddings stay untouched.
                     conn.execute(

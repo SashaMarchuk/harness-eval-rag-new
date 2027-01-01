@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from functools import cache, lru_cache, partial
+from pathlib import Path
 
 import duckdb
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
@@ -23,6 +24,7 @@ from mnv.path_checks import PathError, child
 from mnv.providers import ProviderError
 from mnv.role_chat import chat_role_json
 from mnv.role_contracts import _data_message
+from mnv.sources import stored_folders
 from mnv.store import StoreError, store_file
 from mnv.windows import token_count
 
@@ -419,28 +421,65 @@ def plan_meeting(cache: EnrichCache, meeting: Meeting) -> MeetingWork:
     )
 
 
+def meeting_sources(meeting: Meeting) -> set[str]:
+    """Cache ownership keys for this meeting, including legacy and collision keys."""
+    prompts = [digest(segment_prompt(meeting, segment)) for segment in meeting.segments]
+    sources = set(prompts)
+    sources.update(_collision_source(meeting, source) for source in prompts)
+    sources.add(digest(prompts))
+    for legacy in (False, True):
+        sources.add(meeting_source(meeting, legacy=legacy))
+        sources.update(segment_source(meeting, segment, legacy=legacy) for segment in meeting.segments)
+    return sources
+
+
+def live_sources(config: Config, removed: dict[Path, set[str]] | None = None, *,
+                 mode: str | None = None, errors: list[str] | None = None) -> set[str]:
+    """Return the cache owners of every stored meeting except `removed` ones, by store folder.
+
+    Collection configuration can be removed while its store remains on disk, so each
+    store on disk counts. Without `errors`, a store that cannot be read stops the command.
+    """
+    live = set()
+    for root in stored_folders(config):
+        try:
+            store = store_file(root)
+            try:
+                store.stat()
+            except FileNotFoundError:
+                continue
+            gone = (removed or {}).get(root.resolve(), ())
+            for meeting in read_meetings(store, include_duplicates=True, mode=mode):
+                if meeting.meeting_id not in gone:
+                    live.update(meeting_sources(meeting))
+        except (StoreError, duckdb.Error, OSError) as exc:
+            if errors is None:
+                raise
+            errors.append(Diagnostic("{}: {}", root.name, exc))
+    return live
+
+
 def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | None,
                       *, prune: bool) -> BuildResult:
     cache = EnrichCache(child(config.data_dir, "enrich-cache"), config.models["summarize"])
     result = BuildResult()
-    live_sources = set()
-    calls = tokens = 0
-    names = sorted(config.collections) if collection is None else [collection]
     if prune:
-        # Collection configuration can be removed while its store remains on disk.
         try:
-            names = []
-            for entry in sorted(config.index_dir.iterdir()):
-                if not entry.is_symlink() and not entry.is_dir():
-                    continue
-                if child(config.index_dir, entry.name).is_dir():
-                    names.append(entry.name)
+            live = live_sources(config, mode=config.requested_mode, errors=result.errors)
         except PathError as exc:
-            result.errors.append(Diagnostic("{}: {}", entry.name, exc))
-            return result
+            result.errors.append(Diagnostic("{}", exc))
         except OSError as exc:
             result.errors.append(Diagnostic("cannot enumerate collection stores: {}", exc))
-            return result
+        if not result.failed:
+            try:
+                removed = cache.prune(live)
+            except OSError as exc:
+                result.errors.append(Diagnostic("cannot prune enrichment cache: {}", exc))
+            else:
+                result.lines.append(f"Pruned {removed} cache entries")
+        return result
+    calls = tokens = 0
+    names = sorted(config.collections) if collection is None else [collection]
     for name in names:
         store = store_file(child(config.index_dir, name))
         try:
@@ -448,32 +487,14 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                 store.stat()
             except FileNotFoundError:
                 continue
-            meetings = read_meetings(store, None if prune else meeting_id, include_duplicates=prune, mode=config.requested_mode)
+            meetings = read_meetings(store, meeting_id, mode=config.requested_mode)
             for meeting in meetings:
-                if prune:
-                    prompt_sources = [digest(segment_prompt(meeting, s)) for s in meeting.segments]
-                    live_sources.update(prompt_sources)
-                    live_sources.update(_collision_source(meeting, source) for source in prompt_sources)
-                    live_sources.add(digest(prompt_sources))
-                    for legacy in (False, True):
-                        live_sources.add(meeting_source(meeting, legacy=legacy))
-                        live_sources.update(segment_source(meeting, s, legacy=legacy) for s in meeting.segments)
-                else:
-                    work = plan_meeting(cache, meeting)
-                    calls += work.calls
-                    tokens += work.tokens
+                work = plan_meeting(cache, meeting)
+                calls += work.calls
+                tokens += work.tokens
         except (StoreError, duckdb.Error, OSError) as exc:
             result.errors.append(Diagnostic("{}: {}", name, exc))
-    if prune:
-        if not result.failed:
-            try:
-                removed = cache.prune(live_sources)
-            except OSError as exc:
-                result.errors.append(Diagnostic("cannot prune enrichment cache: {}", exc))
-            else:
-                result.lines.append(f"Pruned {removed} cache entries")
-    else:
-        result.lines.append(f"Planned {calls} calls, {tokens} input tokens")
+    result.lines.append(f"Planned {calls} calls, {tokens} input tokens")
     return result
 
 

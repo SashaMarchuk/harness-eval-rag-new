@@ -112,7 +112,7 @@ Every command that opens a store SHALL choose it in this order: the command's op
 #### Scenario: No bytes left
 - **GIVEN** a synced, built and enriched meeting that alone contains the word `zanzibarquartz`, in its text and in its title, with a cached translation
 - **WHEN** the user runs `mnv remove` with `--yes` for it
-- **THEN** no file under the data folder, the cache or the store folder contains `zanzibarquartz`, a full read of every table finds no row with it, and every other meeting is unchanged
+- **THEN** no file under the data folder, the cache or the store folder contains `zanzibarquartz`, a full read of every table finds no row with it, and every other meeting is unchanged except for a cleared duplicate link
 
 #### Scenario: It does not come back
 - **GIVEN** a removed meeting whose source file still exists
@@ -123,6 +123,21 @@ Every command that opens a store SHALL choose it in this order: the command's op
 - **GIVEN** a removal stopped before it ends
 - **WHEN** the store is opened again
 - **THEN** it opens with either all of the meeting or none of it
+
+#### Scenario: A user's file in a cache folder
+- **GIVEN** a transcript of the user inside `.translations`
+- **WHEN** the user runs `mnv ingest` on it, and later removes another meeting
+- **THEN** ingest refuses it with one error line and exit code 1, and after the removal the file is still there and the output names it
+
+#### Scenario: Removal from one store
+- **GIVEN** a synced meeting stored in two collections
+- **WHEN** it is removed with `--store` for one of them
+- **THEN** that store holds nothing of it and `mnv build` does not store it there again, the other collection is unchanged, and the output names it
+
+#### Scenario: Success is checked
+- **GIVEN** a cached copy of the meeting that cannot be deleted
+- **WHEN** `mnv remove` runs with `--yes`
+- **THEN** it names what remains and exits 1
 
 ### Requirement: STO-005 Rebuild in place
 `mnv rebuild [--store DIR | --collection NAME]` SHALL create the store again with the configured embedder and the current format from the utterances already stored, without the source files, in the configured `language.mode`, and SHALL replace the old store only after the new one is complete. Summaries, extracted items, duplicate links and translations SHALL be kept. Errors about a different embedder, prefix or language mode SHALL name this command.

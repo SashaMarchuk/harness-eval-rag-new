@@ -11,6 +11,7 @@ The id stays the file name without its extension, as today. When a different fil
 
 ## D4. Deleting means the bytes are gone
 Deleting rows leaves old blocks in a DuckDB file. Removal and rebuild therefore write a complete new file next to the old one and swap it in with one atomic rename. A removed meeting is remembered only as a hash of its source and id, so the record itself reveals nothing.
+The tool deletes only files it named itself, chooses what to remove from the option alone, and reads everything again before it reports success.
 
 ## D5. Rebuild from what is stored
 Utterances are the source of every layer, and they are in the store. A rebuild needs no source file, so it also works for uploads and for sources that have since been deleted.

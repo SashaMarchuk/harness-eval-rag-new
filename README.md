@@ -45,6 +45,10 @@ Local paths can be absolute or relative to the working directory. For example, `
 
 The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_dir`, `index_dir` and each folder source's `path`. Keep each source cache inside `data_dir/cache/<source>` and each collection store inside `index_dir/<collection>`. A link from a cache or store to an outside file causes an error. For example, use `team` as a collection name. Names such as `../team`, `C:team` and `%2e%2e%2fteam` are refused.
 
+The `.translations`, `data_dir/enrich-cache` and `data_dir/cache` folders belong to mnv.
+
+`mnv remove <meeting id> --yes` deletes a meeting for good: its rows, cached copies, translations and summaries. Without `--yes` it lists what would go and changes nothing. Without another option it removes the meeting from every store of the project and the manifest. A copy in the store of your data folder stays when the project has its own store; the output names it with the command that removes it. With `--collection NAME` it removes the source that this collection holds under the ID, wherever that source is stored. With `--store DIR` it clears only that store and its translation cache. Your own file stays. Sync, build and folder ingest skip a removed file until you name it in `mnv ingest` or `mnv add`.
+
 Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
 
 HTTP and MCP look up meeting IDs and collections in the store. The HTTP services have no file upload or static file route. MCP tools accept no file paths, and SQL queries cannot read external files.

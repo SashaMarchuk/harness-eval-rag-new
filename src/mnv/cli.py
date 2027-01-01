@@ -84,7 +84,7 @@ from mnv.search import (
     strip_control_chars,
 )
 from mnv.show import show_meeting
-from mnv.sources import SourceError, format_line, sync
+from mnv.sources import CacheInputError, SourceError, format_line, sync
 from mnv.store import StoreError
 from mnv.upload import UPLOAD_SOURCE, add_file
 
@@ -330,6 +330,12 @@ def _parser() -> _ArgumentParser:
         description="Use mnv ingest instead. Each chunk is a search window.",
     )
     index_parser.add_argument("folder", type=Path)
+    remove = subparsers.add_parser("remove", help="permanently remove a meeting")
+    remove.add_argument("meeting_id")
+    selector = remove.add_mutually_exclusive_group()
+    selector.add_argument("--store", type=Path, metavar="DIR")
+    selector.add_argument("--collection", metavar="NAME")
+    remove.add_argument("--yes", action="store_true")
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path, nargs="+")
     ingest_parser.add_argument("--store", type=Path)
@@ -644,6 +650,9 @@ def _main(arguments: list[str]) -> int:
                 return configuration_failure(str(exc), secrets)
             raise
         return _dispatch(args, config, secrets)
+    except CacheInputError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except (
         CatalogError, ConfigError, SearchError, StoreError, EvalError, SourceError, ReaderRefusal,
         ManifestError, BuildError, ReviewError, ProviderError, duckdb.Error, sqlite3.Error, OSError,
@@ -673,6 +682,12 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         return _run_show(args, config, secrets)
     if args.command == "search":
         return _run_search(args, config, secrets)
+    if args.command == "remove":
+        from mnv.remove import remove_meeting
+
+        lines = remove_meeting(config, args.meeting_id, args.store, args.collection, args.yes)
+        _print_output(secrets, *lines)
+        return int(not args.yes)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
@@ -734,6 +749,11 @@ def _report_skips(command: str, secrets: set[str]):
             sys.stdout.flush()
 
 
+def _print_warnings(warnings: list[str], secrets: set[str]) -> None:
+    for warning in warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+
+
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     lines = _ingest(
         args.path, store_directory(config, args.store), config, secrets, command=args.command,
@@ -768,8 +788,7 @@ def _ingest(
             config=config, replay=replay, record=record,
             skipped=skipped, warnings=warnings, limits=config.limits,
         )
-    for warning in warnings:
-        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+    _print_warnings(warnings, secrets)
     if config.collections and store == config.index_dir:
         message = f"mnv build fills collections. Read this store with mnv find --store {shlex.quote(str(store))}"
         print(f"mnv: {_diagnostic(message, secrets)}", file=sys.stderr)
@@ -887,7 +906,9 @@ def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
 
 
 def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    lines = add_file(config, args.file, source=args.source, format=args.format)
+    warnings = []
+    lines = add_file(config, args.file, source=args.source, format=args.format, warnings=warnings)
+    _print_warnings(warnings, secrets)
     _print_output(secrets, *lines)
     return 0
 

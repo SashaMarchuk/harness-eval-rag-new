@@ -202,6 +202,9 @@ def test_internal_alias_cannot_select_multilingual_weights_in_english(mixed, mon
 
 def test_implicit_writes_preserve_existing_models(mixed, capsys):
     for collection in ("eng", "finance"):
+        # The store knows a built file by its path, so only new text loads a model.
+        source = next(Path("meetings", collection).glob("*.txt"))
+        source.write_text(source.read_text() + "\nAda: One more remark.\n")
         assert main(["ingest", f"meetings/{collection}", "--store", f"index/{collection}"]) == 0
     assert set(mixed) == {Model2VecEmbedder.model_id, MultilingualEmbedder.model_id}
     mixed.clear()

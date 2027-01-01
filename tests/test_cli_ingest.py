@@ -396,6 +396,7 @@ def test_import_identity(tmp_path, known, same, location, action):
     if not known:
         with duckdb.connect(str(database)) as conn:
             conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:brief'")
+            conn.execute("DROP TABLE active_sources")
     before = snapshot(database)
     folder = "original" if location == "same" else "incoming"
     relative = "team/brief.txt" if location == "nested" else "brief.txt"
@@ -412,7 +413,7 @@ def test_import_identity(tmp_path, known, same, location, action):
         warning, = result.stderr.splitlines()
         assert "brief" in warning.replace(meeting_id, "")
         assert meeting_id in warning and "removed" in warning
-        assert "mnv remove" not in warning
+        assert "mnv remove brief --store" in warning
     else:
         assert not result.stderr
     if action == "unchanged":
@@ -597,6 +598,7 @@ def test_old_row_is_claimed_before_the_note(tmp_path, old, new, batch):
     database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
     with duckdb.connect(str(database)) as conn:
         conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:standup'")
+        conn.execute("DROP TABLE active_sources")
     (tmp_path / new).write_text("Ada: Another status.\n")
     paths = {"folder": ["r"], "old-first": [old, new], "new-first": [new, old]}[batch]
 

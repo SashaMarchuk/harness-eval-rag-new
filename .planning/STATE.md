@@ -33,6 +33,14 @@ Last activity: 2026-12-30 — Completed phase 104
 Also completed phase 100 — Ingest folders into the default store.
 Next: Code review
 
+### Phase 101 — Remove a meeting
+
+Phase: 101 (Remove a meeting) — VERIFIED
+Plan: 4 of 4
+Status: Corrective round complete. Verification passed.
+Last activity: 2027-01-02 — Verified phase 101
+Next: Pull request
+
 ## Milestone v14.0
 
 See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).
@@ -429,6 +437,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 | Phase 49 P01 | 1min 41s | 2 tasks | 2 files |
 
 ## Session
+
+### Phase 101 session
+
+Last session: 2026-12-29T14:12:21Z
+Stopped at: Review phase 101 execution
+Resume file: .planning/ROADMAP.md
+
+### Phase 104 session
 
 Last session: 2026-12-29T20:21:32.338Z
 Stopped at: Phase 104 execution complete
