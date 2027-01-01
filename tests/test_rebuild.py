@@ -713,3 +713,51 @@ def test_swap_without_open_files(project, monkeypatch):
     monkeypatch.setattr(build.os, "replace", replace)
     run("rebuild")
     assert len(swaps) == 1
+
+
+@pytest.fixture
+def notices(monkeypatch):
+    """Load the multilingual default without weights. The list holds each request for a new store."""
+    calls = []
+    monkeypatch.setattr(MultilingualEmbedder, "__init__", lambda self, **options: None)
+    monkeypatch.setattr(MultilingualEmbedder, "for_new_store", classmethod(lambda cls: calls.append(cls) or cls()))
+    return calls
+
+
+def test_default_embedder_follows_the_mode(project, notices):
+    """STO-005 No embedder configured."""
+    Path("mnv.yaml").write_text("language: {mode: english}\n")
+    run("ingest", "notes")
+    assert info()["embedder"] == Model2VecEmbedder.name
+    Path("mnv.yaml").write_text("language: {mode: multilingual}\n")
+    run("rebuild")
+    assert (info()["embedder"], info()["language.mode"]) == (MultilingualEmbedder.name, "multilingual")
+    # `for_new_store` prints the size before a large download.
+    assert len(notices) == 1
+    Path("mnv.yaml").write_text("language: {mode: english}\n")
+    run("rebuild")
+    assert (info()["embedder"], info()["language.mode"]) == (Model2VecEmbedder.name, "english")
+
+
+@pytest.mark.parametrize(("first", "second"), [("english", "multilingual"), ("multilingual", "english")])
+def test_other_embedder_stays_when_the_mode_changes(project, notices, first, second):
+    """Only the default of the old mode is replaced: `hash` and the English default in multilingual stay."""
+    for embedder in ("hash", *(["model2vec"] if first == "multilingual" else [])):
+        configure(embedder, first)
+        run("ingest", "notes", "--store", embedder)
+        Path("mnv.yaml").write_text(f"language: {{mode: {second}}}\n")
+        before = info(Path(embedder, "layers.duckdb"))["embedder"]
+        run("rebuild", "--store", embedder)
+        assert info(Path(embedder, "layers.duckdb"))["embedder"] == before
+    assert notices == []
+
+
+@pytest.mark.parametrize("embedder", ["hash", "model2vec"])
+def test_configured_embedder_wins_when_the_mode_changes(project, notices, embedder):
+    Path("mnv.yaml").write_text("language: {mode: english}\n")
+    run("ingest", "notes")
+    configure(embedder, "multilingual")
+    run("rebuild")
+    expected = HashEmbedder if embedder == "hash" else Model2VecEmbedder
+    assert info()["embedder"] == expected.name
+    assert notices == []

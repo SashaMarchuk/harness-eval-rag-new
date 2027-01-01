@@ -17,5 +17,5 @@ Requirement text: STO-005 and STO-002 (modified) in openspec/changes/one-store/s
 
 ## Rules from other requirements
 
-- RNK-003: with no embedder configured, every command on an existing store uses the recorded embedder. So does a rebuild.
+- RNK-003: with no embedder configured, every command on an existing store uses the recorded embedder. So does a rebuild, with the exception in STO-005 No embedder configured.
 - TRN-005: with no explicit mode, every command uses the mode of the store. So does a rebuild.

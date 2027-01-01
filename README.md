@@ -191,7 +191,7 @@ Before a new multilingual store downloads its weights, the command prints the mo
 
 After you change the embedder, a prefix or `language.mode`, run `mnv rebuild`. Use `--store DIR` or `--collection NAME` to choose the store. Without an option it rebuilds the default store. It reads the stored meetings and needs no source file.
 
-A rebuild keeps the meetings, their text, summaries, extracted items, duplicate links and removal records. English mode keeps the original words, so you can switch back. The English text leaves the store then, but its translation cache stays. Without a configured embedder or mode, the store keeps its own. This also holds for a switch of the mode: set `models.embed` if you want another embedder too.
+A rebuild keeps the meetings, their text, summaries, extracted items, duplicate links and removal records. English mode keeps the original words, so you can switch back. The English text leaves the store then, but its translation cache stays. Without a configured mode, the store keeps its own. Without a configured embedder, it keeps its own too, with one exception: if you switch the mode of a store with the default embedder, it gets the default embedder of the new mode. The multilingual default is a large download, and the command names its size first.
 
 The old store answers searches until the new one is complete. If a rebuild stops, the old store stays. A store from a release before collections (format 1) cannot be rebuilt. Delete it and ingest the files again.
 

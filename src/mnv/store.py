@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import subprocess
 from collections.abc import Collection
 from contextlib import ExitStack, closing, nullcontext
 from hashlib import sha256
@@ -68,7 +69,8 @@ def rebuild_command(store_dir: Path, collection: str | None = None) -> Diagnosti
     """The command that makes this store again with the configured settings (STO-005)."""
     if collection is not None:
         return Diagnostic("mnv rebuild --collection {}", collection)
-    return Diagnostic("mnv rebuild --store {}", shlex.quote(str(store_dir)))
+    path = str(store_dir)
+    return Diagnostic("mnv rebuild --store {}", subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path))
 
 
 class StoreMismatch(StoreError):

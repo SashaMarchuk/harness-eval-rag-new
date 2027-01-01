@@ -18,7 +18,7 @@ import duckdb
 from mnv.build import BuildResult, _Embedders, embedder_name, staged_store, store_locks
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
-from mnv.embeddings import select_embedder
+from mnv.embeddings import default_embedder, select_embedder
 from mnv.enrich_store import create_items, insert_items
 from mnv.find import store_directory
 from mnv.ingest import Transcript, Utterance
@@ -110,8 +110,8 @@ def rebuild_store(config: Config, store: Path | None = None, collection: str | N
     shared = {index} & {root.resolve(), root.resolve().parent}
     with store_locks({root} | shared, config.data_dir):
         old = _inspect(store_file(root))
-        alias, backend, remote_role = _embedder(config, old)
         mode = config.requested_mode or old.mode
+        alias, backend, remote_role = _embedder(config, old, mode)
         # The cache of `mnv build` for a collection, of `mnv ingest` for any other store.
         cache = index if root.resolve().parent == index and root.name in config.collections else root
         translations = Translations(config, cache / ".translations")
@@ -196,7 +196,7 @@ def _check_schema(tables: dict[str, set[str]], metadata: dict[str, str], mode: s
             raise StoreError(Diagnostic("cannot rebuild {}: unknown setting {}", label, key))
 
 
-def _embedder(config: Config, old: _Old) -> tuple[str, Backend, RoleConfig | None]:
+def _embedder(config: Config, old: _Old, mode: str) -> tuple[str, Backend, RoleConfig | None]:
     role = config.models["embed"]
     try:
         if config.uses_default_embedder:
@@ -206,6 +206,8 @@ def _embedder(config: Config, old: _Old) -> tuple[str, Backend, RoleConfig | Non
                 raise StoreError(Diagnostic(
                     "store uses {}. Set models.embed to rebuild it", old.metadata.get("embedder", "unknown")
                 ))
+            if mode != old.mode and alias == default_embedder(old.mode):
+                alias = default_embedder(mode)
             return (*select_embedder(alias), None)
         alias, backend = select_embedder(embedder_name(config), role=role)
     except (ValueError, ProviderError) as exc:
