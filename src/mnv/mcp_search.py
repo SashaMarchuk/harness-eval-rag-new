@@ -16,7 +16,7 @@ from pydantic import PlainValidator, StrictInt, TypeAdapter
 
 from mnv import find
 from mnv.config import Config, RoleConfig, credential_values, redact_diagnostic
-from mnv.find import FIND_TYPES, LIST_SIZE, Citation, Filters, FindHit, StoreRef
+from mnv.find import FIND_TYPES, LIST_SIZE, Citation, Filters, FindHit, StoreRef, client_message
 from mnv.find import search as search_stores
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
@@ -239,9 +239,7 @@ def register_search(
         except StoreError as exc:
             if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to search collection") from None
-            message = str(exc)
-            for ref in selected:
-                message = message.replace(ref.store_dir.as_posix(), "<store>")
+            message = client_message(exc, selected)
             if config is not None:
                 secrets = credential_values(config.diagnostic_credential_names, os.environ)
                 message = redact_diagnostic(message, secrets)

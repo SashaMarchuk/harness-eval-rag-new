@@ -163,7 +163,7 @@ class _Plan:
         return bool(self.removals or self.inserts or self.relinks)
 
 
-def embedder_name(config: Config) -> str:
+def embedder_name(config: Config, command: str = "build") -> str:
     """`MNV_EMBEDDER` unless it names a credential, else the configured embed provider."""
     if config.uses_default_embedder:
         return default_embedder(config.language_mode)
@@ -173,7 +173,7 @@ def embedder_name(config: Config) -> str:
         if name is None:
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if name == "off":
-            raise ConfigError(Diagnostic("build requires the embed role, which is off"))
+            raise ConfigError(Diagnostic("{} requires the embed role, which is off", Diagnostic(command)))
     return name
 
 

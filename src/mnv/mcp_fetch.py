@@ -14,7 +14,7 @@ from pydantic import StrictStr
 
 from mnv.config import Config, credential_values, redact_diagnostic
 from mnv.evidence import evidence
-from mnv.find import UNBUILT_TYPES, StoreRef
+from mnv.find import UNBUILT_TYPES, StoreRef, client_message
 from mnv.path_checks import check_name
 from mnv.store import ModeMismatch, StoreError, check_mode, open_store_reader
 
@@ -316,9 +316,7 @@ def register_get(
         except (duckdb.Error, StoreError) as exc:
             if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to read collection") from None
-            message = str(exc)
-            for ref in current:
-                message = message.replace(ref.store_dir.as_posix(), "<store>")
+            message = client_message(exc, current)
             if config is not None:
                 secrets = credential_values(config.diagnostic_credential_names, os.environ)
                 message = redact_diagnostic(message, secrets)

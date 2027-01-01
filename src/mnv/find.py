@@ -11,6 +11,7 @@ the store's own embedder, and the two top-50 lists are fused by the configured r
 import json
 import math
 import os
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack, closing, contextmanager
@@ -31,6 +32,7 @@ from mnv.sources import user_store
 from mnv.store import (
     FORMAT_VERSION,
     StoreError,
+    StoreMismatch,
     check_mode,
     open_store_reader,
     rebuild_command,
@@ -154,6 +156,24 @@ def store_directory(config: Config, option: Path | None = None) -> Path:
     return user_store(config)
 
 
+def client_message(error: Exception, refs: Iterable[StoreRef]) -> str:
+    """An error of these stores for an MCP or HTTP client: no local path, and the command stays whole."""
+    if isinstance(error, duckdb.Error):
+        # DuckDB puts the absolute path of the file into its errors.
+        return "cannot read layers.duckdb"
+    message = error.for_clients() if isinstance(error, StoreMismatch) else error.args[0] if error.args else ""
+    if not isinstance(message, Diagnostic):
+        message = Diagnostic("{}", message)
+
+    def hide(value: str) -> str:
+        for ref in refs:
+            for folder in {ref.store_dir.as_posix(), str(ref.store_dir), str(ref.store_dir.resolve())}:
+                value = re.sub(rf"(?<![\w./-]){re.escape(folder)}(?![\w.-])", "<store>", value)
+        return value
+
+    return str(message.redact_fields(hide))
+
+
 def resolve_stores(
     config: Config,
     *,
@@ -187,7 +207,7 @@ def resolve_stores(
         refs = [StoreRef(name, child(base, name), configured=True, mode=mode) for name in names]
     except PathError as exc:
         raise ConfigError(Diagnostic("invalid collection path: {}", exc)) from exc
-    if index_dir is not None:
+    if index_dir is not None and index_dir != config.index_dir:
         # `--collection` reads the configured folder only.
         return refs
     return [replace(ref, rebuild=rebuild_command(ref.store_dir, ref.collection)) for ref in refs]
@@ -626,7 +646,6 @@ def _ranking(stores, query, filters, *, role, config, detect_language):
                 continue
             check_store_embedder(
                 conn, role=role, label=f"store {ref.store_dir.as_posix()}",
-                rebuild=ref.rebuild or rebuild_command(ref.store_dir),
             )
         backends = [
             (
@@ -635,7 +654,6 @@ def _ranking(stores, query, filters, *, role, config, detect_language):
                 stack.enter_context(
                     open_store_embedder(
                         conn, role=role, label=f"store {ref.store_dir.as_posix()}",
-                        rebuild=ref.rebuild or rebuild_command(ref.store_dir),
                     )
                 ),
             )

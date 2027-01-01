@@ -9,7 +9,7 @@ follows from the embedder, the format and the language mode is made again.
 
 import datetime
 from collections import defaultdict
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -18,7 +18,7 @@ import duckdb
 from mnv.build import BuildResult, _Embedders, embedder_name, staged_store, store_locks
 from mnv.config import Config, ConfigError, RoleConfig
 from mnv.diagnostics import Diagnostic
-from mnv.embeddings import default_embedder, select_embedder
+from mnv.embeddings import HashEmbedder, default_embedder, select_embedder
 from mnv.enrich_store import create_items, insert_items
 from mnv.find import store_directory
 from mnv.ingest import Transcript, Utterance
@@ -34,6 +34,7 @@ from mnv.store import (
     POLICY_PREFIX,
     SOURCE_PREFIX,
     Backend,
+    Embedder,
     StoreError,
     check_mode,
     create_store_schema,
@@ -124,7 +125,7 @@ def rebuild_store(config: Config, store: Path | None = None, collection: str | N
         if remote_role is not None:
             result.lines.append(f"truncated inputs: {embedders.cuts()}")
         if translations.missing_extra:
-            result.warnings.append(translations.missing_warning())
+            result.warnings.append(translations.missing_warning("run mnv rebuild again"))
         result.lines.append(f"saved: {old.path.as_posix()}")
         return result
 
@@ -149,8 +150,14 @@ def _select(config: Config, store: Path | None, collection: str | None) -> Path:
 def _inspect(path: Path) -> _Old:
     """Refuse a store that the rebuild cannot copy in full, before anything is written or loaded."""
     label = path.as_posix()
-    if path.is_symlink() or path.with_suffix(".duckdb.wal").exists():
-        raise StoreError(Diagnostic("unsafe or uncheckpointed store {}", label))
+    if path.is_symlink():
+        raise StoreError(Diagnostic("store {} is a link. Put the database file itself into the folder", label))
+    if path.with_suffix(".duckdb.wal").exists():
+        # An import opens the store for writing and saves what an interrupted one left.
+        raise StoreError(Diagnostic(
+            "store {} has unsaved changes. Run mnv ingest with one of your files, the previous settings and "
+            "--store for this folder, then repeat the rebuild", label,
+        ))
     try:
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
@@ -209,45 +216,79 @@ def _embedder(config: Config, old: _Old, mode: str) -> tuple[str, Backend, RoleC
             if mode != old.mode and alias == default_embedder(old.mode):
                 alias = default_embedder(mode)
             return (*select_embedder(alias), None)
-        alias, backend = select_embedder(embedder_name(config), role=role)
+        alias, backend = select_embedder(embedder_name(config, "rebuild"), role=role)
     except (ValueError, ProviderError) as exc:
         raise StoreError(Diagnostic("{}", exc)) from exc
     return alias, backend, role if backend is OpenAIEmbedder else None
 
 
+class _Checked(BaseException):
+    """End the check run before the staged store is published."""
+
+
 def _write(
     old: _Old, mode: str, config: Config, embedders: _Embedders, translations: Translations,
 ) -> list[str]:
-    lines = []
+    transcripts = _transcripts(old, mode, translations)
+    failed = translations.failed_meetings
+    if embedders.remote_role is not None:
+        # A store that cannot be kept must not cost a provider request, so a run with the hash
+        # embedder makes every check first. It is never published.
+        with suppress(_Checked), staged_store(old.path, fresh=True) as conn:
+            _fill(conn, old, mode, config, transcripts, failed, HashEmbedder(), HashEmbedder, None)
+            raise _Checked
     with staged_store(old.path, fresh=True) as conn:
-        filename = str(old.path.resolve()).replace("'", "''")
-        conn.execute(f"ATTACH '{filename}' AS old (READ_ONLY)")
-        remote_role = embedders.remote_role
         # An empty store with a local embedder needs no model.
-        identity = embedders.backend if remote_role is None else embedders.get(None)
-        create_store_schema(conn, identity, remote_role, mode)
-        if "items" in old.tables:
-            create_items(conn, identity.dimension)
-        changed = set()
-        for start in range(0, len(old.meetings), ENGLISH_GROUP_SIZE):
-            group = old.meetings[start:start + ENGLISH_GROUP_SIZE]
-            stored = {meeting_id: _read_transcript(conn, old, meeting_id, mode) for meeting_id in group}
-            new = dict(stored)
-            if mode == "english":
-                # An English store keeps its translations. Only failed ones are tried again.
-                pending = {name: stored[name] for name in group if old.mode != mode or old.untranslated(name)}
-                new.update(translations.prepare(pending, files_left=len(old.meetings) - start - len(group)))
-            for meeting_id in group:
-                texts = _texts(conn, meeting_id)
-                same = texts == [item.text for item in new[meeting_id].utterances]
-                if not same:
-                    changed.add(meeting_id)
-                lines.append(_insert(
-                    conn, old, meeting_id, new[meeting_id], embedders, config, keep_summary=same,
-                    failed=meeting_id in translations.failed_meetings,
-                ))
-        _copy(conn, old, mode)
-        _check(conn, old, mode, changed)
+        embedder = embedders.get(None) if old.meetings or embedders.remote_role is not None else None
+        return _fill(conn, old, mode, config, transcripts, failed, embedder, embedder or embedders.backend,
+                     embedders.remote_role)
+
+
+def _transcripts(old: _Old, mode: str, translations: Translations) -> dict[str, Transcript]:
+    """Read and translate every meeting before the first embedding."""
+    result = {}
+    try:
+        with closing(duckdb.connect(":memory:")) as conn:
+            _attach(conn, old)
+            for start in range(0, len(old.meetings), ENGLISH_GROUP_SIZE):
+                group = old.meetings[start:start + ENGLISH_GROUP_SIZE]
+                result.update((name, _read_transcript(conn, old, name, mode)) for name in group)
+                if mode == "english":
+                    # An English store keeps its translations. Only failed ones are tried again.
+                    pending = {name: result[name] for name in group if old.mode != mode or old.untranslated(name)}
+                    result.update(translations.prepare(pending, files_left=len(old.meetings) - start - len(group)))
+    except duckdb.Error as exc:
+        raise StoreError(Diagnostic("cannot read layer store {}", old.path.as_posix())) from exc
+    except (ProviderError, OSError) as exc:
+        raise StoreError(Diagnostic("{}", exc)) from exc
+    return result
+
+
+def _attach(conn: duckdb.DuckDBPyConnection, old: _Old) -> None:
+    filename = str(old.path.resolve()).replace("'", "''")
+    conn.execute(f"ATTACH '{filename}' AS old (READ_ONLY)")
+
+
+def _fill(
+    conn: duckdb.DuckDBPyConnection, old: _Old, mode: str, config: Config, transcripts: dict[str, Transcript],
+    failed: set[str], embedder: Embedder | None, identity: Embedder | Backend, remote_role: RoleConfig | None,
+) -> list[str]:
+    """Write every row of the new store and compare it with the old one."""
+    _attach(conn, old)
+    create_store_schema(conn, identity, remote_role, mode)
+    if "items" in old.tables:
+        create_items(conn, identity.dimension)
+    changed = set()
+    lines = []
+    for meeting_id, transcript in transcripts.items():
+        same = _texts(conn, meeting_id) == [item.text for item in transcript.utterances]
+        if not same:
+            changed.add(meeting_id)
+        lines.append(_insert(
+            conn, old, meeting_id, transcript, embedder, config, keep_summary=same, failed=meeting_id in failed,
+        ))
+    _copy(conn, old, mode)
+    _check(conn, old, mode, changed)
     return lines
 
 
@@ -317,13 +358,12 @@ def _stored_segments(
 
 def _insert(
     conn: duckdb.DuckDBPyConnection, old: _Old, meeting_id: str, transcript: Transcript,
-    embedders: _Embedders, config: Config, *, keep_summary: bool, failed: bool,
+    embedder: Embedder, config: Config, *, keep_summary: bool, failed: bool,
 ) -> str:
     source_file, digest, duplicate_of, summary = conn.execute(
         "SELECT source_file, source_sha256, duplicate_of, summary FROM old.meetings WHERE meeting_id = ?",
         [meeting_id],
     ).fetchone()
-    embedder = embedders.get(None)
     line = insert_meeting(
         conn, meeting_id, transcript, source_file=source_file, digest=digest, embedder=embedder,
         settings=config.layers, duplicate_of=duplicate_of, translation_failed=failed,

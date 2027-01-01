@@ -350,10 +350,10 @@ class Translations:
                 self._finish(job, None)
         self._progress(sum(map(len, jobs)), 0, files_left)
 
-    def missing_warning(self):
+    def missing_warning(self, again="repeat the import"):
         unit = "utterance" if self.missing_extra == 1 else "utterances"
         return (f"{self.missing_extra} {unit} not translated. Run uv sync --extra translate "
-                "and repeat the import.")
+                f"and {again}.")
 
     def has_summary(self):
         return bool(self.config.mode_explicit or self.done or self.short or self.unsupported)

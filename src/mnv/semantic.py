@@ -27,8 +27,8 @@ from mnv.store import (
     open_store_reader,
     openai_store_dimension,
     parse_openai_identity,
-    rebuild_command,
     store_file,
+    stored_rebuild,
 )
 from mnv.translation import Question, prepare_question
 
@@ -139,7 +139,6 @@ def read_stored_prefixes(
 
 def check_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, role: RoleConfig | None, label: str = Diagnostic("store"),
-    rebuild: str | None = None,
 ) -> str:
     """Return the recorded backend alias after checking the configured role offline.
 
@@ -149,6 +148,7 @@ def check_store_embedder(
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
         info = _store_info(conn)
+        rebuild = stored_rebuild(conn)
         openai_store_dimension(name, info.get("dimension"), role, rebuild=rebuild)
         assert role is not None  # openai_store_dimension refuses a missing role
         check_openai_prefixes(info, role, label, rebuild=rebuild)
@@ -157,7 +157,7 @@ def check_store_embedder(
 
 def store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
-    label: str = Diagnostic("store"), rebuild: str | None = None,
+    label: str = Diagnostic("store"),
 ) -> HashEmbedder | Model2VecEmbedder | OpenAIEmbedder:
     name, alias = read_stored_embedder(conn)
     if alias == "openai":
@@ -169,7 +169,7 @@ def store_embedder(
             quiet=quiet,
             prefixes=read_stored_prefixes(conn, info=info),
             label=label,
-            rebuild=rebuild,
+            rebuild=stored_rebuild(conn),
         )
     try:
         return get_embedder(alias, quiet=quiet)
@@ -180,10 +180,10 @@ def store_embedder(
 @contextmanager
 def open_store_embedder(
     conn: duckdb.DuckDBPyConnection, *, quiet: bool = False, role: RoleConfig | None = None,
-    label: str = Diagnostic("store"), rebuild: str | None = None,
+    label: str = Diagnostic("store"),
 ) -> Iterator[HashEmbedder | Model2VecEmbedder | OpenAIEmbedder]:
     """Close any owned remote provider and report safe store errors to callers."""
-    backend = store_embedder(conn, quiet=quiet, role=role, label=label, rebuild=rebuild)
+    backend = store_embedder(conn, quiet=quiet, role=role, label=label)
     try:
         yield backend
     except (ModelLoadError, ProviderError) as exc:
@@ -246,7 +246,7 @@ def semantic_result(
     if not path.exists():
         raise StoreError(Diagnostic("semantic store missing; run mnv ingest first"))
     with open_store_reader(store_dir, guarded=guarded, mode=mode) as conn:
-        with open_store_embedder(conn, role=role, rebuild=rebuild_command(store_dir)) as backend:
+        with open_store_embedder(conn, role=role) as backend:
             question = prepare_question(config, query, [conn])
             query_vector = backend.embed_query(question.text)
         hits = rank_vector(conn, query_vector, layer, limit, meeting_id)

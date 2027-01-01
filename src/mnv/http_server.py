@@ -90,7 +90,7 @@ async def _ask(request: Request, config: Config, *, allow_isolated_commands: boo
     except TimeoutError:
         return Response(status_code=504)
     except ModeMismatch as exc:
-        return Response(str(exc), status_code=503, media_type="text/plain")
+        return Response(str(exc.for_clients()), status_code=503, media_type="text/plain")
     except (ProviderError, StoreError, ModelLoadError, duckdb.Error, OSError, ValueError):
         return Response(status_code=503)
     state.result_count = len(result["claims"])

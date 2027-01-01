@@ -18,19 +18,22 @@ import httpx
 import mcp
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from mnv import build, enrich, local_translation, translation
+from mnv import build, enrich, local_translation, summary_eval, translation
+from mnv.api import INDEX_MISMATCH, INDEX_UNAVAILABLE, create_app
 from mnv.cli import main
 from mnv.config import load_config
 from mnv.embeddings import HashEmbedder, Model2VecEmbedder, MultilingualEmbedder
 from mnv.enrich_items import Item
 from mnv.enrich_store import publish_notes, read_meetings
+from mnv.find import open_find_store, store_ref
 from mnv.ingest import Transcript, Utterance
 from mnv.mcp_server import create_server
 from mnv.removal_ids import remember
-from mnv.store import create_store_schema, insert_meeting
+from mnv.store import StoreMismatch, create_store_schema, insert_meeting
 
 SPANISH = "La próxima reunión será el lunes por la mañana"
 ENGLISH = "The next meeting will be on Monday morning"
@@ -431,6 +434,22 @@ def test_translator_error_leaves_the_store(project, monkeypatch, capsys):
     run("rebuild", status=1)
     assert "translate extra" in capsys.readouterr().err
     assert STORE.read_bytes() == before
+    Path("mnv.yaml").write_text("language: {mode: multilingual}\nmodels: {embed: {type: off}}\n")
+    run("rebuild", status=1)
+    assert "rebuild requires the embed role, which is off" in capsys.readouterr().err
+
+
+def test_missing_extra_says_to_rebuild_again(project, monkeypatch, capsys):
+    """An English store without an explicit mode keeps the original text and warns."""
+    def missing():
+        raise local_translation.MissingExtra("translation needs the translate extra")
+
+    monkeypatch.setattr(local_translation, "check_runtime", missing)
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\n")
+    run("ingest", "notes")
+    assert "and repeat the import." in capsys.readouterr().err
+    run("rebuild")
+    assert "Run uv sync --extra translate and run mnv rebuild again." in capsys.readouterr().err
 
 
 def test_old_language_rule_marker_stays(project):
@@ -488,6 +507,30 @@ def test_provider_embedder(project, monkeypatch, openai_transport):
     assert sent and all(text.startswith("passage: ") for text in sent)
 
 
+@pytest.mark.parametrize("change", ["notes", "columns", "date"])
+def test_refused_store_sends_no_request(enriched, monkeypatch, openai_transport, capsys, change):
+    """Every check comes before the first embedding, the probe of the provider included."""
+    fake = openai_transport()
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **options: client(**{**options, "transport": fake.transport}))
+    sql = {"columns": "UPDATE meetings SET participants = ['Eve']", "date": "UPDATE meetings SET date = 'soon'"}
+    if change in sql:
+        with closing(duckdb.connect(str(COLLECTION))) as conn:
+            conn.execute(sql[change])
+    before = COLLECTION.read_bytes()
+    Path("mnv.yaml").write_text(
+        "language: {mode: english}\nmodels: {embed: {type: openai, model: m1, "
+        "base_url: https://embed.example.test/v1}}\n" + SOURCES
+        + ("layers: {window_max_tokens: 100000}\n" if change == "notes" else "")
+    )
+    run("rebuild", "--collection", "team", status=1)
+    message = {"notes": "Lower layers.window_max_tokens", "columns": "would change", "date": "invalid date"}[change]
+    assert message in capsys.readouterr().err
+    assert fake.requests == []
+    assert COLLECTION.read_bytes() == before
+    assert [path.name for path in COLLECTION.parent.iterdir()] == ["layers.duckdb"]
+
+
 def test_too_few_windows_for_notes(enriched, capsys):
     before = COLLECTION.read_bytes()
     configure(mode="english", extra=SOURCES + "layers: {window_max_tokens: 100000}\n")
@@ -520,11 +563,21 @@ def test_store_that_cannot_be_kept(project, capsys, change, message):
     assert STORE.read_bytes() == before
 
 
-def test_uncheckpointed_store(project, capsys):
+def test_store_with_unsaved_changes(project, capsys):
     run("ingest", "notes")
     Path("index/layers.duckdb.wal").write_bytes(b"")
     run("rebuild", status=1)
-    assert "uncheckpointed store index/layers.duckdb" in capsys.readouterr().err
+    line = capsys.readouterr().err
+    assert "store index/layers.duckdb has unsaved changes. Run mnv ingest" in line
+    assert "then repeat the rebuild" in line
+
+
+def test_linked_database_file(project, capsys):
+    run("ingest", "notes")
+    STORE.rename("index/real.duckdb")
+    STORE.symlink_to("real.duckdb")
+    run("rebuild", status=1)
+    assert "store index/layers.duckdb is a link" in capsys.readouterr().err
 
 
 def test_selection(project, capsys):
@@ -635,19 +688,104 @@ def test_multilingual_model_of_the_store_stays(project, monkeypatch):
     assert rows() == before
 
 
-def test_tool_errors_hide_the_folder(enriched, tmp_path):
-    configure(extra=SOURCES)
-    server = create_server(config=load_config(), index_dir=tmp_path / "index")
-
-    async def call(name, arguments):
+def tool_error(server, name, arguments):
+    async def call():
         async with mcp.Client(server) as client:
             return await client.call_tool(name, arguments)
 
-    for name, arguments in (("get", {"id": "plan"}), ("search", {"query": "plan"})):
-        result = asyncio.run(call(name, arguments))
-        assert result.is_error
-        message = result.content[0].text
+    result = asyncio.run(call())
+    assert result.is_error
+    return result.content[0].text
+
+
+TOOLS = (("get", {"id": "plan"}), ("search", {"query": "plan"}), ("run_query", {"sql": "SELECT 1"}))
+
+
+@pytest.mark.parametrize("folder", ["it's here", "mnv", "-dash", "store"])
+def test_tool_errors_hide_the_folder(project, tmp_path, folder):
+    """The folder never shows, also when the shell quotes it or it is a word of the message."""
+    path = tmp_path / folder
+    run("ingest", "notes", "--store", path)
+    server = create_server(path, config=load_config())
+    # The server is running when another command changes the mode of the store.
+    configure(mode="english")
+    run("rebuild", "--store", path)
+    for name, arguments in TOOLS:
+        message = tool_error(server, name, arguments)
+        assert message.endswith("run mnv rebuild --store <store>"), message
+        assert str(tmp_path) not in message and "here" not in message
+    (path / "layers.duckdb").write_bytes(b"not a database" * 1000)
+    for name, arguments in TOOLS:
+        message = tool_error(server, name, arguments)
+        assert str(tmp_path) not in message and "here" not in message
+
+
+def test_tool_errors_of_another_index_folder(enriched, tmp_path):
+    configure(extra=SOURCES)
+    Path("other").mkdir()
+    server = create_server(config=load_config(), index_dir=tmp_path / "other" / ".." / "index")
+    for name, arguments in TOOLS[:2]:
+        message = tool_error(server, name, arguments)
         assert message.endswith("run mnv rebuild --store <store>") and str(tmp_path) not in message
+
+
+@pytest.mark.parametrize(("extra", "command"), [
+    ("", "mnv rebuild"), ("collections: {team: {}}\n", "mnv rebuild --collection team"),
+])
+@pytest.mark.parametrize("change", ["mode", "embedder"])
+def test_page_names_the_command(project, tmp_path, extra, command, change):
+    folder = "index/team" if extra else "index"
+    run("ingest", "notes", "--store", folder)
+    configure(mode="english", extra=extra) if change == "mode" else configure(extra=extra)
+    if change == "embedder":
+        with closing(duckdb.connect(str(Path(folder, "layers.duckdb")))) as conn:
+            conn.execute("UPDATE store_info SET value = 'openai:m1:256' WHERE key = 'embedder'")
+    client = TestClient(create_app(config=load_config()))
+    text = INDEX_MISMATCH.format(command)
+    responses = [client.get("/api/search", params={"q": "budget"}), client.get("/", params={"q": "budget"})]
+    if change == "mode":
+        responses += [client.get("/api/meetings/plan"), client.get("/meetings/plan")]
+    for response in responses:
+        assert response.status_code == 503
+        assert text in response.text
+        assert str(tmp_path) not in response.text and "--store" not in response.text
+    Path(folder, "layers.duckdb").unlink()
+    assert client.get("/api/search", params={"q": "budget"}).json() == {"detail": INDEX_UNAVAILABLE}
+
+
+def remote_store(folder):
+    """Ingest with hash and record an openai embedder, so a hash configuration does not match."""
+    run("ingest", "notes", f"--store={folder}")
+    with closing(duckdb.connect(str(Path(folder, "layers.duckdb")))) as conn:
+        conn.execute("UPDATE store_info SET value = 'openai:m1:256' WHERE key = 'embedder'")
+
+
+@pytest.mark.parametrize(("folder", "option"), [("other", "--store other"), ("-dash", "--store=-dash")])
+def test_every_command_names_its_store(project, capsys, folder, option):
+    remote_store(folder)
+    Path("q.json").write_text(json.dumps([{"question": "budget", "meeting_id": "plan", "utterance_id": "plan#u0002"}]))
+    Path("gold.jsonl").write_text(json.dumps(
+        {"qid": "1", "query": "budget", "relevant": [{"meeting_id": "plan", "first": 1, "last": 2}]}) + "\n")
+    store = f"--store={folder}"
+    for args in (
+        ["eval", "--file", "q.json", store], ["eval", "retrieval", "--gold", "gold.jsonl", store],
+        ["find", "budget", store], ["semantic", "budget", store], ["ask", "budget", store],
+        ["ingest", "notes", store],
+    ):
+        capsys.readouterr()
+        run(*args, status=1)
+        line, = capsys.readouterr().err.splitlines()
+        assert line.endswith(f"run mnv rebuild {option}"), args
+
+
+def test_summary_evaluation_names_its_store(project):
+    remote_store("other")
+    config = load_config()
+    with (
+        closing(open_find_store(store_ref(Path("other")))) as conn,
+        pytest.raises(StoreMismatch, match="run mnv rebuild --store other$"),
+    ):
+        summary_eval._faithfulness(conn, config, "plan", ["The budget is approved."])
 
 
 def test_folder_ingest_after_a_rebuild(project, capsys):

@@ -68,7 +68,11 @@ def execute_query(
         check_deadline()
         # Clients see this error, so it does not show the local path.
         rebuild = Diagnostic("mnv rebuild --store <store>")
-        database = open_store_reader(store_dir, guarded=True, mode=mode, rebuild=rebuild)
+        try:
+            database = open_store_reader(store_dir, guarded=True, mode=mode, rebuild=rebuild)
+        except duckdb.Error as exc:
+            # DuckDB puts the absolute path of the file into this error.
+            raise QueryError("error", "cannot read layers.duckdb") from exc
         # A child connection leaves the Python client progress printer off for stdio.
         with closing(database), closing(reader_cursor(database)) as connection:
             def interrupt():

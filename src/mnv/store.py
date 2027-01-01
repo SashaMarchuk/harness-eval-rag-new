@@ -70,17 +70,33 @@ def rebuild_command(store_dir: Path, collection: str | None = None) -> Diagnosti
     if collection is not None:
         return Diagnostic("mnv rebuild --collection {}", collection)
     path = str(store_dir)
-    return Diagnostic("mnv rebuild --store {}", subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path))
+    quoted = subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
+    # A folder that starts with a dash would read as an option.
+    return Diagnostic("mnv rebuild --store={}" if path.startswith("-") else "mnv rebuild --store {}", quoted)
+
+
+# The command of each open store. A later check of the connection names its store without help of the caller.
+_rebuilds = WeakKeyDictionary()
+
+
+def stored_rebuild(conn) -> str:
+    return _rebuilds.get(conn, Diagnostic("mnv rebuild"))
 
 
 class StoreMismatch(StoreError):
     """The configuration asks for another embedder, prefix or language mode than the store has."""
 
     def __init__(self, message: str, *, rebuild: str | None = None) -> None:
-        super().__init__(Diagnostic(
-            "{}. To rebuild it with the configured settings, run {}",
-            message, Diagnostic("mnv rebuild") if rebuild is None else rebuild,
-        ))
+        rebuild = Diagnostic("mnv rebuild") if rebuild is None else rebuild
+        # Clients of a service see the name of a collection, never a folder.
+        self.collection = rebuild if "--collection" in getattr(rebuild, "template", "") else None
+        self.detail = message
+        super().__init__(Diagnostic("{}. To rebuild it with the configured settings, run {}", message, rebuild))
+
+    def for_clients(self) -> Diagnostic:
+        """The same error without the folder of the store."""
+        command = self.collection or Diagnostic("mnv rebuild --store <store>")
+        return StoreMismatch(self.detail, rebuild=command).args[0]
 
 
 class ModeMismatch(StoreMismatch):
@@ -147,7 +163,7 @@ def check_mode(conn, mode, rebuild=None):
     if mode is not None and stored != mode:
         raise ModeMismatch(Diagnostic(
             "store mode {} differs from language.mode {}", stored, mode,
-        ), rebuild=rebuild)
+        ), rebuild=rebuild or stored_rebuild(conn))
     return stored
 
 
@@ -208,9 +224,10 @@ def open_store_reader(store_dir: Path, *, guarded: bool, mode=None, rebuild=None
     if budget is not None:
         budget.remaining()
     reader = _connect_reader(store_file(store_dir), guarded)
+    _rebuilds[reader] = rebuild or rebuild_command(store_dir)
     if mode is not None:
         try:
-            check_mode(reader, mode, rebuild or rebuild_command(store_dir))
+            check_mode(reader, mode)
         except Exception:
             reader.close()
             raise
