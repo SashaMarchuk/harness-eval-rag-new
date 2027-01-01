@@ -55,6 +55,7 @@ def forbidden(*args, **kwargs):
 @pytest.fixture(autouse=True)
 def offline(tmp_path, monkeypatch, request):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_INDEX_DIR", "index")
     monkeypatch.setattr(OpenAIProvider, "__init__", forbidden)
     monkeypatch.setattr(CommandProvider, "__init__", forbidden)
     if "fake_model" not in request.fixturenames:
@@ -83,6 +84,22 @@ def test_translation_cache_cannot_escape_store(capsys):
     assert "invalid translation cache path" in capsys.readouterr().err
     assert not DB.exists()
     assert not list(outside.iterdir())
+
+
+def test_nested_translation_replay(monkeypatch):
+    monkeypatch.setattr(local_translation, "check_runtime", forbidden)
+    record_fixture()
+    for folder in ("a", "b"):
+        target = Path("batch", folder, "team.srt")
+        target.parent.mkdir(parents=True)
+        target.write_bytes(Path("team.srt").read_bytes())
+    assert main(["ingest", "batch", "--embedder", "hash", "--replay", "replay"]) == 0
+    with duckdb.connect(str(DB), read_only=True) as conn:
+        rows = conn.execute("SELECT meeting_id, text FROM utterances ORDER BY meeting_id").fetchall()
+        assert len(rows) == 2
+        assert rows[0][0] == "team"
+        assert rows[1][0].startswith("team-")
+        assert [text for _, text in rows] == [ENGLISH, ENGLISH]
 
 
 def test_ingest_replay(capsys, monkeypatch):

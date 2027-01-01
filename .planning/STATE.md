@@ -12,8 +12,8 @@ state_head: 4f9bbf52f4b478d34243380d1361028260bf00fd
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 7
-  completed_plans: 7
+  total_plans: 8
+  completed_plans: 8
   percent: 100
 current_phase_name: Cite the matching passage
 ---
@@ -30,6 +30,7 @@ Phase: 104 - Cite the matching passage
 Plan: 3 of 3
 Status: Execution complete
 Last activity: 2026-12-30 — Completed phase 104
+Also completed phase 100 — Ingest folders into the default store.
 Next: Code review
 
 ### Phase 101 — Remove a meeting
@@ -446,5 +447,5 @@ Resume file: .planning/ROADMAP.md
 ### Phase 104 session
 
 Last session: 2026-12-29T20:21:32.338Z
-Stopped at: Phase 104 planned
-Resume file: .planning/phases/104-cite-the-matching-passage/104-01-PLAN.md
+Stopped at: Phase 104 execution complete
+Resume file: .planning/phases/104-cite-the-matching-passage/104-03-SUMMARY.md

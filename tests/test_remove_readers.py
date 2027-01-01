@@ -24,7 +24,7 @@ from mnv.store import open_store_reader, store_file
 def store(tmp_path, monkeypatch, offline_network):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_EMBEDDER", "hash")
-    Path("mnv.yaml").write_text("models: {embed: {type: hash}}")
+    Path("mnv.yaml").write_text("models: {embed: {type: hash}}\nindex_dir: index\n")
     source = tmp_path / "source"
     source.mkdir()
     (source / "target.txt").write_text("# Target\nAda: zanzibarquartz\n")

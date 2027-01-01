@@ -11,6 +11,7 @@ the source `format` names, or else the SRC-005 order, and gets one `parsed` summ
 import hashlib
 import os
 import sqlite3
+import sys
 from collections.abc import Collection
 from contextlib import closing, suppress
 from dataclasses import dataclass, field
@@ -44,8 +45,19 @@ class CacheInputError(SourceError):
     """A directly named file is inside a reserved cache."""
 
 
+def user_store(config: Config) -> Path:
+    """The store folder in the user's data folder (STO-003). Nothing is created."""
+    if os.environ.get("MNV_HOME") and "MNV_HOME" not in config.diagnostic_credential_names:
+        return Path(os.environ["MNV_HOME"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "mnv"
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "mnv"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "mnv"
+
+
 def known_stores(config: Config) -> set[Path]:
-    return {config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
+    return {user_store(config), config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
 
 
 def stored_folders(config: Config) -> list[Path]:
@@ -181,9 +193,9 @@ def cache_name(source_file_id: str, suffix: str) -> str:
     return _cache_prefix(source_file_id) + suffix
 
 
-def _removed(conn: sqlite3.Connection, config: Config, source: str, key: str) -> bool:
+def _removed(conn: sqlite3.Connection, config: Config, source: str, key: str, listings: dict) -> bool:
     return conn.execute(
-        "SELECT 1 FROM removed_meetings WHERE source_digest = ?", (file_key(config, source, key),)
+        "SELECT 1 FROM removed_meetings WHERE source_digest = ?", (file_key(config, source, key, listings),)
     ).fetchone() is not None
 
 
@@ -548,13 +560,14 @@ def _sync_folder(
 
     # Accepted keys still in the source, including files that failed to read.
     present: set[str] = set()
+    listings = {}
     for label, path in listing.entries:
         part = label.rstrip("/").rsplit("/", 1)[-1]
         if path is None or not accepted(part, source.suffixes):
             result.lines.append(format_line("skipped", name, label))
             continue
         present.add(label)
-        if _removed(conn, config, name, label):
+        if _removed(conn, config, name, label, listings):
             result.lines.append(format_line("removed", name, label))
             continue
         try:
@@ -630,6 +643,7 @@ def _sync_drive(
 
     # Accepted Drive ids still listed, including files that failed to download.
     present: set[str] = set()
+    listings = {}
     for item in sorted(listing.files, key=lambda item: (item.label, item.id)):
         try:
             check_name(item.id)
@@ -654,7 +668,7 @@ def _sync_drive(
             result.lines.append(format_line("skipped", name, item.label))
             continue
         present.add(item.id)
-        if _removed(conn, config, name, item.id):
+        if _removed(conn, config, name, item.id, listings):
             result.lines.append(format_line("removed", name, item.label))
             continue
         try:

@@ -17,9 +17,25 @@ def snapshot(directory=Path("index")):
         }
 
 
+def forget_sources(database):
+    """Make the rows look like those of a release that kept no source."""
+    with closing(duckdb.connect(str(database))) as db:
+        db.execute("DROP TABLE active_sources")
+        db.execute("DELETE FROM store_info WHERE starts_with(key, 'ingest_source:')")
+
+
+def stored_ids(store, source):
+    """The meeting IDs that one file has in a store."""
+    from mnv.removal_ids import path_key, stored_sources
+
+    with closing(duckdb.connect(str(Path(store) / "layers.duckdb"), read_only=True)) as db:
+        return sorted(name for name, key in stored_sources(db).items() if key == path_key(Path(source)))
+
+
 @pytest.fixture
 def standalone(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: index\n")
     folder = Path("originals")
     folder.mkdir()
     (folder / "one.txt").write_text("Anna: zanzibarquartz\n")
@@ -77,7 +93,8 @@ def test_selection_and_direct_edited(standalone, capsys):
     assert not snapshot()["removed_meetings"]
     capsys.readouterr()
     assert main(["ingest", str(standalone), "--embedder", "hash"]) == 0
-    assert "one: unchanged" in capsys.readouterr().out
+    [restored] = stored_ids("index", standalone / "one.txt")
+    assert f"{restored}: unchanged" in capsys.readouterr().out
     assert main(["remove", "missing", "--yes"]) == 1
     assert "meeting not found" in capsys.readouterr().err
 
@@ -95,8 +112,7 @@ def test_standalone_legacy_without_path(standalone, capsys):
     source = standalone / "briefing.txt"
     source.write_text("Anna: previous briefing\n")
     assert main(["ingest", str(source), "--embedder", "hash"]) == 0
-    with closing(duckdb.connect("index/layers.duckdb")) as db:
-        db.execute("DROP TABLE active_sources")
+    forget_sources("index/layers.duckdb")
     assert main(["remove", "briefing", "--yes"]) == 0
     assert "stay out until you ingest one by name" in capsys.readouterr().out
     source.write_text("Anna: edited briefing\n")
@@ -156,8 +172,11 @@ def test_synced_ingest_keeps_removal_identity(managed, capsys, case):
         source = Path("one.txt")
     assert main(["ingest", str(source), "--store", str(managed[0])]) == 0
     assert main(["remove", "one", "--yes"]) == 0, capsys.readouterr()
-    for directory in managed:
-        assert len(snapshot(directory)["meetings"]) == 1
+    # A copy at another path is another meeting, also with the same text.
+    copies = stored_ids(managed[0], source) if case == "unchanged copy" else []
+    assert len(copies) == (case == "unchanged copy")
+    for directory, kept in zip(managed, (1 + len(copies), 1)):
+        assert len(snapshot(directory)["meetings"]) == kept
 
 
 def test_selection_managed(managed, capsys):
@@ -394,10 +413,12 @@ def test_replacement_with_live_manifest(managed, capsys, selector, retry):
     copy.write_text("Anna: unique citrus interview\n")
     assert main(["ingest", str(copy), "--store", str(first)]) == 0
     assert "unique citrus" in repr(snapshot(first))
-    assert main(["remove", "two", *selector, "--yes"]) == 0
+    [target] = stored_ids(first, copy)
+    assert target != "two"
+    assert main(["remove", target, *selector, "--yes"]) == 0
     if retry:
-        assert main(["remove", "two", *selector, "--yes"]) == 0, capsys.readouterr()
-    assert len(snapshot(first)["meetings"]) == 1
+        assert main(["remove", target, *selector, "--yes"]) == 0, capsys.readouterr()
+    assert len(snapshot(first)["meetings"]) == 2
     assert "unique citrus" not in repr(snapshot(first))
     if selector:
         assert snapshot(second) == original
@@ -405,20 +426,19 @@ def test_replacement_with_live_manifest(managed, capsys, selector, retry):
     assert main(["ingest", str(copy.parent), "--store", str(first)]) == 0
     assert "two: removed" in capsys.readouterr().out
     assert main(["build"]) == 0
-    assert len(snapshot(first)["meetings"]) == 1 + bool(selector)
+    assert len(snapshot(first)["meetings"]) == 2
+    assert "other meeting" in repr(snapshot(first)["utterances"])
 
 
 # Each row runs with all three selectors, before and after a local removal.
 # The record + same case models interruption between manifest cleanup and publication.
-SELECTION_RULES = {
-    # Manifest, source       Original after build, live source after build
-    ("active", "same"):       (False, False),
-    ("active", "different"):  (True, False),
-    ("record", "same"):       (False, False),
-    ("record", "different"):  (False, False),
-    ("neither", "same"):      (False, False),
-    ("neither", "different"): (False, False),
-}
+# A file at another path has its own ID, so its removal never takes the original.
+SELECTION_RULES = [
+    # Manifest, source
+    ("active", "same"), ("active", "different"),
+    ("record", "same"), ("record", "different"),
+    ("neither", "same"), ("neither", "different"),
+]
 
 
 @pytest.mark.parametrize("state,relation", SELECTION_RULES)
@@ -455,8 +475,12 @@ def test_live_source_selection(tmp_path, monkeypatch, capsys, state, relation, s
     if relation == "different" or prior:
         assert main(["ingest", str(live), *local]) == 0
     if prior:
-        assert main(["remove", "briefing", *local, "--yes"]) == 0
+        [target] = stored_ids(store, live)
+        assert main(["remove", target, *local, "--yes"]) == 0
         assert main(["ingest", str(live), *local]) == 0
+    [target] = stored_ids(store, live)
+    assert (target == "briefing") == (relation == "same")
+    kept = relation == "different"
     config = load_config()
     from mnv.removal_ids import file_key
 
@@ -472,25 +496,25 @@ def test_live_source_selection(tmp_path, monkeypatch, capsys, state, relation, s
     if state == "record":
         manifest.erase(config, {digest: "briefing"})
     before = snapshot(store)
-    assert len(before["meetings"]) == 2
+    assert len(before["meetings"]) == 2 + kept
     assert live.read_text().split(": ")[1].strip() in repr(before["utterances"])
-    assert main(["remove", "briefing", *selector, "--yes"]) == 0, capsys.readouterr()
+    assert main(["remove", target, *selector, "--yes"]) == 0, capsys.readouterr()
     after = snapshot(store)
-    assert len(after["meetings"]) == 1
+    assert len(after["meetings"]) == 1 + kept
     assert "independent discussion" in repr(after["utterances"])
     assert "zanzibarquartz" not in repr(after)
-    assert "quarterly planning" not in repr(after)
+    assert ("quarterly planning" in repr(after)) == kept
     assert original.read_text() == "Anna: quarterly planning\n"
     assert copy.read_text() == "Anna: zanzibarquartz\n"
-    if selector == local or (selector and relation == "different"):
+    if selector == local or kept:
         assert live_digest() == (None if state == "record" else digest)
     assert main(["ingest", str(live.parent), *local]) == 0
     assert "briefing: removed" in capsys.readouterr().out
     assert main(["build"]) == 0
     rebuilt = repr(snapshot(store)["utterances"])
     assert "independent discussion" in rebuilt
-    assert ("quarterly planning" in rebuilt) == (bool(selector) and SELECTION_RULES[state, relation][0])
-    assert ("zanzibarquartz" in rebuilt) == SELECTION_RULES[state, relation][1]
+    assert ("quarterly planning" in rebuilt) == kept
+    assert "zanzibarquartz" not in rebuilt
 
 
 def test_reused_id_removes_current_copy(managed, capsys):
@@ -604,8 +628,7 @@ def test_return_rule(tmp_path, monkeypatch, capsys, origin, variant, operation, 
     else:
         ingest(source)
         if origin == "unknown":
-            with closing(duckdb.connect(str(store / "layers.duckdb"))) as db:
-                db.execute("DROP TABLE active_sources")
+            forget_sources(str(store / "layers.duckdb"))
     command = ["remove", "briefing", "--yes"]
     assert main(command) == 0, capsys.readouterr()
     if restored:
@@ -662,8 +685,7 @@ def test_restore_after_sync_of_direct_source(tmp_path, monkeypatch, capsys):
 
 
 def test_unchanged_legacy_ingest_records_path(standalone, capsys):
-    with closing(duckdb.connect("index/layers.duckdb")) as db:
-        db.execute("DROP TABLE active_sources")
+    forget_sources("index/layers.duckdb")
     source = standalone / "two.txt"
     assert main(["ingest", str(source), "--embedder", "hash"]) == 0
     assert "unchanged" in capsys.readouterr().out
@@ -708,13 +730,13 @@ def test_direct_source_synced_before_removal(managed):
 # Reused IDs: each row runs with the default, collection and explicit store selectors.
 # A local removal leaves the manifest intact. A managed removal follows the source.
 RETRY_RULES = {
-    # Stem, second source, restore by name: (managed rebuild, explicit rebuild)
-    ("briefing", "else", False): ("original", "original"),
-    ("briefing", "sub", True): ("neither", "neither"),
-    ("agenda", "else", True): ("original", "original"),
-    ("agenda", "sub", True): ("neither", "neither"),
-    ("minutes", "sub", True): ("original", "original"),
-    ("review", "sub", True): ("neither", "neither"),
+    # Stem, second source, restore by name: the original stays
+    ("briefing", "else", False): True,
+    ("briefing", "sub", True): False,
+    ("agenda", "else", True): True,
+    ("agenda", "sub", True): False,
+    ("minutes", "sub", True): True,
+    ("review", "sub", True): False,
 }
 
 
@@ -785,21 +807,22 @@ def test_reused_id_retry(tmp_path, monkeypatch, capsys, stem, location, restore,
                 """)
     local = ["--store", str(store)]
     run("ingest", str(other), *local)
+    [target] = stored_ids(store, other)
     if restore and location == "else":
-        remove(stem, local)
+        remove(target, local)
         run("ingest", str(other), *local)
+        assert stored_ids(store, other) == [target]
+    assert (target != stem) == RETRY_RULES[stem, location, restore]
     assert "zanzibarquartz" in repr(snapshot(store)["utterances"])
-    if not selector:
-        before.pop(stem, None)
     for _ in range(2):
-        remove(stem, selector)
+        remove(target, selector)
         assert cached_sources() == before
         assert "zanzibarquartz" not in repr(snapshot(store))
     assert "removed" in run("ingest", str(other.parent), *local)
     if location == "sub" and stem != "minutes":
         assert "removed" in run("ingest", str(folder), *local)
     output = run("sync")
-    assert ("removed" in output) == (not selector or (location == "sub" and (stem != "minutes" or selector != local)))
+    assert ("removed" in output) == (location == "sub" and (stem != "minutes" or selector != local))
     # Explicit removal leaves sync global. The restored source can be cached
     # again, but the local store must still exclude it under any assigned ID.
     if location == "sub" and selector == local:
@@ -812,8 +835,7 @@ def test_reused_id_retry(tmp_path, monkeypatch, capsys, stem, location, restore,
     rows = repr(snapshot(store)["utterances"])
     assert "independent discussion" in rows
     assert "zanzibarquartz" not in rows
-    expected = RETRY_RULES[stem, location, restore][selector == local]
-    assert ("quarterly planning" in rows) == (bool(selector) and expected == "original")
+    assert ("quarterly planning" in rows) == RETRY_RULES[stem, location, restore]
 
 
 @pytest.mark.parametrize("selector", [[], ["--collection", "first"]])
@@ -837,8 +859,7 @@ def test_same_id_in_direct_and_configured_stores(managed, capsys, selector):
 
 def test_unknown_collection_origin(managed, capsys):
     first, second = managed
-    with closing(duckdb.connect(str(first / "layers.duckdb"))) as db:
-        db.execute("DROP TABLE active_sources")
+    forget_sources(str(first / "layers.duckdb"))
     before = snapshot(second)
     manifest = Path(".mnv/manifest.sqlite")
     original = manifest.read_bytes()
@@ -865,17 +886,20 @@ def test_interrupted_alias_removal(managed, monkeypatch, capsys, case):
     other = Path("originals/team/sub/one.txt")
     other.parent.mkdir()
     other.write_text("Anna: amberpeak\n")
+    direct = None
+    if case != "global":
+        # A direct ingest before the build gives the file a second ID in this store.
+        assert main(["ingest", str(other), "--store", str(first)]) == 0
+        [direct] = stored_ids(first, other)
     assert main(["sync"]) == 0
     assert main(["build"]) == 0
-    alias = next(row[0] for row in snapshot(first)["meetings"] if row[0].startswith("one-"))
+    [alias] = [name for name in stored_ids(first, other) if name != direct]
     if case == "overlap":
         shutil.copyfile(first / "layers.duckdb", second / "layers.duckdb")
-        assert main(["ingest", str(other), "--store", str(first)]) == 0
-        alias = "one"
+        alias = direct
     elif case in ("local", "local-alias"):
-        assert main(["ingest", str(other), "--store", str(first)]) == 0
         capsys.readouterr()
-        command = ["remove", alias if case == "local-alias" else "one", "--store", str(first), "--yes"]
+        command = ["remove", alias if case == "local-alias" else direct, "--store", str(first), "--yes"]
         assert main(command) == 0
         assert "amberpeak" not in repr(snapshot(first))
         assert f"{alias} stays in .mnv/manifest.sqlite" in capsys.readouterr().out
@@ -994,9 +1018,10 @@ def test_agenda_removal_table(tmp_path, monkeypatch, capsys, meeting, local_firs
         assert pair <= {row[:2] for row in snapshot(root)["removed_meetings"]}
 
     run("sync")
-    run("build")
     cache = config.data_dir / manifest.files(config)["agenda"]["cache_path"]
+    # A file that a store knows keeps its ID, so the second ID comes from the build.
     run("ingest", str(source), *local)
+    run("build")
     assert {row[0] for row in snapshot(root)["meetings"]} == {"Agenda", "agenda"}
     if local_first:
         run("remove", meeting, *local, "--yes")
@@ -1052,8 +1077,8 @@ def test_added_file_removal_table(tmp_path, monkeypatch, capsys, meeting, select
                 assert b"distinctiveagenda" not in path.read_bytes(), path
 
     run("add", str(source))
-    run("build")
     run("ingest", str(source), *local)
+    run("build")
     assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"Agenda", "agenda"}
     for attempt in range(2):
         output = run("remove", meeting, *selector, "--yes")
@@ -1075,8 +1100,8 @@ def test_added_file_removal_table(tmp_path, monkeypatch, capsys, meeting, select
     assert not snapshot(Path("index/eng"))["removed_meetings"]
     with closing(manifest.open_manifest(config.data_dir)) as conn:
         assert not conn.execute("SELECT * FROM removed_meetings").fetchall()
-    run("ingest", str(source.parent), *local)
-    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"Agenda", "agenda"}
+    assert "agenda: unchanged" in run("ingest", str(source.parent), *local)
+    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"agenda"}
 
 
 @pytest.mark.parametrize("selector", [[], ["--collection", "eng"]], ids=["all", "collection"])

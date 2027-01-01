@@ -94,7 +94,7 @@ def _names(table):
 
 
 def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
-    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}\nindex_dir: index")
     mnv = Path(sys.executable).with_name("mnv")
     result = subprocess.run(
         [str(mnv), "ingest", str(PRODUCT_REVIEW), "--embedder", "hash"],
@@ -121,6 +121,7 @@ def test_reopened_store_has_exact_schema_and_layer_records(tmp_path):
             ("document_prefix", ""),
             ("embedder", "hash-256-v1"),
             ("format_version", "2"),
+            ("ingest_source:" + PRODUCT_REVIEW.stem, sha256(bytes(PRODUCT_REVIEW)).hexdigest()),
             ("language.mode", "multilingual"),
             ("query_prefix", ""),
         ]
@@ -323,7 +324,11 @@ def test_reingest_replaces_only_the_edited_meeting(tmp_path):
         "2026-11-17-incident-retro: unchanged",
         f"saved: {destination / store.STORE_FILE}",
     ]
-    assert actual["store_info"] == before["store_info"] == expected["store_info"]
+    assert actual["store_info"] == before["store_info"]
+    assert expected["store_info"] == [
+        row for row in actual["store_info"]
+        if not row[0].startswith("ingest_source:") or row[0] == "ingest_source:" + edited.stem
+    ]
     assert len(expected["utterances"]) == 8
     first_run = _meeting_rows(before, edited.stem)
     edited_rows = _meeting_rows(actual, edited.stem)
@@ -369,13 +374,12 @@ def test_reingest_spares_meeting_whose_id_extends_another(tmp_path):
 
 def test_later_invalid_input_rolls_back_edited_meeting(tmp_path, capsys):
     destination = tmp_path / "existing"
-    store.ingest(PRODUCT_REVIEW.parent, destination, "hash")
+    batch = tmp_path / "batch"
+    shutil.copytree(PRODUCT_REVIEW.parent, batch)
+    store.ingest(batch, destination, "hash")
     before = _stored_rows(destination)
     assert before["windows"] and before["terms"] and before["term_docs"]
-    batch = tmp_path / "batch"
-    batch.mkdir()
     edited = batch / PRODUCT_REVIEW.name
-    shutil.copyfile(PRODUCT_REVIEW, edited)
     _remove_product_review_utterance(edited)
     invalid = batch / "z-invalid.txt"
     invalid.write_text("# Missing utterances\n", encoding="utf-8")
@@ -498,7 +502,9 @@ def test_old_store_is_refused_before_any_model_load(tmp_path, monkeypatch, capsy
 def test_relaxed_store_does_no_schema_work(tmp_path, monkeypatch):
     """A changed file in an existing format 2 store replaces rows without schema work."""
     destination = tmp_path / "index"
-    store.ingest(PRODUCT_REVIEW, destination, "hash")
+    edited = tmp_path / PRODUCT_REVIEW.name
+    shutil.copyfile(PRODUCT_REVIEW, edited)
+    store.ingest(edited, destination, "hash")
     real_connect = duckdb.connect
     statements = []
 
@@ -514,8 +520,6 @@ def test_relaxed_store_does_no_schema_work(tmp_path, monkeypatch):
             return self.connection.execute(sql, *args)
 
     monkeypatch.setattr(duckdb, "connect", ConnectionSpy)
-    edited = tmp_path / PRODUCT_REVIEW.name
-    shutil.copyfile(PRODUCT_REVIEW, edited)
     _remove_product_review_utterance(edited)
     store.ingest(edited, destination, "hash")
 

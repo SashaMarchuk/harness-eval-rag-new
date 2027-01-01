@@ -9,9 +9,16 @@ from mnv import manifest, remove_cache
 from mnv.build import staged_store, store_locks
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
-from mnv.removal_ids import file_key, select_removals, stored_sources
+from mnv.removal_ids import file_keys, select_removals, stored_sources
 from mnv.sources import escaped, known_stores, stored_folders
-from mnv.store import DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX, StoreError, store_file
+from mnv.store import (
+    DOC_DATE_PREFIX,
+    FAILED_PREFIX,
+    POLICY_PREFIX,
+    SOURCE_PREFIX,
+    StoreError,
+    store_file,
+)
 
 _OWNED = {
     "meetings", "segments", "windows", "utterances", "term_docs", "meeting_notes",
@@ -25,7 +32,7 @@ def _filter(conn, table, ids):
         return "meeting_id IN (SELECT unnest(?))", [ids]
     if table == "store_info":
         return "key IN (SELECT unnest(?))", [
-            [prefix + name for name in ids for prefix in (DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)]
+            [prefix + name for name in ids for prefix in (SOURCE_PREFIX, DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)]
         ]
     if table == "terms":
         keys = conn.execute("SELECT item_type, item_id FROM old.term_docs WHERE meeting_id IN (SELECT unnest(?))",
@@ -111,16 +118,16 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
     with store_locks(roots | shared, config.data_dir) if confirmed else nullcontext():
         stores = {root: _inspect(root) for root in folders.values()}
         files = manifest.files(config)
+        sources = file_keys(config, files.values())
         selection = select_removals(
-            config, {root: stores[root] for root in roots}, files, meeting_id, selected)
+            config, {root: stores[root] for root in roots}, sources, meeting_id, selected)
         if selection is None:
             raise StoreError(Diagnostic("meeting not found: {}", meeting_id))
         targets, records, keys, pairs = selection
         managed = not store and (not selected or bool(keys))
         if not managed:
             records.clear()
-        survivors = {key: row for key, row in files.items()
-                     if file_key(config, row["source"], row["source_file_id"]) not in records}
+        survivors = {key: row for key, row in files.items() if sources[key] not in records}
         caches = {selected, index} if collection and not managed else roots | shared
         indexes = roots if managed else {selected}
         deleted, kept, updates = remove_cache.inventory(
@@ -144,7 +151,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         for name in files.keys() - survivors.keys():
             lines.append(f"{verb} {name} from {db}")
         for name, row in survivors.items():
-            if name == meeting_id or file_key(config, row["source"], row["source_file_id"]) in keys:
+            if name == meeting_id or sources[name] in keys:
                 lines.append(f"{name} stays in {db}")
                 if row["cache_path"]:
                     kept.add(config.data_dir / row["cache_path"])
@@ -169,7 +176,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
                 with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
                     _verify(published, root, meeting_id, checks)
         current = manifest.files(config)
-        if records.keys() & {file_key(config, row["source"], row["source_file_id"]) for row in current.values()}:
+        if not records.keys().isdisjoint(file_keys(config, current.values()).values()):
             raise StoreError(Diagnostic("{} remains in {}", meeting_id, db))
         remaining, _, pending = remove_cache.inventory(
             config, caches, {}, current if managed else None, before=files, indexes=indexes)

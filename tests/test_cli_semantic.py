@@ -22,7 +22,7 @@ def store(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
     assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
     capsys.readouterr()
-    return tmp_path / "index"
+    return tmp_path / "mnv-home"
 
 
 def test_batch_job_console(tmp_path, monkeypatch):
@@ -219,7 +219,7 @@ def test_remote_semantic_uses_stored_identity_and_query_prefix(
         text = config.read_text(encoding="utf-8").replace("remote:small", "remote:large")
         config.write_text(text, encoding="utf-8")
     if case == "metadata":
-        with duckdb.connect(str(cwd / "index" / STORE_FILE)) as conn:
+        with duckdb.connect(str(tmp_path / "mnv-home" / STORE_FILE)) as conn:
             conn.execute("UPDATE store_info SET value = '4' WHERE key = 'dimension'")
     if case == "missing-role":
         config_args = []
@@ -344,7 +344,7 @@ def test_reader_nulls_flow_from_ingest_to_semantic(tmp_path, monkeypatch, capsys
     assert rows["notes#s01"][4:6] == ["--:--:--", "Unknown"]
     assert rows["retro#s01"][4:6] == ["00:00:05", "Unknown"]
 
-    with duckdb.connect(str(tmp_path / "index" / STORE_FILE), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / STORE_FILE), read_only=True) as conn:
         assert conn.execute(
             "SELECT utterance_id, speaker, start_seconds FROM utterances ORDER BY 1"
         ).fetchall() == [

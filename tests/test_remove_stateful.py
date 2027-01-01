@@ -124,6 +124,7 @@ class RemovalHistory(RuleBasedStateMachine):
         self.erased_data = set()
         self.previous = {}
         self.renames = 0
+        self.linked = False
         for name, path in self.paths.items():
             path.parent.mkdir(parents=True)
             self.edit(name)
@@ -198,6 +199,7 @@ class RemovalHistory(RuleBasedStateMachine):
     @rule()
     def build(self):
         output = self.command("build")
+        self.linked = True
         for name in COLLECTIONS:
             # A named import without a live manifest row survives a build.
             self.stored[name] = {key: value for key, value in self.stored[name].items() if key not in self.tracked}
@@ -218,8 +220,17 @@ class RemovalHistory(RuleBasedStateMachine):
         if path in self.excluded or path in self.blocked[name]:
             assert "removed" in output
         else:
-            self.owner[path.stem] = path
-            self.stored[name][path.stem] = self.markers[name]
+            self._ingested(name, output)
+
+    def _ingested(self, name, output, store=None):
+        """A file that the store knows keeps one of its IDs. Another one gets its own name."""
+        store = store or name
+        path = self.paths[name]
+        meeting = output.split(":")[0]
+        known = {key for key in self.stored[store] if self.owner[key] == path}
+        assert meeting in (known or {path.stem}), (meeting, known)
+        self.owner[meeting] = path
+        self.stored[store][meeting] = self.markers[name]
 
     @rule(name=SOURCE, selector=SELECTOR, upload=st.booleans(), alias=ALIAS)
     def named_alias(self, name, selector, upload, alias):
@@ -234,9 +245,10 @@ class RemovalHistory(RuleBasedStateMachine):
         else:
             self.sync()
         self.check()
-        self.build()
-        self.check()
+        # The build gives the file a second ID beside that of the direct ingest.
         self.ingest(name, True)
+        self.check()
+        self.build()
         self.check()
         self._remove(name, selector, alias=alias)
         self.check()
@@ -264,9 +276,7 @@ class RemovalHistory(RuleBasedStateMachine):
             args.extend(["--collection", name])
         if fault == "between":
             other = next(key for key in COLLECTIONS if key != name)
-            self.command("ingest", str(path), "--store", str(INDEX / other))
-            self.owner[path.stem] = path
-            self.stored[other][path.stem] = self.markers[name]
+            self._ingested(name, self.command("ingest", str(path), "--store", str(INDEX / other)), other)
             self.check()
         if fault in LEFTOVERS:
             self._leave_staging(name, fault)
@@ -459,15 +469,26 @@ class RemovalHistory(RuleBasedStateMachine):
             assert rows == self.stored[name]
             # Naming a removed file with add clears its record and changes nothing else.
             records = tables.pop("removed_meetings", [])
+            # An unchanged file can add the hash of its path (STO-002).
+            paths = [row for row in tables["store_info"] if row["key"].startswith("ingest_source:")]
+            tables["store_info"] = [row for row in tables["store_info"] if row not in paths]
+            current = tables
             if name in self.previous and rows == self.previous[name][0]:
-                assert tables == self.previous[name][1]
-            self.previous[name] = rows, tables
+                earlier = self.previous[name][1]
+                if self.linked:
+                    # A build alone can link a stored meeting to one with the same text (COL-004).
+                    earlier, tables = ({**content, "meetings": [
+                        {**row, "duplicate_of": None} for row in content["meetings"]
+                    ]} for content in (earlier, current))
+                assert tables == earlier
+            self.previous[name] = rows, current
             for meeting, marker in self.stored[name].items():
                 assert any(r["meeting_id"] == meeting and marker in r["text"] for r in tables["utterances"])
             live.update(rows.values())
             # A text that another meeting holds is erased only by the removal of that meeting.
             self.erased[name] -= set(rows.values())
-            _scan(INDEX / name, {**tables, "removed_meetings": records}, self.erased[name])
+            _scan(INDEX / name, {**current, "removed_meetings": records, "paths": paths}, self.erased[name])
+        self.linked = False
         self.erased_data -= live
         _scan(DATA, manifest, self.erased_data)
         _scan(INDEX / ".translations", {}, self.erased_data)
@@ -496,6 +517,26 @@ def test_generated_write_boundaries(tmp_path, capsys, offline_network):
                 history.teardown()
 
     run()
+
+
+def test_build_links_a_restored_meeting(tmp_path, capsys, offline_network):
+    history = RemovalHistory(tmp_path, capsys)
+    try:
+        for action, args in (
+            (history.add, ("red",)),
+            (history.rename, ("red",)),
+            (history.sync, ()),
+            (history.build, ()),
+            (history.remove, ("red", "all", 0)),
+            (history.ingest, ("red", True)),
+            (history.sync, ()),
+            (history.build, ()),
+        ):
+            action(*args)
+            history.check()
+        assert [row["duplicate_of"] for row in history.tables("red")["meetings"]].count(None) == 1
+    finally:
+        history.teardown()
 
 
 def test_mixed_history(tmp_path, capsys, offline_network):

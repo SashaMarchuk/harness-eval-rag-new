@@ -22,8 +22,8 @@ from pathlib import Path
 
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
-from mnv.path_checks import PathError, database_path
-from mnv.removal_ids import file_key, id_key, path_key
+from mnv.path_checks import PathError, database_path, source_path
+from mnv.removal_ids import canonical_key, file_keys, id_key, path_key
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -313,24 +313,27 @@ def removed_paths(config: Config, paths: list[Path]) -> dict[Path, bytes]:
     """Return the identity of each local file that a removal keeps out."""
     with _read_manifest(config) as conn:
         removed = set() if conn is None else removed_keys(conn)
-    return {path: key for path in paths if (key := path_key(path)) in removed}
+    listings = {}
+    return {path: key for path in paths if (key := path_key(path, listings)) in removed}
 
 
-def named_digests(config: Config, path: Path) -> set[bytes]:
-    """Return every digest that a removal record of this file can hold.
+def named_digests(config: Config, paths: Collection[Path]) -> set[bytes]:
+    """Return every digest that a removal record of these files can hold.
 
-    An old row without a source is remembered by its meeting ID alone, so the IDs of the
+    An old row without a source is remembered by its meeting ID alone, so the IDs of a
     file count too: its own name, its manifest rows and the IDs it was removed under.
     """
-    key = path_key(path)
-    digests = {key, id_key(path.stem)}
+    listings = {}
+    named = [source_path(path, listings) for path in paths]
+    keys = {canonical_key(path) for path in named}
+    digests = keys | {id_key(path.stem) for path in named}
     with _read_manifest(config) as conn:
         if conn is not None:
             rows = conn.execute("SELECT source, source_file_id, meeting_id FROM files")
-            digests.update(id_key(row[2]) for row in rows if file_key(config, row[0], row[1]) == key)
+            digests.update(id_key(name) for name, key in file_keys(config, rows).items() if key in keys)
             if _has_removals(conn):
-                records = conn.execute("SELECT id_digest FROM removed_meetings WHERE source_digest = ?", (key,))
-                digests.update(row[0] for row in records)
+                records = conn.execute("SELECT source_digest, id_digest FROM removed_meetings")
+                digests.update(row[1] for row in records if row[0] in keys)
     return digests
 
 
@@ -376,9 +379,11 @@ def erase(config: Config, records: dict[bytes, str | set[bytes]]) -> None:
         conn.execute("BEGIN IMMEDIATE")
         with conn:
             _allow_aliases(conn)
-            for row in conn.execute("SELECT * FROM files").fetchall():
+            rows = conn.execute("SELECT * FROM files").fetchall()
+            sources = file_keys(config, rows)
+            for row in rows:
                 key = row["source"], row["source_file_id"]
-                if file_key(config, *key) not in records:
+                if sources[row["meeting_id"]] not in records:
                     continue
                 owner = row["meeting_id"]
                 conn.execute("DELETE FROM files WHERE source = ? AND source_file_id = ?", key)

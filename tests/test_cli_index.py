@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import duckdb
@@ -31,7 +32,8 @@ NOTICE = "mnv: use mnv ingest instead (each chunk is a search window).\n"
 @pytest.mark.parametrize("directory", ["index", "archive"])
 def test_reserved_index_in_source(tmp_path, monkeypatch, command, directory):
     monkeypatch.chdir(tmp_path)
-    config = "index_dir: archive\n" if directory == "archive" else ""
+    monkeypatch.delenv("MNV_INDEX_DIR")
+    config = f"index_dir: {directory}\n"
     if command == "sync":
         config += f"sources:\n  team:\n    type: folder\n    path: {directory}\n"
     if config:
@@ -66,12 +68,28 @@ def test_reserved_index_in_source(tmp_path, monkeypatch, command, directory):
             assert conn.execute("SELECT count(*) FROM utterances").fetchone() == (720,)
 
 
+@pytest.fixture(autouse=True)
+def project_index(monkeypatch):
+    monkeypatch.setenv("MNV_INDEX_DIR", "index")
+
+
 def rows(root):
     with duckdb.connect(str(root / "index/layers.duckdb"), read_only=True) as conn:
-        return {
+        snapshot = {
             table: conn.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall()
             for table in ("meetings", "windows", "segments", "utterances", "terms", "store_info")
         }
+    return snapshot
+
+
+def check_source_paths(snapshot, source):
+    expected = {
+        f"ingest_source:{path.stem}": sha256(os.fsencode(path.resolve())).hexdigest()
+        for path in source.iterdir()
+    }
+    info = dict(snapshot["store_info"])
+    assert {key: value for key, value in info.items() if key.startswith("ingest_source:")} == expected
+    snapshot["store_info"] = [(key, value) for key, value in info.items() if key not in expected]
 
 
 def test_index_sample_data(tmp_path, monkeypatch, capsys):
@@ -147,7 +165,10 @@ def test_two_builds_have_identical_rows(tmp_path, monkeypatch):
     other.mkdir()
     monkeypatch.chdir(other)
     assert main(["index", str(DATA_DIR)]) == 0
-    assert rows(other) == first
+    second = rows(other)
+    check_source_paths(first, work / "data")
+    check_source_paths(second, DATA_DIR)
+    assert second == first
 
 
 def test_builds_are_hashseed_independent(tmp_path):
@@ -167,7 +188,9 @@ def test_builds_are_hashseed_independent(tmp_path):
             check=False,
         )
         assert result.returncode == 0, result.stderr
-        snapshots.append(rows(folder))
+        snapshot = rows(folder)
+        check_source_paths(snapshot, folder / "data")
+        snapshots.append(snapshot)
 
     assert snapshots[0] == snapshots[1]
 
@@ -406,7 +429,7 @@ def test_index_validates_config_precedence_before_overwriting_storage(tmp_path):
         return subprocess.run(
             [cli, *options, "index", str(data)],
             cwd=tmp_path,
-            env={"MNV_EMBEDDER": "hash", "HF_HUB_OFFLINE": "1", **(env or {})},
+            env={"MNV_HOME": os.environ["MNV_HOME"], "MNV_INDEX_DIR": "index", "MNV_EMBEDDER": "hash", "HF_HUB_OFFLINE": "1", **(env or {})},
             capture_output=True,
             text=True,
             check=False,

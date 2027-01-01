@@ -31,10 +31,10 @@ def setup(tmp_path, monkeypatch, request):
         request.getfixturevalue("offline_network")
     monkeypatch.chdir(tmp_path)
     for name in os.environ:
-        if name.startswith("MNV_"):
+        if name.startswith("MNV_") and name != "MNV_HOME":
             monkeypatch.delenv(name)
     Path("sample.txt").write_text("[00:00:01] Ada: Check the budget.\n")
-    assert main(["ingest", "sample.txt", "--embedder", "hash"]) == 0
+    assert main(["ingest", "sample.txt", "--embedder", "hash", "--store", "index"]) == 0
 
     def cached(name, *, role, local_files_only, quiet):
         assert name in {"model2vec", "model2vec-multilingual"}

@@ -249,6 +249,7 @@ def test_old_translation(tmp_path, monkeypatch, capsys, offline_network):
     Path("mnv.yaml").write_text(
         "language: {mode: english}\n"
         "models: {embed: {type: hash}, translate: {type: local}}\n"
+        "index_dir: index\n"
     )
     path = Path("one.txt")
     recording = Path("recording.json")
@@ -272,6 +273,7 @@ def test_recording_inside_translation_cache(tmp_path, monkeypatch, capsys, offli
     Path("mnv.yaml").write_text(
         "language: {mode: english}\n"
         "models: {embed: {type: hash}, translate: {type: local}}\n"
+        "index_dir: index\n"
     )
     Path("one.txt").write_text(SOURCE)
     cache = Path("index/.translations")
@@ -286,6 +288,7 @@ def test_recording_inside_translation_cache(tmp_path, monkeypatch, capsys, offli
 @pytest.mark.parametrize("folder,suffix", [("index/.translations", ""), (".mnv/enrich-cache", ".json")])
 def test_reserved_names(tmp_path, monkeypatch, capsys, folder, suffix):
     monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: index\n")
     Path("one.txt").write_text(SOURCE)
     assert main(["ingest", "one.txt", "--embedder", "hash"]) == 0
     cache = Path(folder)
@@ -320,6 +323,7 @@ def test_reserved_names(tmp_path, monkeypatch, capsys, folder, suffix):
 ])
 def test_legacy_index(tmp_path, monkeypatch, capsys, content, legacy):
     monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text("index_dir: index\n")
     Path("one.txt").write_text(SOURCE)
     assert main(["ingest", "one.txt", "--embedder", "hash"]) == 0
     index = Path("index/index.json")

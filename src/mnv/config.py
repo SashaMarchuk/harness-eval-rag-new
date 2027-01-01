@@ -425,6 +425,7 @@ class Config:
     mode_explicit: bool = False
     search: SearchSettings = field(default_factory=SearchSettings)
     implicit_embed: bool = False
+    index_dir_explicit: bool = False
 
     @property
     def uses_default_embedder(self) -> bool:
@@ -1209,7 +1210,7 @@ def _diagnostic_config(path: str | Path | None, environ: Mapping[str, str]):
     file_sources = declared_sources if isinstance(declared_sources, dict) else {}
     overrides = [
         name for name in sorted(environ)
-        if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER")
+        if name.startswith("MNV_") and name not in ("MNV_CONFIG", "MNV_EMBEDDER", "MNV_HOME")
     ]
     # Superseded references protect diagnostics and the legacy embedder selector,
     # while only effective references reserve names in the scalar override namespace.
@@ -1261,6 +1262,9 @@ def load_config(
         sources=sources,
         layers=layers,
         index_dir=Path(index_dir),
+        index_dir_explicit="index_dir" in document or any(
+            name.lower() == "mnv_index_dir" and name not in credentials for name in overrides
+        ),
         collections=collections,
         routing=routing,
         duplicates=duplicates,

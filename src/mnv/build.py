@@ -144,6 +144,8 @@ class _Plan:
     # The digest and `duplicate_of` of every stored meeting before this build. Set on full
     # plans only: the failed-write fallback reads the content the store keeps with it.
     stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    # The source of every meeting in the manifest.
+    identities: dict[str, bytes] = field(default_factory=dict)
     # Stored meetings of a removal that stopped before it reached this store.
     unfinished: set[str] = field(default_factory=set)
     prepared: dict[str, Transcript] = field(default_factory=dict)
@@ -351,6 +353,11 @@ def _build_locked(
             )
         }
         plans = []
+        listings = {}
+        identities = {
+            meeting_id: file_key(config, file.source, file.source_file_id, listings)
+            for meeting_id, file in run.files.items()
+        }
         for name in names:
             members = {
                 meeting_id
@@ -360,8 +367,7 @@ def _build_locked(
             live = stores.get(name)
             if live and live.blocked:
                 for meeting_id in members.copy():
-                    file = run.files[meeting_id]
-                    identity = file_key(config, file.source, file.source_file_id)
+                    identity = identities[meeting_id]
                     if not live.blocked.isdisjoint({identity, id_key(meeting_id)}):
                         members.remove(meeting_id)
                         removed.add(identity)
@@ -432,6 +438,7 @@ def _build_locked(
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
                     stored=stored,
+                    identities=identities,
                     unfinished={
                         meeting_id for meeting_id in untracked
                         if live.sources.get(meeting_id, id_key(meeting_id)) in erased
@@ -969,7 +976,7 @@ def _write_collection(
                 if meeting_id in plan.changed:
                     delete_meeting(conn, meeting_id)
                 file = files[meeting_id]
-                remember(conn, meeting_id, file_key(config, file.source, file.source_file_id))
+                remember(conn, meeting_id, plan.identities[meeting_id])
                 lines.append(
                     insert_meeting(
                         conn,
