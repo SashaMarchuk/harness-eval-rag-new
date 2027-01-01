@@ -564,12 +564,25 @@ def test_store_that_cannot_be_kept(project, capsys, change, message):
 
 
 def test_store_with_unsaved_changes(project, capsys):
+    """The advice works: an import saves the change that a stopped writer left in the log."""
     run("ingest", "notes")
-    Path("index/layers.duckdb.wal").write_bytes(b"")
+    with closing(duckdb.connect(str(STORE))) as conn:
+        conn.execute("PRAGMA disable_checkpoint_on_shutdown")
+        conn.execute("UPDATE meetings SET title = 'Budget plan' WHERE meeting_id = 'plan'")
+    log = Path("index/layers.duckdb.wal")
+    assert log.exists()
+    before = STORE.read_bytes(), log.read_bytes()
     run("rebuild", status=1)
     line = capsys.readouterr().err
     assert "store index/layers.duckdb has unsaved changes. Run mnv ingest" in line
     assert "then repeat the rebuild" in line
+    assert (STORE.read_bytes(), log.read_bytes()) == before
+    Path("other.txt").write_text("Ada: The launch is on Friday.\n")
+    run("ingest", "other.txt", "--store", "index")
+    run("rebuild")
+    with closing(duckdb.connect(str(STORE), read_only=True)) as conn:
+        assert conn.execute("SELECT title FROM meetings WHERE meeting_id = 'plan'").fetchone() == ("Budget plan",)
+    assert not log.exists()
 
 
 def test_linked_database_file(project, capsys):

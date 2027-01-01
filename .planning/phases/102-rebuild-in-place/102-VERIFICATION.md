@@ -25,6 +25,10 @@ Checked with test_folder_ingest_after_a_rebuild, test_default_store, test_defaul
 
 A targeted run of the rebuild, store, command, page, MCP, evaluation, translation and enrichment tests gave 2,414 passed and 1 failed. test_retrieval_store_error_text expects the name of the store file in the error, so the error names it again. After that fix the rebuild, MCP, find, HTTP and path tests passed, 435 in total. Ruff and the strict OpenSpec validation passed.
 
+## Checks after the second merge
+
+The branch contains the removal branch at 42a314f4 and main at 38ae130e. The rebuild, build, remove, store, import and find tests passed, 1,653 in total. test_store_with_unsaved_changes now follows the advice for a store with a DuckDB log: the import saves the change and the rebuild keeps it. The full suite has not run on this code.
+
 ## Checks before the merge
 
 The four CI shards passed 1,723, 246, 466 and 2,408 tests, 4,843 in total. Shards 1 and 3 ran at d6c57e96, shards 2 and 4 at 6cf6fb38, which changes only two test files. In the first run two cases of test_http_answer.py failed because they expected the old advice. Ruff passed. Strict OpenSpec validation passed all 26 items.
