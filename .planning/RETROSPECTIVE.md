@@ -30,11 +30,11 @@ Each of these became a test. Most needed two commands, two folders or a stop at 
 - Ticket 282: instructions for an installed tool.
 - Ticket 285: `find` is slower since the score fusion of v14.0.
 - Ticket 286: `run_query` can return local paths.
-- The findings of the [audit](milestones/v15.0-MILESTONE-AUDIT.md): `mnv find` shows no extracted items, one real-model test is stale, and three comments name the old OpenSpec path.
+- Tickets 289 and 290, the findings of the [audit](milestones/v15.0-MILESTONE-AUDIT.md): `mnv find` shows no extracted items, one real-model test is stale, and three comments name the old OpenSpec path.
 
 ### Lesson
 
-For a command that deletes or replaces data, write the table of stores, records, folders and interruptions before the first plan. Run the real-model tests before each merge that changes a default.
+Compare each modified requirement with the current spec before the archive, because the spec can gain lines after the change was written. For a command that deletes or replaces data, write the table of stores, records, folders and interruptions before the first plan. Run the real-model tests before each merge that changes a default.
 
 ## Milestone v7.0 — Collections, turn windows and hybrid search
 
