@@ -48,6 +48,22 @@ def known_stores(config: Config) -> set[Path]:
     return {config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
 
 
+def stored_folders(config: Config) -> list[Path]:
+    """Every folder that can hold a store, also of a collection that left the configuration."""
+    if not config.index_dir.exists():
+        return []
+    # A name with a leading dot is never a collection. It can hold an interrupted write.
+    names = [entry.name for entry in sorted(config.index_dir.iterdir())
+             if not entry.name.startswith(".") and (entry.is_symlink() or entry.is_dir())]
+    folders = [config.index_dir]
+    for name in names:
+        try:
+            folders.append(child(config.index_dir, name))
+        except PathError as exc:
+            raise PathError(f"{escaped(name)}: {exc}") from None
+    return [folder for folder in folders if folder.is_dir()]
+
+
 def cache_roots(config: Config, store: Path | None = None) -> set[Path]:
     stores = known_stores(config)
     if store is not None:
@@ -148,6 +164,11 @@ def safe_name(name: str) -> str:
     or printed as UTF-8.
     """
     return os.fsencode(name).decode("utf-8", "backslashreplace")
+
+
+def escaped(text: str) -> str:
+    """Show each character of a file name that could split or hide an output line as an escape."""
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in safe_name(text))
 
 
 def _cache_prefix(source_file_id: str) -> str:
@@ -257,14 +278,14 @@ def record_entry(
     strip_suffix: bool = True,
     source_path: str | None = None,
     is_doc_export: bool | None = None,
-    restores: bytes | None = None,
+    restores: Collection[bytes] = (),
 ) -> tuple[str, str]:
     """Copy one file into the cache and record it; return (status, meeting id).
 
     `source_path` is the file's path inside its source, read by `folder` rules (D-07).
     Every write sets it, so the path follows a Drive move with unchanged content. An
-    upload passes none and keeps NULL. `restores` is the identity of a file that the
-    user named: its removal record goes in the same transaction (STO-004).
+    upload passes none and keeps NULL. `restores` holds the digests of a file that the
+    user named: its removal records go in the same transaction (STO-004).
     """
     check_name(source)
     if is_doc_export is not None:
@@ -284,8 +305,7 @@ def record_entry(
             check_name(row["meeting_id"])
             if row["cache_path"] is not None:
                 cache_path(data_dir, source, row["cache_path"])
-        if restores is not None:
-            conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (restores,))
+        conn.executemany("DELETE FROM removed_meetings WHERE source_digest = ?", [(key,) for key in restores])
         # A refused return can retain a removed file's digest without a cache copy.
         has_copy = row is not None and row["status"] != "removed" and row["cache_path"] is not None
         if has_copy and row["sha256"] == digest:

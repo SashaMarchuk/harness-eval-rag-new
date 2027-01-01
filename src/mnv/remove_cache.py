@@ -2,29 +2,34 @@
 
 import json
 import re
+import shutil
 
 from jsonschema.validators import validator_for
 
 from mnv.config import DEFAULT_SUFFIXES
-from mnv.enrich import MEETING_SCHEMA, SEGMENT_SCHEMA, meeting_sources
+from mnv.enrich import MEETING_SCHEMA, SEGMENT_SCHEMA, live_sources
 from mnv.enrich_cache import write_entry
-from mnv.enrich_store import read_meetings
-from mnv.path_checks import PathError, cache_path
-from mnv.sources import cache_name, known_stores
-from mnv.store import store_file
+from mnv.path_checks import TEMP_PREFIX, PathError, cache_path
+from mnv.sources import cache_name, escaped
+from mnv.store import STORE_FILE
 
 _HEX = "[0-9a-fA-F]{64}"
+_STAGED = {STORE_FILE + ".tmp", STORE_FILE + ".tmp.wal"}
 _INDEX = {"version", "params", "meetings", "chunks", "postings"}
 
 
 def _entries(folder):
     if folder.is_symlink():
-        raise PathError(f"linked cache: {folder}")
+        raise PathError(f"linked cache: {escaped(str(folder))}")
     if folder.is_dir():
         for path in folder.iterdir():
             if path.is_symlink():
-                raise PathError(f"linked cache entry: {path}")
+                raise PathError(f"linked cache entry: {escaped(str(path))}")
             yield path
+
+
+def _reserved(name, suffix):
+    return name.startswith(TEMP_PREFIX) or re.fullmatch(_HEX + suffix, name)
 
 
 def _json(path):
@@ -59,28 +64,25 @@ def inventory(config, roots, removals, files, *, before=None, indexes=None):
     deleted, kept, updates = set(), set(), {}
     for root in roots:
         for path in _entries(root / ".translations"):
-            (deleted if path.is_file() and re.fullmatch(_HEX, path.name) else kept).add(path)
+            (deleted if path.is_file() and _reserved(path.name, "") else kept).add(path)
     for root in roots if indexes is None else indexes:
         index = root / "index.json"
         if index.is_file() and not index.is_symlink():
             value = _json(index)
             (deleted if isinstance(value, dict) and _INDEX <= value.keys() else kept).add(index)
+        # An interrupted ingest or build leaves a whole store behind, also where none was published.
+        for path in root.iterdir() if root.is_dir() else ():
+            if path.name.startswith(".layers-") or path.name in _STAGED:
+                (kept if path.is_symlink() else deleted).add(path)
     if files is None:
         return deleted, kept, updates
-    live = set()
     removed = {root.resolve(): ids for root, ids in removals.items()}
     folder = config.data_dir / "enrich-cache"
-    if folder.is_dir():
-        for root in known_stores(config):
-            store = store_file(root)
-            if store.exists():
-                for meeting in read_meetings(store, include_duplicates=True):
-                    if meeting.meeting_id not in removed.get(root.resolve(), ()):
-                        live.update(meeting_sources(meeting))
+    live = live_sources(config, removed) if folder.is_dir() else set()
     for path in _entries(folder):
-        if not path.is_file() or not re.fullmatch(_HEX + r"\.json", path.name):
+        if not path.is_file() or not _reserved(path.name, r"\.json"):
             kept.add(path)
-        elif (entry := _summary(original := _json(path), live)) is None:
+        elif path.name.startswith(TEMP_PREFIX) or (entry := _summary(original := _json(path), live)) is None:
             deleted.add(path)
         elif entry != original:
             updates[path] = entry
@@ -114,8 +116,11 @@ def inventory(config, roots, removals, files, *, before=None, indexes=None):
 
 def cleanup(deleted, updates):
     for path in sorted(deleted):
-        path.unlink(missing_ok=True)
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
         if path.exists():
-            raise PathError(f"cached file remains: {path}")
+            raise PathError(f"cached file remains: {escaped(str(path))}")
     for path, entry in updates.items():
         write_entry(path.parent, path.stem, entry)

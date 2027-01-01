@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,7 +26,8 @@ MANIFEST_WRITES = (
     "files", "drive_file_provenance", "routing", "person_decisions", "duplicate_pairs",
     "classify_scores", "records", "checkpoint", "vacuum", "compacted", "compaction",
 )
-FAULTS = ("cache", "summary", "shared", "source", "copy", "staged", "before", "after", "between", "manifest", *MANIFEST_WRITES)
+LEFTOVERS = ("ingest", "build")
+FAULTS = (*LEFTOVERS, "cache", "summary", "shared", "source", "copy", "staged", "before", "after", "between", "manifest", *MANIFEST_WRITES)
 DATA = Path(".mnv")
 INDEX = Path("index")
 HISTORIES = settings(derandomize=True, database=None, max_examples=6, stateful_step_count=8, deadline=None)
@@ -266,10 +268,15 @@ class RemovalHistory(RuleBasedStateMachine):
             self.owner[path.stem] = path
             self.stored[other][path.stem] = self.markers[name]
             self.check()
+        if fault in LEFTOVERS:
+            self._leave_staging(name, fault)
+            fault = None
         before = {key: self.tables(key) for key in COLLECTIONS}
         if fault:
             self._interrupt(args, name, fault, before)
         self.command(*args)
+        cleared = INDEX / name if selector == "store" else INDEX
+        assert not [path for path in cleared.rglob("*") if path.name.startswith(".layers-")]
         owned = {key for key, owner in self.owner.items() if owner == path}
         if selector == "store":
             self.blocked[name].add(path)
@@ -385,6 +392,31 @@ class RemovalHistory(RuleBasedStateMachine):
             assert current == before
         assert _files(Path("originals")) == self.originals
 
+    def _leave_staging(self, name, command):
+        """Stop a write where its store would be published, without any cleanup."""
+        if command == "build":
+            self.edit(name)
+            self.sync()
+
+        def stop(original):
+            def publish(source, target, *args, **kwargs):
+                if Path(target).name == "layers.duckdb":
+                    raise OSError("interrupted publication")
+                return original(source, target, *args, **kwargs)
+            return publish
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(os, "link", stop(os.link))
+            patch.setattr(os, "replace", stop(os.replace))
+            patch.setattr(shutil, "rmtree", lambda *args, **kwargs: None)
+            patch.setattr(TemporaryDirectory, "cleanup", lambda folder: folder._finalizer.detach())
+            if command == "ingest":
+                self.command("ingest", str(self.paths[name]), "--store", str(INDEX), status=1)
+            else:
+                self.command("build", status=1)
+        assert any(self.markers[name].encode() in content for path, content in _files(INDEX).items()
+                   if any(part.startswith(".layers-") for part in path.parts))
+
     def _share_summary(self, args, name):
         """Let the meeting co-own a live summary of the other collection, if one is left."""
         other = next(key for key in COLLECTIONS if key != name)
@@ -403,7 +435,10 @@ class RemovalHistory(RuleBasedStateMachine):
 
     @rule(name=SOURCE, fault=st.sampled_from(FAULTS))
     def interrupted_remove(self, name, fault):
-        if fault in ("manifest", "between", "source", "summary", "shared", *MANIFEST_WRITES):
+        if fault in LEFTOVERS:
+            if self._live(name, "all") and self.paths[name] not in self.blocked[name]:
+                self._remove(name, "all", fault)
+        elif fault in ("manifest", "between", "source", "summary", "shared", *MANIFEST_WRITES):
             if set(self._live(name, "store")) & self.cached.keys():
                 self._remove(name, "all", fault)
         else:

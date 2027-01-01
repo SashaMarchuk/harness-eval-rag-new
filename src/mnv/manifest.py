@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import time
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -142,12 +142,14 @@ def open_manifest(data_dir: Path) -> sqlite3.Connection:
 
 
 @contextmanager
-def writer_lock(data_dir: Path, *, locked_dir: Path | None = None) -> Iterator[None]:
+def writer_lock(data_dir: Path, *, locked: Collection[Path] = ()) -> Iterator[None]:
     """Serialize cache writes with removal across SQLite's per-file transactions."""
     # SQLite reserves byte ranges starting at 1 GiB on Windows. Lock a separate
     # byte, or use a whole-file advisory lock on Unix. Never create a lock file.
     path = _manifest_file(data_dir)
-    if not path.exists() or (os.name != "nt" and locked_dir is not None and locked_dir.resolve() == data_dir.resolve()):
+    if not path.exists() or (
+        os.name != "nt" and data_dir.resolve() in {folder.resolve() for folder in locked}
+    ):
         yield
         return
     # Keep the Unix lock on a directory, away from SQLite's own file locks.
@@ -298,22 +300,6 @@ def removed_keys(conn: sqlite3.Connection) -> set[bytes]:
     return {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings")}
 
 
-def lookup(config: Config, meeting_id: str) -> bytes | None:
-    with _read_manifest(config) as conn:
-        if conn is None:
-            return None
-        row = conn.execute("SELECT source, source_file_id FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
-        if row is not None:
-            return file_key(config, *row)
-        if _has_removals(conn):
-            record = conn.execute(
-                "SELECT source_digest FROM removed_meetings WHERE id_digest = ?", (id_key(meeting_id),)
-            ).fetchone()
-            if record is not None:
-                return record[0]
-    return None
-
-
 def removal_sources(config: Config, digest: bytes) -> set[bytes]:
     with _read_manifest(config) as conn:
         if conn is None or not _has_removals(conn):
@@ -323,13 +309,6 @@ def removal_sources(config: Config, digest: bytes) -> set[bytes]:
         )}
 
 
-def provenance(config: Config, meeting_id: str) -> tuple[str, str] | None:
-    with _read_manifest(config) as conn:
-        if conn is None:
-            return None
-        return conn.execute("SELECT name, sha256 FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
-
-
 def removed_paths(config: Config, paths: list[Path]) -> dict[Path, bytes]:
     """Return the identity of each local file that a removal keeps out."""
     with _read_manifest(config) as conn:
@@ -337,9 +316,30 @@ def removed_paths(config: Config, paths: list[Path]) -> dict[Path, bytes]:
     return {path: key for path in paths if (key := path_key(path)) in removed}
 
 
-def restore(config: Config, source_digest: bytes) -> None:
+def named_digests(config: Config, path: Path) -> set[bytes]:
+    """Return every digest that a removal record of this file can hold.
+
+    An old row without a source is remembered by its meeting ID alone, so the IDs of the
+    file count too: its own name, its manifest rows and the IDs it was removed under.
+    """
+    key = path_key(path)
+    digests = {key, id_key(path.stem)}
+    with _read_manifest(config) as conn:
+        if conn is not None:
+            rows = conn.execute("SELECT source, source_file_id, meeting_id FROM files")
+            digests.update(id_key(row[2]) for row in rows if file_key(config, row[0], row[1]) == key)
+            if _has_removals(conn):
+                records = conn.execute("SELECT id_digest FROM removed_meetings WHERE source_digest = ?", (key,))
+                digests.update(row[0] for row in records)
+    return digests
+
+
+def restore(config: Config, digests: Collection[bytes]) -> None:
+    with _read_manifest(config) as conn:
+        if conn is None or removed_keys(conn).isdisjoint(digests):
+            return
     with closing(open_manifest(config.data_dir)) as conn:
-        conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (source_digest,))
+        conn.executemany("DELETE FROM removed_meetings WHERE source_digest = ?", [(key,) for key in digests])
 
 
 def _checkpoint(conn: sqlite3.Connection) -> None:

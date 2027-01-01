@@ -6,7 +6,7 @@ import pytest
 
 from mnv import gdrive, manifest, sources
 from mnv.config import Config, SourceConfig
-from mnv.removal_ids import path_key
+from mnv.removal_ids import file_key, id_key, path_key
 
 
 def remove(config, name):
@@ -30,7 +30,7 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     config = configuration(tmp_path, SourceConfig("team", "folder", {"path": str(root)}))
     assert not sources.sync(config).failed
     key = path_key(file)
-    assert manifest.lookup(config, "zanzibarquartz") == key
+    assert {file_key(config, *row[:2]) for row in manifest.files(config).values() if row["meeting_id"] == "zanzibarquartz"} == {key}
     cache = config.data_dir / "cache" / "team"
     abandoned = cache / ("." + sources.cache_name("sub/zanzibarquartz.txt", ".vtt") + ".tmp")
     abandoned.write_bytes(file.read_bytes())
@@ -48,7 +48,7 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     output = remove_meeting(config, "zanzibarquartz", None, None, True)
     assert f"kept {notes}" in output
     assert notes.read_text() == "personal notes"
-    assert manifest.lookup(config, "zanzibarquartz") == key
+    assert manifest.removal_sources(config, id_key("zanzibarquartz")) == {key}
     remove(config, "zanzibarquartz")
     assert len(list(cache.iterdir())) == 2
     with closing(manifest.open_manifest(config.data_dir)) as conn:
@@ -63,7 +63,7 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "read_bytes", lambda *_: pytest.fail("read removed file"))
     assert "removed\tteam\tsub/zanzibarquartz.txt" in sources.sync(config).lines
     assert manifest.removed_paths(config, [other, file]) == {file: key}
-    manifest.restore(config, key)
+    manifest.restore(config, {key})
     assert not manifest.removed_paths(config, [file])
 
 
@@ -95,7 +95,7 @@ def test_manifest_retry_after_busy_checkpoint(tmp_path, monkeypatch):
         reader.execute("SELECT * FROM files").fetchall()
         with pytest.raises(manifest.ManifestError, match="checkpoint is busy"):
             remove(config, "first")
-    assert manifest.lookup(config, "first") == key
+    assert manifest.removal_sources(config, id_key("first")) == {key}
     remove(config, "first")
     assert not any(b"stale" in path.read_bytes() for path in config.data_dir.rglob("*") if path.is_file())
 
@@ -106,8 +106,7 @@ def test_manifest_preview_legacy_does_not_migrate(tmp_path):
         conn.execute("DROP TABLE removed_meetings")
     path = config.data_dir / manifest.MANIFEST_FILE
     before = path.read_bytes()
-    assert manifest.lookup(config, "unknown") is None
-    assert manifest.provenance(config, "unknown") is None
+    assert manifest.removal_sources(config, id_key("unknown")) == set()
     assert manifest.removed_paths(config, [tmp_path / "first.txt"]) == {}
     assert path.read_bytes() == before
     assert list(config.data_dir.iterdir()) == [path]

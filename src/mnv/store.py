@@ -736,15 +736,15 @@ def ingest(
     warnings: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
-    from mnv.build import build_lock
-    from mnv.manifest import removed_paths, restore, writer_lock
+    from mnv.build import build_lock, clear_removals
+    from mnv.manifest import named_digests, removed_paths, restore, writer_lock
 
     discovered_skips = [] if skipped is None else skipped
     caches = cache_roots(config, store_dir) if config else {store_dir / ".translations"}
     sources = _find_sources(path, skipped=discovered_skips, caches=caches)
     destination = store_file(store_dir)
     try:
-        lock = writer_lock(config.data_dir, locked_dir=store_dir) if config else nullcontext()
+        lock = writer_lock(config.data_dir, locked=[store_dir]) if config else nullcontext()
         # Initial imports can stage independently. The hard link selects the
         # winner while the shared lock keeps removal and updates out.
         creating = config is None and not destination.exists()
@@ -783,9 +783,12 @@ def ingest(
                             Diagnostic("cannot publish {}: destination already exists", destination)
                         ) from exc
             if config and named:
-                for digest in matches.values():
-                    restore(config, digest)
+                named_sources = set().union(*(named_digests(config, source) for source in sources))
+                restore(config, named_sources)
             lines.extend(f"{source.stem}: removed" for source in removed)
+        if config and named:
+            # The other stores take their own locks.
+            clear_removals(config, named_sources, store_dir)
     except (ModelLoadError, ProviderError) as exc:
         raise StoreError(Diagnostic("{}", exc)) from exc
     except OSError as exc:

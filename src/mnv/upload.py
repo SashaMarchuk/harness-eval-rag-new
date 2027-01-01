@@ -18,9 +18,9 @@ from mnv.build import clear_removals
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import read_bytes
-from mnv.manifest import open_manifest, writer_lock
+from mnv.manifest import named_digests, open_manifest, writer_lock
 from mnv.path_checks import source_path
-from mnv.removal_ids import id_key, path_key
+from mnv.removal_ids import id_key
 from mnv.sources import (
     SourceError,
     accepted,
@@ -80,8 +80,8 @@ def add_file(
         raise SourceError(Diagnostic("cannot read {}: {}", label, parse_error_reason(exc))) from None
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")
 
-    identity = path_key(path)
     with closing(open_manifest(config.data_dir)) as conn, writer_lock(config.data_dir):
+        named = named_digests(config, path)
         status, meeting_id = record_entry(
             conn,
             config.data_dir,
@@ -93,9 +93,8 @@ def add_file(
             origin="add",
             format=format,
             cache_suffix=PurePosixPath(path.name).suffix,
-            restores=identity,
+            restores=named,
         )
-    # An old row without a source is remembered by its meeting ID alone.
-    clear_removals(config, {identity, id_key(path.stem), id_key(meeting_id)})
+    clear_removals(config, {*named, id_key(meeting_id)})
     # Separate lines: the CLI redacts secrets line by line.
     return [format_line(status, source, key, meeting_id), format_line("parsed", source, key, summary)]

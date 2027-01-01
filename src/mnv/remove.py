@@ -1,16 +1,16 @@
 """Permanently remove a meeting by publishing a fresh, filtered store."""
 
-from contextlib import ExitStack, closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 import duckdb
 
 from mnv import manifest, remove_cache
-from mnv.build import build_lock, staged_store
+from mnv.build import staged_store, store_locks
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
-from mnv.removal_ids import file_key, select_removals
-from mnv.sources import known_stores
+from mnv.removal_ids import file_key, select_removals, stored_sources
+from mnv.sources import escaped, known_stores, stored_folders
 from mnv.store import DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX, StoreError, store_file
 
 _OWNED = {
@@ -79,15 +79,13 @@ def _inspect(root):
     path = store_file(root)
     if not path.exists():
         return {}, {}, set()
-    if root.is_symlink() or path.is_symlink() or path.with_suffix(".duckdb.wal").exists():
+    if path.is_symlink() or path.with_suffix(".duckdb.wal").exists():
         raise StoreError(Diagnostic("unsafe or uncheckpointed store {}", path))
     with closing(duckdb.connect(str(path), read_only=True)) as conn:
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         if tables - _OWNED - _OTHER or "meetings" not in tables:
             raise StoreError(Diagnostic("unexpected store schema in {}", path))
-        sources = {}
-        if "active_sources" in tables:
-            sources = dict(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
+        sources = stored_sources(conn)
         rows = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
         removed = set()
         if "removed_meetings" in tables:
@@ -101,22 +99,17 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         raise StoreError(Diagnostic("unknown collection {}", collection))
     if not meeting_id.strip():
         raise StoreError(Diagnostic("missing meeting ID"))
-    known = known_stores(config)
-    if store:
-        match = next((root for root in known if root.resolve() == store.resolve()), None)
-        if match:
-            known.remove(match)
-            known.add(store)
-    selected = store or (config.index_dir / collection if collection else None)
-    roots = {store} if store else known
-    with ExitStack() as locks:
-        shared = {config.index_dir} if store in known and store.resolve() != config.index_dir.resolve() else set()
-        if confirmed:
-            for root in sorted(roots | shared):
-                if root.is_dir():
-                    locks.enter_context(build_lock(root, standalone=True))
-            locks.enter_context(manifest.writer_lock(config.data_dir, locked_dir=config.index_dir))
-        stores = {root: _inspect(root) for root in known | roots}
+    # A store folder can be a link. Work on its target, and on each folder once.
+    option = store or (config.index_dir / collection if collection else None)
+    folders = {root.resolve(): root.resolve() if root.is_symlink() else root
+               for root in [*stored_folders(config), *known_stores(config), *([option] if option else [])]}
+    known = {folders[root.resolve()] for root in known_stores(config)}
+    index = folders[config.index_dir.resolve()]
+    selected = folders[option.resolve()] if option else None
+    roots = {selected} if store else known
+    shared = {index} if selected in known else set()
+    with store_locks(roots | shared, config.data_dir) if confirmed else nullcontext():
+        stores = {root: _inspect(root) for root in folders.values()}
         files = manifest.files(config)
         selection = select_removals(
             config, {root: stores[root] for root in roots}, files, meeting_id, selected)
@@ -128,7 +121,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             records.clear()
         survivors = {key: row for key, row in files.items()
                      if file_key(config, row["source"], row["source_file_id"]) not in records}
-        caches = {selected, config.index_dir} if collection and not managed else roots | shared
+        caches = {selected, index} if collection and not managed else roots | shared
         indexes = roots if managed else {selected}
         deleted, kept, updates = remove_cache.inventory(
             config, caches, targets, survivors if managed else None, before=files, indexes=indexes)
@@ -163,7 +156,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         if not any(targets.values()) and survivors == files:
             lines.append(f"{meeting_id} already removed")
         if not confirmed:
-            return [*lines, "Use --yes to confirm."]
+            return [*map(escaped, lines), "Use --yes to confirm."]
         remove_cache.cleanup(deleted, updates)
         if managed and (records or db.exists()):
             manifest.erase(config, records)
@@ -182,5 +175,5 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
             config, caches, {}, current if managed else None, before=files, indexes=indexes)
         for path in deleted | remaining | pending.keys():
             if path.exists():
-                raise StoreError(Diagnostic("cached file remains: {}", path))
-        return lines
+                raise StoreError(Diagnostic("cached file remains: {}", escaped(str(path))))
+        return [*map(escaped, lines)]

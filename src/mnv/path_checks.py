@@ -8,6 +8,10 @@ _DOT_COMPONENT = re.compile(r"(?:\.|%(?:25)*2e){1,2}", re.IGNORECASE)
 _ESCAPED = re.compile(r"%(?:25)*(?:2f|5c|00)", re.IGNORECASE)
 
 
+# A temporary file with this prefix belongs to the tool, so a removal can delete it.
+TEMP_PREFIX = ".mnv-tmp-"
+
+
 class PathError(ValueError):
     """A derived name or destination is unsafe."""
 

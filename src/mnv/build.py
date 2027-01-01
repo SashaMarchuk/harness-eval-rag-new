@@ -40,11 +40,18 @@ from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
-from mnv.manifest import ManifestError, name_suffix, open_manifest, removed_keys, writer_lock
+from mnv.manifest import ManifestError, name_suffix, open_manifest, writer_lock
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child, contained
 from mnv.providers import ProviderError
-from mnv.removal_ids import blocked_sources, file_key, id_key, remember, removed_sources
+from mnv.removal_ids import (
+    blocked_sources,
+    file_key,
+    id_key,
+    remember,
+    removed_sources,
+    stored_sources,
+)
 from mnv.routing import (
     ManifestFile,
     RoutingRun,
@@ -112,6 +119,7 @@ class _Store:
     mode: str
     alias: str
     blocked: set[bytes]
+    sources: dict[str, bytes]
 
 
 @dataclass
@@ -136,6 +144,8 @@ class _Plan:
     # The digest and `duplicate_of` of every stored meeting before this build. Set on full
     # plans only: the failed-write fallback reads the content the store keeps with it.
     stored: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    # Stored meetings of a removal that stopped before it reached this store.
+    unfinished: set[str] = field(default_factory=set)
     prepared: dict[str, Transcript] = field(default_factory=dict)
     failed: set[str] = field(default_factory=set)
 
@@ -201,7 +211,7 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
 
-    with build_lock(config.index_dir), writer_lock(config.data_dir, locked_dir=config.index_dir):
+    with build_lock(config.index_dir), writer_lock(config.data_dir, locked=[config.index_dir]):
         return _build_locked(config, collection, alias, backend, remote_role)
 
 
@@ -234,9 +244,20 @@ def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = Fa
         yield
 
 
-def clear_removals(config: Config, digests: Collection[bytes]) -> None:
-    """Let a file that the user named with `mnv add` into every known store again (STO-004)."""
-    for root in sorted(known_stores(config)):
+@contextmanager
+def store_locks(folders: Collection[Path], data_dir: Path) -> Iterator[None]:
+    """Lock store folders and the manifest. Each folder is locked once, in a fixed order."""
+    resolved = sorted({folder.resolve() for folder in folders if folder.is_dir()})
+    with ExitStack() as locks:
+        for folder in resolved:
+            locks.enter_context(build_lock(folder, standalone=True))
+        locks.enter_context(writer_lock(data_dir, locked=resolved))
+        yield
+
+
+def clear_removals(config: Config, digests: Collection[bytes], *stores: Path) -> None:
+    """Let a file that the user named into every known store, and `stores`, again (STO-004)."""
+    for root in sorted({*known_stores(config), *stores}):
         store = store_file(root)
         if not store.exists():
             continue
@@ -245,12 +266,9 @@ def clear_removals(config: Config, digests: Collection[bytes]) -> None:
                 kept_out = not removed_sources(conn).isdisjoint(digests)
             if not kept_out:
                 continue
-            with ExitStack() as locks:
-                for folder in sorted({config.index_dir, root}):
-                    locks.enter_context(build_lock(folder, standalone=True))
-                with staged_store(store) as conn:
-                    conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (SELECT unnest(?))",
-                                 [list(digests)])
+            with store_locks([config.index_dir, root], config.data_dir), staged_store(store) as conn:
+                conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (SELECT unnest(?))",
+                             [list(digests)])
         except duckdb.Error as exc:
             raise StoreError(Diagnostic("cannot read layer store {}", store.as_posix())) from exc
 
@@ -269,13 +287,14 @@ def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfi
                 metadata, label, backend, remote_role, command="mnv build"
             )
             blocked = blocked_sources(conn)
+            sources = stored_sources(conn)
             rows = conn.execute(
                 "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
             ).fetchall()
     except duckdb.Error as exc:
         raise StoreError(Diagnostic("cannot read layer store {}", label)) from exc
     failed = {key.removeprefix(FAILED_PREFIX) for key in metadata if key.startswith(FAILED_PREFIX)}
-    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode, alias, blocked)
+    return _Store({meeting_id: (digest, link) for meeting_id, digest, link in rows}, width, failed, mode, alias, blocked, sources)
 
 
 def _build_locked(
@@ -302,7 +321,11 @@ def _build_locked(
             stores[name] = _read_store(path, alias, backend, remote_role, config)
 
     with closing(open_manifest(config.data_dir)) as conn:
-        removed = removed_keys(conn)
+        records = conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall()
+        removed = {row[0] for row in records}
+        # A removal erases the manifest first, so a store that still holds the meeting was
+        # not reached. Rows of an earlier release have no source, only an ID.
+        erased = removed | {row[1] for row in records}
         run = route_manifest(conn, config)
         # A meeting that detection reads from the store (COL-005) takes its source and
         # first sync from its manifest row, which routing keeps also for an unreadable file.
@@ -409,6 +432,10 @@ def _build_locked(
                     stored_links=stored_links,
                     relinks=_relinks(links, stored_links) - inserts,
                     stored=stored,
+                    unfinished={
+                        meeting_id for meeting_id in untracked
+                        if live.sources.get(meeting_id, id_key(meeting_id)) in erased
+                    },
                 )
             )
         translations = Translations(config, config.index_dir / ".translations")
@@ -539,13 +566,19 @@ def _apply_plan(
             result.lines.append(f"{plan.name}: no meetings")
     elif not plan.changes:
         # D-16: nothing changed, so the store is not copied or rewritten.
-        result.lines.extend(f"{meeting_id}: unchanged" for meeting_id in plan.order)
+        result.lines.extend(_kept_line(plan, meeting_id) for meeting_id in plan.order)
     else:
         lines, cuts = _write_collection(plan, files, embedders, config, remote_role)
         result.lines.extend(lines)
         if remote_role is not None:
             result.lines.append(f"truncated inputs: {cuts}")
         result.lines.append(f"saved: {plan.store.as_posix()}")
+
+
+def _kept_line(plan: _Plan, meeting_id: str) -> str:
+    if meeting_id in plan.unfinished:
+        return f"{meeting_id}: the removal did not finish. Run mnv remove {meeting_id} again."
+    return f"{meeting_id}: unchanged"
 
 
 def _removal_plan(
@@ -960,7 +993,7 @@ def _write_collection(
                         )
             else:
                 if not plan.removal_only:
-                    lines.append(f"{meeting_id}: unchanged")
+                    lines.append(_kept_line(plan, meeting_id))
                 if meeting_id in plan.relinks:
                     # D-13: link maintenance; text, ids and embeddings stay untouched.
                     conn.execute(

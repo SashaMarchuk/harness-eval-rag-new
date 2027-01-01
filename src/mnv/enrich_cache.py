@@ -12,7 +12,7 @@ from pathlib import Path
 from jsonschema.validators import validator_for
 
 from mnv.config import RoleConfig
-from mnv.path_checks import child, contained
+from mnv.path_checks import TEMP_PREFIX, child, contained
 
 # Change these when prompt semantics or validation rules change.
 PROMPT_VERSION = 1
@@ -108,7 +108,7 @@ class EnrichCache:
 def write_entry(directory: Path, key: str, entry: dict) -> None:
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
-                                     delete=False) as tmp:
+                                     prefix=TEMP_PREFIX, delete=False) as tmp:
         path = Path(tmp.name)
         try:
             json.dump(entry, tmp, ensure_ascii=True)

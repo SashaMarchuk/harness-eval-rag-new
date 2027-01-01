@@ -16,7 +16,7 @@ from mnv import local_translation, role_chat
 from mnv.config import Config, RoleConfig, contains_credential, credential_values, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import Transcript
-from mnv.path_checks import PathError, child
+from mnv.path_checks import TEMP_PREFIX, PathError, child
 from mnv.providers import OpenAIProvider, ProviderError
 from mnv.read_budget import current_budget
 
@@ -84,7 +84,7 @@ def _model(config):
 
 def _save(path, reply):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+    with NamedTemporaryFile(dir=path.parent, prefix=TEMP_PREFIX, delete=False) as stream:
         stream.write(reply.encode())
     os.replace(stream.name, path)
 

@@ -37,6 +37,13 @@ def removed_sources(conn, condition: str = "") -> set[bytes]:
     return {row[0] for row in conn.execute(f"SELECT source_digest FROM removed_meetings {condition}").fetchall()}
 
 
+def stored_sources(conn) -> dict[str, bytes]:
+    """Return the source of each stored meeting. Stores of earlier releases have none."""
+    if not conn.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'active_sources'").fetchone():
+        return {}
+    return dict(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
+
+
 def blocked_sources(conn) -> set[bytes]:
     if not removed_sources(conn):
         return set()
