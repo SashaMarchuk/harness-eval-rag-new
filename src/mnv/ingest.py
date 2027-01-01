@@ -144,7 +144,8 @@ def discover_files(
                     continue
                 target = entry.resolve()
                 if target in visited:
-                    raise PathError("directory already visited")
+                    # Its files are already in the list, so nothing is skipped.
+                    continue
                 visited.add(target)
                 pending.extend(sorted(entry.iterdir(), reverse=True))
                 continue

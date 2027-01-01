@@ -1,6 +1,8 @@
 """Keep derived paths inside the folder selected by the local user."""
 
+import os
 import re
+import unicodedata
 from pathlib import Path
 
 # Match whole dot components so literal escapes in IDs like demo%2e survive.
@@ -25,9 +27,40 @@ def check_name(value: str) -> str:
     return value
 
 
-def source_path(path: Path) -> Path:
-    """Identify a source by its real folder and its own name, so a file link stays a second source."""
-    return path.parent.resolve() / path.name
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
+def _disk_name(folder: Path, name: str, listings: dict[Path, set[str]]) -> str:
+    """Spell a name as its folder lists it, also when the file system ignores case or Unicode form."""
+    try:
+        if folder not in listings:
+            listings[folder] = set(os.listdir(folder))
+        if name in listings[folder]:
+            return name
+        # Do not follow links here: a link and its target are two entries.
+        wanted = os.lstat(folder / name)
+        same = [
+            entry for entry in listings[folder]
+            if os.path.samestat(wanted, os.lstat(folder / entry))
+        ]
+    except OSError:
+        return name
+    # Hard links are also the same file, so prefer the entry that reads like the typed name.
+    return min(same, key=lambda entry: (_fold(entry) != _fold(name), entry), default=name)
+
+
+def source_path(path: Path, listings: dict[Path, set[str]] | None = None) -> Path:
+    """Identify a source by its real folder and its own name, so a file link stays a second source.
+
+    Every component has the spelling on disk. Calls of one batch can share `listings`.
+    """
+    listings = {} if listings is None else listings
+    parent = path.parent.resolve()
+    result = Path(parent.anchor)
+    for name in (*parent.parts[1:], path.name):
+        result /= _disk_name(result, name, listings)
+    return result
 
 
 def contained(root: Path, path: Path) -> Path:

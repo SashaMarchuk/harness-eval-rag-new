@@ -523,18 +523,24 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
                 raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
     except OSError as exc:
-        raise StoreError(Diagnostic("cannot access transcripts at {}: {}", path, exc.strerror)) from exc
+        failed = Path(exc.filename) if exc.filename else path
+        # Name the subfolder that failed, below the folder as the user typed it.
+        root = path.resolve()
+        if failed.is_relative_to(root):
+            failed = path / failed.relative_to(root)
+        raise StoreError(Diagnostic("cannot access transcripts at {}: {}", failed, exc.strerror)) from exc
     raise StoreError(Diagnostic("transcript file or directory not found: {}", path))
 
 
 def _batch_sources(paths: list[Path], skipped: list[str]) -> dict[Path, Path]:
     """Keep the widest supplied root for overlapping paths."""
     sources = {}
+    listings = {}
     for path in paths:
+        root = source_path(path.resolve(), listings) if path.is_dir() else None
         for source in _find_sources(path, skipped=skipped):
-            source = source_path(source)
-            root = path.resolve() if path.is_dir() else source.parent
-            relative = source.relative_to(root)
+            source = source_path(source, listings)
+            relative = source.relative_to(root or source.parent)
             if source not in sources or len(relative.parts) > len(sources[source].parts):
                 sources[source] = relative
     return dict(sorted(sources.items(), key=lambda item: (item[0].name, item[1], item[0])))
@@ -587,6 +593,12 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
         existing = dict(rows.fetchall())
     reserved = set(existing) | {source.stem for source in sources}
     legacy = {stem: digest for stem, digest in existing.items() if SOURCE_PREFIX + stem not in metadata}
+    # Old rows go to the files with their text first, so the order of the files does not matter.
+    for source in sources:
+        key, stem = _source_key(source), source.stem
+        if key not in known and stem in legacy and _read_source(source, limits)[1] == legacy[stem]:
+            known[key] = stem
+            del legacy[stem]
     assigned = {}
     warnings = []
     for source, relative in sources.items():
@@ -596,9 +608,6 @@ def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bo
             meeting_id = known[key]
         elif stem not in existing:
             meeting_id = stem
-        elif stem in legacy and _read_source(source, limits)[1] == legacy[stem]:
-            meeting_id = stem
-            del legacy[stem]
         else:
             meeting_id = _free_id(stem, relative, key, reserved)
             if stem in legacy:

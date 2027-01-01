@@ -4,6 +4,7 @@ import io
 import os
 import subprocess
 import sys
+import unicodedata
 import zipfile
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -392,3 +393,40 @@ def test_source_path_resolves_the_folder_and_keeps_the_name(tmp_path, monkeypatc
     assert source_path(Path("target.txt")) == folder / "target.txt"
     assert source_path(tmp_path / "linked/target.txt") == folder / "target.txt"
     assert source_path(tmp_path / "linked/alias.txt") == folder / "alias.txt"
+
+
+def test_source_path_takes_the_spelling_of_the_folder_listing(tmp_path, monkeypatch):
+    """A fake file system that ignores letter case and Unicode form, on every platform."""
+    root = tmp_path.resolve()
+    folder = root / "Caf\u00e9"
+    entries = {root: ["Caf\u00e9", "other"], folder: ["Alias.txt", "Copy.txt", "Target.txt"]}
+    inodes = {"caf\u00e9": 1, "other": 2, "alias.txt": 3, "target.txt": 4, "copy.txt": 4}
+    real_listdir, real_lstat = os.listdir, os.lstat
+
+    def lstat(path, **options):
+        path = Path(path)
+        name = unicodedata.normalize("NFC", path.name).casefold()
+        if path.is_relative_to(root) and path != root:
+            if name not in inodes:
+                raise FileNotFoundError(path)
+            return os.stat_result((0o100644, inodes[name], 1, 1, 0, 0, 0, 0, 0, 0))
+        return real_lstat(path, **options)
+
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: self)
+    monkeypatch.setattr(os, "listdir", lambda path: entries.get(Path(path)) or real_listdir(path))
+    monkeypatch.setattr(os, "lstat", lstat)
+
+    for typed in ("Caf\u00e9", "CAF\u00c9", "cafe\u0301"):
+        assert source_path(root / typed / "target.TXT") == folder / "Target.txt"
+        # A hard link shares the inode, and a link has its own.
+        assert source_path(root / typed / "copy.txt") == folder / "Copy.txt"
+        assert source_path(root / typed / "ALIAS.txt") == folder / "Alias.txt"
+    assert source_path(folder / "missing.txt") == folder / "missing.txt"
+
+
+def test_source_path_keeps_a_component_of_an_unlisted_folder(tmp_path, monkeypatch):
+    def deny(path):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(os, "listdir", deny)
+    assert source_path(tmp_path / "Notes/a.txt") == tmp_path.resolve() / "Notes/a.txt"

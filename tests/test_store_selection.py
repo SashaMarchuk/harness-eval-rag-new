@@ -78,17 +78,18 @@ def test_store_precedence(tmp_path, monkeypatch):
     assert not Path("option").exists()
 
 
-@pytest.mark.parametrize(("platform", "xdg", "expected"), [
+@pytest.mark.parametrize(("platform", "variables", "expected"), [
     ("darwin", True, "home/Library/Application Support/mnv"),
     ("win32", True, "local/mnv"),
+    ("win32", False, "home/AppData/Local/mnv"),
     ("linux", True, "xdg/mnv"),
     ("linux", False, "home/.local/share/mnv"),
 ])
-def test_platform_store(tmp_path, monkeypatch, platform, xdg, expected):
+def test_platform_store(tmp_path, monkeypatch, platform, variables, expected):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg") if xdg else "")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local") if variables else "")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg") if variables else "")
     monkeypatch.delenv("MNV_HOME")
     config = load_config()
     monkeypatch.setattr(sys, "platform", platform)

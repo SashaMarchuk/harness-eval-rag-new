@@ -147,7 +147,7 @@ def store_directory(config: Config, option: Path | None = None) -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "mnv"
     if sys.platform == "win32":
-        return Path(os.environ["LOCALAPPDATA"]) / "mnv"
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "mnv"
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "mnv"
 
 

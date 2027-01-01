@@ -532,6 +532,87 @@ def test_file_link_and_target_keep_separate_ids(tmp_path):
     assert snapshot(database) == before
 
 
+@pytest.mark.parametrize("link", ["a-link", "z-link"])
+def test_folder_link_inside_root_is_not_skipped(tmp_path, link):
+    folder = tmp_path / "batch/middle"
+    folder.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, folder / "safe.txt")
+    (tmp_path / "batch" / link).symlink_to("middle", target_is_directory=True)
+    for status in ("9 utterances, 1 windows, 1 segments", "unchanged"):
+        result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines()[:-1] == [f"safe: {status}"]
+
+
+@pytest.mark.skipif(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs folder modes")
+def test_unreadable_subfolder_is_named(tmp_path):
+    locked = tmp_path / "batch/locked"
+    locked.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / "batch/safe.txt")
+    locked.chmod(0)
+    try:
+        result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    finally:
+        locked.chmod(0o700)
+    assert result.returncode == 1 and not result.stdout
+    (diagnostic,) = result.stderr.splitlines()
+    assert "cannot access transcripts at batch/locked: Permission denied" in diagnostic
+    assert not (Path(os.environ["MNV_HOME"]) / "layers.duckdb").exists()
+
+
+@pytest.mark.parametrize("typed", ["Notes", "notes/Brief.txt", "NOTES/BRIEF.txt"])
+def test_other_letter_case_is_the_same_file(tmp_path, typed):
+    source = tmp_path / "notes/brief.txt"
+    source.parent.mkdir()
+    source.write_text("Ada: Previous status.\n")
+    if not (tmp_path / typed).exists():
+        pytest.skip("the file system tells the two names apart")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, "notes").returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    before = snapshot(database)
+    assert run_mnv(tmp_path, *args, typed).stdout.splitlines()[0] == "brief: unchanged"
+    assert snapshot(database) == before
+
+    source.write_text("Ada: Updated status.\n")
+    edited = run_mnv(tmp_path, *args, typed)
+    assert edited.returncode == 0 and not edited.stderr
+    assert edited.stdout.startswith("brief: 1 utterances")
+    after = snapshot(database)
+    assert [(row[1], row[9]) for row in after["utterances"]] == [("brief", "Updated status.")]
+    assert after["store_info"] == before["store_info"]
+    assert run_mnv(tmp_path, *args, "notes").stdout.splitlines()[0] == "brief: unchanged"
+
+
+# The file with the old text sorts after the new one in the first row, before it in the second.
+@pytest.mark.parametrize(("old", "new"), [
+    ("r/standup.txt", "r/2025/standup.txt"), ("r/2025/standup.txt", "r/standup.txt"),
+])
+@pytest.mark.parametrize("batch", ["folder", "old-first", "new-first"])
+def test_old_row_is_claimed_before_the_note(tmp_path, old, new, batch):
+    (tmp_path / "r/2025").mkdir(parents=True)
+    (tmp_path / old).write_text("Ada: Previous status.\n")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, old).returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    with duckdb.connect(str(database)) as conn:
+        conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:standup'")
+    (tmp_path / new).write_text("Ada: Another status.\n")
+    paths = {"folder": ["r"], "old-first": [old, new], "new-first": [new, old]}[batch]
+
+    result = run_mnv(tmp_path, *args, *paths)
+
+    assert result.returncode == 0 and not result.stderr
+    assert "standup: unchanged" in result.stdout.splitlines()
+    after = snapshot(database)
+    texts = {row[1]: row[9] for row in after["utterances"]}
+    assert len(texts) == 2 and texts.pop("standup") == "Previous status."
+    assert list(texts.values()) == ["Another status."]
+    repeat = run_mnv(tmp_path, *args, *paths)
+    assert repeat.stdout.count(": unchanged") == 2 and not repeat.stderr
+    assert snapshot(database) == after
+
+
 def test_nested_links_stay_inside_root(tmp_path):
     folder = tmp_path / "batch/team"
     folder.mkdir(parents=True)
@@ -541,7 +622,9 @@ def test_nested_links_stay_inside_root(tmp_path):
     (folder / "loop").symlink_to(folder.parent, target_is_directory=True)
     result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
     assert result.returncode == 0, result.stderr
-    assert "skipped" in result.stdout and "escape" in result.stdout and "loop" in result.stdout
+    assert "skipped" in result.stdout and "escape" in result.stdout
+    # The files behind this link are stored, so it is not reported.
+    assert "loop" not in result.stdout
     database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
     assert [row[0] for row in snapshot(database)["meetings"]] == ["safe"]
 

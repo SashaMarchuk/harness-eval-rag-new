@@ -31,7 +31,8 @@ In a fresh checkout, both commands use your user data folder. To choose a differ
 The first result cites Priya at 00:02:10, the seventh utterance. The default English store shows the indexed text, the original, the language and the position in the last four columns.
 
 ```text
-index	window	2026-11-03-weekly-sync#w0001	1.0000	Weekly sync — 2026-11-03	2026-11-03	00:02:10	Priya	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	en	7
+mnv	window	2026-11-03-weekly-sync#w0001	1.0000	Weekly sync — 2026-11-03	2026-11-03	00:02:10	Priya	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	en	7
+mnv	window	2026-11-10-product-review#w0001	0.0000	Product review — 2026-11-10	2026-11-10	00:02:05	Lena	Pricing page: the annual discount banner confused people. Support got 12 tickets.	Pricing page: the annual discount banner confused people. Support got 12 tickets.	en	7
 ```
 
 Run `uv run mnv serve` to search the same store in your browser. The API and CLI use the same ranking.
