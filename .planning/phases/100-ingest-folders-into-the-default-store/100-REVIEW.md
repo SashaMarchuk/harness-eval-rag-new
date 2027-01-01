@@ -50,6 +50,11 @@ Reviewed the phase changes and follow-up commits against STO-001, STO-002, STO-0
 
 The lead decided that a link and its target keep separate IDs. The parent directory resolves before the file name is appended. This preserves the discovery audits. The new test checks two meetings and two unchanged lines on repeat import. See the [disposition](100-REVIEW-FIX.md).
 
-## Later changes
+## Independent review at 01878122
 
-Commits 863c8652 and f5a716d6 came after this review. They were checked by the author with the tests and the CLI probe in [verification](100-VERIFICATION.md), not by a separate reviewer.
+No blocker. Two faults, both fixed in c8234564:
+
+- The same folder typed in another letter case gave a second meeting after an edit. `source_path` now uses the spelling on disk.
+- The note about a kept old meeting appeared although a later file of the batch claimed the old row. Files with the stored text now claim old rows first.
+
+The sixth lead decision also settled five smaller points. See [verification](100-VERIFICATION.md). Commit c8234564 has not had a separate review.
