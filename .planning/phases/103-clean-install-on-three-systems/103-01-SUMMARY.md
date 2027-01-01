@@ -2,7 +2,7 @@
 phase: 103-clean-install-on-three-systems
 plan: "01"
 subsystem: ci
-requirements-completed: []
+requirements-completed: [CI-002]
 status: complete
 completed: 2027-01-02
 ---
@@ -20,9 +20,9 @@ Product faults fixed:
 
 The first Windows run failed because the script compared the network after the firewall rule had started. The comparison now comes first.
 
-CI-002 stays open in the requirements index until the jobs have run again after phase 102.
-
 ## Left for other tickets
+
+Tickets 281 (replace) and 282 (instructions) cover these points.
 
 - Read in the code, not tested: on Windows `os.replace` refuses to replace a file that another process has open. `mnv build` can then fail while a server or a search reads the store.
 - Observed: the warning about missing translations recommends `uv sync --extra translate`. That command does not apply to an installed tool.
