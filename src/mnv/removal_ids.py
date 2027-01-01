@@ -41,10 +41,11 @@ def id_key(meeting_id: str) -> bytes:
     return sha256(b"meeting\0" + meeting_id.encode()).digest()
 
 
-def removed_sources(conn, condition: str = "") -> set[bytes]:
+def removed_sources(conn) -> set[bytes]:
+    """Every record keeps its source out of this store, whoever wrote it."""
     if not conn.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'removed_meetings'").fetchone():
         return set()
-    return {row[0] for row in conn.execute(f"SELECT source_digest FROM removed_meetings {condition}").fetchall()}
+    return {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings").fetchall()}
 
 
 def stored_sources(conn) -> dict[str, bytes]:
@@ -59,15 +60,6 @@ def stored_sources(conn) -> dict[str, bytes]:
     if "active_sources" in tables:
         sources.update(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
     return sources
-
-
-def blocked_sources(conn) -> set[bytes]:
-    if not removed_sources(conn):
-        return set()
-    # The manifest controls restoration for managed records. Only local
-    # records keep a source out of this store after another store restores it.
-    columns = {row[0] for row in conn.execute("DESCRIBE removed_meetings").fetchall()}
-    return removed_sources(conn, "WHERE NOT managed" if "managed" in columns else "")
 
 
 def remember(conn, meeting_id: str, digest: bytes, *, named: bool = False) -> None:

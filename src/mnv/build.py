@@ -43,10 +43,9 @@ from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest, writer_lock
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import child, contained
+from mnv.path_checks import PathError, child, contained
 from mnv.providers import ProviderError
 from mnv.removal_ids import (
-    blocked_sources,
     file_key,
     id_key,
     remember,
@@ -60,7 +59,7 @@ from mnv.routing import (
     route_manifest,
     save_decisions,
 )
-from mnv.sources import known_stores
+from mnv.sources import configured_stores, known_stores, user_store
 from mnv.store import (
     DOC_DATE_PREFIX,
     FAILED_PREFIX,
@@ -80,6 +79,7 @@ from mnv.store import (
 from mnv.translation import Translations
 
 LOCK_FILE = ".build.lock"
+_RECORD_STAYS = "It can still hold a removal record of this file."
 
 
 class BuildError(Exception):
@@ -247,9 +247,28 @@ def store_locks(folders: Collection[Path], data_dir: Path) -> Iterator[None]:
         yield
 
 
-def clear_removals(config: Config, digests: Collection[bytes], *stores: Path) -> None:
-    """Let a file that the user named into every known store, and `stores`, again (STO-004)."""
-    for root in sorted({*known_stores(config), *stores}):
+def reachable_stores(config: Config, *stores: Path) -> tuple[list[Path], list[str]]:
+    """Return each store whose records a named file clears, and a warning for each that cannot be read."""
+    warnings = []
+    try:
+        known = known_stores(config)
+    except PathError as exc:
+        known = configured_stores(config)
+        warnings.append(f"{exc}. {_RECORD_STAYS}")
+    readable = []
+    for root in {path.resolve(): path for path in sorted({*known, user_store(config), *stores})}.values():
+        try:
+            if store_file(root).exists():
+                duckdb.connect(str(store_file(root)), read_only=True).close()
+            readable.append(root)
+        except (duckdb.Error, OSError):
+            warnings.append(f"cannot read {store_file(root)}. {_RECORD_STAYS}")
+    return readable, warnings
+
+
+def clear_removals(config: Config, digests: Collection[bytes], stores: Collection[Path]) -> None:
+    """Let a file that the user named into `stores` again (STO-004)."""
+    for root in stores:
         store = store_file(root)
         if not store.exists():
             continue
@@ -278,7 +297,7 @@ def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfi
             width = check_store_identity(
                 metadata, label, backend, remote_role, command="mnv build"
             )
-            blocked = blocked_sources(conn)
+            blocked = removed_sources(conn)
             sources = stored_sources(conn)
             rows = conn.execute(
                 "SELECT meeting_id, source_sha256, duplicate_of FROM meetings"
@@ -919,6 +938,9 @@ def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> It
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists and not fresh:
+                if store.with_name(STORE_FILE + ".wal").exists():
+                    # A writer stopped after its commit. Move that change into the file before the copy.
+                    duckdb.connect(str(store)).close()
                 tmp.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(store, tmp)
             with closing(duckdb.connect(str(tmp))) as conn:

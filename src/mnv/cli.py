@@ -749,6 +749,11 @@ def _report_skips(command: str, secrets: set[str]):
             sys.stdout.flush()
 
 
+def _print_warnings(warnings: list[str], secrets: set[str]) -> None:
+    for warning in warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+
+
 def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     lines = _ingest(
         args.path, store_directory(config, args.store), config, secrets, command=args.command,
@@ -783,8 +788,7 @@ def _ingest(
             config=config, replay=replay, record=record,
             skipped=skipped, warnings=warnings, limits=config.limits,
         )
-    for warning in warnings:
-        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+    _print_warnings(warnings, secrets)
     if config.collections and store == config.index_dir:
         message = f"mnv build fills collections. Read this store with mnv find --store {shlex.quote(str(store))}"
         print(f"mnv: {_diagnostic(message, secrets)}", file=sys.stderr)
@@ -902,7 +906,9 @@ def _run_review(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
 
 
 def _run_add(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
-    lines = add_file(config, args.file, source=args.source, format=args.format)
+    warnings = []
+    lines = add_file(config, args.file, source=args.source, format=args.format, warnings=warnings)
+    _print_warnings(warnings, secrets)
     _print_output(secrets, *lines)
     return 0
 

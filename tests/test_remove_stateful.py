@@ -18,8 +18,10 @@ from mnv import build, enrich, local_translation, manifest, remove, remove_cache
 from mnv.cli import main
 
 COLLECTIONS = ("red", "blue")
+DESKS = ("east", "west")
 ROOTS = {"red": Path("originals/north"), "blue": Path("originals/south")}
 SOURCE = st.sampled_from(COLLECTIONS)
+DESK = st.sampled_from(DESKS)
 ALIAS = st.integers(0, 3)
 SELECTOR = st.sampled_from(("all", "collection", "store"))
 MANIFEST_WRITES = (
@@ -30,6 +32,7 @@ LEFTOVERS = ("ingest", "build")
 FAULTS = (*LEFTOVERS, "cache", "summary", "shared", "source", "copy", "staged", "before", "after", "between", "manifest", *MANIFEST_WRITES)
 DATA = Path(".mnv")
 INDEX = Path("index")
+HOME = Path("home")
 HISTORIES = settings(derandomize=True, database=None, max_examples=6, stateful_step_count=8, deadline=None)
 
 
@@ -93,6 +96,15 @@ class RemovalHistory(RuleBasedStateMachine):
         self.project = TemporaryDirectory(dir=tmp_path)
         self.patch = pytest.MonkeyPatch()
         self.patch.chdir(self.project.name)
+        # Two more working folders have no store of their own. They share that of the user's data folder.
+        self.patch.setenv("MNV_HOME", str(Path(self.project.name, HOME)))
+        for desk in DESKS:
+            Path("desks", desk).mkdir(parents=True)
+            Path("desks", desk, "mnv.yaml").write_text("models: {embed: {type: hash}}\nlanguage: {mode: multilingual}\n")
+        self.home = {}
+        self.home_blocked = set()
+        self.home_erased = set()
+        self.desk_excluded = {desk: set() for desk in DESKS}
         self.patch.setattr(translation, "meeting_languages", lambda texts: ["es" for _ in texts])
         self.patch.setattr(local_translation, "check_runtime", lambda: None)
         self.patch.setattr(local_translation, "load_model", lambda: lambda text: f"Meet at {text.split()[-1]}")
@@ -139,10 +151,77 @@ class RemovalHistory(RuleBasedStateMachine):
         self.project.cleanup()
 
     def command(self, *args, status=0):
+        # Hypothesis prints the steps of a failing history to the same stream when it replays them.
+        self.capsys.readouterr()
         result = main(list(args))
         output = self.capsys.readouterr()
         assert result == status, (args, output)
         return output.out
+
+    def desk_command(self, desk, *args):
+        with pytest.MonkeyPatch.context() as patch:
+            patch.chdir(Path("desks", desk))
+            return self.command(*args)
+
+    @rule(desk=DESK, name=SOURCE, named=st.booleans())
+    def desk_ingest(self, desk, name, named):
+        """A record in the shared store counts in both folders. Naming the file in one restores it for both."""
+        path = self.paths[name]
+        known = {key for key, (owner, _) in self.home.items() if owner == path}
+        output = self.desk_command(desk, "ingest", str(Path.cwd() / (path if named else path.parent)))
+        if named:
+            self.home_blocked.discard(path)
+            self.desk_excluded[desk].discard(path)
+        if path in self.home_blocked or (path in self.desk_excluded[desk] and not known):
+            assert output == f"{path.stem}: removed\n"
+            return
+        meeting = output.split(":")[0]
+        assert meeting in (known or {path.stem})
+        self.home[meeting] = path, self.markers[name]
+        self.home_erased.discard(self.markers[name])
+
+    @rule(desk=DESK, name=SOURCE)
+    def desk_remove(self, desk, name):
+        path = self.paths[name]
+        mine = {key: marker for key, (owner, marker) in self.home.items() if owner == path}
+        if not mine:
+            return
+        self.desk_command(desk, "remove", min(mine), "--yes")
+        for meeting in mine:
+            del self.home[meeting]
+        self.home_erased.update(mine.values())
+        self.home_blocked.add(path)
+        self.desk_excluded[desk].add(path)
+
+    @rule(name=SOURCE, first=DESK, restore=st.booleans(), edit=st.booleans())
+    def desk_round(self, name, first, restore, edit):
+        """Remove in one folder, then work in the other."""
+        second, = set(DESKS) - {first}
+        self.desk_ingest(first, name, True)
+        self.desk_remove(first, name)
+        self.check()
+        self.desk_ingest(second, name, False)
+        self.check()
+        if restore:
+            self.desk_ingest(second, name, True)
+        if edit:
+            self.edit(name)
+        for desk in (first, second):
+            self.desk_ingest(desk, name, False)
+            self.check()
+
+    def _check_home(self):
+        if not (HOME / "layers.duckdb").exists():
+            assert not self.home
+            return
+        tables = _store_tables(HOME / "layers.duckdb")
+        rows = {row["meeting_id"]: row["title"] for row in tables["meetings"]}
+        assert rows == {meeting: marker for meeting, (_, marker) in self.home.items()}
+        # A renamed file leaves its old meeting with the same text, which is another source.
+        self.home_erased -= set(rows.values())
+        _scan(HOME, tables, self.home_erased)
+        for desk in DESKS:
+            _scan(Path("desks", desk), {}, self.home_erased)
 
     def tables(self, name):
         return _store_tables(INDEX / name / "layers.duckdb")
@@ -193,7 +272,10 @@ class RemovalHistory(RuleBasedStateMachine):
         self.uploads.add(self._record(name, path, line))
         # Naming the file restores it in the manifest and in every store.
         self.excluded.discard(path)
-        for blocked in self.blocked.values():
+        self._restored(path)
+
+    def _restored(self, path):
+        for blocked in (*self.blocked.values(), self.home_blocked):
             blocked.discard(path)
 
     @rule()
@@ -216,7 +298,7 @@ class RemovalHistory(RuleBasedStateMachine):
         output = self.command("ingest", str(path if named else path.parent), "--store", str(INDEX / name))
         if named:
             self.excluded.discard(path)
-            self.blocked[name].discard(path)
+            self._restored(path)
         if path in self.excluded or path in self.blocked[name]:
             assert "removed" in output
         else:
@@ -284,7 +366,12 @@ class RemovalHistory(RuleBasedStateMachine):
         before = {key: self.tables(key) for key in COLLECTIONS}
         if fault:
             self._interrupt(args, name, fault, before)
-        self.command(*args)
+        home = _files(HOME)
+        output = self.command(*args)
+        # The project has its own stores, so the shared one stays. Each copy of this file there is named.
+        assert _files(HOME) == home
+        copies = {key for key, (owner, _) in self.home.items() if owner == path}
+        assert {line.split()[0] for line in output.splitlines() if f"stays in {Path.cwd() / HOME}" in line} == copies
         cleared = INDEX / name if selector == "store" else INDEX
         assert not [path for path in cleared.rglob("*") if path.name.startswith(".layers-")]
         owned = {key for key, owner in self.owner.items() if owner == path}
@@ -292,6 +379,7 @@ class RemovalHistory(RuleBasedStateMachine):
             self.blocked[name].add(path)
         else:
             self.excluded.add(path)
+            self.blocked[name].update({path} if owned & self.stored[name].keys() else ())
             self.tracked -= owned
             self.uploads -= owned
             for key in owned & self.cached.keys():
@@ -457,6 +545,7 @@ class RemovalHistory(RuleBasedStateMachine):
     @invariant()
     def check(self):
         assert _files(Path("originals")) == self.originals
+        self._check_home()
         manifest = _manifest_tables(DATA / "manifest.sqlite")
         active = {r["meeting_id"]: r for r in manifest["files"] if r["status"] != "removed"}
         assert active.keys() == self.cached.keys()
@@ -519,6 +608,17 @@ def test_generated_write_boundaries(tmp_path, capsys, offline_network):
     run()
 
 
+def test_commands_ignore_earlier_output(tmp_path, capsys, offline_network):
+    """A replayed history fails with its own error, not with one from the printed steps."""
+    history = RemovalHistory(tmp_path, capsys)
+    try:
+        print("state.sync()")
+        history.sync()
+        history.check()
+    finally:
+        history.teardown()
+
+
 def test_build_links_a_restored_meeting(tmp_path, capsys, offline_network):
     history = RemovalHistory(tmp_path, capsys)
     try:
@@ -573,6 +673,15 @@ def test_mixed_history(tmp_path, capsys, offline_network):
             (history.interrupted_remove, ("blue", "after")),
             (history.ingest, ("blue", True)),
             (history.interrupted_remove, ("blue", "between")),
+            (history.desk_round, ("red", "east", False, True)),
+            (history.desk_round, ("red", "west", True, True)),
+            (history.rename, ("red",)),
+            (history.desk_round, ("red", "east", False, False)),
+            (history.desk_ingest, ("east", "red", True)),
+            (history.remove, ("red", "all", 0)),
+            (history.desk_remove, ("east", "red")),
+            (history.ingest, ("red", True)),
+            (history.desk_ingest, ("west", "red", False)),
             (history.named_alias, ("red", "collection", False, 0)),
             (history.named_alias, ("red", "all", True, 1)),
             (history.rename, ("blue",)),

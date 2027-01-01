@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
 from mnv import gdrive
-from mnv.config import Config, SourceConfig
+from mnv.config import INDEX_DIR_DEFAULT, Config, SourceConfig
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import ReaderRefusal, format_parse_report, parse_transcript_bytes, read_bytes
 from mnv.limits import DEFAULT_LIMITS, Limits
@@ -56,8 +56,24 @@ def user_store(config: Config) -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "mnv"
 
 
+def default_store(config: Config) -> Path:
+    """The store that a command without an option opens (STO-003). Nothing is created."""
+    from mnv.store import store_file
+
+    project = config.index_dir
+    if (config.index_dir_explicit or project != Path(INDEX_DIR_DEFAULT)
+            or config.collections or store_file(project).is_file()):
+        return project
+    return user_store(config)
+
+
+def configured_stores(config: Config) -> set[Path]:
+    return {default_store(config), config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
+
+
 def known_stores(config: Config) -> set[Path]:
-    return {user_store(config), config.index_dir, *(child(config.index_dir, name) for name in config.collections)}
+    """Every store of the project (STO-004). The user's data folder counts only as the default store."""
+    return {*configured_stores(config), *stored_folders(config)}
 
 
 def stored_folders(config: Config) -> list[Path]:
@@ -77,7 +93,7 @@ def stored_folders(config: Config) -> list[Path]:
 
 
 def cache_roots(config: Config, store: Path | None = None) -> set[Path]:
-    stores = known_stores(config)
+    stores = {*configured_stores(config), user_store(config)}
     if store is not None:
         stores.add(store)
     return {
