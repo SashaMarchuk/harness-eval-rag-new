@@ -8,7 +8,7 @@ one-liner: Verified the six groups of the one-store change and archived v15.0.
 
 # Phase 105 plan 01
 
-1. The [audit](../../v15.0-MILESTONE-AUDIT.md) names a test for each scenario and records one run of the installed wheel. It has two findings that do not block the ten requirements.
+1. The [audit](../../v15.0-MILESTONE-AUDIT.md) names a test for each scenario and records one run of the installed wheel. It has three findings that do not block the ten requirements.
 2. The [OpenSpec archive](../../../../openspec/changes/archive/2027-01-02-one-store/proposal.md) keeps nine files. Ten requirement blocks match the delta. The other 112 blocks match the starting commit.
 3. The [roadmap](../../v15.0-ROADMAP.md) and [index](../../v15.0-REQUIREMENTS.md) cover eight phases and 16 plans. The archive keeps all 72 original files of phases 98 to 104.
 

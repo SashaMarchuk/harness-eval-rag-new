@@ -30,7 +30,7 @@ Each of these became a test. Most needed two commands, two folders or a stop at 
 - Ticket 282: instructions for an installed tool.
 - Ticket 285: `find` is slower since the score fusion of v14.0.
 - Ticket 286: `run_query` can return local paths.
-- The two findings of the [audit](milestones/v15.0-MILESTONE-AUDIT.md): `mnv find` shows no extracted items, and the stale real-model test.
+- The findings of the [audit](milestones/v15.0-MILESTONE-AUDIT.md): `mnv find` shows no extracted items, one real-model test is stale, and three comments name the old OpenSpec path.
 
 ### Lesson
 
