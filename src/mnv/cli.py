@@ -515,8 +515,8 @@ def _parser() -> _ArgumentParser:
 
 
 def _use_utf8_output() -> None:
-    """Write redirected output as UTF-8, because a Windows code page cannot hold every transcript."""
-    if os.environ.get("PYTHONIOENCODING"):
+    """Write redirected output on Windows as UTF-8: its code page cannot hold every transcript."""
+    if sys.platform != "win32" or os.environ.get("PYTHONIOENCODING"):
         return
     for stream in (sys.stdout, sys.stderr):
         # A terminal keeps its own encoding. Replaced streams can lack `reconfigure`.

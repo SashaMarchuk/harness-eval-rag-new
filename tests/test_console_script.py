@@ -102,13 +102,14 @@ def test_console_script_searches_sample_data(tmp_path):
 
 
 # CI-002: redirected output on Windows uses a code page that holds no Cyrillic text.
-def test_redirected_output_is_utf8(tmp_path, monkeypatch):
+def test_redirected_windows_output_is_utf8(tmp_path, monkeypatch):
     monkeypatch.delenv("PYTHONIOENCODING", raising=False)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "Нарада.txt").write_text("[00:01:30] Тарас: Рахунок подвоївся.\n", encoding="utf-8")
     assert main(["ingest", "Нарада.txt", "--embedder", "hash"]) == 0
     out, err = (io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=errors)
                 for errors in ("strict", "backslashreplace"))
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "stdout", out)
     monkeypatch.setattr(sys, "stderr", err)
 
@@ -121,6 +122,7 @@ def test_redirected_output_is_utf8(tmp_path, monkeypatch):
 
 def test_chosen_output_encoding_is_kept(monkeypatch):
     monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    monkeypatch.setattr(sys, "platform", "win32")
     out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", out)
     assert main(["help", "--all"]) == 0
