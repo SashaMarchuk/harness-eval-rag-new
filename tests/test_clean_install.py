@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 import zipfile
-from contextlib import nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -93,15 +93,13 @@ def test_failed_command_fails_the_run(tmp_path):
         m.run([sys.executable, "-c", "raise SystemExit(3)"], env={}, cwd=tmp_path)
 
 
-@pytest.mark.parametrize(("outside", "inside", "message"), [
-    ("connected", "connected", "not blocked"),
-    ("blocked: timeout", "blocked: timeout", "needs a network"),
-])
-def test_block_must_be_proven(tmp_path, monkeypatch, outside, inside, message):
-    replies = iter(['["192.0.2.1"]', outside, inside])
+def test_block_must_be_proven(tmp_path, monkeypatch):
+    replies = iter(['["192.0.2.1"]', "blocked: timeout", "connected"])
     monkeypatch.setattr(m, "run", lambda *args, **kwargs: next(replies))
-    with pytest.raises(m.InstallError, match=message):
-        m.check_block(Path("python"), ["block"], env={}, cwd=tmp_path)
+    with pytest.raises(m.InstallError, match="needs a network"):
+        m.reachable_address(Path("python"), env={}, cwd=tmp_path)
+    with pytest.raises(m.InstallError, match="not blocked"):
+        m.check_block(Path("python"), ["block"], "192.0.2.1", env={}, cwd=tmp_path)
 
 
 def test_time_limit(capsys):
@@ -125,13 +123,20 @@ def test_every_user_command_runs_inside_the_block(tmp_path, monkeypatch):
 
     monkeypatch.setattr(m.shutil, "which", lambda name, path=None: name)
     monkeypatch.setattr(m, "run", run)
-    monkeypatch.setattr(m, "network_block", lambda program, env: nullcontext(["block"]))
-    monkeypatch.setattr(m, "check_block", lambda python, prefix, **options: calls.append(["probe", *prefix]))
+    monkeypatch.setattr(m, "reachable_address", lambda python, **options: calls.append(["open"]))
+
+    @contextmanager
+    def block(program, env):
+        calls.append(["start"])
+        yield ["block"]
+
+    monkeypatch.setattr(m, "network_block", block)
+    monkeypatch.setattr(m, "check_block", lambda python, prefix, *args, **options: calls.append(["probe", *prefix]))
     monkeypatch.setattr(m, "check_lock", lambda python, **options: None)
     monkeypatch.setattr(m, "first_hit", lambda mnv, root, env: calls.append(mnv))
     assert m.clean_install(wheel, tmp_path) >= 0
     assert calls[0][1:3] == ["tool", "install"]
-    assert calls[-2:] == [["probe", "block"], ["block", "mnv"]]
+    assert calls[-4:] == [["open"], ["start"], ["probe", "block"], ["block", "mnv"]]
 
 
 def test_build_lock_of_this_system(tmp_path):

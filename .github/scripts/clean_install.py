@@ -204,12 +204,18 @@ with build_lock(folder):
 """
 
 
-def check_block(python: Path, prefix: list[str], *, env: dict[str, str], cwd: Path) -> None:
-    """Prove the block: the same connection works without it and fails with it."""
+def reachable_address(python: Path, *, env: dict[str, str], cwd: Path) -> str:
+    """Find an address that the program reaches, before the block starts."""
     address = json.loads(run([python, "-I", "-c", _ADDRESSES], env=env, cwd=cwd))[0]
-    probe = [python, "-I", "-c", _PROBE, address]
-    expect(run(probe, env=env, cwd=cwd).strip() == "connected", "the probe needs a network to compare with")
-    expect(run([*prefix, *probe], env=env, cwd=cwd).startswith("blocked:"), "the network is not blocked")
+    reply = run([python, "-I", "-c", _PROBE, address], env=env, cwd=cwd)
+    expect(reply.strip() == "connected", "the probe needs a network to compare with")
+    return address
+
+
+def check_block(python: Path, prefix: list[str], address: str, *, env: dict[str, str], cwd: Path) -> None:
+    """Prove the block: the connection that worked before must fail now."""
+    reply = run([*prefix, python, "-I", "-c", _PROBE, address], env=env, cwd=cwd)
+    expect(reply.startswith("blocked:"), "the network is not blocked")
 
 
 def check_lock(python: Path, *, env: dict[str, str], cwd: Path) -> None:
@@ -272,8 +278,10 @@ def clean_install(wheel: Path, root: Path) -> float:
     module, program = json.loads(run([python, "-I", "-c", facts], env=env, cwd=root))
     expect(Path(module).is_relative_to(tool), f"mnv comes from {module}, not from the wheel")
 
+    # The Windows rule holds for the program in every process, so the comparison comes first.
+    address = reachable_address(python, env=env, cwd=root)
     with network_block(Path(program), env) as prefix:
-        check_block(python, prefix, env=env, cwd=root)
+        check_block(python, prefix, address, env=env, cwd=root)
         first_hit([*prefix, mnv], root, env)
         seconds = time.monotonic() - start
     check_lock(python, env=env, cwd=root)
