@@ -110,6 +110,11 @@ Each store SHALL keep a keyword table `terms(item_type, item_id, term, tf)` and 
 - **WHEN** a query matches text in both
 - **THEN** only the primary's items are returned, and with `--include-duplicates` both are
 
+#### Scenario: Extracted items are found
+- **GIVEN** a store that holds a decision
+- **WHEN** the user runs `mnv find "x" --type decision`
+- **THEN** the decision is printed as a result line, and no line says that the store has no items of that type
+
 #### Scenario: Types not built yet
 - **GIVEN** a store without extracted items
 - **WHEN** the user runs `mnv find "x" --type decision`
