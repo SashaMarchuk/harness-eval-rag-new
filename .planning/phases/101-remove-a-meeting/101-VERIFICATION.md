@@ -91,7 +91,7 @@ After both corrections, 263 histories with 7,565 actions passed, with seeds 303 
 
 ## Checks
 
-On the final code, the four CI shards passed 1,743, 246, 477 and 2,432 tests, 4,898 in total. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 327 lines, against 328 in 726eb62. origin/main at a54dd8a3 is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
+On the final code, the four CI shards passed 1,743, 246, 477 and 2,432 tests, 4,898 in total. They ran before the correction for a torn log and the merge with 38ae130e. Eight model tests are deselected by default. Ruff passed. Strict OpenSpec validation passed all 26 items. The two removal modules have 327 lines, against 328 in 726eb62. origin/main at 38ae130e is contained. The first documentation commit 522e69ad changed only three files under openspec/changes/one-store.
 
 ## Known limits
 

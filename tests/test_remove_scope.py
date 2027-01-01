@@ -557,6 +557,37 @@ def test_uncheckpointed_store(project, capsys):
     assert probe("index")
 
 
+@pytest.mark.parametrize("command", ["build", "add", "remove", "preview", "ingest", "unchanged"])
+def test_torn_log_changes_nothing(project, capsys, command):
+    """DuckDB opens a store beside a log that ends inside its first record, and keeps that log."""
+    store = Path("index/first")
+    run("sync")
+    run("build")
+    run("remove", "two", "--store", store, "--yes")
+    uncheckpointed(store)
+    log = store / "layers.duckdb.wal"
+    log.write_bytes(log.read_bytes()[:40])
+    if command in ("build", "ingest"):
+        (project / "one.txt").write_text("Anna: amberpeak\n")
+        run("sync")
+    before = {path: path.read_bytes() for path in store.iterdir() if path.is_file()}
+    capsys.readouterr()
+    run(*{
+        "build": ["build"],
+        "add": ["add", project / "two.txt"],
+        "remove": ["remove", "one", "--yes"],
+        "preview": ["remove", "one"],
+    }.get(command, ["ingest", project / "one.txt", "--store", store]), status=1)
+    error, = capsys.readouterr().err.splitlines()
+    assert "store index/first/layers.duckdb" in error
+    assert ("the last change was not written completely. Move index/first/layers.duckdb.wal away "
+            "to open the store without it") in error
+    assert {path: path.read_bytes() for path in store.iterdir() if path.is_file()} == before
+    log.rename("torn.wal")
+    run("remove", "one", "--yes")
+    assert ids(store) == set()
+
+
 def test_build_keeps_changes_that_are_not_in_the_store_file(project):
     run("sync")
     run("build")

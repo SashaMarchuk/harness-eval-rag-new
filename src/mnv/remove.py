@@ -19,6 +19,7 @@ from mnv.store import (
     SOURCE_PREFIX,
     StoreError,
     store_file,
+    torn_log,
 )
 
 _OWNED = {
@@ -83,17 +84,16 @@ def _inspect(root):
     if path.is_symlink():
         raise StoreError(Diagnostic("linked store {}", path))
     if path.with_suffix(".duckdb.wal").exists():
-        hint = f"Run mnv ingest with one of your files and --store {shlex.quote(str(root))}, then repeat the removal"
-        raise StoreError(Diagnostic("store {} has unsaved changes. {}", path, hint))
+        hint = f"Run mnv ingest with one of your files and --store {shlex.quote(str(root))}, then repeat the removal. "
+        raise StoreError(Diagnostic("store {} has unsaved changes. {}If they stay, {}", path, hint, torn_log(path)))
     with closing(duckdb.connect(str(path), read_only=True)) as conn:
         tables = {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
         if tables - _OWNED - _OTHER or "meetings" not in tables:
             raise StoreError(Diagnostic("unexpected store schema in {}", path))
         sources = stored_sources(conn)
         rows = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
-        records = "SELECT source_digest, id_digest FROM removed_meetings"
-        removed = set(conn.execute(records).fetchall() if "removed_meetings" in tables else ())
-        return {name: sources.get(name) for name in rows}, rows, removed
+        records = "SELECT source_digest, id_digest FROM removed_meetings" if "removed_meetings" in tables else "SELECT 1 LIMIT 0"
+        return {name: sources.get(name) for name in rows}, rows, set(conn.execute(records).fetchall())
 
 
 def _outside(home, keys):

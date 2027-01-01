@@ -69,6 +69,20 @@ def store_file(directory: Path) -> Path:
         raise StoreError(Diagnostic("invalid store path: {}", exc)) from exc
 
 
+def torn_log(store: Path) -> str:
+    return f"the last change was not written completely. Move {store}.wal away to open the store without it"
+
+
+def take_over_log(store: Path) -> None:
+    """Move a change that a stopped writer left in the DuckDB log into the store. The caller holds the lock."""
+    log = store.with_name(store.name + ".wal")
+    if log.exists():
+        duckdb.connect(str(store)).close()
+        # DuckDB opens the store beside a log that ends inside its first record, and keeps that log.
+        if log.exists():
+            raise StoreError(Diagnostic("store {}: {}", store, torn_log(store)))
+
+
 def parse_openai_identity(name: str) -> tuple[str, int] | None:
     """Read the model and dimension from a canonical remote store identity."""
     if not name.startswith("openai:"):
@@ -857,6 +871,8 @@ def ingest(
         store_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         with build_lock(store_dir, standalone=True, creating=creating), lock:
             matches = removed_paths(config, sources) if config else {}
+            if destination.exists():
+                take_over_log(destination)
             blocked, stored = set(), set()
             if destination.exists() and sources.keys() - named:
                 with closing(duckdb.connect(str(destination), read_only=True)) as reader:

@@ -14,3 +14,7 @@ Commit 3beb8682 follows the sixth and seventh lead decisions.
 - A named file opens the other stores before the write. One that cannot be read gives a warning and exit code 0. A busy store that holds a record still gives exit code 1, as before.
 - An unknown ID still gives exit code 1. The error line names the interrupted writes in scope, and `--yes` clears them.
 - The error for a store with a DuckDB log names `mnv ingest`, not `mnv build`. Before this commit, a build with changed files copied such a store without its log, and DuckDB then refused to open the store. `staged_store` now takes the log over first. A build without changes leaves the log, so it does not help the removal.
+
+## After the third review
+
+DuckDB opens a store beside a log that ends inside its first record, and keeps that log. A build then put a new file next to the old log, and nothing could open the store. `take_over_log` in src/mnv/store.py now stops a build, an add that clears a record, and an ingest before they write. The removal error has the same text. test_torn_log_changes_nothing compares the store and the log byte for byte.

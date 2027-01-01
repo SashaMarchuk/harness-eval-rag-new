@@ -75,6 +75,7 @@ from mnv.store import (
     load_embedder,
     store_file,
     stored_local_alias,
+    take_over_log,
 )
 from mnv.translation import Translations
 
@@ -938,9 +939,7 @@ def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> It
         with _private_staging(store) as staging:
             tmp = staging / (STORE_FILE + ".tmp")
             if exists and not fresh:
-                if store.with_name(STORE_FILE + ".wal").exists():
-                    # A writer stopped after its commit. Move that change into the file before the copy.
-                    duckdb.connect(str(store)).close()
+                take_over_log(store)
                 tmp.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(store, tmp)
             with closing(duckdb.connect(str(tmp))) as conn:
