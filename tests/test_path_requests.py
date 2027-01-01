@@ -57,7 +57,7 @@ async def _stdio(store, outside, matrix):
         sql = "SELECT * FROM read_csv('" + str(outside).replace("'", "''") + "')"
         result = await client.call_tool("run_query", {"sql": sql})
         assert result.is_error
-        assert "file system operations are disabled" in result.content[0].text
+        assert "rejected: a query cannot read the function read_csv" in result.content[0].text
 
 
 def _http(api, shared, headers, matrix):

@@ -192,7 +192,7 @@ def test_external_read_and_listing_denied(store, tmp_path, reader):
         async with Client(create_server(store)) as client:
             sql = f"SELECT * FROM {reader}('{escaped_target}')"
             result = await _call_checking_store(client, store, sql)
-            assert "file system operations are disabled" in _error_text(result, "error")
+            assert f"cannot read the function {reader}" in _error_text(result, "rejected")
             assert result.structured_content is None
             for item in result.content:
                 content = item.model_dump_json()

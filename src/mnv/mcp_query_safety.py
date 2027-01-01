@@ -31,6 +31,15 @@ _CONSTANT_ARGUMENT_ERROR = (
     'The "arg1" argument in function "constant_or_null" must be a constant expression'
 )
 
+# What a query may read beside the tables of the store (MCP-004). DuckDB's catalog functions, views
+# and other settings show local paths, so everything that is not named here is refused.
+_TABLE_FUNCTIONS = {"range", "generate_series", "unnest", "json_each", "json_tree"}
+_SETTINGS = {"access_mode", "enable_external_access", "lock_configuration"}
+_QUERY_NODES = {"SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE"}
+_RELATIONS = {
+    "BASE_TABLE", "TABLE_FUNCTION", "SHOW_REF", "JOIN", "SUBQUERY", "EXPRESSION_LIST", "PIVOT", "EMPTY",
+}
+
 
 class QueryError(Exception):
     """An expected query failure suitable for reporting to the client."""
@@ -39,6 +48,18 @@ class QueryError(Exception):
         self.marker = marker
         self.message = message
         super().__init__(f"{marker}: {message}")
+
+
+def _hide_paths(message: str, store_dir: Path) -> str:
+    """Name the store folder and the home folder in an error text instead of showing them."""
+    names = {}
+    for folder, name in ((Path.home(), "<home>"), (store_dir, "<store>")):
+        for path in (folder.absolute(), folder.resolve()):
+            if path != path.parent:
+                names |= {str(path): name, path.as_posix(): name}
+    for path in sorted(names, key=len, reverse=True):
+        message = message.replace(path, names[path])
+    return message
 
 
 def execute_query(
@@ -94,11 +115,99 @@ def execute_query(
                 timer.cancel()
                 timer.join()
                 check_deadline()
+    except QueryError as exc:
+        raise QueryError(exc.marker, _hide_paths(exc.message, store_dir)) from exc
     except (duckdb.Error, StoreError) as exc:
         check_deadline()
-        raise QueryError("error", str(exc)) from exc
+        raise QueryError("error", _hide_paths(str(exc), store_dir)) from exc
     finally:
         _QUERY_LOCK.release()
+
+
+def _fold(name: str) -> str:
+    """Lower only ASCII letters, as DuckDB does: str.lower also turns the Kelvin sign into a k."""
+    return name.encode("utf-8", "surrogatepass").lower().decode("utf-8", "surrogatepass")
+
+
+def _check_sources(connection, sql: str) -> None:
+    """Refuse a query that reads anything except the sources MCP-004 names."""
+    database, names = connection.execute(
+        "SELECT current_database(), list(table_name) FROM duckdb_tables() "
+        "WHERE database_name = current_database() AND schema_name = 'main' AND NOT internal"
+    ).fetchone()
+    tables = {_fold(name) for name in names or ()}
+    prefixes = {("main",), (_fold(database),), (_fold(database), "main")}
+
+    def refuse(source):
+        raise QueryError(
+            "rejected",
+            f"a query cannot read {source}; use the tables of the store (SHOW TABLES, DESCRIBE <table>), "
+            f"the functions {', '.join(sorted(_TABLE_FUNCTIONS))}, or describe()",
+        )
+
+    def check_relation(node, scope):
+        kind = node["type"]
+        if kind not in _RELATIONS:
+            refuse(f"a source of type {kind}")
+        if kind == "SHOW_REF" and node["query"] is None:
+            if (node["show_type"], node["table_name"]) == ("SHOW_SPECIAL", '"tables"'):
+                return
+            if node["show_type"] not in ("SHOW", "DESCRIBE", "SUMMARY"):
+                refuse("this SHOW statement")
+        if kind == "BASE_TABLE" or (kind == "SHOW_REF" and node["query"] is None):
+            *prefix, name = (_fold(part) for part in node["qualified_name"]["path"])
+            if not (name in tables and tuple(prefix) in prefixes | {()} or not prefix and name in scope):
+                refuse(".".join((*prefix, name)))
+        elif kind == "TABLE_FUNCTION":
+            path = [_fold(part) for part in node["function"]["qualified_name"]["path"]]
+            if len(path) != 1 or path[0] not in _TABLE_FUNCTIONS:
+                refuse(f"the function {'.'.join(path)}")
+        elif kind == "JOIN":
+            check_relation(node["left"], scope)
+            check_relation(node["right"], scope)
+        elif kind == "PIVOT":
+            check_relation(node["source"], scope)
+
+    def check_setting(node):
+        arguments = [argument["expression"] for argument in node["arguments"]]
+        if len(arguments) == 1 and arguments[0]["type"] == "VALUE_CONSTANT":
+            literal = arguments[0]["literal"]
+            if literal["kind"] == "STRING" and _fold(literal["text"]) in _SETTINGS:
+                return
+        refuse(f"a setting other than {', '.join(sorted(_SETTINGS))}")
+
+    def walk(node, scope):
+        if isinstance(node, list):
+            for item in node:
+                walk(item, scope)
+        if not isinstance(node, dict):
+            return
+        rest = dict(node)
+        if "cte_map" in node:
+            if node["type"] not in _QUERY_NODES:
+                refuse(f"a query of type {node['type']}")
+            # A CTE sees the ones before it. Only the recursive part of one sees itself.
+            for entry in rest.pop("cte_map")["map"]:
+                walk(entry["value"], scope)
+                scope = scope | {_fold(entry["key"])}
+            if node["type"] == "RECURSIVE_CTE_NODE":
+                walk(rest.pop("right"), scope | {_fold(node["cte_name"])})
+        if node.get("from_table") is not None:
+            check_relation(node["from_table"], scope)
+        if node.get("type") == "FUNCTION" and _fold(node["qualified_name"]["path"][-1]) == "current_setting":
+            check_setting(node)
+        for value in rest.values():
+            walk(value, scope)
+
+    (text,) = connection.execute("SELECT json_serialize_sql(?::VARCHAR)", [sql]).fetchone()
+    try:
+        tree = json.loads(text)
+        if tree["error"]:
+            raise QueryError("rejected", tree["error_message"])
+        walk(tree["statements"], frozenset())
+    except (KeyError, TypeError, IndexError, ValueError, RecursionError) as exc:
+        # An unknown shape is refused, so an upgrade of DuckDB cannot open a hole in silence.
+        raise QueryError("rejected", "the query cannot be checked; write a simpler one") from exc
 
 
 def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources, *, role):
@@ -112,6 +221,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise QueryError("rejected", "expected exactly one SELECT statement")
     statement = statements[0]
+    _check_sources(connection, sql)
 
     dimension = DIMENSION
     if embed_text is None:
