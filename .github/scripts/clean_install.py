@@ -222,6 +222,15 @@ with build_lock(folder):
     print("free again")
 """
 
+# Another program that keeps the store open, like a server in the middle of a request.
+_READER = """
+import sys, duckdb
+conn = duckdb.connect(sys.argv[1], read_only=True)
+for _ in range(2):
+    print(conn.execute("SELECT count(*) FROM utterances").fetchone()[0], flush=True)
+    sys.stdin.readline()
+"""
+
 
 def reachable_address(python: Path, *, env: dict[str, str], cwd: Path) -> str:
     """Find an address that the program reaches, before the block starts."""
@@ -279,6 +288,24 @@ def first_hit(mnv: list, root: Path, env: dict[str, str]) -> None:
         check_find(mnv, question, env=env, cwd=elsewhere)
 
 
+@contextmanager
+def open_reader(python: Path, root: Path, env: dict[str, str]) -> Iterator[None]:
+    """Keep the store open in another process, which must read the same rows before and after."""
+    store = default_store(Path(env["HOME"]))
+    with subprocess.Popen(
+        [python, "-I", "-c", _READER, store], env=env, cwd=root, text=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as reader:
+        try:
+            before = reader.stdout.readline()
+            expect(before.strip().isdigit(), "the other program cannot read the store")
+            yield
+            print(file=reader.stdin, flush=True)
+            expect(reader.stdout.readline() == before, "the open reader lost its store")
+        finally:
+            reader.kill()
+
+
 def second_import(mnv: list, root: Path, env: dict[str, str]) -> None:
     """Change one file and import the folder again, so an existing store is written."""
     notes = root / "my notes"
@@ -319,7 +346,27 @@ def clean_install(wheel: Path, root: Path) -> float:
         check_block(python, prefix, address, env=env, cwd=root)
         first_hit([*prefix, mnv], root, env)
         seconds = time.monotonic() - start
-        second_import([*prefix, mnv], root, env)
+        probe = """
+import sys, shutil, duckdb, traceback, os
+from pathlib import Path
+from mnv import file_swap
+store = Path(sys.argv[1]); copy = store.with_name("copy.duckdb"); new = store.with_name("new.duckdb")
+for holder in ("duckdb", "open"):
+    shutil.copyfile(store, copy); shutil.copyfile(store, new)
+    held = duckdb.connect(str(copy), read_only=True) if holder == "duckdb" else open(copy, "rb")
+    for act in (lambda: os.replace(new, copy), lambda: file_swap._posix_rename(new, copy)):
+        try:
+            act(); print(holder, "replaced", copy.exists(), new.exists()); shutil.copyfile(store, new)
+        except BaseException as exc:
+            print(holder, repr(exc))
+    if holder == "duckdb": print(held.execute("select count(*) from utterances").fetchone())
+    held.close()
+"""
+        print("REPRO", subprocess.run([python, "-I", "-c", probe, default_store(Path(env["HOME"]))], env=env, cwd=root, capture_output=True, text=True))
+        for command in (["remove", "2026-11-10-design-review", "--yes"], ["ingest", root / "my notes", "--embedder", "hash"]):
+            with open_reader(python, root, env):
+                print("REPRO", subprocess.run([*prefix, mnv, *command], env=env, cwd=root, capture_output=True))
+        expect(False, "end of the reproduction")
     check_lock(python, env=env, cwd=root)
     return seconds
 
