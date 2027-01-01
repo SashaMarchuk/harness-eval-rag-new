@@ -40,7 +40,9 @@ from mnv.store import (
     create_store_schema,
     insert_meeting,
     store_file,
+    store_option,
     stored_local_alias,
+    torn_log,
 )
 from mnv.translation import Translations
 
@@ -156,7 +158,7 @@ def _inspect(path: Path) -> _Old:
         # An import opens the store for writing and saves what an interrupted one left.
         raise StoreError(Diagnostic(
             "store {} has unsaved changes. Run mnv ingest with one of your files, the previous settings and "
-            "--store for this folder, then repeat the rebuild", label,
+            "{}, then repeat the rebuild. If they stay, {}", label, store_option(path.parent), torn_log(path),
         ))
     try:
         with closing(duckdb.connect(str(path), read_only=True)) as conn:

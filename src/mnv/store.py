@@ -65,14 +65,19 @@ class StoreError(Exception):
     """An ingest error safe to report at the command line."""
 
 
+def store_option(store_dir: Path) -> Diagnostic:
+    """The option that selects this folder, quoted for the shell of the system."""
+    path = str(store_dir)
+    quoted = subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
+    # A folder that starts with a dash would read as an option.
+    return Diagnostic("--store={}" if path.startswith("-") else "--store {}", quoted)
+
+
 def rebuild_command(store_dir: Path, collection: str | None = None) -> Diagnostic:
     """The command that makes this store again with the configured settings (STO-005)."""
     if collection is not None:
         return Diagnostic("mnv rebuild --collection {}", collection)
-    path = str(store_dir)
-    quoted = subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
-    # A folder that starts with a dash would read as an option.
-    return Diagnostic("mnv rebuild --store={}" if path.startswith("-") else "mnv rebuild --store {}", quoted)
+    return Diagnostic("mnv rebuild {}", store_option(store_dir))
 
 
 # The command of each open store. A later check of the connection names its store without help of the caller.

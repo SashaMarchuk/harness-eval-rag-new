@@ -575,7 +575,7 @@ def test_store_with_unsaved_changes(project, capsys):
     run("rebuild", status=1)
     line = capsys.readouterr().err
     assert "store index/layers.duckdb has unsaved changes. Run mnv ingest" in line
-    assert "then repeat the rebuild" in line
+    assert "the previous settings and --store index, then repeat the rebuild." in line
     assert (STORE.read_bytes(), log.read_bytes()) == before
     Path("other.txt").write_text("Ada: The launch is on Friday.\n")
     run("ingest", "other.txt", "--store", "index")
@@ -583,6 +583,22 @@ def test_store_with_unsaved_changes(project, capsys):
     with closing(duckdb.connect(str(STORE), read_only=True)) as conn:
         assert conn.execute("SELECT title FROM meetings WHERE meeting_id = 'plan'").fetchone() == ("Budget plan",)
     assert not log.exists()
+
+
+def test_store_with_an_incomplete_log(project, capsys):
+    """An import cannot save a log that ends inside its first record. The second advice works."""
+    run("ingest", "notes")
+    before = STORE.read_bytes()
+    log = Path("index/layers.duckdb.wal")
+    log.write_bytes(b"\x00")
+    run("rebuild", status=1)
+    assert "If they stay, the last change was not written completely. Move index/layers.duckdb.wal away" in (
+        capsys.readouterr().err)
+    run("ingest", "notes", "--store", "index", status=1)
+    assert "Move index/layers.duckdb.wal away" in capsys.readouterr().err
+    assert STORE.read_bytes() == before
+    log.rename("moved.wal")
+    run("rebuild")
 
 
 def test_linked_database_file(project, capsys):
