@@ -36,6 +36,8 @@ FORMS = {
     "encoded": "%2e%2e%2foutside.txt",
 }
 CONTENT = b"Speaker: Synthetic example.\n"
+# Windows has no os.O_ACCMODE.
+ACCESS_MODE = os.O_RDONLY | os.O_WRONLY | os.O_RDWR
 
 
 @contextmanager
@@ -255,7 +257,7 @@ def drive_case(outside):
             database = {manifest.with_name(manifest.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
 
             def record_writes(event, args):
-                if event == "open" and not isinstance(args[0], int) and args[2] & os.O_ACCMODE:
+                if event == "open" and not isinstance(args[0], int) and args[2] & ACCESS_MODE:
                     target = Path(os.fsdecode(args[0])).resolve()
                     if target not in database and not target.is_dir():
                         writes.append(target)
@@ -356,7 +358,7 @@ def control_case(outside):
     alias.symlink_to(outside / "outside.txt")
     with pytest.raises(AssertionError), audit(outside) as events:
         alias.read_bytes()
-    assert len(events) == 1 and events[0][2] & os.O_ACCMODE == os.O_RDONLY
+    assert len(events) == 1 and events[0][2] & ACCESS_MODE == os.O_RDONLY
 
 
 @pytest.mark.parametrize(

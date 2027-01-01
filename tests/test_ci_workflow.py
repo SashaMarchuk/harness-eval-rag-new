@@ -89,7 +89,7 @@ def test_ruff_step_runs_ruff_check():
     assert above.strip() == "- name: Ruff", f"the Ruff run must follow '- name: Ruff': {above!r}"
 
 
-@pytest.fixture(params=["check", "audit"])
+@pytest.fixture(params=["check", "audit", "windows"])
 def job(request):
     jobs = _top_block(_text(), "jobs")
     return "\n".join(_sub_block(jobs, request.param))
@@ -106,6 +106,8 @@ def test_steps_run_in_order(job):
     ]
     if "run: uv run --locked python security/audit.py" in text:
         markers[2:] = ["run: uv sync --locked", "run: uv run --locked python security/audit.py"]
+    if "runs-on: windows-latest" in text:
+        markers[2:] = ["run: uv sync --locked", "run: uv run pytest tests/test_file_swap.py "]
     for marker in markers:
         assert text.count(marker) == 1, f"{marker!r} must occur exactly once"
     offsets = [text.index(marker) for marker in markers]
@@ -133,7 +135,7 @@ def test_token_is_read_only(job):
 
 
 def test_only_pinned_first_party_actions(job):
-    assert sum("uses:" in line for line in _text().splitlines()) == 4
+    assert sum("uses:" in line for line in _text().splitlines()) == 6
     uses = [
         m.group(1).split("#", 1)[0].strip()
         for m in re.finditer(r"^\s*(?:-\s+)?uses:\s*(.+)$", job, re.MULTILINE)

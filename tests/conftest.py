@@ -20,6 +20,11 @@ _network_blocked = False
 def _deny_network(event, args):
     if not _network_blocked or not event.startswith("socket."):
         return
+    if sys.platform == "win32" and (
+        event == "socket.__new__" or event in {"socket.bind", "socket.connect"} and args[1][0] == "127.0.0.1"
+    ):
+        # asyncio on Windows wakes its loop through a pair of loopback sockets.
+        return
     if event == "socket.__new__":
         family = args[1]
     elif event in {"socket.bind", "socket.connect", "socket.sendto", "socket.sendmsg"}:
