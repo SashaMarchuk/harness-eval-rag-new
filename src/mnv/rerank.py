@@ -5,6 +5,7 @@ from math import isfinite
 
 import numpy as np
 
+from mnv.extras import install_command
 from mnv.providers import ProviderError
 
 MODEL_ID = "cross-encoder/ms-marco-MiniLM-L6-v2"
@@ -23,7 +24,7 @@ def _load():
         from tokenizers import Tokenizer
     except ImportError:
         raise RerankError(
-            "local reranking requires the rerank extra. Run uv sync --extra rerank"
+            f"local reranking requires the rerank extra. Run {install_command('rerank')}"
         ) from None
 
     tokenizer = Tokenizer.from_file(hf_hub_download(MODEL_ID, "tokenizer.json", revision=REVISION))

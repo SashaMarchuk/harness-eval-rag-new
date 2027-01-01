@@ -23,6 +23,7 @@ from mnv.config import (
     redact_diagnostic,
     redaction_markers,
 )
+from mnv.extras import install_command
 from mnv.find import open_find_store, resolve_stores, store_directory
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child
@@ -247,7 +248,8 @@ def _translate_package() -> Check:
         return Check(
             "translate package missing",
             "warn",
-            "Only needed for meetings and questions in other languages. Run uv sync --extra translate",
+            "Only needed for meetings and questions in other languages. "
+            f"Run {install_command('translate')}",
         )
     return Check("translate package", detail="installed")
 
