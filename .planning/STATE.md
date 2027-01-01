@@ -40,6 +40,13 @@ Status: Corrective round complete. Verification passed.
 Last activity: 2027-01-02 — Verified phase 101
 Next: Pull request
 
+### Phase 102 — Rebuild in place
+
+Phase: 102 (Rebuild in place) — VERIFIED
+Plan: 1 of 1
+Status: Independent review and the merge of ticket 231 are open.
+Last activity: 2027-01-02 — Verified phase 102
+
 ## Milestone v14.0
 
 See [PROJECT.md](PROJECT.md), the [roadmap](milestones/v14.0-ROADMAP.md), [index](milestones/v14.0-REQUIREMENTS.md), [audit](milestones/v14.0-MILESTONE-AUDIT.md) and [OpenSpec archive](../openspec/changes/archive/2026-12-29-ranking-for-every-language/proposal.md).

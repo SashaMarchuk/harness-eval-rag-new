@@ -58,7 +58,9 @@
 
 **Requirements**: STO-002, STO-005
 **Depends on:** Phase 101
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 102-01-PLAN.md — Rebuild command, checks and error advice
 
 ### Phase 103: Clean install on three systems
 
