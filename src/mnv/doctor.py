@@ -30,7 +30,7 @@ from mnv.providers import OpenAIProvider, ProviderError, _parse_url
 from mnv.search import strip_control_chars
 from mnv.semantic import check_store_embedder
 from mnv.sources import SourceError, accepted, walk_folder
-from mnv.store import StoreError, check_mode
+from mnv.store import StoreError, StoreMismatch, check_mode, rebuild_command
 
 
 class Check(NamedTuple):
@@ -222,6 +222,9 @@ def _stores(config: Config) -> list[Check]:
                     source = "store"
                 alias = check_store_embedder(reader, role=config.models["embed"])
                 reader.execute("SELECT meeting_id FROM meetings LIMIT 1")
+        except StoreMismatch:
+            remedy = f"Run {ref.rebuild or rebuild_command(ref.store_dir)}, or change the settings back."
+            checks.append(Check("store", "fail", remedy, detail))
         except (duckdb.Error, StoreError, OSError):
             action = "mnv build" if ref.configured else "mnv ingest"
             remedy = f"Check {ref.store_dir} and rebuild with {action}."

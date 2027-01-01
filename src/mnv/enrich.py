@@ -25,7 +25,7 @@ from mnv.providers import ProviderError
 from mnv.role_chat import chat_role_json
 from mnv.role_contracts import _data_message
 from mnv.sources import stored_folders
-from mnv.store import StoreError, store_file
+from mnv.store import StoreError, rebuild_command, store_file
 from mnv.windows import token_count
 
 SEGMENT_SCHEMA = {
@@ -487,7 +487,9 @@ def _preview_or_prune(config: Config, collection: str | None, meeting_id: str | 
                 store.stat()
             except FileNotFoundError:
                 continue
-            meetings = read_meetings(store, meeting_id, mode=config.requested_mode)
+            meetings = read_meetings(
+                store, meeting_id, mode=config.requested_mode, rebuild=rebuild_command(store.parent, name)
+            )
             for meeting in meetings:
                 work = plan_meeting(cache, meeting)
                 calls += work.calls
@@ -579,8 +581,12 @@ def _enrich_locked(
         if not store.exists():
             continue
         try:
-            width = store_width(store, embedders.backend, embedders.remote_role)
-            meetings = read_meetings(store, meeting_id, mode=config.requested_mode)
+            width = store_width(
+                store, embedders.backend, embedders.remote_role, rebuild_command(store.parent, name)
+            )
+            meetings = read_meetings(
+                store, meeting_id, mode=config.requested_mode, rebuild=rebuild_command(store.parent, name)
+            )
         except (StoreError, duckdb.Error, OSError) as exc:
             result.errors.append(Diagnostic("{}: {}", name, exc))
             continue

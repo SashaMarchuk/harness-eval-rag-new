@@ -141,7 +141,7 @@ def test_scope(store_fixture, monkeypatch):
         error = asyncio.run(mismatch(params))
         assert error.is_error
         message = error.content[0].text
-        assert all(word in message for word in ("english", "multilingual", "mnv ingest"))
+        assert all(word in message for word in ("english", "multilingual", "mnv rebuild --store <store>"))
     assert not inputs
 
 

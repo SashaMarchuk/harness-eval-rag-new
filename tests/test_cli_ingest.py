@@ -234,7 +234,7 @@ def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
     (diagnostic,) = conflict.stderr.splitlines()
     assert HashEmbedder.name in diagnostic
     assert Model2VecEmbedder.name in diagnostic
-    assert "delete the store to rebuild" in diagnostic.lower()
+    assert diagnostic.endswith(f"run mnv rebuild --store {database.parent}")
     assert snapshot(database) == before
 
 

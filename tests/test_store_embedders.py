@@ -72,7 +72,7 @@ def test_explicit_mismatch_preserves_store_bytes(mixed, capsys, command):
     assert main(args) == 1
     (line,) = capsys.readouterr().err.splitlines()
     assert Model2VecEmbedder.name in line and "hash-256-v1" in line
-    assert f"mnv {command}" in line
+    assert line.endswith("run mnv rebuild " + ("--store index/eng" if command == "ingest" else "--collection eng"))
     assert [path.read_bytes() for path in paths] == before
     assert mixed == []
 
@@ -95,7 +95,8 @@ def test_remote_mismatch_names_rebuild_command(mixed, capsys, command, remote, o
         args += ["meetings/eng", "--store", "index/eng"]
     assert main(args) == 1
     (line,) = capsys.readouterr().err.splitlines()
-    assert previous in line and "openai:other" in line and f"mnv {command}" in line
+    assert previous in line and "openai:other" in line
+    assert line.endswith("run mnv rebuild " + ("--store index/eng" if command == "ingest" else "--collection eng"))
     assert provider.requests == []
     assert database.read_bytes() == before
 

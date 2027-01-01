@@ -19,12 +19,13 @@ from mnv.find import open_find_store, resolve_stores, search_configured, store_d
 from mnv.path_checks import check_name
 from mnv.providers import ProviderError
 from mnv.search import MAX_QUERY_CHARS, SearchError, display_speaker, format_time, make_snippet
-from mnv.store import StoreError, check_mode
+from mnv.store import StoreError, StoreMismatch, check_mode
 from mnv.translation import Question
 
 MEETING_NOT_FOUND = "meeting not found"
 
 INDEX_UNAVAILABLE = "the search store is missing or unreadable; build it with: mnv ingest <folder>"
+INDEX_MISMATCH = "the search store does not match the configured embedder or language mode; rebuild it with: {}"
 DEFAULT_K = 5
 MAX_K = 20
 BAD_QUERY = "q is required and must not be empty"
@@ -37,6 +38,14 @@ _INDEX_ERRORS = (
     SearchError, KeyError, TypeError, ValueError, RecursionError, OverflowError,
     ConfigError, StoreError, ModelLoadError, ProviderError, duckdb.Error,
 )
+
+
+def index_error(error: Exception) -> str:
+    """The text of a 503. A mismatch names the command, without a path."""
+    if isinstance(error, StoreMismatch):
+        # Without a collection the page serves the default store, which the plain command rebuilds.
+        return INDEX_MISMATCH.format(error.collection or "mnv rebuild")
+    return INDEX_UNAVAILABLE
 
 
 def parse_k(raw: str | None) -> int:
@@ -150,8 +159,8 @@ def _load_meeting(
         raise HTTPException(status_code=404, detail=MEETING_NOT_FOUND) from None
     try:
         return _store_meeting(index_dir, config, meeting_id, collection, positions=positions)
-    except _INDEX_ERRORS:
-        raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
+    except _INDEX_ERRORS as exc:
+        raise HTTPException(status_code=503, detail=index_error(exc)) from None
 
 
 def create_app(index_dir: Path | None = None, *, config: Config | None = None) -> FastAPI:
@@ -176,9 +185,9 @@ def create_app(index_dir: Path | None = None, *, config: Config | None = None) -
                 # Preserve the list response even when there is no hit to carry the question.
                 response.headers["X-MNV-Question"] = quote(json.dumps(question.payload()), safe="")
             return results
-        except _INDEX_ERRORS:
+        except _INDEX_ERRORS as exc:
             # Never forward the exception: its text can hold the path or the OS error.
-            raise HTTPException(status_code=503, detail=INDEX_UNAVAILABLE) from None
+            raise HTTPException(status_code=503, detail=index_error(exc)) from None
 
     register_search_page(app, index_dir, config)
 

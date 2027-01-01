@@ -6,6 +6,8 @@ openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
 
 import re
 from bisect import bisect_left
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
@@ -92,6 +94,47 @@ class MeetingLayers(NamedTuple):
     term_docs: list[tuple[str, str, int]]
 
 
+class SegmentCountError(ValueError):
+    """The windows of a meeting are too few for its stored segments."""
+
+
+@dataclass(frozen=True)
+class StoredLayers:
+    """What `mnv rebuild` keeps of a meeting's layers (STO-005)."""
+
+    summary: str | None = None
+    # Each segment that notes refer to: the place of its first window and its generated title.
+    # A place is an utterance position and a number among the windows that start with it.
+    segments: Sequence[tuple[tuple[int, int], str | None]] = ()
+
+
+NO_STORED_LAYERS = StoredLayers()
+
+
+def window_places(first_utterances: Sequence[int]) -> list[tuple[int, int]]:
+    """Number the windows that start with the same utterance, as the pieces of a long turn do."""
+    seen = Counter()
+    places = []
+    for first in first_utterances:
+        places.append((first, seen[first]))
+        seen[first] += 1
+    return places
+
+
+def _stored_cuts(starts: list[tuple[int, int]], places: list[tuple[int, int]]) -> list[int]:
+    """Move stored segment starts to new windows. Every segment keeps at least one window."""
+    if len(places) < len(starts):
+        raise SegmentCountError(
+            f"{len(starts)} segments with notes do not fit {len(places)} windows. "
+            "Lower layers.window_max_tokens"
+        )
+    cuts = [0]
+    for number, start in enumerate(starts[1:], 1):
+        last = len(places) - len(starts) + number
+        cuts.append(min(max(bisect_left(places, start), cuts[-1] + 1), last))
+    return [*cuts, len(places)]
+
+
 def _gap_scores(vectors: np.ndarray) -> np.ndarray:
     """Score each gap using the two neighboring windows on either side."""
     vectors = np.asarray(vectors, dtype=np.float64)
@@ -163,6 +206,7 @@ def build_meeting_layers(
     transcript: Transcript,
     embedder: HashEmbedder | Model2VecEmbedder | OpenAIEmbedder,
     settings: LayerSettings = DEFAULT_SETTINGS,
+    stored: StoredLayers = NO_STORED_LAYERS,
 ) -> MeetingLayers:
     """Build all linked layers and keyword rows for a single transcript.
 
@@ -196,18 +240,30 @@ def build_meeting_layers(
         list(dict.fromkeys(rows[index][1].speaker for index in window.records))
         for window in windows
     ]
+    cuts = None
+    titles = [None] * len(windows)
+    if stored.segments:
+        record = {pos: index for index, (pos, _) in enumerate(rows)}
+        cuts = _stored_cuts(
+            [(record[position], number) for (position, number), _ in stored.segments],
+            window_places([window.records[0] for window in windows]),
+        )
+        for (_, segment_title), (start, end) in zip(stored.segments, pairwise(cuts), strict=True):
+            titles[start:end] = [segment_title] * (end - start)
     headers = [
-        window_header(title, meeting_date, speakers) for speakers in window_speakers
+        window_header(title, meeting_date, speakers, segment_title=segment_title)
+        for speakers, segment_title in zip(window_speakers, titles, strict=True)
     ]
     window_vectors = embedder.embed(
         [f"{header}\n{window.text}" for header, window in zip(headers, windows, strict=True)]
     )
 
-    cuts = (
-        _boundaries(_gap_scores(window_vectors), settings.segment_max_windows)
-        if len(windows) >= 6
-        else [0, len(windows)]
-    )
+    if cuts is None:
+        cuts = (
+            _boundaries(_gap_scores(window_vectors), settings.segment_max_windows)
+            if len(windows) >= 6
+            else [0, len(windows)]
+        )
     segment_ids = [f"{meeting_id}#s{number:02}" for number in range(1, len(cuts))]
     window_segment = [""] * len(windows)
     for segment_id, (start, end) in zip(segment_ids, pairwise(cuts), strict=True):
@@ -281,7 +337,7 @@ def build_meeting_layers(
             )
         )
 
-    summary = _extractive_summary(utterances)
+    summary = _extractive_summary(utterances) if stored.summary is None else stored.summary
     timed = [item.start_seconds for item in utterances if item.start_seconds is not None]
     meeting = MeetingItem(
         meeting_id=meeting_id,

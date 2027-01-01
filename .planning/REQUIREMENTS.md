@@ -6,8 +6,8 @@
 - [x] **STO-001**: Layer store and mnv ingest — openspec/changes/one-store/specs/store/spec.md
 - [x] **STO-003**: Default store location — openspec/changes/one-store/specs/store/spec.md
 - [ ] **STO-004**: Remove a meeting for good — openspec/changes/one-store/specs/store/spec.md
-- [ ] **STO-002**: Re-ingest is idempotent — openspec/changes/one-store/specs/store/spec.md
-- [ ] **STO-005**: Rebuild in place — openspec/changes/one-store/specs/store/spec.md
+- [x] **STO-002**: Re-ingest is idempotent — openspec/changes/one-store/specs/store/spec.md
+- [x] **STO-005**: Rebuild in place — openspec/changes/one-store/specs/store/spec.md
 - [x] **CI-002**: Clean install on three systems — openspec/changes/one-store/specs/ci/spec.md
 - [ ] **SEM-006**: Cite the matching passage — openspec/changes/one-store/specs/semantic-search/spec.md
 
@@ -21,7 +21,7 @@
 | STO-001 | Phase 100 | Complete |
 | STO-003 | Phase 100 | Complete |
 | STO-004 | Phase 101 | Pending |
-| STO-002 | Phase 102 | Pending |
-| STO-005 | Phase 102 | Pending |
+| STO-002 | Phase 102 | Complete |
+| STO-005 | Phase 102 | Complete |
 | CI-002 | Phase 103 | Complete |
 | SEM-006 | Phase 104 | Pending |

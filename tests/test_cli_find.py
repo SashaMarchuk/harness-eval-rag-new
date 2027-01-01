@@ -808,6 +808,7 @@ def test_openai_prefixes_must_match_store(
         f"store remote-store uses {key} {stored!r}, but configuration sets {key} {configured!r}"
     )
     assert expected in line
+    assert "run mnv rebuild --store " in line
     assert secret not in out and secret not in err
     assert fake.requests[4:] == []
 
@@ -861,6 +862,7 @@ def test_openai_prefix_mismatch_in_a_later_store_sends_no_request(
     (line,) = err.splitlines()
     assert line.startswith("mnv: error:")
     assert "store index/b uses query_prefix 'q: ', but configuration sets query_prefix 'question: '" in line
+    assert line.endswith("run mnv rebuild --collection b")
     assert fake.requests[8:] == []
 
 

@@ -65,7 +65,7 @@ def test_ask_mode_mismatch_before_answer(access_collections, monkeypatch, grants
     assert response.status_code == 503
     assert len(response.text.splitlines()) == 1
     assert "multilingual" in response.text and "english" in response.text
-    assert "mnv build" in response.text
+    assert "mnv rebuild --collection finance" in response.text
 
 
 def test_access_applies(answer_service):

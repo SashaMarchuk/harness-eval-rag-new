@@ -14,7 +14,7 @@ from pydantic import StrictStr
 
 from mnv.config import Config, credential_values, redact_diagnostic
 from mnv.evidence import evidence
-from mnv.find import UNBUILT_TYPES, StoreRef
+from mnv.find import UNBUILT_TYPES, StoreRef, client_message
 from mnv.path_checks import check_name
 from mnv.store import ModeMismatch, StoreError, check_mode, open_store_reader
 
@@ -272,7 +272,7 @@ def _expand(conn, ref, row, expand, detailed, has_windows):
 def _get_payload(stores, item_id, expand, detailed):
     match = None
     for ref in stores:
-        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, command="mnv build")) as conn:
+        with closing(open_store_reader(ref.store_dir, guarded=True, mode=ref.mode, rebuild=ref.rebuild)) as conn:
             tables = {table for (table,) in conn.execute("SHOW TABLES").fetchall()}
             for kind in _GET_ROWS:
                 if f"{kind}s" not in tables:
@@ -309,13 +309,14 @@ def register_get(
             check_name(id)
         except ValueError:
             raise ToolError("not found: item unavailable") from None
+        current = ()
         try:
             current = stores(ctx) if callable(stores) else stores
             return _get_payload(current, id, expand, response_format == "detailed")
         except (duckdb.Error, StoreError) as exc:
             if callable(stores) and not isinstance(exc, ModeMismatch):
                 raise ToolError("error: unable to read collection") from None
-            message = str(exc)
+            message = client_message(exc, current)
             if config is not None:
                 secrets = credential_values(config.diagnostic_credential_names, os.environ)
                 message = redact_diagnostic(message, secrets)

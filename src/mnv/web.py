@@ -16,11 +16,11 @@ from fastapi.responses import HTMLResponse
 from mnv.api import (
     _INDEX_ERRORS,
     DEFAULT_K,
-    INDEX_UNAVAILABLE,
     MEETING_NOT_FOUND,
     QUERY_TOO_LONG,
     _load_meeting,
     _search_results,
+    index_error,
 )
 from mnv.config import Config
 from mnv.search import MAX_QUERY_CHARS
@@ -207,9 +207,9 @@ def register_search_page(app: FastAPI, index_dir: Path, config: Config) -> None:
             return HTMLResponse(_render_page(""))
         try:
             results, question = _search_results(index_dir, q, DEFAULT_K, config)
-        except _INDEX_ERRORS:
+        except _INDEX_ERRORS as exc:
             # Never show the exception: its text can hold the path or the OS error.
-            return HTMLResponse(_render_page(q, message=INDEX_UNAVAILABLE), status_code=503)
+            return HTMLResponse(_render_page(q, message=index_error(exc)), status_code=503)
         return HTMLResponse(_render_page(q, results, None if results else NO_MATCHES, question))
 
 
@@ -221,8 +221,8 @@ def register_meeting_page(app: FastAPI, index_dir: Path, config: Config) -> None
         try:
             meeting = _load_meeting(index_dir, meeting_id, config, collection, positions=True)
         except HTTPException as exc:
-            # Fixed pages only: never the id, exc.detail or any exception text.
+            # Fixed texts only. A 503 detail comes from index_error, never from an exception.
             if exc.status_code == 404:
                 return HTMLResponse(render_not_found(MEETING_NOT_FOUND), status_code=404)
-            return HTMLResponse(render_unavailable(INDEX_UNAVAILABLE), status_code=503)
+            return HTMLResponse(render_unavailable(exc.detail), status_code=503)
         return HTMLResponse(render_meeting(meeting))

@@ -73,6 +73,7 @@ from mnv.store import (
     delete_meeting,
     insert_meeting,
     load_embedder,
+    rebuild_command,
     store_file,
     stored_local_alias,
     take_over_log,
@@ -158,7 +159,7 @@ class _Plan:
         return bool(self.removals or self.inserts or self.relinks)
 
 
-def embedder_name(config: Config) -> str:
+def embedder_name(config: Config, command: str = "build") -> str:
     """`MNV_EMBEDDER` unless it names a credential, else the configured embed provider."""
     if config.uses_default_embedder:
         return default_embedder(config.language_mode)
@@ -168,7 +169,7 @@ def embedder_name(config: Config) -> str:
         if name is None:
             raise ConfigError(Diagnostic("missing required key models.embed.type"))
         if name == "off":
-            raise ConfigError(Diagnostic("build requires the embed role, which is off"))
+            raise ConfigError(Diagnostic("{} requires the embed role, which is off", Diagnostic(command)))
     return name
 
 
@@ -287,16 +288,17 @@ def clear_removals(config: Config, digests: Collection[bytes], stores: Collectio
 
 def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfig | None, config: Config) -> _Store:
     label = path.as_posix()
+    rebuild = rebuild_command(path.parent, path.parent.name)
     try:
         # Read-only and closed before any later connect in this process (Pitfall 1).
         with closing(duckdb.connect(str(path), read_only=True)) as conn:
-            mode = check_mode(conn, config.requested_mode, "mnv build")
+            mode = check_mode(conn, config.requested_mode, rebuild)
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             if config.uses_default_embedder:
                 alias, backend = select_embedder(stored_local_alias(metadata, alias))
             # STO-002: a mismatch stops the build before any change or model load.
             width = check_store_identity(
-                metadata, label, backend, remote_role, command="mnv build"
+                metadata, label, backend, remote_role, command="mnv build", rebuild=rebuild
             )
             blocked = removed_sources(conn)
             sources = stored_sources(conn)
@@ -980,7 +982,7 @@ def _write_collection(
             # A local identity needs no model load, so an empty store loads nothing.
             identity = embedders.backend if remote_role is None else embedders.get(None)
             create_store_schema(conn, identity, remote_role, plan.mode)
-        check_mode(conn, plan.mode, "mnv build")
+        check_mode(conn, plan.mode)
         for meeting_id in plan.order:
             if meeting_id in plan.removals:
                 delete_meeting(conn, meeting_id)

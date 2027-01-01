@@ -52,6 +52,12 @@ ERRORS = [
         "remove.py",
     ),
     (
+        ["rebuild"],
+        1,
+        "choose one store with --collection NAME or --store DIR",
+        "rebuild.py",
+    ),
+    (
         ["search", "budget"],
         1,
         "collection team has no store at index/team/layers.duckdb; run mnv build first",
@@ -774,6 +780,7 @@ _COMMANDS = {
     "gdrive": (["sync"], _SYNC),
     "manifest": (["sync"], _SYNC),
     "remove": (["remove", "absent"], _MEETING),
+    "rebuild": (["rebuild"], ""),
     "mcp_server": (["mcp"], _MEETING),
     "retrieval_eval": (["eval", "--file", "questions"], _EVAL),
     "review": (["review"], _MEETING),
@@ -1303,8 +1310,11 @@ def test_fixed_diagnostic(capsys, monkeypatch, debug, module, kind, template):
         repair = "Wait for it to finish and retry."
     if expected.endswith(("run mnv ingest first", "run mnv ingest first.",
                           "run mnv build first", "run mnv ingest or mnv build first",
-                          "with mnv build or mnv ingest")):
+                          "with mnv build or mnv ingest", "and rebuild it with mnv ingest")):
         repair = ""
+    if kind in ("StoreMismatch", "ModeMismatch"):
+        repair = ""
+        expected += ". To rebuild it with the configured settings, run mnv rebuild"
     if repair:
         expected = expected.rstrip(".") + ". " + repair
 

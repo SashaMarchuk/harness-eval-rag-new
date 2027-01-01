@@ -85,7 +85,7 @@ from mnv.search import (
 )
 from mnv.show import show_meeting
 from mnv.sources import CacheInputError, SourceError, format_line, sync
-from mnv.store import StoreError
+from mnv.store import StoreError, StoreMismatch
 from mnv.upload import UPLOAD_SOURCE, add_file
 
 # Same rule as the API's k: ASCII digits only (\d also matches non-ASCII digits),
@@ -259,7 +259,7 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return "Check the model cache and retry."
     if message.startswith("Unknown embedder:"):
         return "Set MNV_EMBEDDER to a supported embedder."
-    if isinstance(error, rerank.RerankError):
+    if isinstance(error, (rerank.RerankError, StoreMismatch)):
         return ""
     if isinstance(error, StoreError) and message.endswith((
         "run mnv ingest first", "run mnv ingest first.", "run mnv build first",
@@ -285,12 +285,16 @@ def _repair(command: str, error: Exception, path: Path | None) -> str:
         return "Check the host and port."
     if command in ("users", "keys", "teams", "grants"):
         return "Check the catalog and identifiers."
+    if command == "rebuild" and message != "a build is running":
+        return ""
     return _meeting_repair(message)
 
 
 def _meeting_repair(message: str) -> str:
     if message == "a build is running":
         return "Wait for it to finish and retry."
+    if "run mnv rebuild " in message:
+        return ""
     return "Check the meeting and configuration."
 
 
@@ -336,6 +340,13 @@ def _parser() -> _ArgumentParser:
     selector.add_argument("--store", type=Path, metavar="DIR")
     selector.add_argument("--collection", metavar="NAME")
     remove.add_argument("--yes", action="store_true")
+    rebuild = subparsers.add_parser(
+        "rebuild", help="make a store again with the configured embedder and language mode",
+        description="Reads only the store, never the source files. The old store stays until the new one is complete.",
+    )
+    selector = rebuild.add_mutually_exclusive_group()
+    selector.add_argument("--store", type=Path, metavar="DIR")
+    selector.add_argument("--collection", metavar="NAME")
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
     ingest_parser.add_argument("path", type=Path, nargs="+")
     ingest_parser.add_argument("--store", type=Path)
@@ -688,6 +699,8 @@ def _dispatch(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         lines = remove_meeting(config, args.meeting_id, args.store, args.collection, args.yes)
         _print_output(secrets, *lines)
         return int(not args.yes)
+    if args.command == "rebuild":
+        return _run_rebuild(args, config, secrets)
     if args.command == "ingest":
         return _run_ingest(args, config, secrets)
     if args.command == "eval":
@@ -843,6 +856,16 @@ def _run_build(args: argparse.Namespace, config: Config, secrets: set[str]) -> i
     for message in result.errors:
         _command_error(message, secrets, _meeting_repair(message))
     return 1 if result.failed else 0
+
+
+def _run_rebuild(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
+    from mnv.rebuild import rebuild_store
+
+    result = rebuild_store(config, args.store, args.collection)
+    _print_output(secrets, *result.lines)
+    for warning in result.warnings:
+        print(f"mnv: warning: {_diagnostic(warning, secrets)}", file=sys.stderr)
+    return 0
 
 
 def _run_enrich(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
