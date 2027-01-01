@@ -113,6 +113,7 @@ def models(monkeypatch, offline_network):
 @pytest.fixture
 def project(tmp_path, monkeypatch, models):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MNV_INDEX_DIR", "index")
     configure()
     Path("notes").mkdir()
     Path("notes/plan.txt").write_text(f"[00:00:05] Ada: {SPANISH}\n[00:01:10] Bob: The budget is approved today\n")
@@ -647,3 +648,68 @@ def test_tool_errors_hide_the_folder(enriched, tmp_path):
         assert result.is_error
         message = result.content[0].text
         assert message.endswith("run mnv rebuild --store <store>") and str(tmp_path) not in message
+
+
+def test_folder_ingest_after_a_rebuild(project, capsys):
+    """The stored source paths stay, so the same files keep their meetings."""
+    for folder, text in (("a", "The first team"), ("b", "The second team")):
+        Path("notes", folder).mkdir()
+        Path("notes", folder, "standup.txt").write_text(f"Ada: {text} ships today\n")
+    run("ingest", "notes")
+    before = rows()
+    paths = {key: value for key, value in info().items() if key.startswith("ingest_source:")}
+    assert len(paths) == 4
+    configure("model2vec", "english")
+    run("rebuild")
+    assert kept(rows(), texts=False) == kept(before, texts=False)
+    assert paths.items() <= info().items()
+    capsys.readouterr()
+    run("ingest", "notes")
+    lines = capsys.readouterr().out.splitlines()
+    assert sum(line.endswith(": unchanged") for line in lines) == 4
+
+
+def test_default_store(project, monkeypatch, tmp_path, capsys):
+    """STO-003: option, project store, then the data folder of the user."""
+    home = tmp_path / "home"
+    monkeypatch.delenv("MNV_INDEX_DIR")
+    monkeypatch.setenv("MNV_HOME", str(home))
+    run("ingest", "notes")
+    store = home / "layers.duckdb"
+    Path("elsewhere").mkdir()
+    monkeypatch.chdir("elsewhere")
+    configure("model2vec", "english")
+    run("find", "budget", status=1)
+    assert capsys.readouterr().err.endswith(f"run mnv rebuild --store {home}\n")
+    run("rebuild")
+    assert info(store)["embedder"] == Model2VecEmbedder.name
+    assert not Path("index").exists()
+    assert project == [SPANISH]
+    shutil.copytree(home, "index")
+    before = store.read_bytes()
+    configure()
+    run("rebuild")
+    assert info()["embedder"] == HashEmbedder.name and store.read_bytes() == before
+
+
+@pytest.mark.skipif(os.name == "nt", reason="reads the descriptors of a Unix process")
+def test_swap_without_open_files(project, monkeypatch):
+    """Windows cannot replace an open file, so neither store is open at the swap."""
+    run("ingest", "notes")
+    real = os.replace
+    swaps = []
+
+    def replace(source, target):
+        if str(target).endswith("layers.duckdb"):
+            files = {os.stat(path).st_ino for path in (source, target)}
+            for number in range(256):
+                try:
+                    assert os.fstat(number).st_ino not in files
+                except OSError:
+                    continue
+            swaps.append(target)
+        real(source, target)
+
+    monkeypatch.setattr(build.os, "replace", replace)
+    run("rebuild")
+    assert len(swaps) == 1

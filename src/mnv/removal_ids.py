@@ -13,18 +13,28 @@ def source_key(source: str, file_id: str) -> bytes:
     return sha256(b"source\0" + len(name).to_bytes(8, "big") + name + file_id.encode()).digest()
 
 
-def path_key(path: Path) -> bytes:
-    """Return the one identity of a local file, for every way it can come in."""
+def canonical_key(path: Path) -> bytes:
+    """Return the one identity of a local file from its `source_path`, without storing the path."""
     # Sync records a name that is not UTF-8 with the same replacement text.
-    return sha256(os.fsencode(source_path(path)).decode("utf-8", "backslashreplace").encode()).digest()
+    return sha256(os.fsencode(path).decode("utf-8", "backslashreplace").encode()).digest()
 
 
-def file_key(config: Config, source: str, file_id: str) -> bytes:
+def path_key(path: Path, listings: dict | None = None) -> bytes:
+    return canonical_key(source_path(path, listings))
+
+
+def file_key(config: Config, source: str, file_id: str, listings: dict | None = None) -> bytes:
     """Return the identity of a manifest row: its local path, else its source and file ID."""
     declared = config.sources.get(source)
     folder = declared.path if declared is not None and declared.type == "folder" else None
     path = Path(folder or "") / file_id
-    return path_key(path) if folder or path.is_absolute() else source_key(source, file_id)
+    return path_key(path, listings) if folder or path.is_absolute() else source_key(source, file_id)
+
+
+def file_keys(config: Config, rows) -> dict[str, bytes]:
+    """Return the identity of each manifest row by its meeting ID. The rows share one listing."""
+    listings = {}
+    return {row["meeting_id"]: file_key(config, row["source"], row["source_file_id"], listings) for row in rows}
 
 
 def id_key(meeting_id: str) -> bytes:
@@ -38,10 +48,17 @@ def removed_sources(conn, condition: str = "") -> set[bytes]:
 
 
 def stored_sources(conn) -> dict[str, bytes]:
-    """Return the source of each stored meeting. Stores of earlier releases have none."""
-    if not conn.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'active_sources'").fetchone():
-        return {}
-    return dict(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
+    """Return the source of each stored meeting. A row of an earlier release can have none."""
+    from mnv.store import SOURCE_PREFIX
+
+    tables = {row[0] for row in conn.execute("SELECT table_name FROM duckdb_tables() WHERE database_name = current_database()").fetchall()}
+    sources = {}
+    if "store_info" in tables:
+        paths = conn.execute("SELECT key, value FROM store_info WHERE starts_with(key, ?)", [SOURCE_PREFIX])
+        sources = {key.removeprefix(SOURCE_PREFIX): bytes.fromhex(value) for key, value in paths.fetchall()}
+    if "active_sources" in tables:
+        sources.update(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
+    return sources
 
 
 def blocked_sources(conn) -> set[bytes]:
@@ -53,30 +70,25 @@ def blocked_sources(conn) -> set[bytes]:
     return removed_sources(conn, "WHERE NOT managed" if "managed" in columns else "")
 
 
-def remember(conn, meeting_id: str, digest: bytes, *, unchanged: bool = False, named: bool = False) -> None:
+def remember(conn, meeting_id: str, digest: bytes, *, named: bool = False) -> None:
     tables = {row[0] for row in conn.execute(
         "SELECT table_name FROM duckdb_tables() WHERE database_name = current_database()"
     ).fetchall()}
-    previous = None
     if "active_sources" not in tables:
         conn.execute("CREATE TABLE active_sources (meeting_id VARCHAR PRIMARY KEY, source_digest BLOB NOT NULL)")
-    else:
-        previous = conn.execute(
-            "SELECT source_digest FROM active_sources WHERE meeting_id = ?", [meeting_id]
-        ).fetchone()
-    if previous is None or (previous != (digest,) and not unchanged):
+    stored = conn.execute("SELECT source_digest FROM active_sources WHERE meeting_id = ?", [meeting_id]).fetchone()
+    if stored != (digest,):
         conn.execute("INSERT OR REPLACE INTO active_sources VALUES (?, ?)", [meeting_id, digest])
     if named and "removed_meetings" in tables:
         # Legacy stores only knew the meeting ID. A named restore supersedes that fallback.
         conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (?, ?)", [digest, id_key(meeting_id)])
 
 
-def select_removals(config, stores, files, name, selected):
+def select_removals(config, stores, sources, name, selected):
     """Follow the requested ID through live and removed source pairs in its scope."""
     from mnv import manifest
 
     requested = id_key(name)
-    sources = {key: file_key(config, row["source"], row["source_file_id"]) for key, row in files.items()}
     scope = [selected] if selected else stores
     keys = set()
     if selected is None:

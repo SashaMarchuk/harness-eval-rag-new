@@ -185,7 +185,8 @@ def remote_mcp_store(tmp_path, monkeypatch, fake_mcp_provider):
 
 
 @pytest.fixture(autouse=True)
-def offline_embedder(request, monkeypatch):
+def offline_embedder(request, monkeypatch, tmp_path):
+    monkeypatch.setenv("MNV_HOME", str(tmp_path / "mnv-home"))
     if request.node.get_closest_marker("model") is None:
         monkeypatch.setenv("MNV_EMBEDDER", "hash")
         monkeypatch.setenv("HF_HUB_OFFLINE", "1")

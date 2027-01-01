@@ -40,7 +40,7 @@ def _stored_meeting(
 def _ingest_one(path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
-    assert main(["ingest", str(path), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(path), "--embedder", "hash", "--store", "index"]) == 0
     with closing(duckdb.connect(str(tmp_path / "index" / STORE_FILE), read_only=True)) as conn:
         [(meeting_id,)] = conn.execute("SELECT meeting_id FROM meetings").fetchall()
     return meeting_id
@@ -128,7 +128,7 @@ def test_sample_meeting_positions(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
-    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(DATA), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     title, date, rows = _stored_meeting(tmp_path / "index", SAMPLE_ID)
     assert date == "2026-11-10"
@@ -155,7 +155,7 @@ def sample_project(
     """A store of data/ at `index` in a `chdir`'d tmp_path."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MNV_LANGUAGE__MODE", "multilingual")
-    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(DATA), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     return tmp_path
 
@@ -287,7 +287,7 @@ def test_show_untimed_and_cleaned_lines(
     (folder / "notes.txt").write_text(
         "Quarterly zebra budget planning.\n\nHiring roadmap for zebra teams.\n", encoding="utf-8"
     )
-    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(folder), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     title, date, _rows = _stored_meeting(tmp_path / "index", "notes")
     header = f"{title}\t{date or 'no date'}"
@@ -361,7 +361,7 @@ def test_show_output_redacts_credentials(
     (folder / "secret.txt").write_text(
         f"[00:00:01] Ada: the token is {secret}\n", encoding="utf-8"
     )
-    assert main(["ingest", str(folder), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(folder), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
 
     assert main(["show", "secret", "--store", "index"]) == 0

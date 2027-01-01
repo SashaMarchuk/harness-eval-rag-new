@@ -41,7 +41,9 @@
 
 **Requirements**: STO-001, STO-003
 **Depends on:** Phase 99
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 100-01-PLAN.md — Folder ingestion and default store
 
 ### Phase 101: Remove a meeting
 
@@ -66,7 +68,9 @@
 
 **Requirements**: CI-002
 **Depends on:** Phase 100 and Phase 102
-**Plans:** 0 plans
+**Plans:** 1 plan
+
+- [x] 103-01-PLAN.md — Clean install script, workflow and Windows faults
 
 ### Phase 104: Cite the matching passage
 

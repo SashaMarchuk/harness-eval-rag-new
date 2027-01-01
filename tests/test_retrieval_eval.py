@@ -34,7 +34,7 @@ def run(capsys, *options):
 
 
 def test_retrieval_cli(gold, capsys):
-    assert main(["ingest", str(DATA), "--embedder", "hash"]) == 0
+    assert main(["ingest", str(DATA), "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     report = run(capsys, "--json")
     ref = store_ref(Path("index"))
@@ -79,7 +79,7 @@ def test_retrieval_find_provider_parity(gold, capsys, monkeypatch, offline_netwo
     monkeypatch.setattr(local_translation, "load_model", lambda: pytest.fail("unexpected local model"))
     monkeypatch.setattr(role_chat, "chat_role_json", provider)
     monkeypatch.setattr(HashEmbedder, "embed_query", spy)
-    assert main(["ingest", "meeting.txt"]) == 0
+    assert main(["ingest", "meeting.txt", "--store", "index"]) == 0
     capsys.readouterr()
     assert main(["find", question, "--store", "index", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["question"] == translated

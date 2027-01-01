@@ -4,6 +4,7 @@ The pages and API it serves are specified in openspec/specs/.
 """
 
 import json
+import os
 import re
 import socket
 import subprocess
@@ -76,7 +77,7 @@ def test_serve_validates_options_and_runs_uvicorn(monkeypatch, capsys, argv, exp
 
     assert len(built) == 1
     index_dir, built_app = built[0]
-    assert index_dir == Path("index")
+    assert index_dir == Path(os.environ["MNV_HOME"])
     assert len(runs) == 1
     app, kwargs = runs[0]
     assert isinstance(app, FastAPI)
@@ -115,7 +116,7 @@ def test_serve_redacts_credential_in_uvicorn_bind_error(tmp_path, configured, de
         port = str(listener.getsockname()[1])
         result = subprocess.run(
             [str(Path(sys.executable).with_name("mnv")), *(["--debug"] if debug else []), "serve", "--port", port],
-            cwd=tmp_path, env={"TEST_KEY": port} if configured else {}, capture_output=True, text=True,
+            cwd=tmp_path, env={"MNV_HOME": os.environ["MNV_HOME"], "TEST_KEY": port} if configured else {"MNV_HOME": os.environ["MNV_HOME"]}, capture_output=True, text=True,
             check=False, timeout=10,
         )
 
@@ -150,7 +151,7 @@ def test_serve_redacts_configured_value_in_access_output(tmp_path):
     with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
         process = subprocess.Popen(
             [str(Path(sys.executable).with_name("mnv")), "serve", "--port", "0"],
-            cwd=tmp_path, env={"TEST_KEY": synthetic_value}, stdout=stdout, stderr=stderr,
+            cwd=tmp_path, env={"MNV_HOME": os.environ["MNV_HOME"], "TEST_KEY": synthetic_value}, stdout=stdout, stderr=stderr,
         )
         try:
             deadline = time.monotonic() + 10

@@ -40,7 +40,7 @@ def run(root: Path, *args: str) -> str:
 
 
 def ingest(root: Path, files: list[Path]) -> set[str]:
-    output = run(root, "ingest", "data", "--embedder", "hash")
+    output = run(root, "ingest", "data", "--store", "index", "--embedder", "hash")
     statuses = {}
     for line in output.splitlines():
         if line.startswith("saved: "):

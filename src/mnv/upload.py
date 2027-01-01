@@ -81,7 +81,7 @@ def add_file(
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")
 
     with closing(open_manifest(config.data_dir)) as conn, writer_lock(config.data_dir):
-        named = named_digests(config, path)
+        named = named_digests(config, [path])
         status, meeting_id = record_entry(
             conn,
             config.data_dir,

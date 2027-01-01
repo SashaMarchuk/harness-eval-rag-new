@@ -32,6 +32,7 @@ from mnv.store import (
     FAILED_PREFIX,
     FORMAT_VERSION,
     POLICY_PREFIX,
+    SOURCE_PREFIX,
     Backend,
     StoreError,
     check_mode,
@@ -189,7 +190,9 @@ def _check_schema(tables: dict[str, set[str]], metadata: dict[str, str], mode: s
                     Diagnostic("cannot rebuild {}: {} column {}.{}", label, Diagnostic(state), table, column)
                 )
     for key in sorted(metadata):
-        if key not in _SETTINGS and not key.startswith((DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)):
+        if key not in _SETTINGS and not key.startswith(
+            (SOURCE_PREFIX, DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX)
+        ):
             raise StoreError(Diagnostic("cannot rebuild {}: unknown setting {}", label, key))
 
 
@@ -333,7 +336,8 @@ def _insert(
 
 def _kept_settings(old: _Old, mode: str) -> tuple[str, ...]:
     # The marker of an older language rule stays, so the next ingest still applies the new rule.
-    return (DOC_DATE_PREFIX, POLICY_PREFIX) if old.mode == mode == "english" else (DOC_DATE_PREFIX,)
+    kept = (SOURCE_PREFIX, DOC_DATE_PREFIX)
+    return (*kept, POLICY_PREFIX) if old.mode == mode == "english" else kept
 
 
 def _copy(conn: duckdb.DuckDBPyConnection, old: _Old, mode: str) -> None:

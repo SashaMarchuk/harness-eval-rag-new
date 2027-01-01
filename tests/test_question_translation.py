@@ -63,7 +63,7 @@ def test_ukrainian_find_json(config, monkeypatch, capsys):
     Path("garden.srt").write_text(
         "1\n00:00:01,000 --> 00:00:04,250\nAda: The mint grows near the shed.\n"
     )
-    assert main(["ingest", "garden.srt", "--embedder", "hash"]) == 0
+    assert main(["ingest", "garden.srt", "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     inputs = []
     embed = HashEmbedder.embed_query

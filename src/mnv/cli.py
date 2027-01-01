@@ -17,6 +17,7 @@ openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md
 """
 
 import argparse
+import io
 import ipaddress
 import json
 import os
@@ -347,7 +348,7 @@ def _parser() -> _ArgumentParser:
     selector.add_argument("--store", type=Path, metavar="DIR")
     selector.add_argument("--collection", metavar="NAME")
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
-    ingest_parser.add_argument("path", type=Path)
+    ingest_parser.add_argument("path", type=Path, nargs="+")
     ingest_parser.add_argument("--store", type=Path)
     recordings = ingest_parser.add_mutually_exclusive_group()
     recordings.add_argument("--replay", type=Path, metavar="DIR")
@@ -530,7 +531,18 @@ def _parser() -> _ArgumentParser:
     return parser
 
 
+def _use_utf8_output() -> None:
+    """Write redirected output on Windows as UTF-8: its code page cannot hold every transcript."""
+    if sys.platform != "win32" or os.environ.get("PYTHONIOENCODING"):
+        return
+    for stream in (sys.stdout, sys.stderr):
+        # A terminal keeps its own encoding. Replaced streams can lack `reconfigure`.
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 def main(argv: list[str] | None = None) -> int:
+    _use_utf8_output()
     arguments = sys.argv[1:] if argv is None else argv
     # A root option can fail before argparse reaches a later --debug.
     options = arguments[:arguments.index("--")] if "--" in arguments else arguments
@@ -760,7 +772,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
 
 
 def _ingest(
-    path: Path, store: Path, config: Config, secrets: set[str], *, command: str,
+    path: Path | list[Path], store: Path, config: Config, secrets: set[str], *, command: str,
     embedder: str | None = None, replay: Path | None = None, record: Path | None = None,
 ) -> list[str]:
     from mnv.embeddings import env_embedder

@@ -187,6 +187,7 @@ def test_restore_of_a_row_without_a_source(project, capsys, name, selector, comm
     run("build")
     with closing(duckdb.connect("index/first/layers.duckdb")) as conn:
         conn.execute("DROP TABLE active_sources")
+        conn.execute("DELETE FROM store_info WHERE starts_with(key, 'ingest_source:')")
     meeting = name.lower().replace(" ", "-")
     run("remove", meeting, *selector, "--yes")
     run("sync")
@@ -318,3 +319,97 @@ def test_summary_entry_left_by_another_tool(project, monkeypatch):
     entry.write_text(json.dumps({"source": "unknown", "reply": {"summary": WORD}}))
     run("remove", "one", "--yes")
     assert not entry.exists()
+
+
+@pytest.mark.parametrize("command", ["add", "ingest"])
+def test_another_spelling_is_the_same_file(project, capsys, command):
+    """On a disk that ignores letter case, both spellings name one file (STO-004)."""
+    other = Path("ORIGINALS/TEAM")
+    if not other.exists():
+        pytest.skip("the file system tells the names apart")
+    Path("mnv.yaml").write_text(CONFIG.replace("rules: [", "rules: [{source: upload, collection: first}, "))
+    if command == "add":
+        run("add", other / "ONE.txt")
+        run("build")
+    else:
+        run("ingest", other / "ONE.txt", "--store", "index/first")
+    [meeting] = ids("index/first")
+    run("remove", meeting, "--yes")
+    for folder in (project, other):
+        capsys.readouterr()
+        run("ingest", folder, "--store", "index/first")
+        assert "one: removed" in capsys.readouterr().out
+    capsys.readouterr()
+    run("sync")
+    run("build")
+    assert "removed\tteam\tteam/one.txt" in capsys.readouterr().out
+    assert ids("index/first") == {"two"}
+    assert not holding()
+    run(command, other / "ONE.txt", *(["--store", "index/first"] if command == "ingest" else []))
+    run("build")
+    assert len(ids("index/first")) == 2
+
+
+def test_stored_path_goes_too(project):
+    run("ingest", project, "--store", "index")
+
+    def paths():
+        with closing(duckdb.connect("index/layers.duckdb", read_only=True)) as conn:
+            rows = conn.execute("SELECT key FROM store_info WHERE starts_with(key, 'ingest_source:')").fetchall()
+        return {key for key, in rows}
+
+    assert paths() == {"ingest_source:one", "ingest_source:two"}
+    run("remove", "one", "--yes")
+    assert paths() == {"ingest_source:two"}
+
+
+@pytest.mark.parametrize("selector", [[], ["--store", "index"]], ids=["all", "store"])
+def test_default_store_is_known(project, capsys, selector):
+    """The store in the user's data folder is in scope without an option."""
+    home = Path(os.environ["MNV_HOME"])
+    run("ingest", project, "--store", home)
+    run("ingest", project, "--store", "index")
+    capsys.readouterr()
+    run("remove", "one", *selector, "--yes")
+    assert ids("index") == {"two"}
+    assert ids(home) == ({"one", "two"} if selector else {"two"})
+    if selector:
+        assert f"one stays in {home / 'layers.duckdb'}" in capsys.readouterr().out
+    else:
+        assert not holding(WORD, home)
+
+
+def test_command_of_the_note_keeps_the_new_meeting(project, capsys):
+    """The note about a kept old meeting names a command that removes only that meeting."""
+    import shlex
+
+    run("sync")
+    run("build")
+    with closing(duckdb.connect("index/first/layers.duckdb")) as conn:
+        conn.execute("DROP TABLE active_sources")
+    (project / "one.txt").write_text("Anna: amberpeak\n")
+    capsys.readouterr()
+    run("ingest", project / "one.txt", "--store", "index/first")
+    command = capsys.readouterr().err.splitlines()[0].split("earlier version: mnv ")[1]
+    run(*shlex.split(command), "--yes")
+    [kept] = ids("index/first") - {"two"}
+    assert kept != "one"
+    assert not holding(WORD, "index/first")
+    # The record of the old row has an ID alone. It does not keep out a file with a known path.
+    (project / "one.txt").write_text("Anna: silverpeak\n")
+    run("ingest", project, "--store", "index/first")
+    assert ids("index/first") == {"two", kept}
+    assert holding("silverpeak", "index/first")
+    run("sync")
+    run("build")
+    assert ids("index/first") == {"two", kept}
+
+
+def test_folder_and_named_file_in_one_call(project, capsys):
+    run("ingest", project, "--store", "index")
+    for name in ("one", "two"):
+        run("remove", name, "--yes")
+    capsys.readouterr()
+    run("ingest", project, project / "one.txt", "--store", "index")
+    assert "two: removed" in capsys.readouterr().out
+    assert ids("index") == {"one"}
