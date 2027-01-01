@@ -49,6 +49,7 @@ def test_entry_point_declared():
 
 def test_console_script_indexes_sample_data(tmp_path):
     shutil.copytree(DATA_DIR, tmp_path / "data")
+    (tmp_path / "mnv.yaml").write_text("index_dir: index\n")
 
     result = subprocess.run(
         [str(MNV), "index", "data"], cwd=tmp_path, capture_output=True, text=True, check=False
@@ -71,6 +72,7 @@ def test_console_script_usage_error_exits_2(tmp_path):
 # Covers SRCH-001 (openspec/specs/search/spec.md).
 def test_console_script_searches_sample_data(tmp_path):
     shutil.copytree(DATA_DIR, tmp_path / "data")
+    (tmp_path / "mnv.yaml").write_text("index_dir: index\n")
 
     indexed = subprocess.run(
         [str(MNV), "index", "data"], cwd=tmp_path, capture_output=True, text=True, check=False

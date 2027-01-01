@@ -151,7 +151,7 @@ def test_eval_console_defaults_and_store_override(tmp_path):
         return result.stdout
 
     default = evaluate()
-    assert default == evaluate("--file", default_fixture, "--store", tmp_path / "index")
+    assert default == evaluate("--file", default_fixture, "--store", tmp_path / "mnv-home")
     assert re.fullmatch(
         r"utterance_hit@5: [01]\.\d{2}\nsegment_hit@3: [01]\.\d{2}\nmeeting_hit@1: [01]\.\d{2}\n",
         default,

@@ -330,7 +330,7 @@ def _parser() -> _ArgumentParser:
     )
     index_parser.add_argument("folder", type=Path)
     ingest_parser = subparsers.add_parser("ingest", help="save transcript layers in DuckDB")
-    ingest_parser.add_argument("path", type=Path)
+    ingest_parser.add_argument("path", type=Path, nargs="+")
     ingest_parser.add_argument("--store", type=Path)
     recordings = ingest_parser.add_mutually_exclusive_group()
     recordings.add_argument("--replay", type=Path, metavar="DIR")
@@ -732,7 +732,7 @@ def _run_ingest(args: argparse.Namespace, config: Config, secrets: set[str]) -> 
 
 
 def _ingest(
-    path: Path, store: Path, config: Config, secrets: set[str], *, command: str,
+    path: Path | list[Path], store: Path, config: Config, secrets: set[str], *, command: str,
     embedder: str | None = None, replay: Path | None = None, record: Path | None = None,
 ) -> list[str]:
     from mnv.embeddings import env_embedder

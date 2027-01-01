@@ -32,7 +32,7 @@ from mnv.ingest import (
 from mnv.layers import DEFAULT_SETTINGS, build_meeting_layers
 from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.openai_embeddings import OpenAIEmbedder
-from mnv.path_checks import PathError, database_path
+from mnv.path_checks import PathError, database_path, source_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 from mnv.sources import LEGACY_INDEX_NAME, accepted, format_line
@@ -40,6 +40,7 @@ from mnv.translation import Translations
 from mnv.windows import LayerSettings
 
 STORE_FILE = "layers.duckdb"
+SOURCE_PREFIX = "ingest_source:"
 FAILED_PREFIX = "translation_failed:"
 POLICY_PREFIX = "translation_policy:"
 TRANSLATION_POLICY = "meeting-votes-v1"
@@ -326,6 +327,7 @@ def load_embedder(
 
 def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
     """Delete every row of one meeting from a format 2 store."""
+    conn.execute("DELETE FROM store_info WHERE key = ?", [SOURCE_PREFIX + meeting_id])
     conn.execute("DELETE FROM store_info WHERE key = ?", [DOC_DATE_PREFIX + meeting_id])
     conn.execute("DELETE FROM store_info WHERE key = ?", [FAILED_PREFIX + meeting_id])
     conn.execute("DELETE FROM store_info WHERE key = ?", [POLICY_PREFIX + meeting_id])
@@ -352,9 +354,9 @@ def delete_meeting(conn: duckdb.DuckDBPyConnection, meeting_id: str) -> None:
         conn.execute(f"DELETE FROM {table} WHERE meeting_id = ?", [meeting_id])
 
 
-def _parse(source: Path, raw: bytes, limits: Limits) -> Transcript:
+def _parse(source: Path, meeting_id: str, raw: bytes, limits: Limits) -> Transcript:
     try:
-        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=source.stem, limits=limits)
+        transcript = parse_transcript_bytes(raw, filename=source.name, meeting_id=meeting_id, limits=limits)
     except ReaderRefusal:
         raise
     except EmptyTranscriptError as exc:
@@ -499,7 +501,7 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
     try:
         if path.is_dir():
             sources = discover_files(
-                path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped
+                path, lambda item: accepted(item.name, DEFAULT_SUFFIXES), skipped=skipped, recursive=True
             )
             # Check link targets after discovery has verified containment.
             sources = [source for source in sources if not _links_to_legacy_index(source)]
@@ -515,19 +517,109 @@ def _find_sources(path: Path, *, skipped: list[str] | None = None) -> list[Path]
                 raise StoreError(
                     Diagnostic("no transcripts of an accepted type ({}) in {}", suffixes, path)
                 )
-            seen = set()
-            for source in sources:
-                if source.stem in seen:
-                    raise StoreError(Diagnostic("duplicate meeting id: {}", source.stem))
-                seen.add(source.stem)
             return sources
         if path.is_file():
             if not accepted(path.name, DEFAULT_SUFFIXES) or _links_to_legacy_index(path):
                 raise StoreError(Diagnostic("not an accepted transcript type: {}", path))
             return [path]
     except OSError as exc:
-        raise StoreError(Diagnostic("cannot access transcripts at {}: {}", path, exc.strerror)) from exc
+        failed = Path(exc.filename) if exc.filename else path
+        # Name the subfolder that failed, below the folder as the user typed it.
+        root = path.resolve()
+        if failed.is_relative_to(root):
+            failed = path / failed.relative_to(root)
+        raise StoreError(Diagnostic("cannot access transcripts at {}: {}", failed, exc.strerror)) from exc
     raise StoreError(Diagnostic("transcript file or directory not found: {}", path))
+
+
+def _batch_sources(paths: list[Path], skipped: list[str]) -> dict[Path, Path]:
+    """Keep the widest supplied root for overlapping paths."""
+    sources = {}
+    listings = {}
+    for path in paths:
+        found = _find_sources(path, skipped=skipped)
+        root = source_path(path.resolve(), listings) if path.is_dir() else None
+        for source in found:
+            source = source_path(source, listings)
+            relative = source.relative_to(root or source.parent)
+            if source not in sources or len(relative.parts) > len(sources[source].parts):
+                sources[source] = relative
+    return dict(sorted(sources.items(), key=lambda item: (item[0].name, item[1], item[0])))
+
+
+def _source_key(source: Path) -> str:
+    # Remember the file across direct and folder imports without storing local paths.
+    return sha256(os.fsencode(source)).hexdigest()
+
+
+def _check_same_names(sources: dict[Path, Path], known: dict[str, str]) -> None:
+    """Refuse new files that differ from another file of the batch only in their type."""
+    groups = {}
+    for source in sources:
+        groups.setdefault((source.parent, source.stem), []).append(source)
+    for (_, stem), group in groups.items():
+        # A stored path already has its id, so only the new files are in conflict.
+        new = [source.name for source in group if _source_key(source) not in known]
+        if not new or len(group) == 1:
+            continue
+        if len(new) == len(group):
+            raise StoreError(Diagnostic("duplicate meeting id: {}", stem))
+        raise StoreError(Diagnostic("duplicate meeting id: {} (new: {})", stem, ", ".join(new)))
+
+
+def _free_id(stem: str, relative: Path, key: str, reserved: set[str]) -> str:
+    suffix = sha256(relative.as_posix().encode()).hexdigest()[:8]
+    if f"{stem}-{suffix}" not in reserved:
+        return f"{stem}-{suffix}"
+    for width in range(8, len(key) + 1, 8):
+        candidate = f"{stem}-{key[:width]}"
+        if candidate not in reserved:
+            return candidate
+    # A store can also contain filenames that occupy every digest prefix.
+    counter = 1
+    while f"{stem}-{key}{counter:08x}" in reserved:
+        counter += 1
+    return f"{stem}-{key}{counter:08x}"
+
+
+def _meeting_ids(conn, sources: dict[Path, Path], metadata: dict, initialize: bool, limits: Limits):
+    known = {
+        value: key.removeprefix(SOURCE_PREFIX)
+        for key, value in metadata.items() if key.startswith(SOURCE_PREFIX)
+    }
+    _check_same_names(sources, known)
+    existing = {}
+    if not initialize:
+        rows = conn.execute("SELECT meeting_id, source_sha256 FROM meetings")
+        existing = dict(rows.fetchall())
+    reserved = set(existing) | {source.stem for source in sources}
+    legacy = {stem: digest for stem, digest in existing.items() if SOURCE_PREFIX + stem not in metadata}
+    # Old rows go to the files with their text first, so the order of the files does not matter.
+    for source in sources:
+        key, stem = _source_key(source), source.stem
+        if key not in known and stem in legacy and _read_source(source, limits)[1] == legacy[stem]:
+            known[key] = stem
+            del legacy[stem]
+    assigned = {}
+    warnings = []
+    for source, relative in sources.items():
+        key = _source_key(source)
+        stem = source.stem
+        if key in known:
+            meeting_id = known[key]
+        elif stem not in existing:
+            meeting_id = stem
+        else:
+            meeting_id = _free_id(stem, relative, key, reserved)
+            if stem in legacy:
+                warnings.append(
+                    f"Kept {stem} and stored {meeting_id}. "
+                    f"{stem} can be removed if it was an earlier version."
+                )
+        reserved.add(meeting_id)
+        existing.setdefault(meeting_id, None)
+        assigned[meeting_id] = source
+    return assigned, warnings
 
 
 def _read_source(source: Path, limits: Limits) -> tuple[bytes, str]:
@@ -539,14 +631,14 @@ def _read_source(source: Path, limits: Limits) -> tuple[bytes, str]:
 
 
 def _prepare_group(
-    group: list[tuple[Path, str, bool]], limits: Limits, translations: Translations, files_left: int
+    group: list[tuple[str, Path, str, bool]], limits: Limits, translations: Translations, files_left: int
 ) -> dict[str, Transcript]:
     meetings = {}
-    for source, expected, _ in group:
+    for meeting_id, source, expected, _ in group:
         raw, digest = _read_source(source, limits)
         if digest != expected:
             raise StoreError(Diagnostic("transcript changed during ingest: {}", source.name))
-        meetings[source.stem] = _parse(source, raw, limits)
+        meetings[meeting_id] = _parse(source, meeting_id, raw, limits)
         del raw
     return translations.prepare(meetings, files_left=files_left)
 
@@ -560,7 +652,7 @@ def stored_local_alias(metadata: dict[str, str], fallback: str) -> str:
 
 def _write_store(
     database: Path,
-    sources: list[Path],
+    sources: dict[Path, Path],
     embedder_name: str | None,
     *,
     role: RoleConfig | None,
@@ -568,6 +660,7 @@ def _write_store(
     translations: Translations | None,
     settings: LayerSettings,
     limits: Limits,
+    warnings: list[str] | None,
 ) -> list[str]:
     implicit = embedder_name is None and translations is not None and translations.config.uses_default_embedder
     if implicit:
@@ -600,11 +693,11 @@ def _write_store(
         replaying = bool(translations and translations.recording and not translations.recording.record)
         if replaying and remote_role:
             raise StoreError(Diagnostic("replay requires a local embedder. Use --embedder hash"))
+        assigned, notices = _meeting_ids(conn, sources, metadata, initialize, limits)
         report = {}
 
-        def store_meeting(source: Path, digest: str, replacing: bool, transcript: Transcript):
+        def store_meeting(meeting_id: str, source: Path, digest: str, replacing: bool, transcript: Transcript):
             nonlocal embedder
-            meeting_id = source.stem
             if embedder is None:
                 embedder = load_embedder(
                     alias, backend, remote_role, resources, stored_width,
@@ -614,6 +707,7 @@ def _write_store(
                     create_store_schema(conn, embedder, remote_role, mode)
             if replacing:
                 delete_meeting(conn, meeting_id)
+            conn.execute("INSERT INTO store_info VALUES (?, ?)", [SOURCE_PREFIX + meeting_id, _source_key(source)])
             report[meeting_id] = insert_meeting(
                 conn, meeting_id, transcript, source_file=source.name, digest=digest,
                 embedder=embedder, settings=settings,
@@ -623,8 +717,7 @@ def _write_store(
         # English progress needs the number of changed files before the first group.
         # Keep only paths and digests across groups, and verify each file on re-read.
         changes = []
-        for source in sources:
-            meeting_id = source.stem
+        for meeting_id, source in assigned.items():
             raw, digest = _read_source(source, limits)
             previous = None if initialize else conn.execute(
                 "SELECT source_sha256 FROM meetings WHERE meeting_id = ?", [meeting_id]
@@ -633,12 +726,19 @@ def _write_store(
                 metadata.get(POLICY_PREFIX + meeting_id) != TRANSLATION_POLICY
                 or bool(translations and translations.recording)
             )
+            learn_path = previous is not None and SOURCE_PREFIX + meeting_id not in metadata
+            if learn_path and previous != (digest,):
+                raise StoreError(Diagnostic("transcript changed during ingest: {}", source.name))
             if previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata and not refresh:
+                if learn_path:
+                    conn.execute(
+                        "INSERT INTO store_info VALUES (?, ?)", [SOURCE_PREFIX + meeting_id, _source_key(source)]
+                    )
                 report[meeting_id] = f"{meeting_id}: unchanged"
             elif mode == "english":
-                changes.append((source, digest, previous is not None))
+                changes.append((meeting_id, source, digest, previous is not None))
             else:
-                store_meeting(source, digest, previous is not None, _parse(source, raw, limits))
+                store_meeting(meeting_id, source, digest, previous is not None, _parse(source, meeting_id, raw, limits))
             del raw
 
         if translations and mode == "english":
@@ -646,13 +746,15 @@ def _write_store(
                 group = changes[start:start + ENGLISH_GROUP_SIZE]
                 files_left = len(changes) - start - len(group)
                 meetings = _prepare_group(group, limits, translations, files_left)
-                for source, digest, replacing in group:
-                    store_meeting(source, digest, replacing, meetings[source.stem])
+                for meeting_id, source, digest, replacing in group:
+                    store_meeting(meeting_id, source, digest, replacing, meetings[meeting_id])
                 del meetings
-        lines = [report[source.stem] for source in sources]
+        lines = [report[meeting_id] for meeting_id in assigned]
         if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
         conn.commit()
+        if warnings is not None:
+            warnings.extend(notices)
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
             lines.append(f"truncated inputs: {cuts}")
@@ -660,7 +762,7 @@ def _write_store(
 
 
 def ingest(
-    path: Path,
+    path: Path | list[Path],
     store_dir: Path,
     embedder_name: str | None = None,
     *,
@@ -674,20 +776,22 @@ def ingest(
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
     discovered_skips = [] if skipped is None else skipped
-    sources = _find_sources(path, skipped=discovered_skips)
+    sources = _batch_sources([path] if isinstance(path, Path) else path, discovered_skips)
     destination = store_file(store_dir)
     try:
         translations = Translations(config, store_dir / ".translations", replay, record) if config else None
-        store_dir.mkdir(parents=True, exist_ok=True)
+        store_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if destination.exists():
             lines = _write_store(
-                destination, sources, embedder_name, role=role, initialize=False, settings=layers, translations=translations, limits=limits
+                destination, sources, embedder_name, role=role, initialize=False, settings=layers,
+                translations=translations, limits=limits, warnings=warnings,
             )
         else:
             with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                 staged = Path(private_dir) / STORE_FILE
                 lines = _write_store(
-                    staged, sources, embedder_name, role=role, initialize=True, settings=layers, translations=translations, limits=limits
+                    staged, sources, embedder_name, role=role, initialize=True, settings=layers,
+                    translations=translations, limits=limits, warnings=warnings,
                 )
                 # A hard link publishes without overwriting a competing import.
                 try:

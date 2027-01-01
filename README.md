@@ -14,17 +14,25 @@ Run `uv run mnv demo` to search three synthetic meetings without configuration. 
 
 Run `uv run mnv --help` to see the eight everyday commands. Run `uv run mnv help --all` for the full list. Add `--help` after any command to see its options, for example `uv run mnv find --help`.
 
-Build the sample store and search it from the project directory.
+Import a folder and a file in one command. The folder can contain subfolders.
 
 ```sh
-uv run mnv ingest data
-uv run mnv find "charged twice"
+uv sync
+mnv="$PWD/.venv/bin/mnv"
+sample=$(mktemp -d)
+mkdir -p "$sample/notes/team" "$sample/search"
+cp data/2026-11-03-weekly-sync.txt "$sample/notes/team/"
+"$mnv" ingest "$sample/notes" data/2026-11-10-product-review.txt
+(cd "$sample/search" && "$mnv" find "charged twice")
 ```
+
+In a fresh checkout, both commands use your user data folder. To choose a different folder, set `MNV_HOME` before running both commands. A command's `--store` option takes priority, followed by `index_dir` in your configuration and an existing `index/layers.duckdb` in the current folder.
 
 The first result cites Priya at 00:02:10, the seventh utterance. The default English store shows the indexed text, the original, the language and the position in the last four columns.
 
 ```text
-index	window	2026-11-03-weekly-sync#w0001	1.0000	Weekly sync — 2026-11-03	2026-11-03	00:02:10	Priya	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	en	7
+mnv	window	2026-11-03-weekly-sync#w0001	1.0000	Weekly sync — 2026-11-03	2026-11-03	00:02:10	Priya	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	Billing bug: customers on annual plans were charged twice in October. 37 accounts are affected.	en	7
+mnv	window	2026-11-10-product-review#w0001	0.0000	Product review — 2026-11-10	2026-11-10	00:02:05	Lena	Pricing page: the annual discount banner confused people. Support got 12 tickets.	Pricing page: the annual discount banner confused people. Support got 12 tickets.	en	7
 ```
 
 Run `uv run mnv serve` to search the same store in your browser. The API and CLI use the same ranking.

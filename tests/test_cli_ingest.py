@@ -26,21 +26,24 @@ WHISPER_JSON = Path(__file__).resolve().parent / "fixtures" / "formats" / "whisp
 def run_mnv(
     cwd: Path, *args: str, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
+    if env is not None:
+        env = {"MNV_HOME": os.environ["MNV_HOME"], **env}
     return subprocess.run(
         [str(MNV), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
     )
 
 
 def test_console_script_ingests_product_review(tmp_path):
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout == (
         "2026-11-10-product-review: 9 utterances, 1 windows, 1 segments\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {database.as_posix()}\n"
     )
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(database), read_only=True) as conn:
         assert conn.execute("SELECT meeting_id FROM meetings").fetchall() == [
             ("2026-11-10-product-review",)
         ]
@@ -60,6 +63,7 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
     Each sample meeting is one window: its window texts count 187, 112 and 102 tokens,
     under the 200-token budget (LAY-004), so each is one segment (LAY-006).
     """
+    (tmp_path / "mnv.yaml").write_text("index_dir: index\n")
     result = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
 
     assert result.returncode == 0, result.stderr
@@ -69,6 +73,8 @@ def test_ingest_sample_writes_format_2_store(tmp_path):
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "format_version": "2",
             "language.mode": "english",
+            **{f"ingest_source:{source.stem}": sha256(bytes(source)).hexdigest()
+               for source in (WEEKLY_SYNC, PRODUCT_REVIEW, INCIDENT_RETRO)},
             **{f"translation_policy:{name}": TRANSLATION_POLICY for name in
                (WEEKLY_SYNC.stem, PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem)},
             "embedder": "hash-256-v1",
@@ -127,7 +133,7 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     data = tmp_path / "data"
     shutil.copytree(DATA_DIR, data)
     (data / "nested").mkdir()
-    shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.txt")
+    shutil.copyfile(PRODUCT_REVIEW, data / "nested" / "ignored.rst")
     (data / "README.rst").write_text("unrelated\n", encoding="utf-8")
     (data / "ignored.TXT").write_text("not a transcript\n", encoding="utf-8")
     (data / "folder.vtt").mkdir()
@@ -140,7 +146,7 @@ def test_ingest_folder_in_order_leaves_bm25_and_other_files_alone(tmp_path):
     index_before = b"legacy index bytes"
     index.write_bytes(index_before)
 
-    result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash")
+    result = run_mnv(tmp_path, "ingest", "data", "--embedder", "hash", "--store", "index")
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
@@ -199,7 +205,7 @@ def snapshot(db_path: Path) -> dict:
 def test_ingest_sample_twice_preserves_all_rows(tmp_path):
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
 
     repeated = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
@@ -210,7 +216,7 @@ def test_ingest_sample_twice_preserves_all_rows(tmp_path):
         "2026-11-03-weekly-sync: unchanged",
         "2026-11-10-product-review: unchanged",
         "2026-11-17-incident-retro: unchanged",
-        "saved: index/layers.duckdb",
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}",
     ]
     assert snapshot(database) == before
 
@@ -218,7 +224,7 @@ def test_ingest_sample_twice_preserves_all_rows(tmp_path):
 def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
 
     conflict = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "model2vec")
@@ -235,7 +241,7 @@ def test_ingest_with_conflicting_backend_names_both_identities(tmp_path):
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize(
     "case",
-    ["missing", "empty", "unsupported", "no-utterances", "mixed", "utf8", "database", "duplicate-id"],
+    ["missing", "empty", "unsupported", "readme", "no-utterances", "mixed", "utf8", "database", "duplicate-id"],
 )
 def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     destination = tmp_path / "store"
@@ -258,10 +264,10 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
     elif case == "empty":
         source = batch
         detail = "no transcripts of an accepted type"
-    elif case == "unsupported":
-        source = batch / "README.rst"
+    elif case in ("unsupported", "readme"):
+        source = batch / ("README.md" if case == "readme" else "README.rst")
         shutil.copyfile(PRODUCT_REVIEW, source)
-        detail = "README.rst"
+        detail = source.name
     elif case == "duplicate-id":
         source = batch
         shutil.copyfile(PRODUCT_REVIEW, batch / "sync.txt")
@@ -304,7 +310,7 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
             detail = "z-invalid.txt"
 
     result = run_mnv(
-        tmp_path, "ingest", str(source), "--store", "store", "--embedder", "hash", env=env
+        tmp_path, "ingest", str(WEEKLY_SYNC), str(source), "--store", "store", "--embedder", "hash", env=env
     )
 
     assert result.returncode == 1, result.stderr
@@ -322,8 +328,309 @@ def test_bad_input_leaves_no_partial_import(tmp_path, case, populated):
         assert {p.name for p in destination.iterdir()} == {"notes.txt"}
 
 
+def test_nested_same_names(tmp_path):
+    database = tmp_path / "store/layers.duckdb"
+    for folder, word in (("a", "budget"), ("b", "quartz")):
+        source = tmp_path / "batch" / folder / "standup.txt"
+        source.parent.mkdir(parents=True)
+        source.write_text(f"Ada: Review the {word} today.\n")
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / "review.txt")
+    (tmp_path / "other").mkdir()
+    shutil.copyfile(INCIDENT_RETRO, tmp_path / "other/retro.vtt")
+    args = ["batch", "other", "review.txt", "batch/a", "batch/b/standup.txt"]
+
+    def ingest(*paths):
+        result = run_mnv(tmp_path, "ingest", *paths, "--store", "store", "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    first = ingest(*args)
+    before = snapshot(database)
+    suffix = sha256(b"b/standup.txt").hexdigest()[:8]
+    second = f"standup-{suffix}"
+    ids = ["retro", "review", "standup", second]
+    assert [line.split(":")[0] for line in first[:-1]] == ids
+    assert sorted(row[0] for row in before["meetings"]) == ids
+    assert {row[1]: row[9] for row in before["utterances"] if row[1].startswith("standup")} == {
+        "standup": "Review the budget today.", second: "Review the quartz today."
+    }
+    assert ingest(*reversed(args)) == [*(f"{name}: unchanged" for name in ids), first[-1]]
+    assert snapshot(database) == before
+    (tmp_path / "batch/b/standup.txt").write_text("Ada: Review the sapphire today.\n")
+    edited = ingest("batch")
+    assert edited[:2] == ["standup: unchanged", first[-2]]
+    after = snapshot(database)
+    assert sorted(row[0] for row in after["meetings"]) == ids
+    assert after["store_info"] == before["store_info"]
+    assert {row[2] for row in before["terms"]} >= {"budget", "quartz"}
+    assert {row[2] for row in after["terms"]} >= {"budget", "sapphire"}
+    assert "quartz" not in {row[2] for row in after["terms"]}
+    assert [row for row in before["utterances"] if row[1] != second] == [
+        row for row in after["utterances"] if row[1] != second
+    ]
+
+
+# Each row checks the first import and its repeat.
+@pytest.mark.parametrize(("known", "same", "location", "action"), [
+    (True, True, "same", "unchanged"),
+    (True, True, "other", "new"),
+    (True, True, "nested", "new"),
+    (True, False, "same", "replace"),
+    (True, False, "other", "new"),
+    (True, False, "nested", "new"),
+    (False, True, "same", "unchanged"),
+    (False, True, "other", "unchanged"),
+    (False, True, "nested", "unchanged"),
+    (False, False, "same", "warn"),
+    (False, False, "other", "warn"),
+    (False, False, "nested", "warn"),
+])
+def test_import_identity(tmp_path, known, same, location, action):
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
+    original = tmp_path / "original/brief.txt"
+    original.parent.mkdir()
+    original.write_text("Ada: Previous status report.\n")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, "original").returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    if not known:
+        with duckdb.connect(str(database)) as conn:
+            conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:brief'")
+    before = snapshot(database)
+    folder = "original" if location == "same" else "incoming"
+    relative = "team/brief.txt" if location == "nested" else "brief.txt"
+    source = tmp_path / folder / relative
+    source.parent.mkdir(parents=True, exist_ok=True)
+    text = "Previous status report." if same else "Updated status report."
+    source.write_text(f"Ada: {text}\n")
+    result = run_mnv(tmp_path, *args, folder)
+    assert result.returncode == 0, result.stderr
+    meeting_id = "brief"
+    if action in ("new", "warn"):
+        meeting_id += "-" + sha256(relative.encode()).hexdigest()[:8]
+    if action == "warn":
+        warning, = result.stderr.splitlines()
+        assert "brief" in warning.replace(meeting_id, "")
+        assert meeting_id in warning and "removed" in warning
+        assert "mnv remove" not in warning
+    else:
+        assert not result.stderr
+    if action == "unchanged":
+        assert "brief: unchanged" in result.stdout.splitlines()
+    after = snapshot(database)
+    expected = {meeting_id: text}
+    if action in ("new", "warn"):
+        expected["brief"] = "Previous status report."
+    assert {row[1]: row[9] for row in after["utterances"]} == expected
+    assert len(after["meetings"]) == len(expected)
+    assert dict(after["store_info"])["ingest_source:" + meeting_id] == sha256(
+        os.fsencode(source.resolve())
+    ).hexdigest()
+    if action == "unchanged":
+        assert all(after[key] == before[key] for key in before if key != "store_info")
+    repeat = run_mnv(tmp_path, *args, folder)
+    assert repeat.returncode == 0 and not repeat.stderr
+    assert repeat.stdout.splitlines()[0] == f"{meeting_id}: unchanged"
+    assert snapshot(database) == after
+
+
+def test_seven_folders_with_identical_relative_paths(tmp_path):
+    (tmp_path / "mnv.yaml").write_text("language: {mode: multilingual}")
+    folders = [f"project{i}" for i in range(7)]
+    args = ("ingest", "--embedder", "hash")
+    ids = []
+    for folder in folders:
+        source = tmp_path / folder / "notes/standup.txt"
+        source.parent.mkdir(parents=True)
+        source.write_text(f"Ada: Update for {folder}.\n")
+        result = run_mnv(tmp_path, *args, folder)
+        assert result.returncode == 0, result.stderr
+        ids.append(result.stdout.split(":")[0])
+    assert len(set(ids)) == 7
+    assert ids[:2] == ["standup", "standup-" + sha256(b"notes/standup.txt").hexdigest()[:8]]
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    before = snapshot(database)
+    assert len(before["meetings"]) == 7
+    for folder, meeting_id in reversed(list(zip(folders, ids))):
+        repeat = run_mnv(tmp_path, *args, folder)
+        assert repeat.stdout.splitlines()[0] == f"{meeting_id}: unchanged"
+    batch = run_mnv(tmp_path, *args, *reversed(folders))
+    assert sorted(batch.stdout.splitlines()[:-1]) == sorted(f"{key}: unchanged" for key in ids)
+    assert snapshot(database) == before
+
+
+@pytest.mark.parametrize("paths", [
+    ("batch/team.txt", "batch/team.vtt"), ("batch/team.vtt", "batch/team.txt"), ("batch",),
+], ids=["txt-vtt", "vtt-txt", "folder"])
+@pytest.mark.parametrize("stored", [
+    (), ("team.txt",), ("team.vtt",), ("team.txt", "team.vtt"), ("team.vtt", "team.txt"),
+], ids=["both-new", "txt-stored", "vtt-stored", "both-stored", "both-stored-vtt-first"])
+def test_same_name_with_another_type(tmp_path, stored, paths):
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, batch / "team.txt")
+    shutil.copyfile(INCIDENT_RETRO, batch / "team.vtt")
+    args = ("ingest", "--embedder", "hash")
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    ids = {}
+    for name in stored:
+        alone = run_mnv(tmp_path, *args, f"batch/{name}")
+        assert alone.returncode == 0 and not alone.stderr
+        ids[name] = alone.stdout.split(":")[0]
+    if stored:
+        before = snapshot(database)
+        suffixes = ["", *("-" + sha256(name.encode()).hexdigest()[:8] for name in stored[1:])]
+        assert list(ids.values()) == ["team" + suffix for suffix in suffixes]
+
+    result = run_mnv(tmp_path, *args, *paths)
+
+    if len(stored) == 2:
+        assert result.returncode == 0 and not result.stderr
+        assert result.stdout.splitlines()[:-1] == [f"{ids[name]}: unchanged" for name in ("team.txt", "team.vtt")]
+    else:
+        assert result.returncode == 1 and not result.stdout
+        (diagnostic,) = result.stderr.splitlines()
+        new = {"team.txt", "team.vtt"} - set(stored)
+        detail = f" (new: {new.pop()})" if stored else ""
+        assert diagnostic.startswith(f"mnv: error: duplicate meeting id: team{detail}. ")
+    if stored:
+        assert snapshot(database) == before
+    else:
+        assert not database.exists()
+
+
+def test_existing_stem_survives_nested_ingest(tmp_path):
+    (tmp_path / "standup.txt").write_text("Ada: Previous status report.\n")
+    (tmp_path / "batch/a").mkdir(parents=True)
+    (tmp_path / "batch/a/standup.txt").write_text("Bob: Next project update.\n")
+    for path in ("standup.txt", "batch"):
+        result = run_mnv(tmp_path, "ingest", path, "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    with duckdb.connect(str(database), read_only=True) as conn:
+        assert conn.execute("SELECT meeting_id, text FROM utterances ORDER BY meeting_id").fetchall() == [
+            ("standup", "Previous status report."),
+            ("standup-" + sha256(b"a/standup.txt").hexdigest()[:8], "Next project update."),
+        ]
+
+
+def test_file_link_and_target_keep_separate_ids(tmp_path):
+    folder = tmp_path / "batch"
+    folder.mkdir()
+    shutil.copyfile(PRODUCT_REVIEW, folder / "target.txt")
+    (folder / "alias.txt").symlink_to("target.txt")
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+
+    first = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert first.returncode == 0, first.stderr
+    before = snapshot(database)
+    assert [row[0] for row in before["meetings"]] == ["alias", "target"]
+
+    second = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert second.returncode == 0, second.stderr
+    assert second.stdout.splitlines()[:2] == ["alias: unchanged", "target: unchanged"]
+    assert snapshot(database) == before
+
+
+@pytest.mark.parametrize("link", ["a-link", "z-link"])
+def test_folder_link_inside_root_is_not_skipped(tmp_path, link):
+    folder = tmp_path / "batch/middle"
+    folder.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, folder / "safe.txt")
+    (tmp_path / "batch" / link).symlink_to("middle", target_is_directory=True)
+    for status in ("9 utterances, 1 windows, 1 segments", "unchanged"):
+        result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines()[:-1] == [f"safe: {status}"]
+
+
+@pytest.mark.skipif(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs folder modes")
+def test_unreadable_subfolder_is_named(tmp_path):
+    locked = tmp_path / "batch/locked"
+    locked.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, tmp_path / "batch/safe.txt")
+    locked.chmod(0)
+    try:
+        result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    finally:
+        locked.chmod(0o700)
+    assert result.returncode == 1 and not result.stdout
+    (diagnostic,) = result.stderr.splitlines()
+    assert "cannot access transcripts at batch/locked: Permission denied" in diagnostic
+    assert not (Path(os.environ["MNV_HOME"]) / "layers.duckdb").exists()
+
+
+@pytest.mark.parametrize("typed", ["Notes", "notes/Brief.txt", "NOTES/BRIEF.txt"])
+def test_other_letter_case_is_the_same_file(tmp_path, typed):
+    source = tmp_path / "notes/brief.txt"
+    source.parent.mkdir()
+    source.write_text("Ada: Previous status.\n")
+    if not (tmp_path / typed).exists():
+        pytest.skip("the file system tells the two names apart")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, "notes").returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    before = snapshot(database)
+    assert run_mnv(tmp_path, *args, typed).stdout.splitlines()[0] == "brief: unchanged"
+    assert snapshot(database) == before
+
+    source.write_text("Ada: Updated status.\n")
+    edited = run_mnv(tmp_path, *args, typed)
+    assert edited.returncode == 0 and not edited.stderr
+    assert edited.stdout.startswith("brief: 1 utterances")
+    after = snapshot(database)
+    assert [(row[1], row[9]) for row in after["utterances"]] == [("brief", "Updated status.")]
+    assert after["store_info"] == before["store_info"]
+    assert run_mnv(tmp_path, *args, "notes").stdout.splitlines()[0] == "brief: unchanged"
+
+
+# The file with the old text sorts after the new one in the first row, before it in the second.
+@pytest.mark.parametrize(("old", "new"), [
+    ("r/standup.txt", "r/2025/standup.txt"), ("r/2025/standup.txt", "r/standup.txt"),
+])
+@pytest.mark.parametrize("batch", ["folder", "old-first", "new-first"])
+def test_old_row_is_claimed_before_the_note(tmp_path, old, new, batch):
+    (tmp_path / "r/2025").mkdir(parents=True)
+    (tmp_path / old).write_text("Ada: Previous status.\n")
+    args = ("ingest", "--embedder", "hash")
+    assert run_mnv(tmp_path, *args, old).returncode == 0
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    with duckdb.connect(str(database)) as conn:
+        conn.execute("DELETE FROM store_info WHERE key = 'ingest_source:standup'")
+    (tmp_path / new).write_text("Ada: Another status.\n")
+    paths = {"folder": ["r"], "old-first": [old, new], "new-first": [new, old]}[batch]
+
+    result = run_mnv(tmp_path, *args, *paths)
+
+    assert result.returncode == 0 and not result.stderr
+    assert "standup: unchanged" in result.stdout.splitlines()
+    after = snapshot(database)
+    texts = {row[1]: row[9] for row in after["utterances"]}
+    assert len(texts) == 2 and texts.pop("standup") == "Previous status."
+    assert list(texts.values()) == ["Another status."]
+    repeat = run_mnv(tmp_path, *args, *paths)
+    assert repeat.stdout.count(": unchanged") == 2 and not repeat.stderr
+    assert snapshot(database) == after
+
+
+def test_nested_links_stay_inside_root(tmp_path):
+    folder = tmp_path / "batch/team"
+    folder.mkdir(parents=True)
+    shutil.copyfile(PRODUCT_REVIEW, folder / "safe.txt")
+    shutil.copyfile(INCIDENT_RETRO, tmp_path / "outside.txt")
+    (folder / "escape").symlink_to(tmp_path, target_is_directory=True)
+    (folder / "loop").symlink_to(folder.parent, target_is_directory=True)
+    result = run_mnv(tmp_path, "ingest", "batch", "--embedder", "hash")
+    assert result.returncode == 0, result.stderr
+    assert "skipped" in result.stdout and "escape" in result.stdout
+    # The files behind this link are stored, so it is not reported.
+    assert "loop" not in result.stdout
+    database = Path(os.environ["MNV_HOME"]) / "layers.duckdb"
+    assert [row[0] for row in snapshot(database)["meetings"]] == ["safe"]
+
+
 def test_ingest_accepted_types_from_folder(tmp_path):
-    """STO-001 with SRC-002: every accepted top-level file, in file-name order."""
+    """STO-001 with SRC-002: every accepted file, in file-name order."""
     batch = tmp_path / "batch"
     batch.mkdir()
     for name in ("numbered.srt", "whisper.json", "document.docx"):
@@ -341,6 +648,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
     assert result.stderr == ""
     assert result.stdout.splitlines() == [
         "document: 2 utterances, 1 windows, 1 segments",
+        "inner: 9 utterances, 1 windows, 1 segments",
         "numbered: 4 utterances, 1 windows, 1 segments",
         "whisper: 3 utterances, 1 windows, 1 segments",
         "saved: store/layers.duckdb",
@@ -350,6 +658,7 @@ def test_ingest_accepted_types_from_folder(tmp_path):
             "SELECT meeting_id, source_file FROM meetings ORDER BY meeting_id"
         ).fetchall() == [
             ("document", "document.docx"),
+            ("inner", "inner.txt"),
             ("numbered", "numbered.srt"),
             ("whisper", "whisper.json"),
         ]
@@ -379,9 +688,9 @@ def test_ingest_adds_new_meeting_to_existing_store(tmp_path):
     assert added.stderr == ""
     assert added.stdout == (
         "2026-11-17-incident-retro: 6 utterances, 1 windows, 1 segments\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}\n"
     )
-    rows = snapshot(tmp_path / "index" / "layers.duckdb")
+    rows = snapshot(tmp_path / "mnv-home" / "layers.duckdb")
     assert [row[0] for row in rows["meetings"]] == [PRODUCT_REVIEW.stem, INCIDENT_RETRO.stem]
     assert len(rows["utterances"]) == 15
 
@@ -397,9 +706,9 @@ def test_ingest_reads_utf16_with_bom(tmp_path):
     assert result.stdout == (
         "sync: 1 utterances, 1 windows, 1 segments\n"
         "translations failed: 0, unsupported: 0, too short: 1\n"
-        "saved: index/layers.duckdb\n"
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}\n"
     )
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         assert conn.execute("SELECT speaker, start_seconds, text FROM utterances").fetchall() == [
             ("Ada", 4, "budget review")
         ]
@@ -415,7 +724,7 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: cannot read blank.txt: no utterances. Check the input path and file permissions."]
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 @pytest.mark.parametrize(
@@ -424,7 +733,7 @@ def test_blank_only_file_is_refused_by_name(tmp_path):
 def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     initial = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     with duckdb.connect(str(database)) as conn:
         conn.execute("UPDATE store_info SET value = ? WHERE key = ?", [value, key])
     before = snapshot(database)
@@ -436,6 +745,10 @@ def test_existing_store_rejects_incompatible_metadata(tmp_path, key, value):
     (diagnostic,) = result.stderr.splitlines()
     assert diagnostic.startswith("mnv: error: ")
     if key == "format_version":
+        assert diagnostic == (
+            f"mnv: error: unsupported layer store format {value}: delete {database.as_posix()} "
+            "and rebuild it with mnv ingest"
+        )
         # STO-001 "An old store": the line says to delete and rebuild the store.
         assert f"format {value}" in diagnostic
         assert "delete" in diagnostic
@@ -471,7 +784,7 @@ def test_installed_ingest_selects_embedder_offline(tmp_path, environment, option
 
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), *options, env=env)
 
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     assert result.returncode == exit_code, result.stderr
     if exit_code == 0:
         assert result.stderr == ""
@@ -508,7 +821,7 @@ def test_configured_ingest_selection(tmp_path, monkeypatch, configured, environm
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     with duckdb.connect(str(database), read_only=True) as conn:
         assert conn.execute("SELECT value FROM store_info WHERE key = 'embedder'").fetchone() == (
             HashEmbedder.name,
@@ -577,6 +890,7 @@ def test_ingest_configured_openai_store(
     with duckdb.connect(str(store_dir / "layers.duckdb"), read_only=True) as conn:
         assert dict(conn.execute("SELECT key, value FROM store_info").fetchall()) == {
             "translation_policy:sample": TRANSLATION_POLICY,
+            "ingest_source:sample": sha256(bytes(source.resolve())).hexdigest(),
             "embedder": expected_name,
             "dimension": str(expected_width),
             "format_version": "2",
@@ -673,7 +987,7 @@ def test_disabled_embed_role_preserves_store_state(tmp_path, monkeypatch, models
     initial = run_mnv(tmp_path, "ingest", source.name, "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
     source.write_text("[00:00:01] Ada: different synthetic billing text\n", encoding="utf-8")
-    store = tmp_path / "index"
+    store = tmp_path / "mnv-home"
     before = {file.name: file.read_bytes() for file in store.iterdir()}
 
     for directory in (store, tmp_path / "fresh"):
@@ -692,7 +1006,7 @@ def test_ingest_keeps_invalid_environment_name_diagnostic(tmp_path, monkeypatch)
     assert result.returncode == 1
     assert result.stdout == ""
     assert result.stderr.splitlines() == ["mnv: error: Unknown embedder: 'bert'. Set MNV_EMBEDDER to a supported embedder."]
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 @pytest.mark.parametrize("disable_role", [False, True], ids=["active", "overridden"])
@@ -780,7 +1094,7 @@ def test_ingest_redacts_credential_in_invalid_embedder(tmp_path, secret, selecto
     assert len(diagnostics) == 1
     assert "<redacted>" in diagnostics[0]
     assert "synthetic" not in result.stderr
-    assert not (tmp_path / "index" / "layers.duckdb").exists()
+    assert not (tmp_path / "mnv-home" / "layers.duckdb").exists()
 
 
 def test_ingest_redacts_credential_in_store_error(tmp_path):
@@ -915,12 +1229,12 @@ def test_ingest_uses_layers_settings(tmp_path, monkeypatch):
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     meeting_line, saved = result.stdout.splitlines()
-    assert saved == "saved: index/layers.duckdb"
+    assert saved == f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}"
     prefix = f"{WEEKLY_SYNC.stem}: 13 utterances, "
     assert meeting_line.startswith(prefix)
     windows = int(meeting_line.removeprefix(prefix).split(" windows, ")[0])
     assert windows > 1
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         texts = [text for (text,) in conn.execute("SELECT text FROM windows").fetchall()]
     assert len(texts) == windows
     assert max(token_count(text) for text in texts) <= 100
@@ -936,14 +1250,14 @@ def test_ingest_refuses_unknown_layers_key(tmp_path, monkeypatch):
     assert result.stdout == ""
     assert len(result.stderr.splitlines()) == 1
     assert "unknown key layers.x" in result.stderr
-    assert not (tmp_path / "index").exists()
+    assert not (tmp_path / "mnv-home").exists()
 
 
 def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
     """D-16: a changed `layers.*` value alone does not mark an unchanged file as changed."""
     initial = run_mnv(tmp_path, "ingest", str(DATA_DIR), "--embedder", "hash")
     assert initial.returncode == 0, initial.stderr
-    database = tmp_path / "index" / "layers.duckdb"
+    database = tmp_path / "mnv-home" / "layers.duckdb"
     before = snapshot(database)
     monkeypatch.setenv("MNV_LAYERS__WINDOW_MAX_TOKENS", "100")
 
@@ -955,7 +1269,7 @@ def test_layers_settings_change_alone_keeps_unchanged(tmp_path, monkeypatch):
         "2026-11-03-weekly-sync: unchanged",
         "2026-11-10-product-review: unchanged",
         "2026-11-17-incident-retro: unchanged",
-        "saved: index/layers.duckdb",
+        f"saved: {(tmp_path / 'mnv-home/layers.duckdb').as_posix()}",
     ]
     assert snapshot(database) == before
 
@@ -964,7 +1278,7 @@ def test_ingest_stores_source_lines(tmp_path):
     """D-02: `utterances.source_line` is the reader's starting line; NULL for Whisper JSON."""
     result = run_mnv(tmp_path, "ingest", str(PRODUCT_REVIEW), "--embedder", "hash")
     assert result.returncode == 0, result.stderr
-    with duckdb.connect(str(tmp_path / "index" / "layers.duckdb"), read_only=True) as conn:
+    with duckdb.connect(str(tmp_path / "mnv-home" / "layers.duckdb"), read_only=True) as conn:
         lines = conn.execute("SELECT source_line FROM utterances ORDER BY position").fetchall()
     # Line 1 is the title; the nine speaker lines are lines 2 to 10 of the file.
     assert [line for (line,) in lines] == [2, 3, 4, 5, 6, 7, 8, 9, 10]

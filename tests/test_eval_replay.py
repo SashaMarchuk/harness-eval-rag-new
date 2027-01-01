@@ -27,7 +27,7 @@ def meeting(tmp_path, monkeypatch, capsys):
         "models: {embed: {type: hash}, judge: {type: command, argv: [scripted]}}\n"
     )
     Path("meeting.txt").write_text("Ship on Friday.\n")
-    assert main(["ingest", "meeting.txt", "--embedder", "hash"]) == 0
+    assert main(["ingest", "meeting.txt", "--embedder", "hash", "--store", "index"]) == 0
     capsys.readouterr()
     with duckdb.connect(str(Path("index") / STORE_FILE)) as conn:
         conn.execute("CREATE TABLE meeting_notes (meeting_id VARCHAR, summary VARCHAR)")
