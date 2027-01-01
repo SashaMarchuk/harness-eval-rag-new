@@ -16,3 +16,5 @@ Merge c49e9171 takes origin/main at dda12d24, which holds ticket 231.
 - The note about a kept old meeting names `mnv remove <id> --store DIR`. With the store, the command removes the old row alone, also when the manifest knows the file under that ID.
 - A record by ID alone does not keep out a file that the store knows by its path.
 - Tests for another file with the same name follow ticket 231: it is a second meeting, and its removal leaves the first one.
+
+Merge b0a7df6e takes origin/main at a54dd8a3, which holds ticket 234. `build_lock` uses its `_try_lock` on Unix and Windows. The removal locks did not run on Windows in this phase.
