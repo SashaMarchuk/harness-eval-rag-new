@@ -6,7 +6,7 @@ import pytest
 
 from mnv import gdrive, manifest, sources
 from mnv.config import Config, SourceConfig
-from mnv.removal_ids import id_key, source_key
+from mnv.removal_ids import path_key
 
 
 def remove(config, name):
@@ -29,7 +29,7 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     other.write_bytes(file.read_bytes())
     config = configuration(tmp_path, SourceConfig("team", "folder", {"path": str(root)}))
     assert not sources.sync(config).failed
-    key = source_key("team", "sub/zanzibarquartz.txt")
+    key = path_key(file)
     assert manifest.lookup(config, "zanzibarquartz") == key
     cache = config.data_dir / "cache" / "team"
     abandoned = cache / ("." + sources.cache_name("sub/zanzibarquartz.txt", ".vtt") + ".tmp")
@@ -52,7 +52,7 @@ def test_manifest_edited_and_restored(tmp_path, monkeypatch):
     remove(config, "zanzibarquartz")
     assert len(list(cache.iterdir())) == 2
     with closing(manifest.open_manifest(config.data_dir)) as conn:
-        assert manifest.removed_ids(conn) == {id_key("zanzibarquartz")}
+        assert manifest.removed_keys(conn) == {key}
         assert conn.execute("SELECT meeting_id FROM files").fetchone()[0] == "other"
         assert conn.execute("SELECT count(*) FROM classify_scores").fetchone()[0] == 1
         for table in ("duplicate_pairs", "person_decisions", "routing", "drive_file_provenance"):
@@ -88,7 +88,7 @@ def test_manifest_retry_after_busy_checkpoint(tmp_path, monkeypatch):
     file.parent.mkdir()
     file.write_text("Alice: stale\n")
     assert not sources.sync(config).failed
-    key = source_key("team", "first.txt")
+    key = path_key(file)
     monkeypatch.setattr(manifest, "_BUSY_TIMEOUT", 0)
     with closing(manifest.open_manifest(config.data_dir)) as reader:
         reader.execute("BEGIN")

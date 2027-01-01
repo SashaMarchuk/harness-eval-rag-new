@@ -38,7 +38,7 @@ from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import PathError, database_path
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
-from mnv.removal_ids import blocked_sources, id_key, path_key, remember, source_key
+from mnv.removal_ids import blocked_sources, id_key, path_key, remember
 from mnv.sources import LEGACY_INDEX_NAME, accepted, cache_roots, check_input, format_line, in_cache
 from mnv.translation import Translations
 from mnv.windows import LayerSettings
@@ -621,7 +621,6 @@ def _write_store(
     sources: list[Path],
     embedder_name: str | None,
     *,
-    identities: dict[Path, bytes],
     named: bool,
     role: RoleConfig | None,
     initialize: bool,
@@ -712,8 +711,7 @@ def _write_store(
                     store_meeting(source, digest, replacing, meetings[source.stem])
                 del meetings
         for source in sources:
-            remember(conn, source.stem, identities.get(source) or path_key(source), synced=source in identities,
-                     unchanged=source in unchanged, local_path=source, named=named)
+            remember(conn, source.stem, path_key(source), unchanged=source in unchanged, named=named)
         lines = [report[source.stem] for source in sources]
         if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
@@ -739,7 +737,7 @@ def ingest(
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
     from mnv.build import build_lock
-    from mnv.manifest import folder_keys, removed_paths, restore, writer_lock
+    from mnv.manifest import removed_paths, restore, writer_lock
 
     discovered_skips = [] if skipped is None else skipped
     caches = cache_roots(config, store_dir) if config else {store_dir / ".translations"}
@@ -752,8 +750,6 @@ def ingest(
         creating = config is None and not destination.exists()
         with build_lock(store_dir, standalone=True, creating=creating), lock:
             matches = removed_paths(config, sources) if config else {}
-            identities = {file: source_key(name, label)
-                          for file, name, label in folder_keys(config, sources)} if config else {}
             removed = []
             named = not path.is_dir()
             if not named:
@@ -762,21 +758,21 @@ def ingest(
                     with closing(duckdb.connect(str(destination), read_only=True)) as reader:
                         blocked = blocked_sources(reader)
                 removed = [source for source in sources if source in matches or path_key(source) in blocked
-                           or identities.get(source) in blocked or id_key(source.stem) in blocked]
+                           or id_key(source.stem) in blocked]
                 sources = [source for source in sources if source not in removed]
                 if not sources:
                     return [f"{source.stem}: removed" for source in removed]
             translations = Translations(config, store_dir / ".translations", replay, record) if config else None
             if not creating and destination.exists():
                 lines = _write_store(
-                    destination, sources, embedder_name, identities=identities, role=role, initialize=False, named=named,
+                    destination, sources, embedder_name, role=role, initialize=False, named=named,
                     settings=layers, translations=translations, limits=limits
                 )
             else:
                 with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                     staged = Path(private_dir) / STORE_FILE
                     lines = _write_store(
-                        staged, sources, embedder_name, identities=identities, role=role, initialize=True, named=named,
+                        staged, sources, embedder_name, role=role, initialize=True, named=named,
                         settings=layers, translations=translations, limits=limits
                     )
                     # A hard link publishes without overwriting a competing import.

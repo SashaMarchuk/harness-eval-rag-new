@@ -23,7 +23,7 @@ from pathlib import Path
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
 from mnv.path_checks import PathError, database_path
-from mnv.removal_ids import id_key, source_key
+from mnv.removal_ids import file_key, id_key, path_key
 
 MANIFEST_FILE = "manifest.sqlite"
 _BUSY_TIMEOUT = 30
@@ -292,10 +292,10 @@ def _has_removals(conn: sqlite3.Connection) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'removed_meetings'").fetchone() is not None
 
 
-def removed_ids(conn: sqlite3.Connection) -> set[bytes]:
+def removed_keys(conn: sqlite3.Connection) -> set[bytes]:
     if not _has_removals(conn):
         return set()
-    return {row[0] for row in conn.execute("SELECT id_digest FROM removed_meetings")}
+    return {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings")}
 
 
 def lookup(config: Config, meeting_id: str) -> bytes | None:
@@ -304,7 +304,7 @@ def lookup(config: Config, meeting_id: str) -> bytes | None:
             return None
         row = conn.execute("SELECT source, source_file_id FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
         if row is not None:
-            return source_key(*row)
+            return file_key(config, *row)
         if _has_removals(conn):
             record = conn.execute(
                 "SELECT source_digest FROM removed_meetings WHERE id_digest = ?", (id_key(meeting_id),)
@@ -330,33 +330,11 @@ def provenance(config: Config, meeting_id: str) -> tuple[str, str] | None:
         return conn.execute("SELECT name, sha256 FROM files WHERE meeting_id = ?", (meeting_id,)).fetchone()
 
 
-def folder_keys(config: Config, paths: list[Path]) -> Iterator[tuple[Path, str, str]]:
-    from mnv.sources import safe_name
-
-    for source in config.sources.values():
-        if source.type != "folder" or not source.path:
-            continue
-        root = Path(source.path).resolve()
-        for path in paths:
-            resolved = path.resolve()
-            if resolved.is_relative_to(root):
-                label = safe_name(resolved.relative_to(root).as_posix())
-                yield path, source.name, label
-
-
 def removed_paths(config: Config, paths: list[Path]) -> dict[Path, bytes]:
-    """Match a local file against the same folder labels used by sync."""
+    """Return the identity of each local file that a removal keeps out."""
     with _read_manifest(config) as conn:
-        if conn is None or not _has_removals(conn):
-            return {}
-        removed = {row[0] for row in conn.execute("SELECT source_digest FROM removed_meetings")}
-    matches = {}
-    if removed:
-        for path, name, label in folder_keys(config, paths):
-            digest = source_key(name, label)
-            if digest in removed:
-                matches[path] = digest
-    return matches
+        removed = set() if conn is None else removed_keys(conn)
+    return {path: key for path in paths if (key := path_key(path)) in removed}
 
 
 def restore(config: Config, source_digest: bytes) -> None:
@@ -400,7 +378,7 @@ def erase(config: Config, records: dict[bytes, str | set[bytes]]) -> None:
             _allow_aliases(conn)
             for row in conn.execute("SELECT * FROM files").fetchall():
                 key = row["source"], row["source_file_id"]
-                if source_key(*key) not in records:
+                if file_key(config, *key) not in records:
                     continue
                 owner = row["meeting_id"]
                 conn.execute("DELETE FROM files WHERE source = ? AND source_file_id = ?", key)

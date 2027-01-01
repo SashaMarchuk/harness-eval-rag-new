@@ -20,7 +20,7 @@ DATA_DIR = PRODUCT_REVIEW.parent
 # STO-001 format 2: (column, type, nullable) of every table, in order. Time, date and
 # speaker columns accept null; term_docs holds one keyword length row per item (SEM-002).
 TABLE_COLUMNS = {
-    "active_sources": [("meeting_id", "VARCHAR", "NO"), ("source_digest", "BLOB", "NO"), ("synced", "BOOLEAN", "NO")],
+    "active_sources": [("meeting_id", "VARCHAR", "NO"), ("source_digest", "BLOB", "NO")],
     "store_info": [("key", "VARCHAR", "NO"), ("value", "VARCHAR", "NO")],
     "meetings": [
         ("meeting_id", "VARCHAR", "NO"),

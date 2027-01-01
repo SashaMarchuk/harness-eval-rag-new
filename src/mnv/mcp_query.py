@@ -87,7 +87,6 @@ _COLUMN_DESCRIPTIONS = {
     "active_sources": {
         "meeting_id": "ID of the stored meeting.",
         "source_digest": "Digest of the source identity.",
-        "synced": "Whether the identity comes from a synced source.",
     },
     "removed_meetings": {
         "source_digest": "Digest of the removed source identity.",

@@ -26,7 +26,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
@@ -40,11 +40,11 @@ from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
-from mnv.manifest import ManifestError, name_suffix, open_manifest, removed_ids, writer_lock
+from mnv.manifest import ManifestError, name_suffix, open_manifest, removed_keys, writer_lock
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child, contained
 from mnv.providers import ProviderError
-from mnv.removal_ids import blocked_sources, id_key, path_key, remember, source_key
+from mnv.removal_ids import blocked_sources, file_key, id_key, remember, removed_sources
 from mnv.routing import (
     ManifestFile,
     RoutingRun,
@@ -52,6 +52,7 @@ from mnv.routing import (
     route_manifest,
     save_decisions,
 )
+from mnv.sources import known_stores
 from mnv.store import (
     DOC_DATE_PREFIX,
     FAILED_PREFIX,
@@ -233,6 +234,27 @@ def build_lock(index_dir: Path, *, standalone: bool = False, creating: bool = Fa
         yield
 
 
+def clear_removals(config: Config, digests: Collection[bytes]) -> None:
+    """Let a file that the user named with `mnv add` into every known store again (STO-004)."""
+    for root in sorted(known_stores(config)):
+        store = store_file(root)
+        if not store.exists():
+            continue
+        try:
+            with closing(duckdb.connect(str(store), read_only=True)) as conn:
+                kept_out = not removed_sources(conn).isdisjoint(digests)
+            if not kept_out:
+                continue
+            with ExitStack() as locks:
+                for folder in sorted({config.index_dir, root}):
+                    locks.enter_context(build_lock(folder, standalone=True))
+                with staged_store(store) as conn:
+                    conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (SELECT unnest(?))",
+                                 [list(digests)])
+        except duckdb.Error as exc:
+            raise StoreError(Diagnostic("cannot read layer store {}", store.as_posix())) from exc
+
+
 def _read_store(path: Path, alias: str, backend: Backend, remote_role: RoleConfig | None, config: Config) -> _Store:
     label = path.as_posix()
     try:
@@ -280,7 +302,7 @@ def _build_locked(
             stores[name] = _read_store(path, alias, backend, remote_role, config)
 
     with closing(open_manifest(config.data_dir)) as conn:
-        removed = removed_ids(conn)
+        removed = removed_keys(conn)
         run = route_manifest(conn, config)
         # A meeting that detection reads from the store (COL-005) takes its source and
         # first sync from its manifest row, which routing keeps also for an unreadable file.
@@ -316,13 +338,10 @@ def _build_locked(
             if live and live.blocked:
                 for meeting_id in members.copy():
                     file = run.files[meeting_id]
-                    identities = {source_key(file.source, file.source_file_id), id_key(meeting_id)}
-                    source = config.sources.get(file.source)
-                    if source and source.type == "folder" and source.path:
-                        identities.add(path_key(Path(source.path) / file.source_file_id))
-                    if not identities.isdisjoint(live.blocked):
+                    identity = file_key(config, file.source, file.source_file_id)
+                    if not live.blocked.isdisjoint({identity, id_key(meeting_id)}):
                         members.remove(meeting_id)
-                        removed.add(id_key(meeting_id))
+                        removed.add(identity)
             stored = live.meetings if live is not None else {}
             # Named ingest can restore a meeting before its next sync creates a manifest row.
             # Only a manifest decision can move or remove such a meeting.
@@ -917,7 +936,7 @@ def _write_collection(
                 if meeting_id in plan.changed:
                     delete_meeting(conn, meeting_id)
                 file = files[meeting_id]
-                remember(conn, meeting_id, source_key(file.source, file.source_file_id), synced=True)
+                remember(conn, meeting_id, file_key(config, file.source, file.source_file_id))
                 lines.append(
                     insert_meeting(
                         conn,

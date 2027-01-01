@@ -9,7 +9,7 @@ from mnv import manifest, remove_cache
 from mnv.build import build_lock, staged_store
 from mnv.config import Config
 from mnv.diagnostics import Diagnostic
-from mnv.removal_ids import select_removals, source_key
+from mnv.removal_ids import file_key, select_removals
 from mnv.sources import known_stores
 from mnv.store import DOC_DATE_PREFIX, FAILED_PREFIX, POLICY_PREFIX, StoreError, store_file
 
@@ -78,7 +78,7 @@ def _verify(conn, root, meeting_id, checks):
 def _inspect(root):
     path = store_file(root)
     if not path.exists():
-        return {}, {}, set(), set()
+        return {}, {}, set()
     if root.is_symlink() or path.is_symlink() or path.with_suffix(".duckdb.wal").exists():
         raise StoreError(Diagnostic("unsafe or uncheckpointed store {}", path))
     with closing(duckdb.connect(str(path), read_only=True)) as conn:
@@ -86,16 +86,13 @@ def _inspect(root):
         if tables - _OWNED - _OTHER or "meetings" not in tables:
             raise StoreError(Diagnostic("unexpected store schema in {}", path))
         sources = {}
-        synced = set()
         if "active_sources" in tables:
             sources = dict(conn.execute("SELECT meeting_id, source_digest FROM active_sources").fetchall())
-            if "synced" in {row[0] for row in conn.execute("DESCRIBE active_sources").fetchall()}:
-                synced = {row[0] for row in conn.execute("SELECT source_digest FROM active_sources WHERE synced").fetchall()}
         rows = dict(conn.execute("SELECT meeting_id, duplicate_of FROM meetings").fetchall())
         removed = set()
         if "removed_meetings" in tables:
             removed = set(conn.execute("SELECT source_digest, id_digest FROM removed_meetings").fetchall())
-        return {name: sources.get(name) for name in rows}, rows, removed, synced
+        return {name: sources.get(name) for name in rows}, rows, removed
 
 
 def remove_meeting(config: Config, meeting_id: str, store: Path | None, collection: str | None,
@@ -130,14 +127,14 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         if not managed:
             records.clear()
         survivors = {key: row for key, row in files.items()
-                     if source_key(row["source"], row["source_file_id"]) not in records}
+                     if file_key(config, row["source"], row["source_file_id"]) not in records}
         caches = {selected, config.index_dir} if collection and not managed else roots | shared
         indexes = roots if managed else {selected}
         deleted, kept, updates = remove_cache.inventory(
             config, caches, targets, survivors if managed else None, before=files, indexes=indexes)
         verb = "removed" if confirmed else "would remove"
         lines = ["Original source files and --record files are untouched."]
-        for root, (rows, links, _, _) in stores.items():
+        for root, (rows, links, _) in stores.items():
             names = targets.get(root, {})
             lines.extend(f"{verb} {name} from {store_file(root)}" for name in names)
             if not selected and not names and store_file(root).exists():
@@ -154,7 +151,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
         for name in files.keys() - survivors.keys():
             lines.append(f"{verb} {name} from {db}")
         for name, row in survivors.items():
-            if name == meeting_id or source_key(row["source"], row["source_file_id"]) in keys:
+            if name == meeting_id or file_key(config, row["source"], row["source_file_id"]) in keys:
                 lines.append(f"{name} stays in {db}")
                 if row["cache_path"]:
                     kept.add(config.data_dir / row["cache_path"])
@@ -179,7 +176,7 @@ def remove_meeting(config: Config, meeting_id: str, store: Path | None, collecti
                 with closing(duckdb.connect(str(store_file(root)), read_only=True)) as published:
                     _verify(published, root, meeting_id, checks)
         current = manifest.files(config)
-        if records.keys() & {source_key(row["source"], row["source_file_id"]) for row in current.values()}:
+        if records.keys() & {file_key(config, row["source"], row["source_file_id"]) for row in current.values()}:
             raise StoreError(Diagnostic("{} remains in {}", meeting_id, db))
         remaining, _, pending = remove_cache.inventory(
             config, caches, {}, current if managed else None, before=files, indexes=indexes)

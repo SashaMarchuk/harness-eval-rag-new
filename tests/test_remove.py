@@ -458,14 +458,14 @@ def test_live_source_selection(tmp_path, monkeypatch, capsys, state, relation, s
         assert main(["remove", "briefing", *local, "--yes"]) == 0
         assert main(["ingest", str(live), *local]) == 0
     config = load_config()
-    from mnv.removal_ids import source_key
+    from mnv.removal_ids import file_key
 
     def live_digest():
         with closing(manifest.open_manifest(config.data_dir)) as conn:
             row = conn.execute(
                 "SELECT source, source_file_id FROM files WHERE meeting_id = 'briefing'"
             ).fetchone()
-            return source_key(*row) if row else None
+            return file_key(config, *row) if row else None
 
     digest = live_digest()
     assert (digest is None) == (state == "neither")
@@ -954,7 +954,7 @@ def test_readback_detects_orphan_utterances(standalone, monkeypatch, capsys):
 def test_agenda_removal_table(tmp_path, monkeypatch, capsys, meeting, local_first, selector):
     from mnv import manifest
     from mnv.config import load_config
-    from mnv.removal_ids import id_key, source_key
+    from mnv.removal_ids import id_key, path_key
 
     monkeypatch.chdir(tmp_path)
     Path("mnv.yaml").write_text(
@@ -971,7 +971,7 @@ def test_agenda_removal_table(tmp_path, monkeypatch, capsys, meeting, local_firs
     config = load_config()
     root = Path("index/eng")
     local = ["--store", str(root)]
-    pair = {(source_key("team", "team/Agenda.txt"), id_key(name)) for name in ("Agenda", "agenda")}
+    pair = {(path_key(source), id_key(name)) for name in ("Agenda", "agenda")}
 
     def run(*args):
         assert main(list(args)) == 0, capsys.readouterr()
@@ -1011,3 +1011,112 @@ def test_agenda_removal_table(tmp_path, monkeypatch, capsys, meeting, local_firs
     run("sync")
     run("build")
     check(selector == local)
+
+
+@pytest.mark.parametrize("meeting", ["Agenda", "agenda"])
+@pytest.mark.parametrize("selector", [[], ["--collection", "eng"], ["--store", "index/eng"]],
+                         ids=["all", "collection", "store"])
+def test_added_file_removal_table(tmp_path, monkeypatch, capsys, meeting, selector):
+    """One file through `mnv add` and direct ingest is one source under two IDs."""
+    from mnv import manifest
+    from mnv.config import load_config
+
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\n"
+        "language: {mode: multilingual}\n"
+        "sources: {team: {type: folder, path: originals}}\n"
+        "collections: {eng: {}, other: {}}\n"
+        "routing: {rules: [{source: upload, collection: eng}]}\n"
+    )
+    Path("originals").mkdir()
+    source = Path("notes/Agenda.txt")
+    source.parent.mkdir()
+    original = b"Anna: distinctiveagenda\n"
+    source.write_bytes(original)
+    config = load_config()
+    local = ["--store", "index/eng"]
+
+    def run(*args):
+        assert main(list(args)) == 0, capsys.readouterr()
+        return capsys.readouterr().out
+
+    def check():
+        """The selected scope holds nothing; outside it only `--store` leaves copies."""
+        assert source.read_bytes() == original
+        assert not snapshot(Path("index/eng"))["meetings"]
+        retained = selector == local
+        assert set(manifest.files(config)) == ({"agenda"} if retained else set())
+        for path in [*Path("index").rglob("*"), *Path(".mnv").rglob("*")]:
+            if path.is_file() and not (retained and path.is_relative_to(".mnv")):
+                assert b"distinctiveagenda" not in path.read_bytes(), path
+
+    run("add", str(source))
+    run("build")
+    run("ingest", str(source), *local)
+    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"Agenda", "agenda"}
+    for attempt in range(2):
+        output = run("remove", meeting, *selector, "--yes")
+        assert ("already removed" in output) == bool(attempt)
+        check()
+        run("sync")
+        check()
+        assert "removed: 1 meeting stays out" in run("build")
+        check()
+        assert "Agenda: removed" in run("ingest", str(source.parent), *local)
+        check()
+    if selector != local:
+        assert "Agenda: removed" in run("ingest", str(source.parent), "--store", "index/other")
+        check()
+    # Naming the file restores it, in the manifest and in the store.
+    run("add", str(source))
+    run("build")
+    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"agenda"}
+    assert not snapshot(Path("index/eng"))["removed_meetings"]
+    with closing(manifest.open_manifest(config.data_dir)) as conn:
+        assert not conn.execute("SELECT * FROM removed_meetings").fetchall()
+    run("ingest", str(source.parent), *local)
+    assert {row[0] for row in snapshot(Path("index/eng"))["meetings"]} == {"Agenda", "agenda"}
+
+
+@pytest.mark.parametrize("selector", [[], ["--collection", "eng"]], ids=["all", "collection"])
+def test_direct_source_stays_out_of_every_store(tmp_path, monkeypatch, capsys, selector):
+    """A removal without `--store` covers every known store, also for a file never synced."""
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\nlanguage: {mode: multilingual}\ncollections: {eng: {}, other: {}}\n"
+    )
+    source = Path("notes/Agenda.txt")
+    source.parent.mkdir()
+    source.write_text("Anna: distinctiveagenda\n")
+    assert main(["ingest", str(source), "--store", "index/eng"]) == 0
+    assert main(["remove", "Agenda", *selector, "--yes"]) == 0
+    capsys.readouterr()
+    assert main(["ingest", str(source.parent), "--store", "index/other"]) == 0
+    assert "Agenda: removed" in capsys.readouterr().out
+    assert not Path("index/other/layers.duckdb").exists()
+    assert main(["ingest", str(source), "--store", "index/other"]) == 0
+    assert len(snapshot(Path("index/other"))["meetings"]) == 1
+
+
+def test_link_is_a_second_source(tmp_path, monkeypatch, capsys):
+    """A link has its own path, so its removal leaves the file it points at."""
+    monkeypatch.chdir(tmp_path)
+    Path("mnv.yaml").write_text(
+        "models: {embed: {type: hash}}\nlanguage: {mode: multilingual}\ncollections: {eng: {}}\n"
+        "routing: {rules: [{source: upload, collection: eng}]}\n"
+    )
+    Path("notes").mkdir()
+    Path("notes/plan.txt").write_text("Anna: distinctiveagenda\n")
+    Path("notes/link.txt").symlink_to("plan.txt")
+    Path("alias").symlink_to("notes", target_is_directory=True)
+    assert main(["add", "alias/plan.txt"]) == 0
+    assert main(["add", "notes/link.txt"]) == 0
+    assert main(["build"]) == 0
+    assert main(["remove", "link", "--yes"]) == 0
+    capsys.readouterr()
+    assert main(["ingest", "alias", "--store", "index/eng"]) == 0
+    output = capsys.readouterr().out
+    assert "link: removed" in output
+    assert "plan: unchanged" in output
+    assert [row[0] for row in snapshot(Path("index/eng"))["meetings"]] == ["plan"]

@@ -32,7 +32,7 @@ from mnv.manifest import (
     writer_lock,
 )
 from mnv.path_checks import PathError, cache_path, check_name, child, contained
-from mnv.removal_ids import source_key
+from mnv.removal_ids import file_key
 from mnv.search import strip_control_chars
 
 
@@ -160,9 +160,9 @@ def cache_name(source_file_id: str, suffix: str) -> str:
     return _cache_prefix(source_file_id) + suffix
 
 
-def _removed(conn: sqlite3.Connection, source: str, key: str) -> bool:
+def _removed(conn: sqlite3.Connection, config: Config, source: str, key: str) -> bool:
     return conn.execute(
-        "SELECT 1 FROM removed_meetings WHERE source_digest = ?", (source_key(source, key),)
+        "SELECT 1 FROM removed_meetings WHERE source_digest = ?", (file_key(config, source, key),)
     ).fetchone() is not None
 
 
@@ -257,12 +257,14 @@ def record_entry(
     strip_suffix: bool = True,
     source_path: str | None = None,
     is_doc_export: bool | None = None,
+    restores: bytes | None = None,
 ) -> tuple[str, str]:
     """Copy one file into the cache and record it; return (status, meeting id).
 
     `source_path` is the file's path inside its source, read by `folder` rules (D-07).
     Every write sets it, so the path follows a Drive move with unchanged content. An
-    upload passes none and keeps NULL.
+    upload passes none and keeps NULL. `restores` is the identity of a file that the
+    user named: its removal record goes in the same transaction (STO-004).
     """
     check_name(source)
     if is_doc_export is not None:
@@ -282,6 +284,8 @@ def record_entry(
             check_name(row["meeting_id"])
             if row["cache_path"] is not None:
                 cache_path(data_dir, source, row["cache_path"])
+        if restores is not None:
+            conn.execute("DELETE FROM removed_meetings WHERE source_digest = ?", (restores,))
         # A refused return can retain a removed file's digest without a cache copy.
         has_copy = row is not None and row["status"] != "removed" and row["cache_path"] is not None
         if has_copy and row["sha256"] == digest:
@@ -529,7 +533,7 @@ def _sync_folder(
             result.lines.append(format_line("skipped", name, label))
             continue
         present.add(label)
-        if _removed(conn, name, label):
+        if _removed(conn, config, name, label):
             result.lines.append(format_line("removed", name, label))
             continue
         try:
@@ -586,10 +590,11 @@ def _sync_folder(
 
 
 def _sync_drive(
-    conn: sqlite3.Connection, data_dir: Path, source: SourceConfig, result: SyncResult, limits: Limits
+    conn: sqlite3.Connection, config: Config, source: SourceConfig, result: SyncResult, limits: Limits
 ) -> None:
     """Sync a `gdrive` source; the Drive file id is the source file id (SRC-001, SRC-004)."""
     name = source.name
+    data_dir = config.data_dir
     variable = source.credentials_env
     credentials_path = os.environ.get(variable) if variable else None
     if not credentials_path:
@@ -628,7 +633,7 @@ def _sync_drive(
             result.lines.append(format_line("skipped", name, item.label))
             continue
         present.add(item.id)
-        if _removed(conn, name, item.id):
+        if _removed(conn, config, name, item.id):
             result.lines.append(format_line("removed", name, item.label))
             continue
         try:
@@ -698,7 +703,7 @@ def sync(config: Config, selected: str | None = None) -> SyncResult:
             try:
                 if source.type == "gdrive":
                     child(config.data_dir, "cache", name)
-                    _sync_drive(conn, config.data_dir, source, result, config.limits)
+                    _sync_drive(conn, config, source, result, config.limits)
                 else:
                     _sync_folder(conn, config, source, result, config.limits)
             except RECORD_ERRORS as exc:

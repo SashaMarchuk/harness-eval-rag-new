@@ -123,14 +123,15 @@ def test_add_refuses_missing_file_directory_and_broken_symlinks(tmp_path, monkey
         assert "not a regular file" in err[0]
     assert not (tmp_path / ".mnv").exists()
 
-    # A direct local path can point to a regular file through a symlink.
+    # A direct local path can point to a regular file through a symlink. The link
+    # is a second name, so it keeps its own path, as in a direct ingest.
     (tmp_path / "link.txt").unlink()
     (tmp_path / "link.txt").symlink_to(target)
     code, out, err = _add(capsys, "link.txt")
     assert code == 0 and not err
-    assert out[0] == f"new\tupload\t{target.resolve()}\tlink"
+    assert out[0] == f"new\tupload\t{tmp_path.resolve() / 'link.txt'}\tlink"
     row = _rows(tmp_path)[0]
-    assert row["source_file_id"] == str(target.resolve())
+    assert row["source_file_id"] == str(tmp_path.resolve() / "link.txt")
     assert (tmp_path / ".mnv" / row["cache_path"]).read_bytes() == target.read_bytes()
 
 

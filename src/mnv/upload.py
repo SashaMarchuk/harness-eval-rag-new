@@ -3,8 +3,8 @@
 Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
 
 The file goes through the same accepted rule (SRC-002), cache, manifest and meeting id
-rule as a synced file. Its source file id is its resolved absolute path; its meeting id
-comes from the file name. Rows get origin 'add', so no sync ever marks them removed.
+rule as a synced file. Its source file id is its own name in its resolved folder; its
+meeting id comes from the file name. Naming a removed file restores it (STO-004). Rows get origin 'add', so no sync ever marks them removed.
 The input file is only read, never written.
 """
 
@@ -14,10 +14,12 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
+from mnv.build import clear_removals
 from mnv.config import DEFAULT_SUFFIXES, SOURCE_NAME, Config
 from mnv.diagnostics import Diagnostic
 from mnv.ingest import read_bytes
-from mnv.manifest import open_manifest
+from mnv.manifest import open_manifest, writer_lock
+from mnv.removal_ids import id_key, local_path, path_key
 from mnv.sources import (
     SourceError,
     accepted,
@@ -44,8 +46,8 @@ def add_file(
     """
     label = safe_name(str(path))
     try:
-        # The resolved path is the source file id: it is hashed, stored and printed.
-        key = str(path.resolve())
+        # This path is the source file id: it is hashed, stored and printed.
+        key = str(local_path(path))
         key.encode("utf-8")
         check_input(path, cache_roots(config))
     except UnicodeEncodeError:
@@ -77,7 +79,8 @@ def add_file(
         raise SourceError(Diagnostic("cannot read {}: {}", label, parse_error_reason(exc))) from None
     modified_time = datetime.fromtimestamp(info.st_mtime, UTC).isoformat(timespec="seconds")
 
-    with closing(open_manifest(config.data_dir)) as conn:
+    identity = path_key(path)
+    with closing(open_manifest(config.data_dir)) as conn, writer_lock(config.data_dir):
         status, meeting_id = record_entry(
             conn,
             config.data_dir,
@@ -89,6 +92,9 @@ def add_file(
             origin="add",
             format=format,
             cache_suffix=PurePosixPath(path.name).suffix,
+            restores=identity,
         )
+    # An old row without a source is remembered by its meeting ID alone.
+    clear_removals(config, {identity, id_key(path.stem), id_key(meeting_id)})
     # Separate lines: the CLI redacts secrets line by line.
     return [format_line(status, source, key, meeting_id), format_line("parsed", source, key, summary)]
