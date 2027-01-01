@@ -4,7 +4,7 @@ Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/colle
 and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md (STO-002).
 Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D2.
 
-One build at a time (D-15): a non-blocking `fcntl.flock` on `<index_dir>/.build.lock` is
+One build at a time (D-15): a non-blocking system lock on `<index_dir>/.build.lock` is
 taken before any manifest or store change and held until the build returns. The lock
 file is never deleted. A live store is only ever opened read-only (D-16): a changed
 collection is copied to `layers.duckdb.tmp`, changed there, and moved over the store
@@ -20,7 +20,6 @@ replace the collection's `duplicate_pairs` rows in the manifest once the collect
 import ctypes
 import datetime
 import errno
-import fcntl
 import os
 import shutil
 import sqlite3
@@ -69,6 +68,12 @@ from mnv.store import (
     stored_local_alias,
 )
 from mnv.translation import Translations
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 LOCK_FILE = ".build.lock"
 
@@ -203,15 +208,26 @@ def build(config: Config, collection: str | None = None) -> BuildResult:
         return _build_locked(config, collection, alias, backend, remote_role)
 
 
+def _try_lock(fd: int) -> bool:
+    """Take the exclusive lock of an open file without waiting. Closing the file releases it."""
+    try:
+        if fcntl:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            # Windows locks a byte range. The range may lie past the end of an empty file.
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    except (BlockingIOError, PermissionError):
+        return False
+    return True
+
+
 @contextmanager
 def build_lock(index_dir: Path) -> Iterator[None]:
     index_dir.mkdir(parents=True, exist_ok=True)
     fd = os.open(child(index_dir, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise BuildError(Diagnostic("a build is running")) from None
+        if not _try_lock(fd):
+            raise BuildError(Diagnostic("a build is running"))
         yield
     finally:
         # Closing the descriptor releases the lock; the file stays (D-15).

@@ -212,3 +212,41 @@ def test_build_refuses_while_lock_file_is_held(tmp_path, monkeypatch, capsys):
     assert (code, err) == (0, [])
     assert [row[0] for row in _routing(tmp_path)] == ["2026-01-05-eng-standup"]
     assert _store(tmp_path).exists()
+
+
+# A system without fcntl, with the msvcrt call that the lock uses. Windows raises
+# PermissionError for a range that another handle has locked.
+NO_FCNTL_SRC = """
+import asyncio  # The standard library picks its own system calls before the swap.
+import sys
+import types
+from pathlib import Path
+
+held = set()
+
+def locking(fd, mode, size):
+    assert (mode, size) == (2, 1)
+    if held:
+        raise PermissionError(13, "Permission denied")
+    held.add(fd)
+
+sys.modules["fcntl"] = None
+sys.modules["msvcrt"] = types.SimpleNamespace(LK_NBLCK=2, locking=locking)
+import mnv.cli
+from mnv.build import BuildError, build_lock
+
+with build_lock(Path(sys.argv[1])):
+    try:
+        with build_lock(Path(sys.argv[1])):
+            print("locked twice")
+    except BuildError as exc:
+        print(exc)
+"""
+
+
+def test_build_lock_without_fcntl(tmp_path):
+    result = subprocess.run(
+        [sys.executable, "-c", NO_FCNTL_SRC, str(tmp_path)],
+        capture_output=True, text=True, timeout=TIMEOUT, check=False,
+    )
+    assert (result.returncode, result.stdout) == (0, "a build is running\n"), result.stderr

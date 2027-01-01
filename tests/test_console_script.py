@@ -3,12 +3,15 @@
 The requirement text lives in openspec/specs/index/spec.md.
 """
 
+import io
 import json
 import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+
+from mnv.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -96,3 +99,29 @@ def test_console_script_searches_sample_data(tmp_path):
     hit = json.loads(expected.stdout)["results"][0]
     assert first.startswith(f"1. {hit['meeting_id']}, ")
     assert result.stderr == ""
+
+
+# CI-002: redirected output on Windows uses a code page that holds no Cyrillic text.
+def test_redirected_output_is_utf8(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "Нарада.txt").write_text("[00:01:30] Тарас: Рахунок подвоївся.\n", encoding="utf-8")
+    assert main(["ingest", "Нарада.txt", "--embedder", "hash"]) == 0
+    out, err = (io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=errors)
+                for errors in ("strict", "backslashreplace"))
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", err)
+
+    assert main(["find", "рахунок подвоївся"]) == 0
+
+    out.flush()
+    assert "Рахунок подвоївся." in out.buffer.getvalue().decode("utf-8")
+    assert (out.errors, err.encoding, err.errors) == ("strict", "utf-8", "backslashreplace")
+
+
+def test_chosen_output_encoding_is_kept(monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    assert main(["help", "--all"]) == 0
+    assert out.encoding == "cp1252"
