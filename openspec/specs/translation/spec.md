@@ -116,7 +116,7 @@ New stores SHALL default to `english`. Both modes SHALL be measured on BEN-001 a
 
 #### Scenario: Missing local package
 - **WHEN** ingest or build needs local translation without the extra and no mode is set
-- **THEN** it succeeds with original text, marks meetings untranslated and warns once with the utterance count and `uv sync --extra translate`
+- **THEN** it succeeds with original text, marks meetings untranslated and warns once with the utterance count and the command that adds the extra: `uv sync --extra translate` in a checkout, `uv tool install` with the extra for an installed tool
 - **AND** the next run retries after installation
 
 #### Scenario: Explicit English
