@@ -86,7 +86,11 @@ def _save(path, reply):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, prefix=TEMP_PREFIX, delete=False) as stream:
         stream.write(reply.encode())
-    os.replace(stream.name, path)
+    try:
+        os.replace(stream.name, path)
+    finally:
+        # Nothing is left to delete after a replacement.
+        Path(stream.name).unlink(missing_ok=True)
 
 
 def _valid(reply, text):

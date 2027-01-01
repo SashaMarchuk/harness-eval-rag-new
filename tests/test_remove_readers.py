@@ -98,10 +98,6 @@ async def test_live_readers(store, overlap):
                             ).fetchone() == (False, True)
                             with pytest.raises(duckdb.Error, match="read-only"):
                                 fresh.execute("DELETE FROM meetings")
-            if overlap and sys.platform == "win32" and result.returncode == 1:
-                assert len(result.stderr.splitlines()) == 1
-                await _check_clients(http, client, True)
-                result = await _publish(store)
             assert result.returncode == 0, result.stderr
             await _check_clients(http, client, False)
 

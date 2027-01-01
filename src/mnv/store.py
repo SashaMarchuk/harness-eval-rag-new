@@ -4,7 +4,7 @@ import os
 import shlex
 import subprocess
 from collections.abc import Collection
-from contextlib import ExitStack, closing, nullcontext
+from contextlib import ExitStack, closing, nullcontext, suppress
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -774,6 +774,7 @@ def stored_local_alias(metadata: dict[str, str], fallback: str) -> str:
 
 
 def _write_store(
+    conn: duckdb.DuckDBPyConnection,
     database: Path,
     sources: dict[Path, Path],
     embedder_name: str | None,
@@ -786,7 +787,8 @@ def _write_store(
     settings: LayerSettings,
     limits: Limits,
     warnings: list[str] | None,
-) -> list[str]:
+) -> tuple[list[str], bool]:
+    """Add the meetings. Return the report and whether the store changed."""
     implicit = embedder_name is None and translations is not None and translations.config.uses_default_embedder
     if implicit:
         embedder_name = default_embedder(translations.config.language_mode)
@@ -796,21 +798,13 @@ def _write_store(
         raise StoreError(Diagnostic("{}", exc)) from exc
     remote_role = role if backend is OpenAIEmbedder else None
     rebuild = rebuild_command(database.parent)
-    # Closing the connection rolls back any unfinished transaction.
     with ExitStack() as resources:
         embedder = None
         stored_width = None
         mode = translations.config.language_mode if translations else "multilingual"
-        if not initialize:
-            with closing(duckdb.connect(str(database), read_only=True)) as reader:
-                mode = check_mode(
-                    reader, translations.config.requested_mode if translations else mode, rebuild
-                )
-        conn = resources.enter_context(closing(duckdb.connect(str(database))))
-        conn.begin()
         metadata = {}
         if not initialize:
-            check_mode(conn, mode)
+            mode = check_mode(conn, translations.config.requested_mode if translations else mode, rebuild)
             metadata = dict(conn.execute("SELECT key, value FROM store_info").fetchall())
             if implicit:
                 alias, backend = select_embedder(stored_local_alias(metadata, alias))
@@ -824,9 +818,11 @@ def _write_store(
         assigned, notices = _meeting_ids(conn, sources, metadata, initialize, limits, store_dir)
         stored = stored_sources(conn)
         report = {}
+        changed = initialize
 
         def store_meeting(meeting_id: str, source: Path, digest: str, replacing: bool, transcript: Transcript):
-            nonlocal embedder
+            nonlocal embedder, changed
+            changed = True
             if embedder is None:
                 embedder = load_embedder(
                     alias, backend, remote_role, resources, stored_width,
@@ -860,6 +856,7 @@ def _write_store(
                 raise StoreError(Diagnostic("transcript changed during ingest: {}", source.name))
             if previous == (digest,) and FAILED_PREFIX + meeting_id not in metadata and not refresh:
                 if learn_path:
+                    changed = True
                     conn.execute(
                         "INSERT INTO store_info VALUES (?, ?)", [SOURCE_PREFIX + meeting_id, canonical_key(source).hex()]
                     )
@@ -879,17 +876,16 @@ def _write_store(
                     store_meeting(meeting_id, source, digest, replacing, meetings[meeting_id])
                 del meetings
         for meeting_id, source in assigned.items():
-            remember(conn, meeting_id, canonical_key(source), named=source in named)
+            changed |= remember(conn, meeting_id, canonical_key(source), named=source in named)
         lines = [report[meeting_id] for meeting_id in assigned]
         if translations and mode == "english" and translations.has_summary():
             lines.append(translations.summary())
-        conn.commit()
         if warnings is not None:
             warnings.extend(notices)
         if remote_role is not None:
             cuts = embedder.cut_count if isinstance(embedder, OpenAIEmbedder) else 0
             lines.append(f"truncated inputs: {cuts}")
-    return lines
+    return lines, changed
 
 
 def ingest(
@@ -906,7 +902,7 @@ def ingest(
     warnings: list[str] | None = None,
     limits: Limits = DEFAULT_LIMITS,
 ) -> list[str]:
-    from mnv.build import build_lock, clear_removals, reachable_stores
+    from mnv.build import StoreUnchanged, build_lock, clear_removals, reachable_stores, staged_store
     from mnv.manifest import named_digests, removed_paths, restore, writer_lock
 
     discovered_skips = [] if skipped is None else skipped
@@ -941,17 +937,27 @@ def ingest(
                 reachable, unread = reachable_stores(config, store_dir)
             translations = Translations(config, store_dir / ".translations", replay, record) if config else None
             if not creating and destination.exists():
-                lines = _write_store(
-                    destination, sources, embedder_name, role=role, initialize=False, named=named,
-                    store_dir=store_dir, settings=layers, translations=translations, limits=limits, warnings=warnings,
-                )
+                # A program that reads the store keeps the old file and does not stop the import.
+                with suppress(StoreUnchanged), staged_store(destination) as conn:
+                    lines, changed = _write_store(
+                        conn, destination, sources, embedder_name, role=role, initialize=False, named=named,
+                        store_dir=store_dir, settings=layers, translations=translations, limits=limits,
+                        warnings=warnings,
+                    )
+                    if not changed:
+                        raise StoreUnchanged
             else:
                 with TemporaryDirectory(prefix=".layers-", dir=store_dir) as private_dir:
                     staged = Path(private_dir) / STORE_FILE
-                    lines = _write_store(
-                        staged, sources, embedder_name, role=role, initialize=True, named=named,
-                        store_dir=store_dir, settings=layers, translations=translations, limits=limits, warnings=warnings,
-                    )
+                    # Closing the connection rolls back any unfinished transaction.
+                    with closing(duckdb.connect(str(staged))) as conn:
+                        conn.begin()
+                        lines, _ = _write_store(
+                            conn, staged, sources, embedder_name, role=role, initialize=True, named=named,
+                            store_dir=store_dir, settings=layers, translations=translations, limits=limits,
+                            warnings=warnings,
+                        )
+                        conn.commit()
                     # A hard link publishes without overwriting a competing import.
                     try:
                         os.link(staged, destination)

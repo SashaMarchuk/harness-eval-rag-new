@@ -346,27 +346,8 @@ def clean_install(wheel: Path, root: Path) -> float:
         check_block(python, prefix, address, env=env, cwd=root)
         first_hit([*prefix, mnv], root, env)
         seconds = time.monotonic() - start
-        probe = """
-import sys, shutil, duckdb, traceback, os
-from pathlib import Path
-from mnv import file_swap
-store = Path(sys.argv[1]); copy = store.with_name("copy.duckdb"); new = store.with_name("new.duckdb")
-for holder in ("duckdb", "open"):
-    shutil.copyfile(store, copy); shutil.copyfile(store, new)
-    held = duckdb.connect(str(copy), read_only=True) if holder == "duckdb" else open(copy, "rb")
-    for act in (lambda: os.replace(new, copy), lambda: file_swap._posix_rename(new, copy)):
-        try:
-            act(); print(holder, "replaced", copy.exists(), new.exists()); shutil.copyfile(store, new)
-        except BaseException as exc:
-            print(holder, repr(exc))
-    if holder == "duckdb": print(held.execute("select count(*) from utterances").fetchone())
-    held.close()
-"""
-        print("REPRO", subprocess.run([python, "-I", "-c", probe, default_store(Path(env["HOME"]))], env=env, cwd=root, capture_output=True, text=True))
-        for command in (["remove", "2026-11-10-design-review", "--yes"], ["ingest", root / "my notes", "--embedder", "hash"]):
-            with open_reader(python, root, env):
-                print("REPRO", subprocess.run([*prefix, mnv, *command], env=env, cwd=root, capture_output=True))
-        expect(False, "end of the reproduction")
+        with open_reader(python, root, env):
+            second_import([*prefix, mnv], root, env)
     check_lock(python, env=env, cwd=root)
     return seconds
 
