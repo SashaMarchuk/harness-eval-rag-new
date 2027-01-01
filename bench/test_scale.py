@@ -185,4 +185,42 @@ def test_ci_workload(tmp_path):
         assert compare(tmp_path, records, reference | change).returncode == 2
     assert compare(tmp_path, records[:1], reference).returncode == 2
     assert compare(tmp_path, records, manual | {"reference_p50_seconds": 1.0}).returncode == 2
-    assert compare(tmp_path, records, reference, find_runs=[]).returncode == 2
+
+
+@pytest.mark.parametrize("field", list(FIND_RUNS[0]))
+@pytest.mark.parametrize("invalid", [None, float("nan"), float("inf"), 0, -1, ""])
+def test_invalid_find_baseline(tmp_path, field, invalid):
+    path = tmp_path / "find.json"
+    for runs in (
+        [run | {field: invalid} for run in FIND_RUNS],
+        [*FIND_RUNS[:9], FIND_RUNS[9] | {field: invalid}],
+        [*FIND_RUNS[:9], {k: v for k, v in FIND_RUNS[9].items() if k != field}],
+    ):
+        path.write_text(json.dumps(runs))
+        with pytest.raises(ValueError, match=f"Invalid {field}"):
+            scale.find_limits(path, "3.11.18")
+
+
+def test_find_baseline_guards_the_check(tmp_path):
+    records = json.loads(AUDIT.read_text())
+    reference = reference_record()
+    slow = reference | {"find_p50_seconds": reference["find_p50_seconds"] * 10,
+                        "find_p95_seconds": reference["find_p95_seconds"] * 10}
+    nan = [run | {"find_p50_seconds": math.nan, "find_p95_seconds": math.nan} for run in FIND_RUNS]
+    result = compare(tmp_path, records, slow, find_runs=nan)
+    assert result.returncode == 2
+    assert "Invalid find_p50_seconds" in result.stderr
+    for runs in ([], FIND_RUNS[:9], [*FIND_RUNS, FIND_RUNS[0]], {}):
+        result = compare(tmp_path, records, reference, find_runs=runs)
+        assert result.returncode == 2
+        assert "Expected ten recorded find runs" in result.stderr
+
+
+def test_find_baseline_python(tmp_path):
+    records = json.loads(AUDIT.read_text())
+    reference = reference_record()
+    assert compare(tmp_path, records, reference | {"python": "3.11.99"}).returncode == 0
+    for python in ("3.12.1", "3.1.1", "4.11.18"):
+        result = compare(tmp_path, records, reference | {"python": python})
+        assert result.returncode == 2
+        assert "record the baseline again" in result.stderr

@@ -97,12 +97,43 @@ def latencies(root: Path) -> tuple[list[float], list[float]]:
     return finds, references
 
 
+def require_text(record: dict, *fields: str) -> None:
+    for field in fields:
+        if not isinstance(record.get(field), str) or not record[field].strip():
+            raise ValueError(f"Invalid {field}")
+
+
+def require_seconds(record: dict, *fields: str) -> None:
+    for field in fields:
+        value = record.get(field)
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"Invalid {field}")
+
+
 def find_ratios(record: dict) -> dict[str, float]:
     """Find latency in units of the reference, which removes the speed of the machine."""
-    reference = record.get("reference_p50_seconds")
-    if type(reference) not in (int, float) or not math.isfinite(reference) or reference <= 0:
-        raise ValueError("Invalid reference_p50_seconds")
+    require_seconds(record, "find_p50_seconds", "find_p95_seconds", "reference_p50_seconds")
+    reference = record["reference_p50_seconds"]
     return {name: record[f"{name}_seconds"] / reference for name in ("find_p50", "find_p95")}
+
+
+def find_limits(path: Path, python: str) -> dict[str, float]:
+    runs = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(runs, list) or len(runs) != 10:
+        raise ValueError("Expected ten recorded find runs")
+    for run in runs:
+        require_text(run, "run_id", "commit", "cpu", "python", "image_version")
+        require_seconds(run, "ingest_seconds")
+        if run["python"].split(".")[:2] != python.split(".")[:2]:
+            raise ValueError(
+                f"Python {python} differs from {run['python']} in the find baseline: "
+                "record the baseline again"
+            )
+    ratios = [find_ratios(run) for run in runs]
+    return {
+        name: statistics.median(ratio[name] for ratio in ratios) * multiplier
+        for name, multiplier in (("find_p50", 1.1), ("find_p95", 1.5))
+    }
 
 
 def metadata() -> dict:
@@ -130,12 +161,10 @@ def metadata() -> dict:
 
 
 def validate(record: dict) -> None:
-    for field in (
-        "date", "commit", "run_id", "runner", "image", "image_version",
+    require_text(
+        record, "date", "commit", "run_id", "runner", "image", "image_version",
         "architecture", "cpu", "python", "uv",
-    ):
-        if not isinstance(record.get(field), str) or not record[field].strip():
-            raise ValueError(f"Invalid {field}")
+    )
     datetime.fromisoformat(record["date"])
     if not re.fullmatch("[0-9a-f]{40}", record["commit"]):
         raise ValueError("Invalid commit")
@@ -144,10 +173,7 @@ def validate(record: dict) -> None:
     for field in ("peak_rss_bytes", "store_bytes", "meetings", "logical_cpus"):
         if type(record.get(field)) is not int or record[field] <= 0:
             raise ValueError(f"Invalid {field}")
-    for field in ("ingest_seconds", "find_p50_seconds", "find_p95_seconds"):
-        value = record.get(field)
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f"Invalid {field}")
+    require_seconds(record, "ingest_seconds", "find_p50_seconds", "find_p95_seconds")
     if record["find_p50_seconds"] > record["find_p95_seconds"]:
         raise ValueError("Invalid latency order")
     if type(record.get("query_count")) is not int or record["query_count"] != 100 or type(record.get("seed")) is not int:
@@ -205,7 +231,7 @@ def check(baseline: Path, find_baseline: Path, current: Path) -> None:
         if measured[field] != reference[field]:
             raise ValueError(f"Baseline mismatch: {field}")
 
-    runs = [find_ratios(run) for run in json.loads(find_baseline.read_text(encoding="utf-8"))]
+    find_limit = find_limits(find_baseline, measured["python"])
     ratios = find_ratios(measured)
     print(f"cpu: {measured['cpu']}, reference_p50_seconds: {measured['reference_p50_seconds']}")
     limits = [
@@ -213,8 +239,7 @@ def check(baseline: Path, find_baseline: Path, current: Path) -> None:
         for field, multiplier in
         (("ingest_seconds", 1.5), ("peak_rss_bytes", 1.2), ("store_bytes", 1.2))
     ] + [
-        (f"{name}_ratio", ratios[name], statistics.median(run[name] for run in runs) * multiplier)
-        for name, multiplier in (("find_p50", 1.1), ("find_p95", 1.5))
+        (f"{name}_ratio", ratios[name], limit) for name, limit in find_limit.items()
     ]
     failed = False
     for field, value, limit in limits:
