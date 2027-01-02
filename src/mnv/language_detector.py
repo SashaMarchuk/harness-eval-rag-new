@@ -9,6 +9,7 @@ import lzma
 import os
 import shutil
 import sys
+import time
 import zipfile
 from array import array
 from hashlib import sha256
@@ -21,6 +22,8 @@ from py3langid.langid import MODEL_DIR, MODEL_FILE, LanguageIdentifier
 from mnv.path_checks import TEMP_PREFIX
 
 SOURCE = MODEL_DIR / MODEL_FILE
+_FREE_BYTES = 200_000_000
+_LEFTOVER_SECONDS = 3600
 # A damaged, missing or forbidden file. RuntimeError: the user has no home folder.
 _UNUSABLE = (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, lzma.LZMAError, RuntimeError)
 
@@ -49,6 +52,8 @@ def load_detector() -> LanguageIdentifier:
 
 def _unpack(copy: Path) -> None:
     copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if shutil.disk_usage(copy.parent).free < _FREE_BYTES:
+        raise OSError("not enough free space for the copy")
     with NamedTemporaryFile(dir=copy.parent, prefix=TEMP_PREFIX, delete=False) as stream:
         temporary = Path(stream.name)
         try:
@@ -62,11 +67,18 @@ def _unpack(copy: Path) -> None:
         os.replace(temporary, copy)
     finally:
         temporary.unlink(missing_ok=True)
+    # A stopped command leaves its file. A young one may belong to a command that still writes.
+    for leftover in copy.parent.glob(TEMP_PREFIX + "*"):
+        if time.time() - leftover.stat().st_mtime > _LEFTOVER_SECONDS:
+            leftover.unlink()
 
 
 def _read(copy: Path) -> LanguageIdentifier:
-    """Build the detector as py3langid does. Reading a whole array checks its CRC-32."""
+    """Build the detector as py3langid does."""
     with np.load(copy, allow_pickle=False) as data:
+        # NumPy stops where the header of an array says, so a damaged header would skip the CRC-32.
+        if data.zip.testzip() is not None:
+            raise ValueError("damaged copy")
         return LanguageIdentifier(
             data["ptc"], data["pc"], data["classes"].tolist(), _integers(data["nextmove"]),
             data["out_feat"].tolist(), norm_probs=True, tk_row=_integers(data["nextmove_row"]),

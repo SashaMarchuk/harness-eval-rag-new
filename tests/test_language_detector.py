@@ -1,7 +1,9 @@
 """The unpacked copy of the language model gives the same languages as the packed one."""
 
 import lzma
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -54,7 +56,7 @@ def test_second_load_reads_only_the_copy(folder, original, monkeypatch):
     assert copy.stat().st_mtime_ns == written
 
 
-@pytest.mark.parametrize("damage", ["one byte", "cut", "empty", "text", "other arrays"])
+@pytest.mark.parametrize("damage", ["one byte", "first header", "header value", "last header", "cut", "empty", "text", "other arrays"])
 def test_damaged_copy_is_replaced(folder, original, damage):
     load_detector()
     (copy,) = folder.iterdir()
@@ -63,12 +65,61 @@ def test_damaged_copy_is_replaced(folder, original, damage):
         np.savez(copy, ptc=np.zeros(3))
     else:
         middle = len(good) // 4
+
+        def changed(offset, value):
+            assert good[offset] != value
+            return good[:offset] + bytes([value]) + good[offset + 1:]
+
+        header = good.index(b"{'descr'")
+        last = good.rindex(b"{'descr'")
         copy.write_bytes({
-            "one byte": good[:middle] + bytes([good[middle] ^ 1]) + good[middle + 1:],
+            "one byte": changed(middle, good[middle] ^ 1),
+            # NumPy reads these texts before the data and would stop early or fail in its own way.
+            "first header": changed(header + 1, ord("&")),
+            "header value": changed(good.index(b"f2", header), ord("i")),
+            "last header": changed(good.index(b"(", last) + 1, ord("0")),
             "cut": good[:middle], "empty": b"", "text": b"no model",
         }[damage])
     assert load_detector().rank(TEXTS[4]) == original.rank(TEXTS[4])
     assert copy.read_bytes() == good
+
+
+def test_copy_is_named_after_the_packed_model(folder, tmp_path, monkeypatch):
+    load_detector()
+    other = tmp_path / "other.npz.xz"
+    other.write_bytes(lzma.compress(lzma.decompress(SOURCE.read_bytes()), preset=0))
+    monkeypatch.setattr(language_detector, "SOURCE", other)
+    load_detector()
+    assert len(list(folder.iterdir())) == 2
+
+
+def test_copy_appears_only_when_it_is_complete(folder, monkeypatch):
+    replace = language_detector.os.replace
+
+    def checked(source, target):
+        assert not target.exists()
+        assert source.read_bytes() == lzma.decompress(SOURCE.read_bytes())
+        replace(source, target)
+
+    monkeypatch.setattr(language_detector.os, "replace", checked)
+    load_detector()
+    assert len(list(folder.iterdir())) == 1
+
+
+def test_old_leftovers_are_removed(folder):
+    folder.mkdir(parents=True)
+    old, young = folder / ".mnv-tmp-old", folder / ".mnv-tmp-young"
+    for path in (old, young):
+        path.write_bytes(b"part")
+    os.utime(old, (0, 0))
+    load_detector()
+    assert young.exists() and not old.exists()
+
+
+def test_full_disk_writes_nothing(folder, original, monkeypatch):
+    monkeypatch.setattr(language_detector.shutil, "disk_usage", lambda path: SimpleNamespace(free=10))
+    assert_same(load_detector(), original)
+    assert list(folder.iterdir()) == []
 
 
 def test_folder_that_cannot_be_used(folder, original):
