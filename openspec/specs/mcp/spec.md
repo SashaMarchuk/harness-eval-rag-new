@@ -64,7 +64,7 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 
 #### Scenario: Writes and other statements are rejected
 - **GIVEN** a store built by `mnv ingest data`
-- **WHEN** a client calls `run_query` with any of `DELETE FROM utterances`, `CREATE TEMP TABLE t AS SELECT 1`, `PRAGMA database_list`, `CALL pragma_version()`, `EXPLAIN SELECT 1`, `SET threads = 1`, `ATTACH 'x.duckdb'`, `INSTALL vss`, `SELECT 1; DROP TABLE utterances`
+- **WHEN** a client calls `run_query` with any of `SELEC 1`, `DELETE FROM utterances`, `CREATE TEMP TABLE t AS SELECT 1`, `PRAGMA database_list`, `CALL pragma_version()`, `EXPLAIN SELECT 1`, `SET threads = 1`, `ATTACH 'x.duckdb'`, `INSTALL vss`, `SELECT 1; DROP TABLE utterances`
 - **THEN** each result has `is_error` true and an error text containing `rejected:`, and the store file has the same SHA-256 as before
 
 #### Scenario: A query that fails while running

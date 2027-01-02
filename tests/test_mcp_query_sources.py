@@ -123,6 +123,7 @@ def test_no_source_of_duckdb_shows_a_local_path(store):
     "SELECT json_serialize_plan('SELECT current_setting(''temp_directory'')', optimize := true)",
     "SELECT json_serialize_plan('SELECT ''x''::INET')",
     "SELECT get_block_size('layers')",
+    "SELECT pg_get_viewdef(1)",
     "SHOW DATABASES",
     "SHOW ALL TABLES",
     "DESCRIBE duckdb_databases",

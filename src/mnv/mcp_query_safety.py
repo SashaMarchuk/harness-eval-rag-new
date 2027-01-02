@@ -37,7 +37,9 @@ _CONSTANT_ARGUMENT_ERROR = (
 _TABLE_FUNCTIONS = {"range", "generate_series", "unnest", "json_each", "json_tree"}
 _SETTINGS = {"access_mode", "enable_external_access", "lock_configuration"}
 # These plan SQL given as text, or read the catalog in their own definition.
-_REFUSED_FUNCTIONS = {"json_serialize_plan", "get_block_size", "format_type", "pg_get_constraintdef"}
+_REFUSED_FUNCTIONS = {
+    "json_serialize_plan", "get_block_size", "format_type", "pg_get_constraintdef", "pg_get_viewdef",
+}
 _QUERY_NODES = {"SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE"}
 _RELATIONS = {
     "BASE_TABLE", "TABLE_FUNCTION", "SHOW_REF", "JOIN", "SUBQUERY", "EXPRESSION_LIST", "PIVOT", "EMPTY",
