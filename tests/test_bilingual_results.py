@@ -105,7 +105,7 @@ def test_long_original_output(bilingual, capsys):
     assert (hit["text"], hit["text_original"]) == (english, original)
 
 
-def test_cited_range(bilingual):
+def test_cited_range(bilingual, capsys):
     with duckdb.connect(str(bilingual / "layers.duckdb")) as conn:
         segment, = conn.execute("SELECT segment_id FROM segments").fetchone()
         item = Item("first", segment, "decision", 1, 1, "Ada", {}, "Meeting schedule")
@@ -115,6 +115,10 @@ def test_cited_range(bilingual):
     assert hit.source_text == ENGLISH
     assert hit.text_original == SOURCE
     assert hit.language == "es"
+    assert main(["find", QUERY, "--type", "decision", "--store", "index"]) == 0
+    out, err = capsys.readouterr()
+    assert "Meeting schedule" in out and SOURCE in out
+    assert err == ""
 
 
 def test_multilingual(bilingual, monkeypatch):

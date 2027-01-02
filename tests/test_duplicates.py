@@ -1,7 +1,7 @@
 """Duplicate recordings and their primary (COL-004, COL-005, D-10 to D-13, ticket checks 4, 5).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D4.
+Requirement text: openspec/specs/collections/spec.md
+Design: openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search/design.md, decision D4.
 
 Meetings are synthetic: `synthetic_words` gives distinct tokens, and `replace_every` swaps
 every k-th word for a token that occurs nowhere in the meeting, as the COL-004 scenarios

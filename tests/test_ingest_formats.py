@@ -1,8 +1,8 @@
 """One fixture per reader, reader order, explicit choice, summary line and threads.
 
 Requirements SRC-005 to SRC-009 and ING-001, ING-002. The requirement text lives in
-openspec/changes/add-providers-and-readers/specs/sources/spec.md and
-openspec/changes/add-providers-and-readers/specs/ingest/spec.md.
+openspec/specs/sources/spec.md and
+openspec/specs/ingest/spec.md.
 
 The fixtures and their hand-written oracles (<name>.expected.json) are in
 tests/fixtures/formats/. Every expected value comes from an oracle or is written by hand from

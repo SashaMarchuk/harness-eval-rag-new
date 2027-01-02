@@ -1,6 +1,6 @@
 """Tests for SRC-009: the parse report, its one-line summary and the empty-file error.
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md
+The requirement text lives in openspec/specs/sources/spec.md
 (SRC-009, with the empty cases of SRC-005). The summary format is plan 35-02 decision 35-D08.
 """
 

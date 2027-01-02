@@ -1,6 +1,6 @@
 """Install the wheel like a new user and time the way to the first hit (CI-002).
 
-Requirement text: openspec/changes/one-store/specs/ci/spec.md.
+Requirement text: openspec/specs/ci/spec.md.
 
     uv build --wheel --out-dir dist
     python .github/scripts/clean_install.py dist/*.whl

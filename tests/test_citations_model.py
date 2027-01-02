@@ -13,7 +13,8 @@ from test_web import parse_page
 from mnv import embeddings, semantic, store
 from mnv.api import create_app
 from mnv.cli import main
-from mnv.find import store_ref
+from mnv.config import load_config
+from mnv.find import store_directory, store_ref
 
 pytestmark = pytest.mark.model
 
@@ -56,7 +57,7 @@ def test_charged_twice(tmp_path, monkeypatch, capsys):
     assert citation["start_seconds"] == 130 and citation["start_time"] == time
     assert citation["snippet"].startswith(snippet)
 
-    index = tmp_path / "index"
+    index = store_directory(load_config())
     result = _search([store_ref(index)], query=query)["results"][0]
     assert result["meeting_id"] == meeting
     assert result["citation"] == citation

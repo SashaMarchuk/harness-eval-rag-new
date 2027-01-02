@@ -1,7 +1,7 @@
 """Keyword terms of layer items for the store's keyword table (SEM-002).
 
 The requirement text is in
-openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+openspec/specs/semantic-search/spec.md.
 """
 
 import unicodedata

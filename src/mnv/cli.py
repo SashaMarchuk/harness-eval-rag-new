@@ -7,13 +7,13 @@ mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are speci
 openspec/specs/.
 
 mnv sync (SRC-003) and mnv add (SRC-004) are specified in
-openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
+openspec/specs/sources/spec.md. The reader choice (SRC-005)
 and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
 
 mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
-specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
+specified in openspec/specs/collections/spec.md.
 mnv find (SEM-002, SEM-003, SEM-004) and mnv show (SEM-005) are specified in
-openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+openspec/specs/semantic-search/spec.md.
 """
 
 import argparse
@@ -55,13 +55,13 @@ from mnv.config import (
 from mnv.diagnostics import Diagnostic, mask_boundaries, trace_frames
 from mnv.eval import EvalError
 from mnv.find import (
-    BUILT_TYPES,
     DEFAULT_FIND_LIMIT,
     DEFAULT_TYPE,
     FIND_TYPES,
     MAX_FIND_LIMIT,
     Filters,
     FindHit,
+    held_types,
     resolve_stores,
     search_configured,
     store_directory,
@@ -1091,9 +1091,12 @@ def _find_line(hit: FindHit) -> str:
 
 def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> int:
     types = tuple(dict.fromkeys(args.types or [DEFAULT_TYPE]))
-    built = tuple(item_type for item_type in types if item_type in BUILT_TYPES)
+    stores = resolve_stores(
+        config, store=args.store, collections=args.collections, index_dir=args.index_dir
+    )
+    held = held_types(stores, types)
     filters = Filters(
-        types=built,
+        types=held,
         speaker=args.speaker,
         date_from=args.date_from,
         date_to=args.date_to,
@@ -1103,9 +1106,9 @@ def _run_find(args: argparse.Namespace, config: Config, secrets: set[str]) -> in
         config, args.query, args.limit, filters=filters,
         store=args.store, collections=args.collections, index_dir=args.index_dir,
     )
-    # D-16: one line per requested type that no store table holds yet, in the order given.
+    # D-16: one line per requested type that none of the searched stores holds, in the order given.
     for item_type in types:
-        if item_type not in BUILT_TYPES:
+        if item_type not in held:
             print(f"mnv: the store has no items of type {item_type}", file=sys.stderr)
     if args.json:
         from dataclasses import asdict

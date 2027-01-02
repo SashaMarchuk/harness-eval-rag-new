@@ -3,7 +3,7 @@
 COL-001 "First matching rule wins": the worked example is loaded from the README and run
 through `mnv sync`, `mnv route --dry-run` and `mnv build`.
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 """
 
 import sqlite3

@@ -1,6 +1,6 @@
 """Tests for SRC-005, SRC-007 and SRC-009: the Whisper/WhisperX JSON segments reader.
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+The requirement text lives in openspec/specs/sources/spec.md.
 The fixture tests/fixtures/formats/whisper.json is synthetic, and whisper.expected.json was
 written by hand from it, never computed with ingest code.
 """

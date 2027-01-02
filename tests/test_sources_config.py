@@ -1,7 +1,7 @@
 """The `data_dir` and `sources` configuration keys (SRC-001, CFG-001, CFG-003).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
-and openspec/changes/add-providers-and-readers/specs/providers/spec.md
+Requirement text: openspec/specs/sources/spec.md
+and openspec/specs/providers/spec.md
 """
 
 import os

@@ -1,6 +1,6 @@
 """`mnv add` registers one transcript file (SRC-004 Upload, SRC-002 refusals).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 """
 
 import hashlib
