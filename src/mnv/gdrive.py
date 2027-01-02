@@ -5,8 +5,8 @@ Requirement text: openspec/specs/sources/spec.md
 A Drive source is read-only: it asks for the `drive.readonly` scope only, lists the
 configured folders and their subfolders (shared drives included), exports Google
 Docs as plain text and downloads other files. The Google client comes from the
-optional extra `gdrive` (`uv sync --extra gdrive`), so every Google import lives
-inside a function and the base install never needs it.
+optional extra `gdrive`, so every Google import lives inside a function and the base
+install never needs it.
 """
 
 import json
@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from mnv.diagnostics import Diagnostic
+from mnv.extras import install_command
 from mnv.ingest import ReaderRefusal
 from mnv.limits import DEFAULT_LIMITS, Limits
 from mnv.search import strip_control_chars
@@ -84,7 +85,7 @@ def open_drive(credentials_path: str) -> Any:
 
         errors = _call_errors()
     except ImportError:
-        raise DriveError(Diagnostic("needs the gdrive extra (uv sync --extra gdrive)")) from None
+        raise DriveError(Diagnostic("needs the gdrive extra ({})", install_command("gdrive"))) from None
 
     # Fixed texts only: a loader or parser message can quote the path or the key.
     try:

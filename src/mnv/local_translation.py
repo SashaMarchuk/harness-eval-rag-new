@@ -7,6 +7,7 @@ from functools import cache
 from threading import Lock
 
 from mnv.diagnostics import Diagnostic
+from mnv.extras import install_command
 from mnv.providers import ProviderError
 from mnv.read_budget import current_budget
 
@@ -37,8 +38,8 @@ def check_runtime():
         from transformers import MarianMTModel, MarianTokenizer  # noqa: F401
     except ImportError:
         raise MissingExtra(Diagnostic(
-            "local translation needs the translate extra. Run uv sync --extra translate "
-            "or set language.mode: multilingual"
+            "local translation needs the translate extra. Run {} or set language.mode: multilingual",
+            install_command("translate"),
         )) from None
 
 
