@@ -1,7 +1,7 @@
 """`mnv build` across its lifecycle: one collection, failures, removals and stray folders.
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-(COL-003, COL-006) and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
+Requirement text: openspec/specs/collections/spec.md
+(COL-003, COL-006) and openspec/specs/store/spec.md
 (STO-002). Phase 39 context: D-16, D-17, D-18 and resolution 1. Resolution 8 (no store for a
 collection with no meetings) is replaced by ticket 100, option A: such a collection gets an
 empty store.

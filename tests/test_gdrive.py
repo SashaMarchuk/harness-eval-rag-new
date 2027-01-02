@@ -1,6 +1,6 @@
 """`mnv sync` over Google Drive sources through fake Google modules (SRC-001, SRC-004).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 
 No test imports a real Google module or opens a socket: the fixture puts fake
 `google*` and `googleapiclient*` modules into sys.modules, and every Drive test
@@ -814,7 +814,7 @@ def test_importing_cli_loads_no_google_module():
 
 
 # Drive paths and `folder` rules (COL-001, D-07, resolution 6). Requirement text:
-# openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+# openspec/specs/collections/spec.md
 
 
 def _build_config(tmp_path: Path, rule: str) -> None:

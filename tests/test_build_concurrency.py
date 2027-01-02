@@ -1,6 +1,6 @@
 """`mnv build` against other processes (COL-006, D-15, D-16, design D2).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md,
+Requirement text: openspec/specs/collections/spec.md,
 scenarios "Readers are never blocked" and "One build at a time".
 
 A reader that holds a read-only connection keeps the old store while a build swaps in a new

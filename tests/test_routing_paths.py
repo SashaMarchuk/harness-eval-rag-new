@@ -1,6 +1,6 @@
 """The path a `folder` rule reads, for folder files and uploads (COL-001, D-07, resolution 6).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 (Requirement COL-001, scenario "Condition forms").
 
 `folder` is a literal prefix of the path inside a source: the relative path for a folder

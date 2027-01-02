@@ -1,7 +1,7 @@
 """`mnv build`: routing and one layer store per collection (COL-001, COL-006, STO-002).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md (STO-002).
+Requirement text: openspec/specs/collections/spec.md
+and openspec/specs/store/spec.md (STO-002).
 
 Stores are read only inside `closing(...)` and closed before the next `main` call: DuckDB
 keeps one instance per path in a process, so an open connection would hide the swapped

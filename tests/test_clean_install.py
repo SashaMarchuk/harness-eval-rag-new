@@ -1,6 +1,6 @@
 """Tests for CI-002: the clean install script and its workflow.
 
-Requirement text: openspec/changes/one-store/specs/ci/spec.md. The install itself needs a
+Requirement text: openspec/specs/ci/spec.md. The install itself needs a
 network, so it runs in .github/workflows/clean-install.yml. These tests run every other part.
 """
 

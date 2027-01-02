@@ -1,6 +1,6 @@
 """LAY-004 turn windows and LAY-005 window rows and headers.
 
-The requirement text is in openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
+The requirement text is in openspec/specs/layers/spec.md.
 Expected values are written by hand; turns are built from one-token words such as `w001`.
 """
 

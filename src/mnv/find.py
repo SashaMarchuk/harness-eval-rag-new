@@ -1,7 +1,7 @@
 """Hybrid keyword and meaning search over layer stores (SEM-002, SEM-003, SEM-004).
 
 Requirement text:
-openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+openspec/specs/semantic-search/spec.md.
 
 Per store, BM25 is computed at query time from the `terms` and `term_docs` tables with each
 type's own statistics, the vector score is the SEM-001 dot product with the query embedded by

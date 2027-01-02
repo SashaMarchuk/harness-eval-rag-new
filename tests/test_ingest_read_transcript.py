@@ -1,7 +1,7 @@
 """Tests for read_transcript: the path wrapper of parse_transcript_bytes (ticket #3, #76).
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md
-(SRC-005, SRC-008) and openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+The requirement text lives in openspec/specs/sources/spec.md
+(SRC-005, SRC-008) and openspec/specs/ingest/spec.md
 (ING-001, ING-002). SRC-005 chooses the reader by content, not by the file suffix, so the
 suffix tests now compare read_transcript with parse_transcript_bytes on the same bytes.
 """

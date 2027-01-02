@@ -164,10 +164,7 @@ def test_eval_console_defaults_and_store_override(tmp_path):
 
 
 def test_fixture_matches_canonical_questions():
-    relative = Path("retrieval-eval/spec.md")
-    spec = ROOT / "openspec/changes/add-mcp-retrieval/specs" / relative
-    if not spec.exists():
-        spec = ROOT / "openspec/specs" / relative
+    spec = ROOT / "openspec/specs/retrieval-eval/spec.md"
     scenario = spec.read_text(encoding="utf-8").split("#### Scenario: The questions\n", 1)[1]
     scenario = scenario.split("\n#### ", 1)[0]
     entries = re.findall(r"^\s*(\d+)\. `([^`]+)` -> `([^`]+)`$", scenario, re.MULTILINE)

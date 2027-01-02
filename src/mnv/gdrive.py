@@ -1,6 +1,6 @@
 """Read a Google Drive source (SRC-001, SRC-004).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 
 A Drive source is read-only: it asks for the `drive.readonly` scope only, lists the
 configured folders and their subfolders (shared drives included), exports Google

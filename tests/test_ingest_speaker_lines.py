@@ -1,7 +1,7 @@
 """Tests for SRC-005 to SRC-009 and ING-001: the speaker-lines and paragraphs text readers.
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md
-(SRC-005 to SRC-009) and openspec/changes/add-providers-and-readers/specs/ingest/spec.md
+The requirement text lives in openspec/specs/sources/spec.md
+(SRC-005 to SRC-009) and openspec/specs/ingest/spec.md
 (ING-001). The fixtures in tests/fixtures/formats/ are synthetic, and each *.expected.json
 oracle was written by hand from its fixture, never computed with ingest code.
 """

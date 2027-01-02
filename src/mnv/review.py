@@ -1,6 +1,6 @@
 """`mnv review`: list held files and record a person's decision (COL-003, D-01, D-03, D-12).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 
 A person decision is keyed by the meeting id, which never changes for a file (SRC-004), so
 it survives renames and content changes and wins over rules and scores on every later

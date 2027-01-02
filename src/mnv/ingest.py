@@ -1,8 +1,8 @@
 """Read meeting transcripts (ING-001, ING-002, SRC-005 to SRC-009).
 
 The requirement text lives in openspec/specs/ingest/spec.md and, for the readers chosen by
-parse_transcript_bytes, in openspec/changes/add-providers-and-readers/specs/sources/spec.md and
-openspec/changes/add-providers-and-readers/specs/ingest/spec.md.
+parse_transcript_bytes, in openspec/specs/sources/spec.md and
+openspec/specs/ingest/spec.md.
 """
 
 import codecs

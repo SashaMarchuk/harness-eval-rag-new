@@ -1,6 +1,6 @@
 """`mnv rebuild`: make a store again from its own rows (STO-005).
 
-Requirement text: openspec/changes/one-store/specs/store/spec.md.
+Requirement text: openspec/specs/store/spec.md.
 
 The new store is written next to the old one with the configured embedder and language mode,
 checked against the old one, and swapped in with one rename. No source file is read. Only what

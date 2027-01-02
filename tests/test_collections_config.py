@@ -1,6 +1,6 @@
 """The `index_dir`, `collections`, `routing` and `duplicates` configuration keys (D-04 to D-06).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 (COL-001 collection names and routing rules, COL-002 `routing.classify_threshold`, COL-004 and
 COL-005 `duplicates.*`) and the CFG-001 `MNV_*` overrides of the scalar keys (resolution 3).
 """

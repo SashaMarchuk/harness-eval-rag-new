@@ -7,13 +7,13 @@ mnv serve (ticket 29) runs the web app from mnv.api; its pages and API are speci
 openspec/specs/.
 
 mnv sync (SRC-003) and mnv add (SRC-004) are specified in
-openspec/changes/add-providers-and-readers/specs/sources/spec.md. The reader choice (SRC-005)
+openspec/specs/sources/spec.md. The reader choice (SRC-005)
 and the parse summary (SRC-009) used by mnv sync and mnv add are specified in the same file.
 
 mnv build (COL-001, COL-006), mnv route (COL-001, COL-003) and mnv review (COL-003) are
-specified in openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md.
+specified in openspec/specs/collections/spec.md.
 mnv find (SEM-002, SEM-003, SEM-004) and mnv show (SEM-005) are specified in
-openspec/changes/add-collections-and-hybrid-search/specs/semantic-search/spec.md.
+openspec/specs/semantic-search/spec.md.
 """
 
 import argparse

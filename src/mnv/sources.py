@@ -1,7 +1,7 @@
 """Sync configured sources into the cache and the manifest.
 
 SRC-001, SRC-002, SRC-003, SRC-005, SRC-009. Requirement text:
-openspec/changes/add-providers-and-readers/specs/sources/spec.md
+openspec/specs/sources/spec.md
 
 A sync reads source files and writes the cache and manifest under the shared
 writer lock. Each accepted file is read with the reader that

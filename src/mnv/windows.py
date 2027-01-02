@@ -1,7 +1,7 @@
 """Turn windows over utterance records (LAY-004, LAY-005) and the layer settings (LAY-006).
 
 The requirement text is in
-openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md.
+openspec/specs/layers/spec.md.
 """
 
 from bisect import bisect_left, bisect_right
