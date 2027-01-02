@@ -21,6 +21,7 @@ from mnv.store import StoreError, open_store_reader, openai_store_dimension, rea
 
 MAX_ROWS = 100
 MAX_OUTPUT_CHARS = 20_000
+MAX_SQL_CHARS = 100_000
 QUERY_TIMEOUT_SECONDS = 5
 MAX_EMBED_TEXTS = 8
 MAX_EMBED_CHARS = 1000
@@ -35,6 +36,8 @@ _CONSTANT_ARGUMENT_ERROR = (
 # and other settings show local paths, so everything that is not named here is refused.
 _TABLE_FUNCTIONS = {"range", "generate_series", "unnest", "json_each", "json_tree"}
 _SETTINGS = {"access_mode", "enable_external_access", "lock_configuration"}
+# These plan SQL given as text, or read the catalog in their own definition.
+_REFUSED_FUNCTIONS = {"json_serialize_plan", "get_block_size", "format_type", "pg_get_constraintdef"}
 _QUERY_NODES = {"SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE"}
 _RELATIONS = {
     "BASE_TABLE", "TABLE_FUNCTION", "SHOW_REF", "JOIN", "SUBQUERY", "EXPRESSION_LIST", "PIVOT", "EMPTY",
@@ -129,7 +132,7 @@ def _fold(name: str) -> str:
     return name.encode("utf-8", "surrogatepass").lower().decode("utf-8", "surrogatepass")
 
 
-def _check_sources(connection, sql: str) -> None:
+def _check_sources(connection, sql: str, check_deadline: Callable[[], None]) -> None:
     """Refuse a query that reads anything except the sources MCP-004 names."""
     database, names = connection.execute(
         "SELECT current_database(), list(table_name) FROM duckdb_tables() "
@@ -156,7 +159,9 @@ def _check_sources(connection, sql: str) -> None:
                 refuse("this SHOW statement")
         if kind == "BASE_TABLE" or (kind == "SHOW_REF" and node["query"] is None):
             *prefix, name = (_fold(part) for part in node["qualified_name"]["path"])
-            if not (name in tables and tuple(prefix) in prefixes | {()} or not prefix and name in scope):
+            # SHOW does not see a CTE: the name would mean a setting or a list of the catalog.
+            visible = not prefix and name in scope and node.get("show_type") != "SHOW"
+            if not (visible or name in tables and tuple(prefix) in prefixes | {()}):
                 refuse(".".join((*prefix, name)))
         elif kind == "TABLE_FUNCTION":
             path = [_fold(part) for part in node["function"]["qualified_name"]["path"]]
@@ -182,6 +187,7 @@ def _check_sources(connection, sql: str) -> None:
                 walk(item, scope)
         if not isinstance(node, dict):
             return
+        check_deadline()
         rest = dict(node)
         if "cte_map" in node:
             if node["type"] not in _QUERY_NODES:
@@ -194,8 +200,12 @@ def _check_sources(connection, sql: str) -> None:
                 walk(rest.pop("right"), scope | {_fold(node["cte_name"])})
         if node.get("from_table") is not None:
             check_relation(node["from_table"], scope)
-        if node.get("type") == "FUNCTION" and _fold(node["qualified_name"]["path"][-1]) == "current_setting":
-            check_setting(node)
+        if node.get("type") == "FUNCTION":
+            name = _fold(node["qualified_name"]["path"][-1])
+            if name == "current_setting":
+                check_setting(node)
+            elif name in _REFUSED_FUNCTIONS:
+                refuse(f"the function {name}")
         for value in rest.values():
             walk(value, scope)
 
@@ -212,6 +222,8 @@ def _check_sources(connection, sql: str) -> None:
 
 def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadline, resources, *, role):
     check_deadline()
+    if len(sql) > MAX_SQL_CHARS:
+        raise QueryError("rejected", f"a query has at most {MAX_SQL_CHARS:,} characters")
     try:
         statements = connection.extract_statements(sql)
     except duckdb.Error as exc:
@@ -221,7 +233,7 @@ def _run_query(connection, sql, embed_text, format_cell, check_deadline, deadlin
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise QueryError("rejected", "expected exactly one SELECT statement")
     statement = statements[0]
-    _check_sources(connection, sql)
+    _check_sources(connection, sql, check_deadline)
 
     dimension = DIMENSION
     if embed_text is None:

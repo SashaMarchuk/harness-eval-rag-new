@@ -7,11 +7,14 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from mnv import mcp_query_safety
 from mnv.cli import main
 from mnv.mcp_query_safety import QueryError, execute_query
 from mnv.store import STORE_FILE, open_store_reader
 
 DATA = Path(__file__).resolve().parents[1] / "data"
+# As a constant inside SQL. The cast puts a path into the error text of DuckDB.
+SQL_TEXT = "SELECT ''x''::INET"
 SETTINGS = ("access_mode", "enable_external_access", "lock_configuration")
 
 
@@ -46,7 +49,7 @@ def refused(store, sql):
 
 def _value(kind):
     """A constant that a parameter of this type accepts."""
-    if kind is None or kind == "VARCHAR" or kind.startswith(("ANY", "T", "\"")):
+    if kind is None or kind in ("VARCHAR", "JSON") or kind.startswith(("ANY", "T", "\"")):
         return "'temp_directory'"
     return "1" if kind.endswith(("INT", "INTEGER", "DOUBLE", "FLOAT")) else "NULL"
 
@@ -55,7 +58,7 @@ def _all_sources():
     """A query for each function, pragma, view and setting that this DuckDB lists."""
     with duckdb.connect() as conn:
         for name, kind, types in conn.execute(
-            "SELECT function_name, function_type, any_value(parameter_types) FROM duckdb_functions() "
+            "SELECT function_name, function_type, arg_min(parameter_types, len(parameter_types)) FROM duckdb_functions() "
             "WHERE function_name != 'sleep_ms' GROUP BY ALL ORDER BY ALL"
         ).fetchall():
             call = f'"{name}"({", ".join(_value(item) for item in types)})'
@@ -64,10 +67,14 @@ def _all_sources():
                 yield f"PRAGMA {name}"
             else:
                 yield f"SELECT {call}"
+                # A function may run or plan a text. Its flags are optional.
+                yield f'SELECT "{name}"(\'{SQL_TEXT}\')'
         for (schema, name) in conn.execute("SELECT schema_name, view_name FROM duckdb_views()").fetchall():
             yield from (f'FROM "{name}"', f'FROM {schema}."{name}"')
+            yield f'WITH "{name}" AS (SELECT 1) FROM (SHOW "{name}")'
         for (name,) in conn.execute("SELECT name FROM duckdb_settings()").fetchall():
             yield f"SELECT current_setting('{name}')"
+            yield f"WITH {name} AS (SELECT 1) FROM (SHOW {name})"
 
 
 def test_no_source_of_duckdb_shows_a_local_path(store):
@@ -111,6 +118,11 @@ def test_no_source_of_duckdb_shows_a_local_path(store):
     "SELECT 'temp_directory'.current_setting()",
     "SELECT current_setting('temp' || '_directory')",
     "SELECT list_transform(['temp_directory'], lambda x: current_setting(x))",
+    "WITH temp_directory AS (SELECT 1) FROM (SHOW temp_directory)",
+    'WITH """databases""" AS (SELECT 1) FROM (SHOW """databases""")',
+    "SELECT json_serialize_plan('SELECT current_setting(''temp_directory'')', optimize := true)",
+    "SELECT json_serialize_plan('SELECT ''x''::INET')",
+    "SELECT get_block_size('layers')",
     "SHOW DATABASES",
     "SHOW ALL TABLES",
     "DESCRIBE duckdb_databases",
@@ -119,6 +131,12 @@ def test_no_source_of_duckdb_shows_a_local_path(store):
 ])
 def test_other_sources_are_refused(store, sql):
     refused(store, sql)
+
+
+def test_very_long_query_is_refused(store):
+    allowed = "SELECT 1 --"
+    assert rows(store, allowed.ljust(mcp_query_safety.MAX_SQL_CHARS, "x")) == [[1]]
+    assert "100,000 characters" in refused(store, allowed.ljust(mcp_query_safety.MAX_SQL_CHARS + 1, "x"))
 
 
 def test_very_deep_query_is_refused(store):
@@ -141,6 +159,8 @@ def test_very_deep_query_is_refused(store):
     ("SELECT key FROM json_each('{\"a\": 1}')", [["a"]]),
     ("SELECT key FROM json_tree('{\"a\": 1}') WHERE key IS NOT NULL", [["a"]]),
     ("VALUES (1)", [[1]]),
+    ("WITH meetings AS (SELECT 1) SELECT column_name FROM (SHOW meetings) LIMIT 1", [["meeting_id"]]),
+    ("WITH a AS (SELECT 1 AS n) SELECT column_name FROM (DESCRIBE a)", [["n"]]),
 ])
 def test_allowed_sources(store, sql, expected):
     assert rows(store, sql) == expected
