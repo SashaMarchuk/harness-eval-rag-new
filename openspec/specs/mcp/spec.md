@@ -60,7 +60,7 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 - **THEN** the second cell is the string `<vector 256>`
 
 ### Requirement: MCP-004 Query safety limits
-`run_query` SHALL accept only one statement of type `SELECT`, as DuckDB's `extract_statements` reports it, and SHALL reject anything else, including text that does not parse, with an error text containing `rejected:`. It SHALL run on a read-only connection with `enable_external_access` false and `lock_configuration` true. It SHALL read only the tables of the store, the table functions `range`, `generate_series`, `unnest`, `json_each` and `json_tree`, the lists `SHOW TABLES` and `DESCRIBE` of these sources, and the settings `access_mode`, `enable_external_access` and `lock_configuration`, and SHALL reject any other source, a function that plans SQL given as text or reads the catalog, and a text over 100,000 characters. No answer or error SHALL hold a local path of the machine. It SHALL bound every query by rows, output size, time and `embed` calls, as the scenarios below fix. A rejected or failed query SHALL have `is_error` true.
+`run_query` SHALL accept only one statement of type `SELECT`, as DuckDB's `extract_statements` reports it, and SHALL reject anything else, including text that does not parse, with an error text containing `rejected:`. It SHALL run on a read-only connection with `enable_external_access` false and `lock_configuration` true. It SHALL read only the tables of the store and the sources that the scenarios below name. No answer or error SHALL hold a local path of the machine. It SHALL bound every query by rows, output size, time and `embed` calls, as the scenarios below fix. A rejected or failed query SHALL have `is_error` true.
 
 #### Scenario: Writes and other statements are rejected
 - **GIVEN** a store built by `mnv ingest data`
@@ -74,6 +74,14 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 #### Scenario: Files cannot be read
 - **WHEN** a client calls `run_query` with `SELECT * FROM read_csv('/etc/passwd')` or `SELECT * FROM glob('/*')`
 - **THEN** the result has `is_error` true and holds no file content and no directory listing
+
+#### Scenario: Sources of a query
+- **WHEN** a query reads anything beside the tables of the store, the table functions `range`, `generate_series`, `unnest`, `json_each` and `json_tree`, the lists `SHOW TABLES` and `DESCRIBE` of these sources, and the settings `access_mode`, `enable_external_access` and `lock_configuration`
+- **THEN** it is rejected, and so is a function that plans SQL given as text or reads the catalog
+
+#### Scenario: Query length
+- **WHEN** a client calls `run_query` with a text over 100,000 characters
+- **THEN** the result has `is_error` true and an error text containing `rejected:`
 
 #### Scenario: Local paths stay hidden
 - **WHEN** a client calls `run_query` with `SELECT path FROM duckdb_databases()` or `SELECT current_setting('temp_directory')`
