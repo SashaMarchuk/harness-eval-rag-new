@@ -1,6 +1,6 @@
 """Routing conditions and the classify pre-score (COL-001 Condition forms, COL-002, D-07 to D-09).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
+Requirement text: openspec/specs/collections/spec.md
 
 Every test syncs a folder source `team`, runs `mnv build`, and reads the manifest `routing`
 rows and the store meeting ids. Stores are read only inside `closing(...)` (39-RESEARCH

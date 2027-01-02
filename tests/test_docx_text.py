@@ -1,6 +1,6 @@
 """Tests for mnv.docx_text, the DOCX paragraph adapter (SRC-005, SRC-007).
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+The requirement text lives in openspec/specs/sources/spec.md.
 SRC-005: ".docx gives DOCX (paragraphs read as text lines)".
 SRC-007: Ukrainian text in a DOCX paragraph comes back unchanged.
 """

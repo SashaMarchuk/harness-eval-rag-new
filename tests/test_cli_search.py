@@ -4,7 +4,7 @@ The requirement text lives in openspec/specs/search/spec.md.
 
 SRCH-002 (`mnv search --limit N`) is specified in the same file.
 
-ING-002 (openspec/changes/add-providers-and-readers/specs/ingest/spec.md, scenario "A cue
+ING-002 (openspec/specs/ingest/spec.md, scenario "A cue
 without a speaker"): a transcript without a speaker or time is indexed with SQL null, and
 only mnv search shows it as Unknown and --:--:--.
 """

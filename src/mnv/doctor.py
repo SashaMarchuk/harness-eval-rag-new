@@ -23,6 +23,7 @@ from mnv.config import (
     redact_diagnostic,
     redaction_markers,
 )
+from mnv.extras import install_command
 from mnv.find import open_find_store, resolve_stores, store_directory
 from mnv.openai_embeddings import OpenAIEmbedder
 from mnv.path_checks import child
@@ -247,7 +248,8 @@ def _translate_package() -> Check:
         return Check(
             "translate package missing",
             "warn",
-            "Only needed for meetings and questions in other languages. Run uv sync --extra translate",
+            "Only needed for meetings and questions in other languages. "
+            f"Run {install_command('translate')}",
         )
     return Check("translate package", detail="installed")
 
@@ -281,7 +283,7 @@ def _weights(config: Config, aliases: dict[str, None]) -> list[Check]:
 
 
 def _mcp(config: Config) -> Check:
-    failure = Check("MCP server", "fail", "Check your stores and reinstall MCP with uv sync.")
+    failure = Check("MCP server", "fail", "Check your stores and reinstall mnv.")
     try:
         from mnv import mcp_server
 

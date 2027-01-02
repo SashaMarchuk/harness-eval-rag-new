@@ -1,8 +1,8 @@
 """`mnv build`: route the manifest and write one layer store per collection (COL-006).
 
-Requirement text: openspec/changes/add-collections-and-hybrid-search/specs/collections/spec.md
-and openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md (STO-002).
-Design: openspec/changes/add-collections-and-hybrid-search/design.md, decision D2.
+Requirement text: openspec/specs/collections/spec.md
+and openspec/specs/store/spec.md (STO-002).
+Design: openspec/changes/archive/2026-12-15-add-collections-and-hybrid-search/design.md, decision D2.
 
 One build at a time (D-15): a non-blocking system lock on `<index_dir>/.build.lock` is
 taken before any manifest or store change and held until the build returns. The lock

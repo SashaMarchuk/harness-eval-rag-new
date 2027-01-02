@@ -1,6 +1,6 @@
 """Preconditions of the three-topic fixture tests/fixtures/topics.txt.
 
-LAY-006 "Three topics" (openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md)
+LAY-006 "Three topics" (openspec/specs/layers/spec.md)
 needs three topics with disjoint vocabularies, each long enough for 8 windows. Phase 38 D-08
 uses the same text for the MCP fetch checks that need a meeting with several segments.
 

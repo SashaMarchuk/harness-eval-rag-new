@@ -1,6 +1,6 @@
 """The manifest schema and the meeting id rule (SRC-003, SRC-004).
 
-Requirement text: openspec/changes/add-providers-and-readers/specs/sources/spec.md
+Requirement text: openspec/specs/sources/spec.md
 """
 
 import hashlib

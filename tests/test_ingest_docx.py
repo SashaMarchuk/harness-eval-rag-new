@@ -1,6 +1,6 @@
 """Tests for the DOCX reader of parse_transcript_bytes (SRC-005, SRC-007, SRC-008, SRC-009).
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+The requirement text lives in openspec/specs/sources/spec.md.
 SRC-005: ".docx gives DOCX (paragraphs read as text lines)", chosen first and by the name.
 SRC-007: every word of the text after the header is kept, in order.
 SRC-008: in the DOCX reader the lines before the first speaker line are the header.

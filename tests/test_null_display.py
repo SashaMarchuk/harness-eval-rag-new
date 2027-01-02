@@ -1,6 +1,6 @@
 """Tests for ING-002: a null speaker shows as Unknown and a null time as --:--:--.
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/ingest/spec.md.
+The requirement text lives in openspec/specs/ingest/spec.md.
 Every output that shows a speaker or a time (here `mnv search`, the HTTP API and the web page)
 shows a missing value with the display text only; the data keeps null. A missing time is
 never shown or served as 0, 00:00:00 or a #t-0 link, which would be a false citation.

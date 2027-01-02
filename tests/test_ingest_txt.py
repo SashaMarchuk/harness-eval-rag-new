@@ -2,8 +2,8 @@
 
 The requirement text lives in openspec/specs/ingest/spec.md and, for the readers behind
 parse_txt, read_txt and read_txt_dir (35-D09), in
-openspec/changes/add-providers-and-readers/specs/sources/spec.md (SRC-005 to SRC-009) and
-openspec/changes/add-providers-and-readers/specs/ingest/spec.md (ING-001, ING-002).
+openspec/specs/sources/spec.md (SRC-005 to SRC-009) and
+openspec/specs/ingest/spec.md (ING-001, ING-002).
 """
 
 import time

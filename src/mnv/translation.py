@@ -14,6 +14,7 @@ import regex
 from mnv import local_translation, role_chat
 from mnv.config import Config, RoleConfig, contains_credential, credential_values, provider_fields
 from mnv.diagnostics import Diagnostic
+from mnv.extras import install_command
 from mnv.ingest import Transcript
 from mnv.language_detector import load_detector
 from mnv.path_checks import TEMP_PREFIX, PathError, child
@@ -352,8 +353,7 @@ class Translations:
 
     def missing_warning(self, again="repeat the import"):
         unit = "utterance" if self.missing_extra == 1 else "utterances"
-        return (f"{self.missing_extra} {unit} not translated. Run uv sync --extra translate "
-                f"and {again}.")
+        return f"{self.missing_extra} {unit} not translated. Run {install_command('translate')} and {again}."
 
     def has_summary(self):
         return bool(self.config.mode_explicit or self.done or self.short or self.unsupported)

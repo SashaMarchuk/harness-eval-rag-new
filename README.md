@@ -8,6 +8,25 @@ Search combines BM25 keyword scores with local embeddings. The default embedding
 
 The [embedding audit](docs/audit/embeddings.md) selected `potion-base-8M` for English and `potion-multilingual-128M` for multilingual search. Both use 256 dimensions. The larger English candidate failed the QMSum training check. The multilingual model raised recall@5 from 0.167 to 0.623 on the pooled questions. On questions in the meeting language it fell from 0.742 to 0.656, a loss of 0.086. The larger model has 512 MB of weights. The English default has about 30 MB.
 
+## Install
+
+To use `mnv` from any folder, install it as a tool with [uv](https://docs.astral.sh/uv/). You need no checkout.
+
+```sh
+uv tool install git+https://github.com/SashaMarchuk/harness-eval-rag-new
+mnv demo
+```
+
+Three features need an optional extra: `gdrive` for Google Drive sources, `translate` for the local translator and `rerank` for local reranking. Name all the extras you need in one command, because a new install replaces the earlier choice.
+
+```sh
+uv tool install --force "mini-mnv[gdrive,translate] @ git+https://github.com/SashaMarchuk/harness-eval-rag-new"
+```
+
+Run `uv tool upgrade mini-mnv` to update the tool and `uv tool uninstall mini-mnv` to remove it. Both keep your stores.
+
+The examples below run in a checkout. With an installed tool, write `mnv` instead of `uv run mnv`, and use the command above instead of `uv sync --extra`.
+
 ## Status
 
 Run `uv run mnv demo` to search three synthetic meetings without configuration. The demo uses a temporary store and prints the meeting, speaker and time for each hit. It uses hybrid search with cached model weights and keyword search alone otherwise. Use `uv run mnv demo --download` to allow a model download.
@@ -214,7 +233,7 @@ Ingest translates supported non-English utterances with at least three words or 
 
 The benchmark measured Spanish, French, German and Ukrainian. The local translator also accepts 62 other languages from the pinned model card that py3langid can detect. The benchmark did not measure those languages. The ingest summary lists each unsupported language code and its utterance count.
 
-The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. Install the optional runtime with `uv sync --extra translate`. Use `uv run --extra translate mnv ingest data` to keep the extra installed.
+The local translator sends no text out. It downloads the pinned model on first use and runs on the CPU. In a checkout, install the optional runtime with `uv sync --extra translate`. For an installed tool, see [Install](#install). Use `uv run --extra translate mnv ingest data` to keep the extra installed.
 
 The extra adds about 634 MB on macOS with Apple silicon and Python 3.13. This is the sum of installed file sizes in the wheel RECORD files for the locked dependencies added by `translate`. The model download adds about 925 MB, measured in [the translation benchmark](bench/results/translation/big.json).
 
@@ -582,7 +601,7 @@ Each request uses the user's current grants and team memberships. For example, `
 
 ### Connect over HTTP
 
-Before starting the server, run `uv run --extra translate python -c "from mnv.local_translation import load_model; load_model()"` to fetch the local translator weights, since server requests use only cached weights.
+Before starting the server, run `uv run --extra translate python -c "from mnv.local_translation import load_model; load_model()"` to fetch the local translator weights, since server requests use only cached weights. For an installed tool, run the same program with `"$(uv tool dir)/mini-mnv/bin/python" -c`.
 
 For a shared server, set `limits.requests_per_minute` to 1–5 per key.
 

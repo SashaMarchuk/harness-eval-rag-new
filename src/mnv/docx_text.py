@@ -1,6 +1,6 @@
 """Read DOCX bytes as numbered text lines (SRC-005: "paragraphs read as text lines").
 
-The requirement text lives in openspec/changes/add-providers-and-readers/specs/sources/spec.md.
+The requirement text lives in openspec/specs/sources/spec.md.
 
 This is the only module that imports python-docx. It reads bytes only: no path, no file
 write and no network. python-docx parses its XML with ``resolve_entities=False``, so

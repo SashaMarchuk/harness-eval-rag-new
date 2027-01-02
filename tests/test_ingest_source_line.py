@@ -1,7 +1,7 @@
 """Utterance.source_line for every reader (D-02, D-14 of phase 38; STO-001 utterances.source_line).
 
-The requirement text lives in openspec/changes/add-collections-and-hybrid-search/specs/store/spec.md
-(STO-001) and openspec/changes/add-collections-and-hybrid-search/specs/layers/spec.md (LAY-001).
+The requirement text lives in openspec/specs/store/spec.md
+(STO-001) and openspec/specs/layers/spec.md (LAY-001).
 source_line is the 1-based physical line, in the decoded file, where an utterance starts. Every
 expected line number below was written by hand from the fixture text, never computed by a reader.
 """
