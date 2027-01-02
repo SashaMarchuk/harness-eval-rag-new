@@ -283,7 +283,7 @@ def _weights(config: Config, aliases: dict[str, None]) -> list[Check]:
 
 
 def _mcp(config: Config) -> Check:
-    failure = Check("MCP server", "fail", "Check your stores and reinstall MCP with uv sync.")
+    failure = Check("MCP server", "fail", "Check your stores and reinstall mnv.")
     try:
         from mnv import mcp_server
 

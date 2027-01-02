@@ -599,7 +599,7 @@ Each request uses the user's current grants and team memberships. For example, `
 
 ### Connect over HTTP
 
-Before starting the server, run `uv run --extra translate python -c "from mnv.local_translation import load_model; load_model()"` to fetch the local translator weights, since server requests use only cached weights.
+Before starting the server, run `uv run --extra translate python -c "from mnv.local_translation import load_model; load_model()"` to fetch the local translator weights, since server requests use only cached weights. For an installed tool, run the same program with `"$(uv tool dir)/mini-mnv/bin/python" -c`.
 
 For a shared server, set `limits.requests_per_minute` to 1–5 per key.
 
