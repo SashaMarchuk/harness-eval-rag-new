@@ -122,7 +122,7 @@ def test_external_access_denies_disposable_fixture(store, tmp_path, reader):
     file.write_text("name\nfixture-content\n", encoding="utf-8")
     target = file if reader == "read_csv" else tmp_path / "*"
     escaped_target = str(target).replace("'", "''")
-    with pytest.raises(QueryError, match="file system operations are disabled") as caught:
+    with pytest.raises(QueryError, match="^rejected: a query cannot read the function") as caught:
         _query(store, f"SELECT * FROM {reader}('{escaped_target}')")
     assert "fixture-content" not in caught.value.message
     if reader == "glob":
@@ -345,8 +345,8 @@ def test_fetch_consumption_bound(store, monkeypatch, size):
         def __getattr__(self, name):
             return getattr(self.actual, name)
 
-        def execute(self, statement):
-            cursor = self.actual.execute(statement)
+        def execute(self, statement, *parameters):
+            cursor = self.actual.execute(statement, *parameters)
             if isinstance(statement, safety.duckdb.Statement):
                 return Cursor(cursor)
             return cursor
