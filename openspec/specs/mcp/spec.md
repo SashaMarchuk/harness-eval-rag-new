@@ -60,7 +60,7 @@ The tool `run_query(sql)` SHALL run one read-only SQL `SELECT` statement, writte
 - **THEN** the second cell is the string `<vector 256>`
 
 ### Requirement: MCP-004 Query safety limits
-`run_query` SHALL accept only one statement of type `SELECT`, as DuckDB's `extract_statements` reports it, and SHALL reject anything else, including text that does not parse, with an error text containing `rejected:`. It SHALL run on a read-only connection with `enable_external_access` false and `lock_configuration` true. It SHALL read only the tables of the store and the sources that the scenarios below name. No answer or error SHALL hold a local path of the machine. It SHALL bound every query by rows, output size, time and `embed` calls, as the scenarios below fix. A rejected or failed query SHALL have `is_error` true.
+`run_query` SHALL accept one statement of type `SELECT`, as DuckDB's `extract_statements` reports it, and reject anything else with an error text containing `rejected:`. It SHALL run read-only with `enable_external_access` false and `lock_configuration` true, and read only the sources named below. No answer or error SHALL hold a local path. Rows, output size, time and `embed` calls SHALL be bounded as the scenarios fix. A rejected or failed query SHALL have `is_error` true.
 
 #### Scenario: Writes and other statements are rejected
 - **GIVEN** a store built by `mnv ingest data`
