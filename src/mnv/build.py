@@ -8,7 +8,7 @@ One build at a time (D-15): a non-blocking system lock on `<index_dir>/.build.lo
 taken before any manifest or store change and held until the build returns. The lock
 file is never deleted. A live store is only ever opened read-only (D-16): a changed
 collection is copied to `layers.duckdb.tmp`, changed there, and moved over the store
-with `os.replace`, so a reader keeps the old file and a new reader gets the new one.
+in one atomic step, so a reader keeps the old file and a new reader gets the new one.
 
 Duplicate links (COL-004, COL-005, D-13) are computed per collection on every build. A
 meeting whose only change is its `duplicate_of` keeps every other row untouched; the link
@@ -39,6 +39,7 @@ from mnv.diagnostics import Diagnostic
 from mnv.duplicates import DuplicateMember, Links, find_links
 from mnv.embeddings import ModelLoadError, default_embedder, env_embedder, select_embedder
 from mnv.file_lock import fcntl, try_lock
+from mnv.file_swap import publish
 from mnv.ingest import Transcript, Utterance, reader_date
 from mnv.layers import meeting_id_date
 from mnv.manifest import ManifestError, name_suffix, open_manifest, writer_lock
@@ -857,7 +858,10 @@ def _copy_store_access(store: Path, tmp: Path) -> None:
     source = store.stat()
     staged = tmp.stat()
     if (source.st_uid, source.st_gid) != (staged.st_uid, staged.st_gid):
-        os.chown(tmp, source.st_uid, source.st_gid)
+        try:
+            os.chown(tmp, source.st_uid, source.st_gid)
+        except PermissionError as exc:
+            raise PermissionError(exc.errno, "the store belongs to another user or group") from exc
     shutil.copymode(store, tmp)
     if sys.platform == "darwin":
         _copy_darwin_acl(store, tmp)
@@ -928,6 +932,10 @@ def _private_staging(store: Path) -> Iterator[Path]:
                 _cleanup_marker(staging).mkdir(mode=0o700)
 
 
+class StoreUnchanged(Exception):
+    """Raised inside `staged_store` when there is nothing to publish, so the store stays untouched."""
+
+
 @contextmanager
 def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> Iterator[duckdb.DuckDBPyConnection]:
     """Publish a complete transaction by swapping a private, checkpointed store copy."""
@@ -956,7 +964,7 @@ def staged_store(store: Path, *, exists: bool = True, fresh: bool = False) -> It
                 # private staging directory intentionally does not propagate it.
                 with tempfile.NamedTemporaryFile(dir=store.parent) as template:
                     _copy_darwin_acl(Path(template.name), tmp)
-            os.replace(tmp, store)
+            publish(tmp, store)
     except BaseException as exc:
         if isinstance(exc, (ProviderError, ModelLoadError)):
             raise StoreError(Diagnostic("{}", exc)) from exc

@@ -77,6 +77,11 @@ The system SHALL provide `mnv ingest <path>... [--store DIR] [--embedder NAME]`.
 - **WHEN** the user runs `mnv ingest data` again
 - **THEN** every meeting line says `unchanged`, the row counts are the same, and every id, text and embedding is the same as after the first run
 
+#### Scenario: An import beside an open reader
+- **GIVEN** another process that holds a read-only connection to the store
+- **WHEN** the user runs `mnv ingest` on a changed transcript
+- **THEN** the exit code is 0, the open connection still reads the old store, and a new connection reads the new one
+
 #### Scenario: A changed transcript
 - **GIVEN** a store built from a copy of `data/` with the `hash` embedder
 - **WHEN** one utterance line is removed from the copy of the product review and `mnv ingest` runs on the copy again

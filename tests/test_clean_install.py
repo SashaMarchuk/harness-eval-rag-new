@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 import zipfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
@@ -73,7 +73,8 @@ def test_steps_pass_with_the_real_command(tmp_path):
     root = tmp_path.resolve()
     env = m.clean_environment(root)
     m.first_hit([MNV], root, env)
-    m.second_import([MNV], root, env)
+    with m.open_reader(Path(sys.executable), root, env):
+        m.second_import([MNV], root, env)
 
 
 def test_second_import_that_keeps_the_old_text_fails(tmp_path, monkeypatch):
@@ -145,6 +146,7 @@ def test_every_user_command_runs_inside_the_block(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "check_block", lambda python, prefix, *args, **options: calls.append(["probe", *prefix]))
     monkeypatch.setattr(m, "check_lock", lambda python, **options: None)
     monkeypatch.setattr(m, "first_hit", lambda mnv, root, env: calls.append(mnv))
+    monkeypatch.setattr(m, "open_reader", lambda python, root, env: nullcontext())
     monkeypatch.setattr(m, "second_import", lambda mnv, root, env: calls.append(["again", *mnv]))
     assert m.clean_install(wheel, tmp_path) >= 0
     assert calls[0][1:3] == ["tool", "install"]

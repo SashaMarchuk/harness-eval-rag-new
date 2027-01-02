@@ -62,18 +62,24 @@ def stored_sources(conn) -> dict[str, bytes]:
     return sources
 
 
-def remember(conn, meeting_id: str, digest: bytes, *, named: bool = False) -> None:
+def remember(conn, meeting_id: str, digest: bytes, *, named: bool = False) -> bool:
+    """Record the file of a meeting. Return whether the store did not have this record yet."""
     tables = {row[0] for row in conn.execute(
         "SELECT table_name FROM duckdb_tables() WHERE database_name = current_database()"
     ).fetchall()}
     if "active_sources" not in tables:
         conn.execute("CREATE TABLE active_sources (meeting_id VARCHAR PRIMARY KEY, source_digest BLOB NOT NULL)")
     stored = conn.execute("SELECT source_digest FROM active_sources WHERE meeting_id = ?", [meeting_id]).fetchone()
-    if stored != (digest,):
+    changed = stored != (digest,)
+    if changed:
         conn.execute("INSERT OR REPLACE INTO active_sources VALUES (?, ?)", [meeting_id, digest])
     if named and "removed_meetings" in tables:
         # Legacy stores only knew the meeting ID. A named restore supersedes that fallback.
-        conn.execute("DELETE FROM removed_meetings WHERE source_digest IN (?, ?)", [digest, id_key(meeting_id)])
+        (deleted,) = conn.execute(
+            "DELETE FROM removed_meetings WHERE source_digest IN (?, ?)", [digest, id_key(meeting_id)]
+        ).fetchone()
+        changed = changed or deleted > 0
+    return changed
 
 
 def select_removals(config, stores, sources, name, selected):

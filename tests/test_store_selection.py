@@ -87,7 +87,8 @@ def test_store_precedence(tmp_path, monkeypatch):
 ])
 def test_platform_store(tmp_path, monkeypatch, platform, variables, expected):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path / "home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local") if variables else "")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg") if variables else "")
     monkeypatch.delenv("MNV_HOME")

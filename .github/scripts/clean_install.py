@@ -222,6 +222,15 @@ with build_lock(folder):
     print("free again")
 """
 
+# Another program that keeps the store open, like a server in the middle of a request.
+_READER = """
+import sys, duckdb
+conn = duckdb.connect(sys.argv[1], read_only=True)
+for _ in range(2):
+    print(conn.execute("SELECT count(*) FROM utterances").fetchone()[0], flush=True)
+    sys.stdin.readline()
+"""
+
 
 def reachable_address(python: Path, *, env: dict[str, str], cwd: Path) -> str:
     """Find an address that the program reaches, before the block starts."""
@@ -279,6 +288,24 @@ def first_hit(mnv: list, root: Path, env: dict[str, str]) -> None:
         check_find(mnv, question, env=env, cwd=elsewhere)
 
 
+@contextmanager
+def open_reader(python: Path, root: Path, env: dict[str, str]) -> Iterator[None]:
+    """Keep the store open in another process, which must read the same rows before and after."""
+    store = default_store(Path(env["HOME"]))
+    with subprocess.Popen(
+        [python, "-I", "-c", _READER, store], env=env, cwd=root, text=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as reader:
+        try:
+            before = reader.stdout.readline()
+            expect(before.strip().isdigit(), "the other program cannot read the store")
+            yield
+            print(file=reader.stdin, flush=True)
+            expect(reader.stdout.readline() == before, "the open reader lost its store")
+        finally:
+            reader.kill()
+
+
 def second_import(mnv: list, root: Path, env: dict[str, str]) -> None:
     """Change one file and import the folder again, so an existing store is written."""
     notes = root / "my notes"
@@ -319,7 +346,8 @@ def clean_install(wheel: Path, root: Path) -> float:
         check_block(python, prefix, address, env=env, cwd=root)
         first_hit([*prefix, mnv], root, env)
         seconds = time.monotonic() - start
-        second_import([*prefix, mnv], root, env)
+        with open_reader(python, root, env):
+            second_import([*prefix, mnv], root, env)
     check_lock(python, env=env, cwd=root)
     return seconds
 

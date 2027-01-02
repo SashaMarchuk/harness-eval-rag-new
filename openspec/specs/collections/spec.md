@@ -90,7 +90,7 @@ Links SHALL NOT merge content and SHALL NOT cross collections. The primary of a 
 - **THEN** no link exists and each collection stores its copy
 
 ### Requirement: COL-006 Collection stores
-`mnv build [--collection NAME]` SHALL ingest the routed meetings of each collection into the store `<index_dir>/<collection>/layers.duckdb` (default `index_dir` `index`) with the rules of STO-001 and STO-002, and SHALL remove meetings whose file was removed or routed elsewhere. It SHALL write a copy `layers.duckdb.tmp` and move it over the store with `os.replace` after the commit. Folders of unconfigured collections SHALL be ignored with a warning.
+`mnv build [--collection NAME]` SHALL ingest the routed meetings of each collection into the store `<index_dir>/<collection>/layers.duckdb` (default `index_dir` `index`) with the rules of STO-001 and STO-002, and SHALL remove meetings whose file was removed or routed elsewhere. It SHALL write a copy `layers.duckdb.tmp` and replace the store with it in one atomic step after the commit. Folders of unconfigured collections SHALL be ignored with a warning.
 
 #### Scenario: Two collections
 - **GIVEN** routed files in `eng` and `finance`
@@ -101,6 +101,11 @@ Links SHALL NOT merge content and SHALL NOT cross collections. The primary of a 
 - **GIVEN** a process that holds a read-only connection to `index/eng/layers.duckdb`
 - **WHEN** `mnv build` changes `eng` in another process
 - **THEN** the build exits 0, the open connection still reads the old store, and a new connection reads the new one
+
+#### Scenario: A program that blocks the replacement
+- **GIVEN** a program on Windows that has the store open and does not allow its replacement
+- **WHEN** a command that changes the store runs
+- **THEN** the command waits for about 2 seconds, prints one line that asks the user to close the program, exits with code 1 and leaves the old store unchanged
 
 #### Scenario: One build at a time
 - **GIVEN** a running `mnv build`

@@ -98,10 +98,6 @@ async def test_live_readers(store, overlap):
                             ).fetchone() == (False, True)
                             with pytest.raises(duckdb.Error, match="read-only"):
                                 fresh.execute("DELETE FROM meetings")
-            if overlap and sys.platform == "win32" and result.returncode == 1:
-                assert len(result.stderr.splitlines()) == 1
-                await _check_clients(http, client, True)
-                result = await _publish(store)
             assert result.returncode == 0, result.stderr
             await _check_clients(http, client, False)
 
@@ -110,15 +106,13 @@ def test_refused_swap(store, monkeypatch, capsys):
     path = store_file(store)
     original = path.read_bytes()
     capsys.readouterr()
-    replace = build.os.replace
 
     def deny(source, destination):
-        if Path(destination) == path:
-            raise PermissionError(13, "store is open")
-        return replace(source, destination)
+        assert destination == path
+        raise PermissionError(13, "store is open")
 
     with monkeypatch.context() as patch:
-        patch.setattr(build.os, "replace", deny)
+        patch.setattr(build, "publish", deny)
         assert main(_remove(store)) == 1
     diagnostic = capsys.readouterr().err.splitlines()
     assert len(diagnostic) == 1
