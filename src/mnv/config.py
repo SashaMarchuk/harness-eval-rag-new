@@ -1,8 +1,8 @@
 """Read model role declarations, `data_dir`, `sources` (SRC-001) and `layers` settings.
 
 Phase 39 adds `index_dir`, `collections`, `routing` and `duplicates` (D-04 to D-06,
-COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar keys (CFG-001):
-openspec/specs/collections/spec.md
+COL-001, COL-002, COL-004, COL-005), with `MNV_*` overrides for their scalar keys:
+openspec/specs/collections/spec.md and openspec/specs/providers/spec.md (CFG-001).
 """
 
 import ipaddress
