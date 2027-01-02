@@ -10,13 +10,13 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import regex
-from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from mnv import local_translation, role_chat
 from mnv.config import Config, RoleConfig, contains_credential, credential_values, provider_fields
 from mnv.diagnostics import Diagnostic
 from mnv.extras import install_command
 from mnv.ingest import Transcript
+from mnv.language_detector import load_detector
 from mnv.path_checks import TEMP_PREFIX, PathError, child
 from mnv.providers import OpenAIProvider, ProviderError
 from mnv.read_budget import current_budget
@@ -24,7 +24,7 @@ from mnv.read_budget import current_budget
 
 @cache
 def _detector():
-    return LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
+    return load_detector()
 
 
 def detect(text):

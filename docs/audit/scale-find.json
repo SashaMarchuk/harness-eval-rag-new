@@ -1,112 +1,112 @@
 [
   {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "python": "3.11.18",
+    "image_version": "20261220.41.1",
+    "ingest_seconds": 77.65491905199997,
+    "find_p50_seconds": 0.7413825515000099,
+    "find_p95_seconds": 0.7744287300000678,
+    "reference_p50_seconds": 0.09137716200001478
+  },
+  {
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
     "cpu": "AMD EPYC 9V74 80-Core Processor",
     "python": "3.11.18",
     "image_version": "20261220.41.1",
-    "ingest_seconds": 102.916470388,
-    "find_p50_seconds": 0.9880747920000061,
-    "find_p95_seconds": 1.0272715220000066,
-    "reference_p50_seconds": 0.09395264399999803
+    "ingest_seconds": 101.66182192899998,
+    "find_p50_seconds": 0.7427768864999962,
+    "find_p95_seconds": 0.7912631009999984,
+    "reference_p50_seconds": 0.09113756349999846
   },
   {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "python": "3.11.18",
+    "image_version": "20261220.41.1",
+    "ingest_seconds": 101.955906348,
+    "find_p50_seconds": 0.750458234000007,
+    "find_p95_seconds": 0.8029674959999795,
+    "reference_p50_seconds": 0.09059314249999773
+  },
+  {
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "python": "3.11.18",
+    "image_version": "20261220.41.1",
+    "ingest_seconds": 142.625077794,
+    "find_p50_seconds": 0.8990585785000036,
+    "find_p95_seconds": 0.9258019089999721,
+    "reference_p50_seconds": 0.11017121849999967
+  },
+  {
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
     "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
     "python": "3.11.18",
     "image_version": "20261220.41.1",
-    "ingest_seconds": 123.77526590400001,
-    "find_p50_seconds": 1.1884473099999582,
-    "find_p95_seconds": 1.2497761280000077,
-    "reference_p50_seconds": 0.1122797774999924
+    "ingest_seconds": 126.342196372,
+    "find_p50_seconds": 0.8541294835000031,
+    "find_p95_seconds": 0.8758666439999843,
+    "reference_p50_seconds": 0.10534932049999668
   },
   {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
     "python": "3.11.18",
     "image_version": "20261220.41.1",
-    "ingest_seconds": 126.70462758699999,
-    "find_p50_seconds": 1.166476247999995,
-    "find_p95_seconds": 1.2897526400000174,
-    "reference_p50_seconds": 0.11256653599998856
+    "ingest_seconds": 129.233140695,
+    "find_p50_seconds": 0.8927916549999964,
+    "find_p95_seconds": 0.9076723580000134,
+    "reference_p50_seconds": 0.11044240049999132
   },
   {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
     "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
     "python": "3.11.18",
     "image_version": "20261220.41.1",
-    "ingest_seconds": 121.609894156,
-    "find_p50_seconds": 1.1324132224999914,
-    "find_p95_seconds": 1.1597716029999958,
-    "reference_p50_seconds": 0.10663429699998517
+    "ingest_seconds": 136.5687823,
+    "find_p50_seconds": 0.9577650250000147,
+    "find_p95_seconds": 1.004252225000016,
+    "reference_p50_seconds": 0.11739353950000009
   },
   {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "python": "3.11.18",
+    "image_version": "20261220.41.1",
+    "ingest_seconds": 144.341943428,
+    "find_p50_seconds": 0.8814366404999987,
+    "find_p95_seconds": 0.8949563729999852,
+    "reference_p50_seconds": 0.10755637150001007
+  },
+  {
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
+    "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "python": "3.11.18",
+    "image_version": "20261220.41.1",
+    "ingest_seconds": 124.26692809299993,
+    "find_p50_seconds": 0.8542692759999682,
+    "find_p95_seconds": 0.8708564590000378,
+    "reference_p50_seconds": 0.10399909100004834
+  },
+  {
+    "run_id": "53220505980",
+    "commit": "e612562d4e05ce6a621e3ba9fcd1ba6f12d3927e",
     "cpu": "AMD EPYC 9V45 96-Core Processor",
     "python": "3.11.18",
     "image_version": "20261220.41.1",
-    "ingest_seconds": 63.845915977999994,
-    "find_p50_seconds": 0.8028610669999949,
-    "find_p95_seconds": 0.8506021270000019,
-    "reference_p50_seconds": 0.07604568950000612
-  },
-  {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "AMD EPYC 9V74 80-Core Processor",
-    "python": "3.11.18",
-    "image_version": "20261220.41.1",
-    "ingest_seconds": 98.711657077,
-    "find_p50_seconds": 0.9752181100000001,
-    "find_p95_seconds": 1.0042037069999878,
-    "reference_p50_seconds": 0.092490925000007
-  },
-  {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "AMD EPYC 9V45 96-Core Processor",
-    "python": "3.11.18",
-    "image_version": "20261220.41.1",
-    "ingest_seconds": 80.179910862,
-    "find_p50_seconds": 1.035549963500003,
-    "find_p95_seconds": 1.082234924000005,
-    "reference_p50_seconds": 0.09885607600000412
-  },
-  {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "AMD EPYC 9V45 96-Core Processor",
-    "python": "3.11.18",
-    "image_version": "20261220.41.1",
-    "ingest_seconds": 63.780556993,
-    "find_p50_seconds": 0.7742546509999997,
-    "find_p95_seconds": 0.799951839000002,
-    "reference_p50_seconds": 0.0723699394999997
-  },
-  {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
-    "python": "3.11.18",
-    "image_version": "20261220.41.1",
-    "ingest_seconds": 128.645526863,
-    "find_p50_seconds": 1.2036186644999987,
-    "find_p95_seconds": 1.2178492939999899,
-    "reference_p50_seconds": 0.11255486499999279
-  },
-  {
-    "run_id": "53186690130",
-    "commit": "fdc11e3b33fa2ed93c9d877a291a8c2c7b55c36a",
-    "cpu": "AMD EPYC 9V45 96-Core Processor",
-    "python": "3.11.18",
-    "image_version": "20261220.41.1",
-    "ingest_seconds": 68.12614394900004,
-    "find_p50_seconds": 0.9021344539999916,
-    "find_p95_seconds": 0.9507838519999723,
-    "reference_p50_seconds": 0.08779342750000296
+    "ingest_seconds": 62.94367089899998,
+    "find_p50_seconds": 0.5594783304999993,
+    "find_p95_seconds": 0.6027992610000013,
+    "reference_p50_seconds": 0.06775733300000297
   }
 ]

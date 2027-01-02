@@ -66,6 +66,8 @@ The same local path rules apply to `--config`, `--store`, `--index-dir`, `data_d
 
 The `.translations`, `data_dir/enrich-cache` and `data_dir/cache` folders belong to mnv.
 
+The first search, or the first import in English mode, unpacks the language model of py3langid (68 MB) into your cache folder, so later ones start faster: `~/Library/Caches/mnv` on macOS, `%LOCALAPPDATA%\mnv\Cache` on Windows, and `$XDG_CACHE_HOME/mnv` or `~/.cache/mnv` elsewhere. It holds no meeting data and you can delete it at any time.
+
 `mnv remove <meeting id> --yes` deletes a meeting for good: its rows, cached copies, translations and summaries. Without `--yes` it lists what would go and changes nothing. Without another option it removes the meeting from every store of the project and the manifest. A copy in the store of your data folder stays when the project has its own store; the output names it with the command that removes it. With `--collection NAME` it removes the source that this collection holds under the ID, wherever that source is stored. With `--store DIR` it clears only that store and its translation cache. Your own file stays. Sync, build and folder ingest skip a removed file until you name it in `mnv ingest` or `mnv add`.
 
 Drive files use hashed cache names. A slash in a Drive title can separate display text, but the title cannot choose a folder. DOCX readers read archive members in memory.
@@ -784,7 +786,7 @@ The [audit](docs/audit/scale.json) records both sizes from GitHub Actions run 52
 
 Pull requests and pushes to main measure 1,000 meetings on Ubuntu. CI checks ingest time against 1.5 times the baseline, and peak memory and store size against 1.2 times. Equality passes. The manual 10,000-meeting run is informational.
 
-Hosted runners use different processors, and the same `mnv find` takes up to 40 % longer on one than on another. The benchmark therefore times a fixed set of standard library imports between the finds and divides the find latency by it. CI checks the median ratio against 1.1 times and the 95th percentile ratio against 1.5 times the median of the ten runs in [scale-find.json](docs/audit/scale-find.json). These ten jobs of run 53186690130 measured one commit on four processor models. Replace them with ten new runs of one commit when `find` becomes slower on purpose, or when the reference or the Python minor version changes. The check stops with an error on another Python minor version. A cost that slows the start of every Python program raises both times, so the ratio can hide it.
+Hosted runners use different processors, and the same `mnv find` takes up to 40 % longer on one than on another. The benchmark therefore times a fixed set of standard library imports between the finds and divides the find latency by it. CI checks the median ratio against 1.1 times and the 95th percentile ratio against 1.5 times the median of the ten runs in [scale-find.json](docs/audit/scale-find.json). These ten jobs of run 53220505980 measured one commit on five processor models. Replace them with ten new runs of one commit when `find` becomes slower on purpose, or when the reference or the Python minor version changes. The check stops with an error on another Python minor version. A cost that slows the start of every Python program raises both times, so the ratio can hide it.
 
 Compare a report from the matching runner with the audit.
 

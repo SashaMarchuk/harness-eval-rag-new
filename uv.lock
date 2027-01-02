@@ -1359,7 +1359,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "onnxruntime", marker = "extra == 'rerank'", specifier = "==1.32.0" },
     { name = "psutil", specifier = ">=6" },
-    { name = "py3langid", specifier = ">=0.4.0" },
+    { name = "py3langid", specifier = "==0.4.0" },
     { name = "python-docx", specifier = "==1.2.0" },
     { name = "pyyaml", specifier = "==6.0.4" },
     { name = "sentencepiece", marker = "extra == 'translate'", specifier = "==0.2.1" },
