@@ -75,4 +75,6 @@ def _read(copy: Path) -> LanguageIdentifier:
 
 def _integers(values: np.ndarray) -> array:
     """The detector walks these values in Python, where an array is faster than NumPy."""
-    return array({2: "H", 4: "I"}[values.dtype.itemsize], values.tobytes())
+    integers = array({2: "H", 4: "I"}[values.dtype.itemsize])
+    integers.frombytes(memoryview(values).cast("B"))
+    return integers
