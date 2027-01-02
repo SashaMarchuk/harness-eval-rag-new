@@ -1,13 +1,15 @@
 """Replace a store while another program has it open (COL-006). CI runs this file on Windows too."""
 
+import os
 import subprocess
 import sys
 from contextlib import closing, contextmanager
+from pathlib import Path
 
 import duckdb
 import pytest
 
-from mnv import file_swap
+from mnv import file_swap, translation
 from mnv.cli import main
 from mnv.store import STORE_FILE
 
@@ -82,6 +84,71 @@ def test_failed_import_keeps_the_store(notes, monkeypatch, capsys):
         main(["ingest", str(notes), "--store", str(store), "--embedder", "hash"])
     assert (store / STORE_FILE).read_bytes() == before
     assert [path.name for path in store.iterdir() if "staging" in path.name or "tmp" in path.name] == []
+
+
+def test_read_only_store_is_not_replaced(notes, capsys):
+    path = notes.parent / "store" / STORE_FILE
+    before = path.read_bytes()
+    (notes / "one.txt").write_text("[00:00:01] Ada: release\n")
+    capsys.readouterr()
+    path.chmod(0o444)
+    try:
+        assert main(["ingest", str(notes), "--store", str(path.parent), "--embedder", "hash"]) == 1
+    finally:
+        path.chmod(0o644)
+    (line,) = capsys.readouterr().err.splitlines()
+    assert "the file is read-only" in line
+    assert path.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no os.chown")
+def test_store_of_another_owner_names_the_cause(notes, monkeypatch, capsys):
+    path = notes.parent / "store" / STORE_FILE
+    before = path.read_bytes()
+    (notes / "one.txt").write_text("[00:00:01] Ada: release\n")
+    capsys.readouterr()
+    stat = Path.stat
+
+    def other_group(self, **options):
+        result = stat(self, **options)
+        if self != path:
+            return result
+        fields = list(result)
+        fields[5] += 1
+        return os.stat_result(fields)
+
+    def refuse(*args):
+        raise PermissionError(1, "Operation not permitted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", other_group)
+        patch.setattr(os, "chown", refuse)
+        assert main(["ingest", str(notes), "--store", str(path.parent), "--embedder", "hash"]) == 1
+    (line,) = capsys.readouterr().err.splitlines()
+    assert "the store belongs to another user or group" in line
+    assert path.read_bytes() == before
+
+
+def test_import_writes_a_missing_source_path_back(notes):
+    path = notes.parent / "store" / STORE_FILE
+    query = "SELECT key, value FROM store_info WHERE starts_with(key, 'ingest_source:') ORDER BY key"
+    with closing(duckdb.connect(str(path))) as conn:
+        before = conn.execute(query).fetchall()
+        conn.execute("DELETE FROM store_info WHERE starts_with(key, 'ingest_source:')")
+    assert len(before) == 2
+    assert main(["ingest", str(notes), "--store", str(path.parent), "--embedder", "hash"]) == 0
+    with closing(duckdb.connect(str(path), read_only=True)) as conn:
+        assert conn.execute(query).fetchall() == before
+
+
+def test_failed_translation_save_leaves_no_file(tmp_path, monkeypatch):
+    def refuse(source, target):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(translation.os, "replace", refuse)
+    with pytest.raises(PermissionError):
+        translation._save(tmp_path / "cache" / "reply", "text")
+    assert list((tmp_path / "cache").iterdir()) == []
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to replace an open file")

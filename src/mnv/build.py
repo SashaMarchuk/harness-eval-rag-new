@@ -858,7 +858,10 @@ def _copy_store_access(store: Path, tmp: Path) -> None:
     source = store.stat()
     staged = tmp.stat()
     if (source.st_uid, source.st_gid) != (staged.st_uid, staged.st_gid):
-        os.chown(tmp, source.st_uid, source.st_gid)
+        try:
+            os.chown(tmp, source.st_uid, source.st_gid)
+        except PermissionError as exc:
+            raise PermissionError(exc.errno, "the store belongs to another user or group") from exc
     shutil.copymode(store, tmp)
     if sys.platform == "darwin":
         _copy_darwin_acl(store, tmp)

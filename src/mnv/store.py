@@ -918,6 +918,8 @@ def ingest(
         with build_lock(store_dir, standalone=True, creating=creating), lock:
             matches = removed_paths(config, sources) if config else {}
             if destination.exists():
+                if not os.access(destination, os.W_OK):
+                    raise StoreError(Diagnostic("cannot save {}: the file is read-only", destination))
                 take_over_log(destination)
             blocked, stored = set(), set()
             if destination.exists() and sources.keys() - named:
