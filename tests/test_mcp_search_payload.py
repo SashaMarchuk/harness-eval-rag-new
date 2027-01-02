@@ -384,3 +384,19 @@ def test_search_commitment_cites_its_own_meeting(windows):
     assert hit["meeting_id"] == meeting
     assert _search([windows], **args, speaker="Bob")["results"] == []
     assert _search([windows], **args, date_to="2026-01-24")["results"] == []
+
+
+@pytest.mark.parametrize("kind", ["decision", "commitment", "quote"])
+def test_search_extracted_types(windows, kind):
+    from mnv.enrich_items import Item
+    from mnv.enrich_store import publish_items
+
+    args = {"query": "status", "types": [kind]}
+    assert _search([windows], **args)["results"] == []
+    meeting = "2026-01-25-sync"
+    fields = {"text": "Status page", "who": "Ada", "what": "Status page", "to_whom": "Bob"}
+    item = Item("one", meeting + "#s01", kind, 1, 1, "Ada", fields, "Status page")
+    with duckdb.connect(str(windows.store_dir / STORE_FILE)) as conn:
+        publish_items(conn, meeting, [item], HashEmbedder())
+    (hit,) = _search([windows], **args)["results"]
+    assert (hit["type"], hit["untrusted_text"]) == (kind, "Status page")

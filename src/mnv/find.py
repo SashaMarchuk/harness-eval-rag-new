@@ -418,8 +418,8 @@ def _meeting_parameters(filters: Filters) -> dict[str, object]:
     }
 
 
-def _has_items(conn: duckdb.DuckDBPyConnection, filters: Filters) -> bool:
-    return bool(set(filters.types).intersection(UNBUILT_TYPES)) and bool(
+def _has_items(conn: duckdb.DuckDBPyConnection, types: Iterable[str]) -> bool:
+    return bool(set(types).intersection(UNBUILT_TYPES)) and bool(
         conn.execute(
             "SELECT 1 FROM information_schema.tables WHERE table_schema = 'main' "
             "AND table_name = 'items'"
@@ -476,7 +476,7 @@ def bm25_scores(
         },
     ).fetchall()
     scores = {item_id: float(score) for item_id, score in rows}
-    if _has_items(conn, filters):
+    if _has_items(conn, filters.types):
         scores.update(_item_scores(conn, terms, filters))
     return scores
 
@@ -509,7 +509,7 @@ def load_candidates(
                 ),
                 embedding,
             )
-    if _has_items(conn, filters):
+    if _has_items(conn, filters.types):
         rows = conn.execute(
             f"""SELECT i.type, i.item_id, i.meeting_id, m.title, m.date, u.start_seconds,
                        i.speaker, i.text, i.embedding, i.fields
@@ -561,6 +561,17 @@ def open_find_store(ref: StoreRef) -> duckdb.DuckDBPyConnection:
             Diagnostic("unsupported layer store format {}: rebuild {} with mnv build or mnv ingest", found, path.as_posix())
         )
     return conn
+
+
+def held_types(stores: Sequence[StoreRef], types: Sequence[str]) -> tuple[str, ...]:
+    """The requested types that at least one store holds. Only `mnv enrich` adds the last three."""
+    held = set(BUILT_TYPES)
+    if not held.issuperset(types):
+        for ref in stores:
+            with closing(open_find_store(ref)) as conn:
+                if _has_items(conn, types):
+                    held.update(kind for (kind,) in conn.execute("SELECT DISTINCT type FROM items").fetchall())
+    return tuple(kind for kind in types if kind in held)
 
 
 def find(
